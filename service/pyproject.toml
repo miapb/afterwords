@@ -37,7 +37,7 @@ speakers = [
   "pyannote-audio==4.1.1",
   "torch==2.15.0",
   "torchaudio==2.11.1",
-  "torchcodec==0.17.0",
+  "torchcodec==1.0.0",
   "huggingface-hub==2.5.0",
 ]
 
