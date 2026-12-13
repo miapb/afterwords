@@ -57,11 +57,16 @@ describe('the decision log on a meeting', () => {
     await user.click(within(first).getByRole('button', { name: 'Not a decision' }))
     const second = within(block()).getByRole('group', { name: MIGRATION_LINE })
     await user.click(within(second).getByRole('button', { name: 'Not a decision' }))
+    // Wait until both answers are saved before going back, so the front page reads the new state.
+    await within(block()).findByRole('button', { name: `Ask again about: ${MIGRATION_LINE}` })
+    await within(block()).findByRole('button', { name: `Ask again about: ${EXPORT_LINE}` })
     window.location.hash = '#/'
     await screen.findByRole('heading', { name: 'Earlier meetings' })
     const links = () => screen.queryAllByRole('link').map((a) => a.getAttribute('href'))
-    await waitFor(() => expect(links()).toContain('#/meetings/1'))
-    expect(links()).not.toContain('#/meetings/1?tab=decisions')
+    await waitFor(() => {
+      expect(links()).toContain('#/meetings/1')
+      expect(links()).not.toContain('#/meetings/1?tab=decisions')
+    })
   })
 
   it('asks for a series first, then logs the lines the person confirms', async () => {
