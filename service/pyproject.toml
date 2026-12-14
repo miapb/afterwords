@@ -5,7 +5,7 @@ description = "Local service for the meeting notes app: recording, transcription
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
-  "fastapi==0.165.0",
+  "fastapi==0.165.2",
   # Imported directly; the MISSING sentinel is stable (not experimental) from 2.14.
   "pydantic==2.14.4",
   "uvicorn==0.55.0",
@@ -26,19 +26,19 @@ transcribe = ["faster-whisper==1.2.1"]
 openvino = [
   "openvino-genai==2026.5.0.0",
   "openvino==2026.5.0",
-  "huggingface-hub==2.5.0",
+  "huggingface-hub==2.6.0",
 ]
 # Own-key Claude engine (official SDK).
-claude-api = ["anthropic==2.16.0"]
+claude-api = ["anthropic==2.17.0"]
 secrets = ["keyring==25.7.0"]
 # Speaker labels with pyannote on the CPU. torch and torchaudio come from PyTorch's CPU-only index
 # (tool.uv.sources below), so no CUDA build is pulled on any platform.
 speakers = [
-  "pyannote-audio==4.1.1",
+  "pyannote-audio==4.2.0",
   "torch==2.15.0",
   "torchaudio==2.11.1",
   "torchcodec==0.17.0",
-  "huggingface-hub==2.5.0",
+  "huggingface-hub==2.6.0",
 ]
 
 [tool.uv.sources]
