@@ -9,10 +9,10 @@ import { PulseSound, type Sound } from '../../rig/sound.ts'
 import { WindowsSound } from '../../rig/windows-sound.ts'
 
 /**
- * The speech model crashes on this processor, which some of GitHub's machines have. The app then starts it again without
- * the newest instructions, but the live text of that recording is lost (#172). So here it starts without them.
+ * The speech model can crash on this processor, which some of GitHub's machines have. The app then starts it again
+ * without the newest instructions, but the live text of that recording is lost (#172). So here it starts without them.
  */
-const CRASHES = cpus()[0]?.model.includes('8573C')
+const CAN_CRASH = cpus()[0]?.model.includes('8573C')
 
 export const test = base.extend<{ sound: Sound }>({
   start: 'empty',
@@ -21,7 +21,7 @@ export const test = base.extend<{ sound: Sound }>({
     await use(sound)
     await sound.stop()
   },
-  env: async ({ sound }, use) => use({ ...sound.env, ...(CRASHES && { MEETINGNOTES_PLAIN_CPU: '1' }) }),
+  env: async ({ sound }, use) => use({ ...sound.env, ...(CAN_CRASH && { MEETINGNOTES_PLAIN_CPU: '1' }) }),
 })
 
 type Track = ReturnType<typeof judgeTrack>

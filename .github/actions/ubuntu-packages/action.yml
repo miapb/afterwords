@@ -1,0 +1,25 @@
+name: Install Ubuntu packages
+description: Installs packages, from Ubuntu's own server when the nearest one is far slower than normal.
+inputs:
+  packages:
+    description: The names of the packages, with spaces between
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        read -ra packages <<< "$PACKAGES"
+        # The server that the machine asks first, one near it, took up to 27 minutes instead of 20 seconds (#198).
+        fetch() {
+          sudo timeout "$1" apt-get update -qq &&
+            sudo timeout "$1" apt-get install -y -qq --download-only "${packages[@]}" > /dev/null
+        }
+        if ! fetch 90; then
+          echo "::notice::The nearest server for Ubuntu's packages is slow, so the next one is asked"
+          sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt || true
+          fetch 600
+        fi
+        sudo apt-get install -y -qq "${packages[@]}" > /dev/null

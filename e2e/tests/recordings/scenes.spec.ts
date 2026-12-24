@@ -16,7 +16,7 @@ const TIME_S = 4
  * is normal.
  */
 const LIVE = { shown: 0.3, behind: 45 }
-/** The same with the small model: 2 to 4 seconds, by how slow the computer is. Without the newest words it is over 10. */
+/** The same with the small model: 1 to 4 seconds, by how slow the computer is. Without the newest words it is over 9. */
 const NEWEST = { shown: 0.7, behind: 7 }
 
 function inTime(track: Track, live: { shown: number; middle?: number }, limit: { shown: number; behind: number }) {
