@@ -61,6 +61,15 @@ of the person alone.
 | Words of the others written as the person's | 506 | 12 |
 | The person's words wrong while both talk | 54.7 % | 13.8 % |
 
+The same with `--slips`, where the two tracks slip against each other twice:
+
+| | One delay per half minute | With each slip found |
+| --- | --- | --- |
+| Words of the others written as the person's | 102 | 14 |
+| The person's words wrong while both talk | 18.8 % | 15.3 % |
+
+The first column had other slips than the second, as many and as large.
+
 Most devices leave nothing of the others. The rest have a loudspeaker that distorts, or a delay that
 changes all the time. A person much quieter than the loudspeakers loses more words.
 

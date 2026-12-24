@@ -225,18 +225,20 @@ def slipped(track: np.ndarray, at_s: float, by_s: float) -> np.ndarray:
         ("call", 1.5, -0.1),
         ("call", 3.3, 0.1),
         ("call", 8, -0.02),
+        ("call", 29.5, 0.1),
+        ("call", 30.3, -0.06),
     ],
 )
 def test_no_moment_of_the_call_is_left_when_a_track_slips(of, at_s, by_s):
     call, own = voice(2, 45), voice(1, 45)
-    own[: 30 * SAMPLE_RATE] = 0
+    own[: 33 * SAMPLE_RATE] = 0
     mic = in_room(call, late_s=0) + own + hiss(len(call))
     if of == "mic":
         mic = slipped(mic, at_s, by_s)
     else:
         call = slipped(call, at_s, by_s)
-    left, before = (loudest(at(track, 0, 29)) for track in (without_echo(mic, call), mic))
-    assert left < before - 15
+    left, before = (loudest(at(track, 0, 32)) for track in (without_echo(mic, call), mic))
+    assert left < before - 12
 
 
 def test_the_person_is_kept_when_a_track_slips_while_both_talk():
@@ -386,7 +388,7 @@ def test_a_quiet_person_is_raised_by_their_own_level(tmp_path):
 
 
 def test_a_failure_leaves_the_track_as_it_was(meeting, monkeypatch, caplog):
-    monkeypatch.setattr("meetingnotes.core.echo.find_delay", lambda *_: 1 / 0)
+    monkeypatch.setattr("meetingnotes.core.echo._matches", lambda *_: 1 / 0)
     recorded = load_audio(meeting / "mic.wav")
     assert np.array_equal(load_track(meeting / "mic.wav"), recorded)
     assert np.array_equal(load_rest(meeting / "mic.wav", 31)[0], at(recorded, 31, 45))

@@ -28,7 +28,8 @@ HOP = 256
 PAD = WIN - HOP
 BLOCK_S = 30.0
 AGAIN_S = 5.0
-# Sound before a stretch that is looked at with it, so an echo from just before it is known.
+# Sound before and after a stretch that is looked at with it, so an echo from just before it is known, and a
+# slip near its end.
 LEAD_S = 1.0
 # The microphone against the computer's sound, in seconds. Bluetooth loudspeakers are late, and the clocks
 # of two devices can drift apart. Before EARLIEST_S it is the person's own voice, played back by the PC,
@@ -48,6 +49,7 @@ SAME_DELAY = 32
 CLEAR_PEAK = 10.0
 # One PIECE without an echo came to 14 at most, in 880 of them, and one in 100 was above CLEAR_PEAK. So a
 # delay counts when two in a row have it, or when it is the first or the last and as clear as this.
+# The first can also have the delay of the sound before.
 CLEAR_ALONE = 20.0
 # Slips must explain the microphone this much better than one delay, on the scale of _left. One slip after
 # 0.7 s of speech gave 0.005, and a delay that was not there less than 0.001.
@@ -115,10 +117,10 @@ def take_out(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> int 
         end = min(start + size, len(mic))
         # A short last stretch is worked out together with the sound before it, as it was recorded.
         first = max(0, min(start - lead, end - size))
-        recorded = np.concatenate([before[len(before) - (start - first) :], mic[start:end]])
-        played = _samples(call[first:end])
+        recorded = np.concatenate([before[len(before) - (start - first) :], mic[start : end + lead]])
+        played = _samples(call[first : end + lead])
         steps = find_steps(recorded, played, last)
-        before = recorded[-size:]
+        before = recorded[: end - first][-size:]
         if steps:
             found = last = steps[-1].samples
             own = _clean(recorded, played, steps)
@@ -126,7 +128,7 @@ def take_out(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> int 
             playing = _playing(played, len(own), SAMPLE_RATE)
             if _loudest(own[playing]) < NOBODY * _loudest(recorded[playing]):
                 own[playing] = 0
-            mic[start:end] = own[start - first :]
+            mic[start:end] = own[start - first : end - first]
     return found
 
 
@@ -191,8 +193,8 @@ def find_delay(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> De
 
 
 def find_steps(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> list[Step]:
-    """The delays of the call in the microphone, one after the other. None when it is not in there. last is
-    the delay in the sound before, if known."""
+    """The delays of the call in the microphone, one after the other, and no step when it is not in there.
+    last is the delay in the sound before, if known."""
     matches = list(_matches(mic, call))
     delay = _best_of_all(matches, last)
     steps = _slips(mic, call, matches, last)
@@ -213,6 +215,7 @@ def _slips(
     """Where the delay changes, and to what. The recorder sets a track to the clock again after a silence,
     or when the PC was busy, and the two then slip against each other in one moment."""
     clear: list[tuple[int, Delay]] = []
+    known = [] if last is None else [last]
     for start, match in matches:
         delay = _best(match, _earliest(last))
         if delay.peak >= CLEAR_PEAK:
@@ -223,6 +226,7 @@ def _slips(
     before = 0
     for i, (start, delay) in enumerate(clear):
         beside = [other.samples for _, other in clear[max(0, i - 1) : i] + clear[i + 1 : i + 2]]
+        beside += known if i == 0 else []
         alone = not any(_same(delay.samples, other) for other in beside)
         if alone and (delay.peak < CLEAR_ALONE or 0 < i < len(clear) - 1):
             continue
@@ -420,6 +424,7 @@ def _own_share(
     echoed = _faded(np.abs(echo) ** 2)
     remains = np.minimum(usual * around, AT_MOST * echoed)
     for slip in slips:
+        # Instead of the usual rest, not on top of it: with real loudspeakers that kept more of the person.
         remains[slip] = echoed[slip].max(axis=0, initial=0)
     share = np.maximum(1 - CLEARLY_MORE * remains / (left + 1e-12), 0)
 

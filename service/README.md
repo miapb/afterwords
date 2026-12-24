@@ -65,7 +65,7 @@ moment to the next, and it finds that moment too. People in the room stay, and n
 the others talk. A microphone that does not hear the call is used as recorded. The files themselves never
 change. Live text and the voice labels hear the microphone the same way (`load_track` and `load_rest` in
 `transcribe.py`, `read_own` in `live.py`). It takes about a minute and a half of one processor core for an
-hour of a call on loudspeakers, and while recording about a fifth of one core. `quality/echo.py` measures
+hour of a call on loudspeakers, and while recording about a quarter of one core. `quality/echo.py` measures
 how well it works.
 
 The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
