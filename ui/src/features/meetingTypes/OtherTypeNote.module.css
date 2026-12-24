@@ -1,0 +1,20 @@
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border-radius: var(--radius-row);
+  background: var(--field);
+  font-size: var(--fs-label);
+}
+
+.with {
+  color: var(--muted);
+}
+
+.error {
+  flex-basis: 100%;
+  color: var(--danger-text);
+}

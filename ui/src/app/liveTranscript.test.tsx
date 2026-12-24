@@ -5,6 +5,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
+import styles from '../features/meeting/TranscriptDrawer.module.css'
 
 let stop: (() => void) | null = null
 
@@ -49,8 +50,39 @@ describe('the transcript while recording', () => {
     if (!db.recording) throw new Error('not recording')
     db.recording.startedAt -= 10_000
     expect(await within(drawer).findByText(/servers are almost full/, undefined, WAIT)).toBeInTheDocument()
-    expect(within(drawer).getByText(/^Live, about half a minute behind/)).toBeInTheDocument()
+    expect(within(drawer).getByText(/^Live\. .* The last part is added after you stop\.$/)).toBeInTheDocument()
     expect(within(drawer).queryByText(/servers/)?.closest('li')).toHaveTextContent('others')
+  })
+
+  it('shows the newest words before their line is finished, and then only the line', async () => {
+    const { db, drawer } = await record()
+    if (!db.recording) throw new Error('not recording')
+    // The clock stands still 7.5 seconds in: the second line is half said.
+    db.recording.pausedAt = Date.now()
+    db.recording.startedAt = db.recording.pausedAt - 7500
+    const newest = await within(drawer).findByText('Two of our servers are almost full, so', undefined, WAIT)
+    expect(newest).toHaveClass(styles.newest ?? '')
+    expect(newest.closest('li')).toHaveTextContent('others')
+    expect(within(drawer).getByText(/We take the capacity first/)).not.toHaveClass(styles.newest ?? '')
+    // The words are never gone in between, while the finished line is fetched.
+    const seen: boolean[] = []
+    const watcher = new MutationObserver(() => seen.push(drawer.textContent.includes('Two of our servers')))
+    watcher.observe(drawer, { childList: true, subtree: true, characterData: true })
+    db.recording.startedAt -= 2000
+    const line = await within(drawer).findByText(/move something this week/, undefined, WAIT)
+    expect(line).not.toHaveClass(styles.newest ?? '')
+    expect(within(drawer).getAllByText(/servers/)).toHaveLength(1)
+    watcher.disconnect()
+    expect(seen).not.toContain(false)
+  })
+
+  it('says that the text comes later on a PC that is too slow for the newest words', async () => {
+    const { db, drawer } = await record()
+    if (!db.recording) throw new Error('not recording')
+    db.recording.liveSlow = true
+    db.recording.startedAt -= 7500
+    expect(await within(drawer).findByText(/^Live, about half a minute behind/, undefined, WAIT)).toBeInTheDocument()
+    expect(within(drawer).queryByText(/servers/)).not.toBeInTheDocument()
   })
 
   it('says when the PC did not keep up, and keeps what was written', async () => {

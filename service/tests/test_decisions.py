@@ -1,4 +1,6 @@
+import json
 import logging
+from pathlib import Path
 
 from fakes import FakeEngine
 from meetingnotes import decisions, store
@@ -55,6 +57,33 @@ def test_suggest_tells_a_repeat_from_a_change_and_leaves_unrelated_lines():
     assert text.title_of("x " * 100).endswith("…") and len(text.title_of("x " * 100)) == text.MAX_TITLE_CHARS
 
 
+def test_earlier_meetings_are_those_before_in_the_same_series(deps):
+    first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00", "One")
+    second = add_meeting(deps, SECOND, "2026-11-27T09:00:00+00:00", "Two")
+    outside = add_meeting(deps, FIRST, "2026-11-28T09:00:00+00:00", "Elsewhere")
+    third = add_meeting(deps, None, "2026-12-04T09:00:00+00:00", "Three")
+    later = add_meeting(deps, FIRST, "2026-12-11T09:00:00+00:00", "Four")
+    with client_for(deps) as client:
+
+        def earlier(meeting_id):
+            found = client.get(f"/meetings/{meeting_id}/earlier")
+            assert found.status_code == 200, found.text
+            return [(e["meeting_id"], e["title"], e["to_decide"]) for e in found.json()]
+
+        assert earlier(third) == []
+        series = client.post("/series", json={"name": "Customer sync"}).json()
+        for meeting_id in (first, second, third, later):
+            client.put(f"/meetings/{meeting_id}/series", json={"series_id": series["id"]})
+        assert earlier(third) == [(second, "Two", 2), (first, "One", 2)]
+        assert earlier(first) == [] and earlier(outside) == []
+
+        key = client.get(f"/meetings/{second}/decisions").json()["found"][0]["key"]
+        client.put(f"/meetings/{second}/decisions/found", json={"key": key, "outcome": "ignored"})
+        client.patch(f"/meetings/{first}", json={"archived": True})
+        assert earlier(third) == [(second, "Two", 1)]
+        assert client.get("/meetings/999/earlier").status_code == 404
+
+
 def test_series_are_made_renamed_and_removed_only_without_decisions(deps):
     meeting_id = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
     with client_for(deps) as client:
@@ -65,6 +94,7 @@ def test_series_are_made_renamed_and_removed_only_without_decisions(deps):
             "meetings": 0,
             "decisions": 0,
             "kind": "other",
+            "type_id": None,
         }
         assert client.post("/series", json={"name": "customer x"}).status_code == 409
         other = client.post("/series", json={"name": "Other"}).json()
@@ -78,11 +108,31 @@ def test_series_are_made_renamed_and_removed_only_without_decisions(deps):
         assert client.get("/series").json()[1]["meetings"] == 1
         client.post(f"/meetings/{meeting_id}/decisions", json={"kind": "agreed", "text": "Ship on Friday"})
         assert client.delete(f"/series/{series['id']}").status_code == 409
+        assert client.get("/series").json()[1]["decisions"] == 1
         assert client.delete(f"/series/{other['id']}").status_code == 204
         assert client.delete(f"/series/{other['id']}").status_code == 404
         assert (
             client.put(f"/meetings/{meeting_id}/series", json={"series_id": None}).json()["series_id"] is None
         )
+
+
+def test_deleting_a_series_with_its_log_keeps_the_meetings_and_asks_about_their_lines_again(deps):
+    meeting_id = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+    with client_for(deps) as client:
+        series = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        kept = client.post("/series", json={"name": "Board"}).json()["id"]
+        client.post(f"/series/{kept}/decisions", json={"kind": "agreed", "text": "Stays"})
+        client.put(f"/meetings/{meeting_id}/series", json={"series_id": series})
+        line = client.get(f"/meetings/{meeting_id}/decisions").json()["found"][0]
+        body = {"kind": "agreed", "text": line["text"], "candidate_key": line["key"]}
+        client.post(f"/meetings/{meeting_id}/decisions", json=body)
+
+        assert client.delete(f"/series/{series}", params={"with_decisions": True}).status_code == 204
+        assert [(s["id"], s["decisions"]) for s in client.get("/series").json()] == [(kept, 1)]
+        detail = client.get(f"/meetings/{meeting_id}").json()
+        assert detail["meeting"]["series_id"] is None and detail["summary"] is not None
+        after = client.get(f"/meetings/{meeting_id}/decisions").json()
+        assert after["recorded"] == [] and after["found"][0]["outcome"] is None
 
 
 def test_a_decision_is_agreed_changed_and_dropped_across_meetings(deps, caplog):
@@ -292,6 +342,45 @@ def test_the_log_is_exported_as_one_markdown_or_word_document(deps, tmp_path, ca
         assert client.post(f"/series/{twin}/export", json={}).status_code == 200
     logged = caplog.text
     assert "Delivery" not in logged and "Kari" not in logged and "Customer" not in logged
+
+
+def test_a_new_series_does_not_replace_the_exported_log_of_a_deleted_one(deps, tmp_path):
+    meeting_id = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
+    manifest = tmp_path / "out" / "Decision log" / ".decision-log.json"
+
+    def made(series_id, when):
+        conn = deps.connect()
+        try:
+            conn.execute("UPDATE series SET created_at = ? WHERE id = ?", (when, series_id))
+        finally:
+            conn.close()
+
+    with client_for(deps) as client:
+        client.patch("/settings", json={"export_dir": str(tmp_path / "out")})
+        old = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        made(old, "2026-11-01T09:00:00+00:00")
+        client.post(f"/series/{old}/decisions", json={"kind": "agreed", "text": "Delivery by 20 December"})
+        client.put(f"/meetings/{meeting_id}/series", json={"series_id": old})
+        path = Path(client.post(f"/series/{old}/export", json={}).json()["path"])
+        exported = path.read_bytes()
+        client.delete(f"/series/{old}", params={"with_decisions": True})
+
+        new = client.post("/series", json={"name": "Customer X"}).json()["id"]
+        assert new == old  # The id comes back, so it cannot tell the two apart.
+        made(new, "2100-01-01T09:00:00+00:00")
+        assert client.post(f"/series/{new}/export", json={}).status_code == 409
+
+        # The same with what an older version wrote down, which did not say when the series was made.
+        written = json.loads(manifest.read_text(encoding="utf-8"))
+        for entry in written["files"].values():
+            del entry["made"]
+        manifest.write_text(json.dumps(written), encoding="utf-8")
+        assert client.post(f"/series/{new}/export", json={}).status_code == 409
+        assert path.read_bytes() == exported
+
+        # A file of this series from the older version is still replaced.
+        made(new, "2026-11-01T09:00:00+00:00")
+        assert client.post(f"/series/{new}/export", json={}).status_code == 200
 
 
 def test_a_series_without_decisions_exports_a_document_that_says_so(deps, tmp_path):

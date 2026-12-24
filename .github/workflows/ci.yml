@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   # actionlint (with shellcheck) checks every workflow, so a broken release workflow shows up before
-  # a tag is pushed.
+  # a new version reaches main.
   workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -182,21 +182,7 @@ jobs:
         working-directory: e2e
       - run: npm test
         working-directory: e2e
-      # What was on the page and in the service's log, for whoever can read the log but not download the report.
-      - name: Show what failed
-        if: failure()
-        working-directory: e2e
-        run: |
-          shopt -s globstar nullglob
-          for page in out/results/**/error-context.md; do
-            echo "::group::$(basename "$(dirname "$page")")"
-            cat "$page"
-            tail -n 100 "$(dirname "$page")/app/service.log" || true
-            echo "::endgroup::"
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:
           name: e2e-report
-          path: e2e/out/report
-          retention-days: 7

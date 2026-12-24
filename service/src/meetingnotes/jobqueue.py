@@ -151,19 +151,22 @@ class JobRunner:
 
     def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> None:
         while not stop.is_set():
+            wait_s = idle_seconds
             try:
                 worked = self.run_next()
                 if not worked:
                     # Audio comes due while the queue is empty too, not only in a job's cleanup step.
                     cleanup(self.ctx, 0, lambda p: None)
                     worked = self._transcribe_live()
+                if self._is_recording():
+                    wait_s = min(wait_s, self._live.rest_s())
             except Exception as exc:
                 # A database error outside a step; wait and try again rather than end the worker.
                 log.error("worker loop error: %s", type(exc).__name__)
                 worked = False
             if not worked:
                 self.check_priority()
-                stop.wait(idle_seconds)
+                stop.wait(wait_s)
 
     def _transcribe_live(self) -> bool:
         if not self._is_recording():
@@ -367,9 +370,15 @@ def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
 
 
 def redo_summary(
-    conn: sqlite3.Connection, meeting_id: int, engine: str | None = None, *, settings: Settings | None = None
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    engine: str | None = None,
+    *,
+    type_id: int | None = None,
+    settings: Settings | None = None,
 ) -> Job:
-    """Queue a job that runs from the summarize step; earlier summaries stay as versions.
+    """Queue a job that runs from the summarize step; earlier summaries stay as versions. A type given
+    becomes the meeting's.
 
     Only after processing finished, or after a failed redo (the earlier summary is still there). A
     failed first run is retried instead, so a redo cannot hide it.
@@ -384,7 +393,8 @@ def redo_summary(
         job = store.enqueue_job(
             conn, meeting_id, step="summarize", engine=engine, kind="redo", destination=destination
         )
-        store.update_meeting(conn, meeting_id, status="queued")
+        chosen = {} if type_id is None else {"type_id": type_id}
+        store.update_meeting(conn, meeting_id, status="queued", **chosen)
     return job
 
 

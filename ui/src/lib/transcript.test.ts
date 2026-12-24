@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { paragraphs, type Line } from './transcript'
+import type { StateSnapshot } from '../api/types'
+import { liveNote, paragraphs, withNewest, type Line } from './transcript'
 
 const line = (id: number, start: number, end: number, speaker: string | null, text = 'words here'): Line => ({
   id,
@@ -39,5 +40,30 @@ describe('paragraphs', () => {
 
   it('gives nothing for no lines', () => {
     expect(paragraphs([])).toEqual([])
+  })
+})
+
+describe('withNewest', () => {
+  it('puts the newest words where they were said, marked, without ids of the transcript', () => {
+    const lines = [line(1, 0, 1000, 'me'), line(2, 5000, 6000, 'me')]
+    const said = { start_ms: 3000, end_ms: 4000, speaker: 'others', text: 'and then' }
+    const result = withNewest(lines, [said, { ...said, start_ms: 7000 }])
+    expect(result.map((l) => [l.id, l.start_ms, l.newest ?? false])).toEqual([
+      [1, 0, false],
+      [-1, 3000, true],
+      [2, 5000, false],
+      [-2, 7000, true],
+    ])
+  })
+})
+
+describe('liveNote', () => {
+  it('explains the grey words wherever there are some', () => {
+    const newest = [{ start_ms: 0, end_ms: 900, text: 'said', track: 'mic', speaker: 'me' }] as const
+    const note = (keepsUp: boolean, words: readonly unknown[]) =>
+      liveNote({ live_transcript: 'on', live_keeps_up: keepsUp, live_newest: words } as StateSnapshot['recording'])
+    expect(note(true, newest)).toMatch(/^Live\. The grey words/)
+    expect(note(false, newest)).toMatch(/half a minute behind\. Grey words can still change/)
+    expect(note(false, [])).not.toMatch(/grey/i)
   })
 })

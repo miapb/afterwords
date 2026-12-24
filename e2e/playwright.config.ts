@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { INSTALLED } from './rig/paths.ts'
 
 const ci = Boolean(process.env.CI)
 
@@ -8,14 +9,34 @@ export default defineConfig({
   forbidOnly: ci,
   // A test that only passes the second time is a fault in the app or in the test, so it is not hidden.
   retries: 0,
+  // Windows has one AfterWords and one sound card.
+  workers: INSTALLED ? 1 : undefined,
   reporter: [['list'], ['html', { outputFolder: 'out/report', open: 'never' }]],
+  expect: { timeout: 10_000 },
   projects: [
+    { name: 'invented meetings', testDir: 'tests/setup', testMatch: 'meetings.setup.ts' },
+    { name: 'models', testDir: 'tests/setup', testMatch: 'models.setup.ts' },
     {
       name: 'click-through',
       testDir: 'tests/click-through',
+      dependencies: ['invented meetings'],
       fullyParallel: true,
-      timeout: 60_000,
-      expect: { timeout: 10_000 },
+      timeout: INSTALLED ? 180_000 : 60_000,
     },
+    {
+      // Real time and the real speech model, so one at a time.
+      name: 'recordings',
+      testDir: 'tests/recordings',
+      dependencies: ['models'],
+      workers: 1,
+      timeout: 8 * 60_000,
+    },
+    ...(INSTALLED
+      ? [
+          { name: 'installed', testDir: 'tests/installed', dependencies: ['invented meetings', 'models'], timeout: 8 * 60_000 },
+          { name: 'update', testDir: 'tests/update', timeout: 12 * 60_000 },
+          { name: 'release', testDir: 'tests/release', timeout: 12 * 60_000 },
+        ]
+      : []),
   ],
 })

@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
+import type { RecordAs } from '../api/types'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
 import { DecisionLogPage } from '../features/decisions/DecisionLogPage'
@@ -269,11 +270,11 @@ export function App() {
   // As New recording itself: only with the service in touch, a microphone, and nothing recording.
   const canRecord =
     recorderShown && live.link === 'fresh' && micAvailable !== false && !startRecorder.isPending && !(recording?.active === true && recording.state !== 'stopped')
-  const startRecording = () => {
+  const startRecording = (how?: RecordAs) => {
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
-    // No questions first: title, engine and speaker labels can all be changed on the meeting.
-    startRecorder.mutate(undefined, { onSuccess: (status) => status.meeting_id != null && openMeeting(status.meeting_id) })
+    // No questions first: title, type, engine and speaker labels can all be changed on the meeting.
+    startRecorder.mutate(how, { onSuccess: (status) => status.meeting_id != null && openMeeting(status.meeting_id) })
   }
   const startImport = () => {
     if (sidebarOpen) sidebarTrigger.current?.focus()
@@ -342,7 +343,7 @@ export function App() {
               leaving={leaving}
               onClose={() => setSidebarOpen(false)}
               onFold={sidebarOverlay || inBar ? null : () => fold(true, SIDEBAR_SHOW_ID)}
-              onRecord={canRecord ? startRecording : null}
+              onRecord={canRecord ? () => startRecording() : null}
               onImport={startImport}
               recordButton={menuAway ? null : recordButton('side')}
               handle={
@@ -441,7 +442,7 @@ export function App() {
                   setupNote={setupNote}
                   setupFocus={setupFocus}
                   onSetupFocused={setupFocused}
-                  onRecord={canRecord ? startRecording : null}
+                  onRecord={canRecord ? () => startRecording() : null}
                   onImport={startImport}
                   searching={searching}
                   notice={notice}
@@ -507,7 +508,7 @@ export function App() {
                 focusLine={lineFocus?.line ?? null}
                 searchPhrases={searching ? searchPhrases : []}
                 liveJob={liveJobs.get(selectedId)}
-                live={live.snapshot?.recording.live_transcript}
+                snapshot={live.snapshot}
                 overlay={drawerOverlay}
                 leaving={leavingPanel === 'transcript'}
                 onClose={leavingPanel === 'transcript' ? nothing : () => setDrawerOpen(false)}

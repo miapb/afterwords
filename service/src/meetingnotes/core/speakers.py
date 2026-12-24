@@ -2,7 +2,10 @@
 
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
+from itertools import groupby
 
+from meetingnotes.core.word_times import Word, cut, words_of
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 from meetingnotes.ports import SpeakerTurn
 
@@ -11,6 +14,10 @@ MIN_TURN_MS = 300
 # A segment that no turn overlaps takes the nearest turn within this distance, else no speaker.
 MAX_GAP_MS = 1000
 SPEAKER_PREFIX = "Speaker "
+# A line is cut where another voice says at least this much. With less, the turns, which are not exact to
+# the word, would cut good lines.
+MIN_CUT_WORDS = 3
+MIN_CUT_MS = 500
 # The model leaves fragments of a voice as speakers of their own: a found speaker who said less
 # than MIN_SPEAKER_MS in total, and less than MINOR_SHARE of what the longest one said, is not told apart.
 MIN_SPEAKER_MS = 30_000
@@ -21,7 +28,7 @@ ECHO_SHARE = 0.7
 
 
 def assign_speakers(
-    segments: Sequence[Segment],
+    segments: Sequence[Segment | Word],
     turns: Sequence[SpeakerTurn],
     *,
     min_turn_ms: int = MIN_TURN_MS,
@@ -29,16 +36,68 @@ def assign_speakers(
 ) -> list[str | None]:
     """The turn label for each segment: the speaker with the most overlap in total.
 
-    A segment that spans two speakers goes to the one who spoke most of it; text cannot be split
-    without word times.
+    A segment that spans two speakers goes to the one who spoke most of it: see cut_at_voices.
     """
     usable = [t for t in turns if t.end_ms > t.start_ms]
     long_turns = [t for t in usable if t.end_ms - t.start_ms >= min_turn_ms]
     return [_speaker_for(s, long_turns, usable, max_gap_ms) for s in segments]
 
 
+def cut_at_voices(segments: Sequence[Segment], turns: Sequence[SpeakerTurn]) -> list[Segment]:
+    """The segments, with those in which the voice changes cut there. The pieces keep the id of their
+    segment. One without word times stays whole."""
+    pieces: list[Segment] = []
+    for segment in segments:
+        near = [
+            t
+            for t in turns
+            if t.start_ms < segment.end_ms + MAX_GAP_MS and t.end_ms > segment.start_ms - MAX_GAP_MS
+        ]
+        words = words_of(segment) if len({t.label for t in near}) > 1 else []
+        pieces += cut(segment, _voice_changes(segment, words, near)) if words else [segment]
+    return pieces
+
+
+def labelled(
+    segments: Sequence[Segment], pieces: Sequence[Segment], labels: Sequence[str]
+) -> list[list[Segment]]:
+    """Each segment with its label, in as few pieces as the labels of its pieces from cut_at_voices need:
+    one, unless two voices in it got labels of their own."""
+    lines: list[list[Segment]] = []
+    of_piece = zip(pieces, labels, strict=True)
+    for segment, (_, own) in zip(segments, groupby(of_piece, key=lambda item: item[0].id), strict=True):
+        starts: list[int] = []
+        names: list[str] = []
+        said = 0
+        for piece, label in own:
+            if not names or names[-1] != label:
+                starts.append(said)
+                names.append(label)
+            said += len(words_of(piece))
+        parts = cut(segment, starts[1:]) if len(names) > 1 else [segment]
+        lines.append([replace(part, speaker=name) for part, name in zip(parts, names, strict=True)])
+    return lines
+
+
+def _voice_changes(segment: Segment, words: list[Word], turns: list[SpeakerTurn]) -> list[int]:
+    """The words from which on somebody else talks."""
+    main, *heard = assign_speakers([segment, *words], turns)
+    own = [t for t in turns if t.label == main]
+    for i, word in enumerate(words):
+        # The line's own voice goes on, so the other one only talks at the same time: "yes", "mm".
+        meanwhile = sum(max(0, min(word.end_ms, t.end_ms) - max(word.start_ms, t.start_ms)) for t in own)
+        if heard[i] is None or 2 * meanwhile > word.end_ms - word.start_ms:
+            heard[i] = main
+    voices: list[str | None] = []
+    for voice, run in groupby(range(len(words)), key=heard.__getitem__):
+        said = list(run)
+        long = words[said[-1]].end_ms - words[said[0]].start_ms >= MIN_CUT_MS
+        voices += [voice if long and len(said) >= MIN_CUT_WORDS else main] * len(said)
+    return [i for i in range(1, len(voices)) if voices[i] != voices[i - 1]]
+
+
 def _speaker_for(
-    segment: Segment, long_turns: list[SpeakerTurn], turns: list[SpeakerTurn], max_gap_ms: int
+    segment: Segment | Word, long_turns: list[SpeakerTurn], turns: list[SpeakerTurn], max_gap_ms: int
 ) -> str | None:
     for candidates in (long_turns, turns):
         label = _largest_overlap(segment, candidates)
@@ -47,7 +106,7 @@ def _speaker_for(
     return _nearest(segment, turns, max_gap_ms)
 
 
-def _largest_overlap(segment: Segment, turns: list[SpeakerTurn]) -> str | None:
+def _largest_overlap(segment: Segment | Word, turns: list[SpeakerTurn]) -> str | None:
     total: dict[str, int] = defaultdict(int)
     first: dict[str, int] = {}
     for turn in turns:
@@ -61,7 +120,7 @@ def _largest_overlap(segment: Segment, turns: list[SpeakerTurn]) -> str | None:
     return max(total, key=lambda label: (total[label], -first[label]))
 
 
-def _nearest(segment: Segment, turns: list[SpeakerTurn], max_gap_ms: int) -> str | None:
+def _nearest(segment: Segment | Word, turns: list[SpeakerTurn], max_gap_ms: int) -> str | None:
     best: tuple[int, int, str] | None = None
     for turn in turns:
         gap = max(turn.start_ms - segment.end_ms, segment.start_ms - turn.end_ms, 0)

@@ -420,6 +420,15 @@ describe('the steps and the models of a service', () => {
     await waitFor(() => expect(db.engines.openai).toMatchObject({ baseUrl: 'https://llm.example.test/v1', name: '' }))
   })
 
+  it('does not carry the context size of a hosted service over to a program on this PC', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.openai.contextTokens = 200_000
+    const section = await card('llm.example.test')
+    await user.click(within(section).getByRole('button', { name: /^LM Studio/ }))
+    const local = await screen.findByRole('region', { name: 'LM Studio' }, WAIT)
+    await waitFor(() => expect(within(local).getByLabelText('Context size (tokens)')).toHaveValue('32768'))
+  })
+
   it('looks for Ollama again on request', async () => {
     const { db, user } = renderApp('firstrun', '#/')
     await user.click(await screen.findByRole('radio', { name: 'Ollama on this PC' }, WAIT))

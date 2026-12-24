@@ -160,7 +160,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 30
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 33
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     first, second = store.get_meeting(conn, 1), store.get_meeting(conn, 2)
@@ -443,6 +443,7 @@ def test_a_meeting_without_a_recording_behaves_in_every_route(cdeps, tmp_path):
             "segments": [],
             "text": "",
             "speakers": [],
+            "revision": client.get("/events/state").json()["revision"],
         }
         assert client.get("/events/state").json()["jobs"] == []
         assert client.get(f"/meetings/{meeting_id}/summary").status_code == 404

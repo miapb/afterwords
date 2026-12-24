@@ -59,6 +59,7 @@
             <li><a href="#before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</a></li>
             <li><a href="#record-a-meeting">Record a meeting</a></li>
             <li><a href="#read-a-meeting">Read a meeting</a></li>
+            <li><a href="#meeting-types">Meeting types</a></li>
             <li><a href="#compare-notes-with-others">Compare notes with others</a></li>
             <li><a href="#action-items">Action items</a></li>
             <li><a href="#decision-log">Decision log</a></li>
@@ -81,7 +82,7 @@ once a series is a standup. The button beside New meeting hides the menu.</li>
 <li><strong>Front page</strong>: shown when no meeting is open. It has your latest meeting, earlier meetings,
 decisions to go through and your open action items.</li>
 <li><strong>Meeting page</strong>: one meeting, with tabs for its summary, action items, combined summary and
-decisions. Under the title are its tags, its series and who took part.</li>
+decisions. Under the title are its tags, its series, its type and who took part.</li>
 </ul>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meetings and open action items"/></picture>
 <h2 id="before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</h2>
@@ -135,9 +136,11 @@ a model that suits. <strong>Another service</strong> takes the address of any se
 <strong>LM Studio</strong> runs on your own PC and needs no key.</p>
 <p><strong>Ollama on this PC</strong> (free, and the text never leaves the PC, but slower and it needs a strong PC):</p>
 <ol>
-<li>Install Ollama from <a href="https://ollama.com/download/windows">ollama.com</a> and open it.</li>
-<li>In Ollama, choose the model <code>qwen3:14b</code> in the list next to the message field and send it any
-message. That downloads the model, about 9 GB. In a terminal, <code>ollama pull qwen3:14b</code> does the same.</li>
+<li>Install Ollama from its download page for <a href="https://ollama.com/download/windows">Windows</a> or
+<a href="https://ollama.com/download/linux">Linux</a>. On Windows, open it.</li>
+<li>Download the model <code>qwen3:14b</code>, about 9 GB. On Windows, choose it in Ollama in the list next to the
+message field and send it any message. On Linux, run <code>ollama pull qwen3:14b</code> in a terminal, which works
+on Windows too.</li>
 <li>In AfterWords, choose <strong>Ollama on this PC</strong>, then <strong>Check again</strong>, and pick the model.</li>
 </ol>
 <p><strong>The model</strong> is chosen from a list of what the service offers: click the field, or type to search.
@@ -147,15 +150,18 @@ to wait for it.</p>
 <h2 id="record-a-meeting">Record a meeting</h2>
 <ol>
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
-the window. <strong>New meeting</strong>, then <strong>Record now</strong> does the same.
+the window. <strong>New meeting</strong>, then <strong>Record now</strong> does the same. The arrow beside New recording starts
+the next meeting of a series, or a meeting of one type, see &quot;Meeting types&quot; below.
 Tell the others that you record: Settings &gt; Recording has a sentence to copy into the invitation
 or the chat, and so does <strong>Copy recording notice</strong> in a recorded meeting&#x27;s … menu.</li>
 <li>Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
 to keep a picture with them.</li>
-<li>Read along in the transcript panel if you want. The text comes about half a minute behind, written on
-your PC. A PC that cannot keep up stops trying and writes the rest after the meeting. To save power,
-or if your calls stutter, turn off <strong>Transcribe while recording</strong> in Settings &gt; Transcription. Until
-the speech model is on your PC there is no live text, so download it during the setup.</li>
+<li>Read along in the transcript panel if you want. The words show up a few seconds after they are said,
+written on your PC. The newest ones are grey, as they can still change. On a PC without fast graphics
+the text comes about half a minute behind instead, and a PC that cannot keep up stops trying and writes
+the rest after the meeting. To save power, or if your calls stutter, turn off <strong>Transcribe while
+recording</strong> in Settings &gt; Transcription. Until the speech model is on your PC there is no live text, so
+download it during the setup.</li>
 <li>Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
 summary. The status line shows which step it is on. A recording you have not named gets a title
 from its summary; click the title to change it.</li>
@@ -172,18 +178,36 @@ where you want it.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/recording-dark.webp"/><img src="images/guide/recording-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting being recorded, with the recording bar at the bottom"/></picture>
 <h2 id="read-a-meeting">Read a meeting</h2>
 <table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Code</td><td>Off until you turn it on, see &quot;Code insights&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
-<p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another engine. The summary
-template is edited in Settings &gt; Templates; a change applies to the next summary.</p>
+<p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another type and engine.</p>
 <p>Beside the date is what the summary cost, for example &quot;About $0.08&quot;. Click it to see the tokens and the
 model. Settings &gt; <strong>Usage and cost</strong> has the totals for this month, last month, this year and in all.
 &quot;About&quot; means an estimate from the service&#x27;s public prices, before tax; the service&#x27;s own bill is what
 you pay. For a service whose price AfterWords does not know, you see the tokens only.</p>
+<p><strong>Since last time</strong> shows above the tabs when the meeting is in a series and its earlier meetings left
+something: action items that are still open, to tick there, and decisions to go through. It is open while
+you record, and folded when you open a meeting that has a summary. Nothing is sent to an engine for it.</p>
 <p><strong>Participants</strong> under the title shows who took part. Open it to give each speaker a name; a speaker
 still called &quot;Speaker 1&quot; shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
 summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/meeting-dark.webp"/><img src="images/guide/meeting-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting with its summary and the transcript beside it"/></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/notes-pictures-dark.webp"/><img src="images/guide/notes-pictures-light.webp" width="2560" height="1600" loading="lazy" alt="Your notes beside the summary, with two pasted pictures"/></picture>
+<h2 id="meeting-types">Meeting types</h2>
+<p>The type of a meeting decides the sections of its summary. There are six to start with: General, Standup,
+1-1, Retro, Project status and Customer meeting. All of them keep the decisions and the action items, so
+those tabs work for every type.</p>
+<ul>
+<li><strong>Before the meeting</strong>: the arrow beside <strong>New recording</strong> has your series and the types. A meeting
+recorded in a series gets the type of the series.</li>
+<li><strong>Afterwards</strong>: change <strong>Type</strong> under the meeting&#x27;s title. When the summary was written as another type,
+a line above it offers to write it again. That sends the transcript to your summary engine once more.</li>
+<li><strong>For a series</strong>: choose its type when you make it, or later in Settings &gt; <strong>Series</strong>. It counts for
+meetings to come; meetings that already have a summary keep theirs.</li>
+<li><strong>Your own types</strong>: Settings &gt; <strong>Meeting types</strong> &gt; <strong>New type</strong> starts with a copy of the instructions
+you are looking at. Keep the headings &quot;Decisions&quot; and &quot;Action items&quot; in them, since the tabs read those.
+You can change the built-in types too, and set them back to the default.</li>
+</ul>
+<p>A meeting without a type is General.</p>
 <h2 id="compare-notes-with-others">Compare notes with others</h2>
 <ol>
 <li>Open the meeting&#x27;s <strong>Combined summary</strong> tab, choose <strong>Add notes</strong> and paste the notes someone else
@@ -223,9 +247,11 @@ the line out of the log. The bin on a decision deletes the whole decision with i
 in the print dialog for a PDF). The file holds only the decisions, their dates and the series name,
 plus who decided if you choose that. Your choices are remembered. It never holds anything from a transcript.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/decision-log-dark.webp"/><img src="images/guide/decision-log-light.webp" width="2560" height="1600" loading="lazy" alt="The decision log of a meeting series"/></picture>
+<p>To rename or delete a series, open Settings &gt; <strong>Series</strong>. Its meetings are kept, but its decision log is
+deleted with it, so export the log first if you want to keep it.</p>
 <h2 id="standup-log">Standup log</h2>
-<p>Make a series a standup in the <strong>Series</strong> menu (a new series with &quot;standup&quot; or &quot;daily&quot; in its name
-is ticked for you). Its meetings get a <strong>Standup</strong> tab with each person&#x27;s done, next and blockers.
+<p>A series of the type <strong>Standup</strong> has a standup log. Choose the type when you make the series (one with
+&quot;standup&quot; or &quot;daily&quot; in its name gets it by itself), or in Settings &gt; <strong>Series</strong>. Its meetings get a <strong>Standup</strong> tab with each person&#x27;s done, next and blockers.
 They go into the <strong>Standup log</strong> in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose <strong>Update the log</strong>. The log shows the series
 day by day, with the plans and blockers that keep coming back.</p>

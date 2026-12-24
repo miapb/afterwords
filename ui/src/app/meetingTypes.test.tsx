@@ -1,0 +1,113 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { resetClient } from '../api/client'
+import type { Scenario } from '../mocks/data'
+import { createMockServer } from '../mocks/node'
+import { App } from './App'
+import { Providers } from './Providers'
+import { createQueryClient } from './queryClient'
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  window.location.hash = ''
+  localStorage.clear()
+})
+
+function renderApp(hash: string, scenario: Scenario = 'default') {
+  const { server, db } = createMockServer(scenario)
+  server.listen({ onUnhandledFrame: 'error' })
+  resetClient()
+  window.location.hash = hash
+  const client = createQueryClient()
+  const view = render(
+    <Providers client={client}>
+      <App />
+    </Providers>,
+  )
+  stop = () => {
+    view.unmount()
+    client.clear()
+    server.close()
+  }
+  return { db, user: userEvent.setup() }
+}
+
+const typeId = (db: ReturnType<typeof renderApp>['db'], label: string) => db.templates.find((t) => t.label === label)?.id
+
+describe('meeting types', () => {
+  it('records as a type, or as the next meeting of a series, which brings its type', async () => {
+    const { db, user } = renderApp('#/', 'standup')
+    await user.click(await screen.findByRole('button', { name: 'Choose a type or series to record' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Retro' }))
+    expect(await screen.findByRole('button', { name: 'Type: Retro' })).toBeInTheDocument()
+    expect(db.meetings.at(-1)).toMatchObject({ status: 'recording', type_id: typeId(db, 'Retro'), series_id: null })
+  })
+
+  it('records the next meeting of a series', async () => {
+    const { db, user } = renderApp('#/', 'standup')
+    await user.click(await screen.findByRole('button', { name: 'Choose a type or series to record' }))
+    await user.click(await screen.findByRole('menuitem', { name: /^Team standup/ }))
+    expect(await screen.findByRole('button', { name: 'Type: Standup' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Series: Team standup' })).toBeInTheDocument()
+    expect(db.meetings.at(-1)).toMatchObject({ type_id: null, series_id: 90 })
+  })
+
+  it('offers to redo a summary written as another type', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: 'Type: General' }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'Customer meeting' }))
+    const redo = await screen.findByRole('button', { name: 'Redo as Customer meeting' })
+    expect(screen.getByText('This summary was written as General.')).toBeInTheDocument()
+    await user.click(redo)
+    await waitFor(() => expect(db.jobs.at(-1)).toMatchObject({ kind: 'redo', meeting_id: 1 }))
+    await waitFor(() => expect(screen.queryByText('This summary was written as General.')).not.toBeInTheDocument())
+  })
+
+  it('lets the series remember the type of a meeting', async () => {
+    const { db, user } = renderApp('#/meetings/1', 'standup')
+    await user.click(await screen.findByRole('button', { name: 'Type: General' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Use General for Team standup from now on/ }))
+    await waitFor(() => expect(db.series[0]).toMatchObject({ type_id: 1, kind: 'other' }))
+  })
+
+  it('picks another type in the redo form', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    await screen.findByRole('button', { name: 'Type: General' })
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Redo summary' }))
+    const form = await screen.findByRole('dialog', { name: 'Redo the summary' })
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Meeting type' }), 'Retro')
+    await user.click(within(form).getByRole('button', { name: 'Redo' }))
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.type_id).toBe(typeId(db, 'Retro')))
+  })
+
+  it('adds, renames and deletes a type of your own', async () => {
+    const { db, user } = renderApp('#/settings/types')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Meeting type' }), 'Retro')
+    expect(screen.queryByRole('button', { name: /^Delete the type/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'New type' }))
+    const name = screen.getByRole('textbox', { name: 'Name of the new type' })
+    await user.type(name, 'retro{Enter}')
+    expect(await screen.findByText(/a meeting type with that name exists already/i)).toBeInTheDocument()
+    await user.clear(name)
+    await user.type(name, 'Board{Enter}')
+    const field = await screen.findByRole('textbox', { name: 'Name' })
+    expect(db.templates.at(-1)).toMatchObject({ label: 'Board', own: true, prompt: db.templates.find((t) => t.label === 'Retro')?.prompt })
+
+    await user.clear(field)
+    await user.type(field, 'Board meeting{Enter}')
+    await waitFor(() => expect(db.templates.at(-1)?.label).toBe('Board meeting'))
+    const text = screen.getByRole('textbox', { name: /^Instructions/ })
+    await user.clear(text)
+    await user.type(text, 'Only the decisions, please.')
+    expect(screen.getByText(/There is no section called Action items here/)).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: 'Delete the type Board meeting' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete type' }))
+    await waitFor(() => expect(db.templates.some((t) => t.own)).toBe(false))
+    expect(await screen.findByRole('combobox', { name: 'Meeting type' })).toHaveDisplayValue('General')
+  })
+})

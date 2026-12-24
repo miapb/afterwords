@@ -35,7 +35,7 @@ from meetingnotes.diarize_sherpa import (
 from meetingnotes.modelfiles import ModelFile
 from meetingnotes.ports import Diarizer, Progress, SpeakerTurn
 from meetingnotes.speakers import SpeakersUnavailableError, not_installed
-from meetingnotes.transcribe import SAMPLE_RATE, is_silent, load_audio
+from meetingnotes.transcribe import SAMPLE_RATE, is_silent, load_track
 
 log = logging.getLogger(__name__)
 
@@ -123,7 +123,7 @@ class NemotronDiarizer:
     def _find(
         self, audio_path: Path, speakers: int | None, report: Progress, share: float
     ) -> list[SpeakerTurn]:
-        audio = load_audio(audio_path)
+        audio = load_track(audio_path)
         if is_silent(audio):
             return []
         self._get_files(report)

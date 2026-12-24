@@ -43,7 +43,8 @@ with the package and run by OpenVINO on the CPU) finds the speech first and only
 so silent stretches give no invented text. The first load compiles the model for the device; the compiled
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
-of audio each), so a long talk without pauses still counts up.
+of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
+which speaker labels use; a model or device that cannot goes on without, and the log says so.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -55,6 +56,15 @@ the model's 448-token window with the text. The first 150 tokens are kept: about
 40 to 50 product names or acronyms, 25 Norwegian compound words or ids. A word list can make the model
 repeat a listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
+
+On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
+voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
+it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
+subtracts that. People in the room stay, and nearly all they say while the others talk. A microphone that
+does not hear the call is used as recorded. The files themselves never change. Live text and the voice
+labels hear the microphone the same way (`load_track` and `load_rest` in `transcribe.py`, `read_own` in
+`live.py`). It takes about a minute of one processor core for an hour of a call on loudspeakers, and
+while recording about a fifth of one core. `quality/echo.py` measures how well it works.
 
 The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
 ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
@@ -75,7 +85,20 @@ quiet, and not just a microphone nobody has spoken into. The lines go into `segm
 transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
 while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
 times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
-says which of these it is. Measured on the processor of GitHub's 4-core Windows machines, with 4 minutes
+says which of these it is.
+
+What was said after the last finished line is written again every 2 seconds while somebody speaks, with the
+same model: the newest words. They go into `live_newest`, never into `segments`, so the transcript, search,
+summaries and exports do not have them, and a trigger deletes them when the recording ends. The state
+snapshot carries them as `recording.live_newest`, as they change too often for its `revision`. Before the
+language is known, and for a quiet microphone in its first 2 minutes, the lines are newest words too; a
+quiet microphone is raised for that only where the PC itself played nothing, or it could hear the others.
+The model works on them for a third of the time at most. After two passes in a row that took more than 2
+seconds they wait for a minute, then 2, 4 and so on (`recording.live_keeps_up` is false), and only whole
+stretches are written, as without them. Those of a quiet microphone, or from before the language is known,
+still go on the screen meanwhile, after the lines for the transcript.
+
+Measured without the newest words on the processor of GitHub's 4-core Windows machines, with 4 minutes
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
 most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
 11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
@@ -113,11 +136,17 @@ fails). Most of the size is one file, the 645 MB encoder.
 Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
 transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
 "me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
-and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me".
+and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me"
+(the call is taken out of that track first, see Transcription, so this is for what is left of it).
 `room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
 out. With labelling off, the microphone is "me" and the computer audio "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
+
+The speech model sometimes puts two people in one line, mostly when it writes no full stops. Such a line is
+cut where the voice changes, if the other voice says at least 3 words that take half a second while the first
+one is silent (`cut_at_voices` in `core/speakers.py`). A short "yes" stays in the line of the one who talks. Lines from
+before the app kept the time of each word are not cut: they go to the one who says most of them.
 
 Labelling needs no account. It runs
 [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) with OpenVINO on
@@ -183,8 +212,8 @@ When it runs:
   shown on it (`labels_state`, `labels_reason`).
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
   `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
-  own job (`kind: "label"`): it labels the lines in place (their ids and the search index stay as
-  they are) and writes a new summary version only when asked. Once the audio is deleted, labels
+  own job (`kind: "label"`): it labels the lines in place (a line keeps its id, and one that is cut
+  keeps it for its first piece) and writes a new summary version only when asked. Once the audio is deleted, labels
   can no longer be added. A failed label job leaves the meeting `done`; `retry` runs it again.
 - Labelling again keeps renames: a voice that said most of what an earlier "Speaker N" said keeps
   that label and so its name, even when the model numbers the voices differently. A voice that is
@@ -193,7 +222,7 @@ When it runs:
   speakers are lost; the summary stays).
 
 Expect labelling to add CPU time and to make mistakes when people talk over each other; a line where
-two people speak goes to the one who spoke most of it.
+two people speak at the same time goes to the one who spoke most of it.
 
 `scripts/speakers_open_check.py` checks the labelling on any 16 kHz mono WAV files: it
 downloads the models the way the app does and prints, per file, the speakers and segments found and
@@ -278,8 +307,8 @@ The running service does not serve the schema.
 | Area | Routes |
 | --- | --- |
 | Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
-| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC or OGG file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
-| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC or OGG file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
+| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
@@ -289,13 +318,13 @@ The running service does not serve the schema.
 | Speakers | `GET /speakers` (whether labelling can run and why not, and `download_bytes` still to fetch; this PC only, no network) |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Spaces | `GET /spaces` (each with its `key`, `name`, own `export_dir`, the `folder` its exports go to, `is_default` and how many meetings and linked repos it holds), `POST /spaces` (`name`, up to 40 characters; 201; 409 when the name is taken, in any letter case, or there are 20 spaces), `PATCH /spaces/{key}` (`name`, `export_dir`; an empty folder goes back to a folder named after the space; 409 when the name is taken or the folder is, holds or sits in a linked repo folder), `DELETE /spaces/{key}?move_to=` (204; its meetings and linked repos move to `move_to` first, which also becomes the default when the removed space was; 409 when `move_to` is the same space or does not exist). A space's key never changes, and is what `space` means everywhere else. A `space` that does not exist is refused with 409 and a sentence |
-| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days, or when the export folder, the Logseq folder or the Obsidian vault is, holds or sits in a linked repo folder); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
+| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days, or when the export folder, the Logseq folder or the Obsidian vault is, holds or sits in a linked repo folder); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/word`, `POST /meetings/{id}/export/obsidian`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /meetings/{id}/export/logseq-db` (body: `parts`; a Logseq database graph, see below; 409 also when another graph is open in Logseq), `POST /export/batch` (`target` `file` or `logseq`, `space` a space's key or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
 | Code insights | `GET /meetings/{id}/code-insights` (the versions, newest first, each waiting one with its `job_state`; `has_strong_matches`, `threshold`, whether a new run can start now and why not, and where its text would go; reads no file, no network), `POST /meetings/{id}/code-insights` (optional `engine`; 202 with the version and its job, `kind: "code_insights"`; 409 with the reason, also when no match is strong enough), `POST /meetings/{id}/code-insights/{iid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/code-insights/{iid}` (204; 409 while it is being written). See Code insights |
 | Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, the copies the app made by itself, and `damaged`: the database was found damaged while the service ran), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder, the export and Logseq folders or the Obsidian vault), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
 | Restore | `GET /restore` (what can be restored, newest first, from `folder` or the chosen backup folder; a running restore with its `phase` and `progress`; the last one with its `undo_id`; the last failure), `POST /restore` (`id`, `folder`; 202; prepares it in the background: poll `GET /restore` until `phase` is `ready`, then start the service again; 409 with a sentence during a recording, a backup or another restore, or without enough space), `DELETE /restore` (stops it, also when it is ready), `POST /restore/empty` (only in recovery: start without meetings). See Backup and restore |
-| Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` (`save_problem` is `disk_full` or `other` while the audio cannot be saved; the recorder keeps trying, and the gap becomes silence; `low_space_min` is set when less than 3 hours of recording fitted on the disk at the start: about how many minutes, never a reason to refuse); `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
+| Recording | `POST /recording/start` (title, space, engine, label_speakers, type_id, series_id, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` (`save_problem` is `disk_full` or `other` while the audio cannot be saved; the recorder keeps trying, and the gap becomes silence; `low_space_min` is set when less than 3 hours of recording fitted on the disk at the start: about how many minutes, never a reason to refuse); `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
@@ -322,7 +351,9 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, restarted with a growing pause if it dies (at most 5 times in a
-row), and stops by itself when the API's process is gone. `GET /health` shows whether it runs.
+row), and stops by itself when the API's process is gone. If it died because the processor refused an
+instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
+API ends. `GET /health` shows whether it runs.
 
 ## Search
 
@@ -575,7 +606,9 @@ deleting the meeting deletes its questions. At most 200 per meeting.
 ## Decision log
 
 A meeting can belong to a meeting series (`PUT /meetings/{id}/series`; `GET`, `POST /series`,
-`PATCH`, `DELETE /series/{id}`, where a series with decisions is not removed). Each series has a log of
+`PATCH`, `DELETE /series/{id}`, where a series with decisions is only removed, log and
+all, with `with_decisions=true`; `PUT /series/{id}/type` for the meeting type of its coming meetings,
+where the Standup type makes it a standup series). Each series has a log of
 decisions, numbered per series (D-1, D-2), and each decision has versions: agreed, changed or dropped,
 with the text, the day of the meeting it came from and optionally the person
 (`GET /series/{id}/decisions`). A decision's status is the kind of its newest version.
@@ -590,7 +623,8 @@ this PC only sees decisions whose every version came from a meeting that an engi
 already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
 words decide as before. A meeting put in a series after its summary gets the word matching until its
 summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
-lists the newest meetings with lines nobody answered. `POST /series/{id}/decisions` adds a decision by
+lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
+before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
 the next version of one in the same series),
 `PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
@@ -609,7 +643,8 @@ series of its decision, so a meeting moved to another series still shows where i
 heading per meeting day, newest first, and a line that a later meeting changed or dropped says
 "replaced later". It holds only what was decided, changed or dropped, the day and the series, and
 with `show_people` who decided; nothing from a transcript and no link to one. A `.decision-log.json`
-in the folder lists what the export wrote, by series and hash: only such a file, unchanged, is
+in the folder lists what the export wrote, by series, when that series was made
+(the id of a deleted one is used again) and hash: only such a file, unchanged, is
 replaced at the next export, and a changed or foreign file with the name, or one another series
 wrote, stops the export with 409.
 
@@ -919,8 +954,14 @@ no service and download no model.
 
 ## Known limits
 
-- A headset is the supported setup. With speakers, the microphone also picks up the other people,
-  so their words can appear twice.
+- A headset gives the best result. On loudspeakers the others' words are taken out of the microphone's
+  track, but now and then a few can still be written as "me", or some of yours be lost when you all talk
+  at once, most of all when you are much quieter than the loudspeakers.
+- When the PC plays your own voice back ("Listen to this device", or a headset's own monitoring) within
+  about 30 ms, it looks like an echo and is written as "others".
+- When the microphone and the loudspeakers have clocks of their own, the two tracks can shift against each
+  other in a long call. The echo is followed as they do, but not when they have shifted by more than about
+  0.1 s while nobody in the call spoke, or by 30 ms before the first of them did.
 - Recording works on Windows (WASAPI) and Linux (PulseAudio, or PipeWire with its PulseAudio part).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.

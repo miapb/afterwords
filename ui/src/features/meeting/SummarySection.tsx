@@ -12,6 +12,7 @@ import { writerName } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import { matchSpans, type Phrase } from '../../lib/search'
 import type { MeetingState } from '../../lib/status'
+import { OtherTypeNote } from '../meetingTypes/OtherTypeNote'
 import bar from './MeetingTopBar.module.css'
 import { SectionHead } from './SectionHead'
 import head from './SectionHead.module.css'
@@ -168,6 +169,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
 
   return (
     <section ref={ref} className={styles.section} aria-label="Summary">
+      {canEdit && !editing && <OtherTypeNote meeting={meeting} />}
       <SectionHead title="Summary" quietTitle={startsWithHeading}>
         {shown && !editing && (
           <>

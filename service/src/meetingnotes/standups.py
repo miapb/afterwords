@@ -5,12 +5,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 
-from meetingnotes import store
+from meetingnotes import meeting_types, store
 from meetingnotes.core import standup
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.core.standup import Part, Update
 from meetingnotes.core.summarize import summarize_text
+from meetingnotes.models import Meeting
 from meetingnotes.ports import SummaryEngine
 
 
@@ -61,6 +62,13 @@ def is_standup(conn: sqlite3.Connection, meeting_id: int) -> bool:
         "SELECT s.kind FROM meetings m JOIN series s ON s.id = m.series_id WHERE m.id = ?", (meeting_id,)
     ).fetchone()
     return row is not None and row[0] == "standup"
+
+
+def wants_updates(conn: sqlite3.Connection, meeting: Meeting) -> bool:
+    """False too for the odd meeting in a standup series that was given another type, such as a retro."""
+    return is_standup(conn, meeting.id) and (
+        meeting.type_id is None or meeting_types.is_standup(conn, meeting.type_id)
+    )
 
 
 def set_found(conn: sqlite3.Connection, meeting_id: int, updates: list[Update]) -> None:

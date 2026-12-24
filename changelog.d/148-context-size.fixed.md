@@ -1,0 +1,1 @@
+Choosing another summary service no longer keeps the context size of the one before. A long meeting could be sent in pieces that were too big for the new model, so the summary failed or missed part of the meeting.

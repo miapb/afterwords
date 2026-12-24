@@ -40,6 +40,7 @@ from meetingnotes import (
     exporter,
     jobqueue,
     logseq_api,
+    meeting_types,
     models,
     restore,
     restore_api,
@@ -277,6 +278,7 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
     ids = [x.id for x in found]
     tags = store.tags_by_meeting(conn, ids)
     jobs = store.latest_jobs(conn, ids)
+    types = meeting_types.in_use(conn, ids)
     return [
         m.Meeting.model_validate(
             asdict(x)
@@ -286,6 +288,7 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
                 "label_speakers_editable": labels_editable(x, jobs.get(x.id)),
                 "tags": [asdict(t) for t in tags[x.id]],
                 "job": _job(jobs[x.id]) if x.id in jobs else None,
+                **asdict(types[x.id]),
             }
         )
         for x in found
@@ -321,7 +324,13 @@ def _speakers(conn: sqlite3.Connection, meeting_id: int) -> list[m.Speaker]:
 def _template(t: models.Template) -> m.Template:
     default = store.default_prompt(t.name)
     return m.Template.model_validate(
-        asdict(t) | {"is_default": default == t.prompt, "has_default": default is not None}
+        asdict(t)
+        | {
+            "is_default": default == t.prompt,
+            "has_default": default is not None,
+            "label": meeting_types.label(t),
+            "own": meeting_types.is_own(t),
+        }
     )
 
 
@@ -381,10 +390,6 @@ def _settings(settings: Settings, conn: sqlite3.Connection) -> m.SettingsOut:
     # The saved default can name a space that is gone.
     values["default_space"] = store.space_or_first(conn, settings.default_space)
     return m.SettingsOut.model_validate(values)
-
-
-# The writer of a summary version the person edited; no engine has this name.
-EDITED_ENGINE = "edited"
 
 
 def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
@@ -842,6 +847,14 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"template {template_id} not found") from None
 
+    def check_type(db: sqlite3.Connection, type_id: int | None) -> None:
+        if type_id is None:
+            return
+        try:
+            meeting_types.check(db, type_id)
+        except KeyError:
+            raise HTTPException(404, f"meeting type {type_id} not found") from None
+
     def one_meeting(meeting_id: int) -> m.Meeting:
         return _meetings(conn(), [meeting_or_404(meeting_id)])[0]
 
@@ -864,17 +877,24 @@ def create_app(
             or not transcriber.model_presence().present
         ):
             return "off"
-        return "on" if store.has_transcript(conn(), meeting_id) else "starting"
+        if store.has_transcript(conn(), meeting_id) or store.live_newest(conn(), meeting_id):
+            return "on"
+        return "starting"
 
     def recording_status() -> m.RecordingStatus:
         session = state.session
         if session is None:
             return _not_recording()
+        text = live_transcript(session.meeting_id)
+        live = store.live_transcript(conn(), session.meeting_id)
+        newest = store.live_newest(conn(), session.meeting_id) if text == "on" else []
         return m.RecordingStatus(
             active=True,
             meeting_id=session.meeting_id,
             low_space_min=session.low_space_min,
-            live_transcript=live_transcript(session.meeting_id),
+            live_transcript=text,
+            live_newest=[m.LiveLine.model_validate(asdict(s)) for s in with_track_labels(newest)],
+            live_keeps_up=live is None or live.keeps_up,
             **asdict(session.status()),
         )
 
@@ -915,9 +935,12 @@ def create_app(
             ahead = ahead_download().progress if speech_missing and _transcribing(job) else None
             return dataclasses.replace(job, progress=max(job.progress, ahead)) if ahead else job
 
+        # Before the revision: a line that joins the transcript in between is then on the screen twice for
+        # a moment, not missing.
+        recording = recording_status()
         return m.StateSnapshot(
             revision=store.revision(conn()),
-            recording=recording_status(),
+            recording=recording,
             silence_stop=(
                 m.SilenceStop(meeting_id=state.silence_stop[0], minutes=state.silence_stop[1])
                 if state.silence_stop
@@ -1007,6 +1030,7 @@ def create_app(
         # Its own connection: this runs in a thread, and the shared one belongs to the loop.
         db = deps.connect()
         try:
+            check_type(db, body.type_id)
             meeting = audio_import.import_file(
                 deps,
                 db,
@@ -1016,6 +1040,7 @@ def create_app(
                 engine=body.engine,
                 label_speakers=body.label_speakers,
                 started_at=body.started_at,
+                type_id=body.type_id,
             )
             return _meetings(db, [meeting])[0]
         except audio_import.AudioImportError as exc:
@@ -1034,6 +1059,7 @@ def create_app(
         archive or un-archive, keep or not."""
         found = meeting_or_404(meeting_id)
         changes: dict[str, Any] = body.model_dump()
+        check_type(conn(), changes.get("type_id"))
         label_speakers = changes.pop("label_speakers", None)
         room = {"room_voices": changes.pop("room_voices")} if "room_voices" in changes else {}
         if "archived" in changes:
@@ -1820,12 +1846,12 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no summary yet")
         if latest.id != body.base_id:
             raise HTTPException(409, "the summary has a newer version; open it and edit that one")
-        if latest.engine == EDITED_ENGINE:
+        if latest.engine == store.EDITED_ENGINE:
             return _summary(conn(), store.rewrite_summary(conn(), latest, body.body_markdown))
         summary = store.add_summary(
             conn(),
             meeting_id,
-            engine=EDITED_ENGINE,
+            engine=store.EDITED_ENGINE,
             model="",
             template_id=None,
             body_markdown=body.body_markdown,
@@ -1870,8 +1896,10 @@ def create_app(
         """Queue a new summary (with the current notes and template); earlier versions are kept."""
         meeting_or_404(meeting_id)
         engine = body.engine if body else None
+        type_id = body.type_id if body else None
+        check_type(conn(), type_id)
         try:
-            job = jobqueue.redo_summary(conn(), meeting_id, engine, settings=deps.settings)
+            job = jobqueue.redo_summary(conn(), meeting_id, engine, type_id=type_id, settings=deps.settings)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         log.info("meeting %d summary redo queued as job %d", meeting_id, job.id)
@@ -1919,8 +1947,11 @@ def create_app(
     )
     async def transcript(meeting_id: m.DbId) -> m.Transcript:
         meeting_or_404(meeting_id)
+        # First, so that a line written meanwhile is asked for again.
+        revision = store.revision(conn())
         segments = with_track_labels(store.get_segments(conn(), meeting_id))
         return m.Transcript(
+            revision=revision,
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
             text=format_transcript(segments),
             speakers=_speakers(conn(), meeting_id),
@@ -2109,11 +2140,12 @@ def create_app(
         operation_id="createSeries",
         tags=["decisions"],
         status_code=201,
-        responses=CONFLICT,
+        responses=NOT_FOUND_OR_CONFLICT,
     )
     async def create_series(body: m.SeriesCreate) -> m.Series:
+        check_type(conn(), body.type_id)
         try:
-            return m.Series.model_validate(asdict(decisions.create_series(conn(), body.name, body.kind)))
+            return m.Series.model_validate(asdict(decisions.create_series(conn(), body.name, body.type_id)))
         except decisions.DecisionError as exc:
             raise HTTPException(409, str(exc)) from None
 
@@ -2137,11 +2169,15 @@ def create_app(
         status_code=204,
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def delete_series(series_id: m.DbId) -> None:
-        """Its meetings stay, without a series. 409 when the series has decisions in its log."""
+    async def delete_series(
+        series_id: m.DbId,
+        with_decisions: Annotated[bool, Query(description="Delete its decision log too")] = False,
+    ) -> None:
+        """Its meetings stay, without a series. 409 when the series has decisions in its log, unless
+        with_decisions is set."""
         series_or_404(series_id)
         try:
-            decisions.delete_series(conn(), series_id)
+            decisions.delete_series(conn(), series_id, with_decisions=with_decisions)
         except decisions.DecisionError as exc:
             raise HTTPException(409, str(exc)) from None
 
@@ -2223,16 +2259,31 @@ def create_app(
         """The newest meetings with found decisions nobody has said anything about yet."""
         return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
 
-    @app.put(
-        "/series/{series_id}/kind",
-        operation_id="setSeriesKind",
-        tags=["standups"],
+    @app.get(
+        "/meetings/{meeting_id}/earlier",
+        operation_id="listEarlierMeetings",
+        tags=["decisions"],
         responses=NOT_FOUND,
     )
-    async def set_series_kind(series_id: m.DbId, body: m.SeriesKindBody) -> m.Series:
-        """Makes a series a standup or not. What its meetings found or logged stays."""
+    async def list_earlier_meetings(meeting_id: m.DbId) -> list[m.EarlierMeeting]:
+        """The meetings held before this one in its series, newest first, without archived ones. Empty for
+        a meeting without a series."""
+        meeting_or_404(meeting_id)
+        found = decisions.earlier_meetings(conn(), meeting_id)
+        return [m.EarlierMeeting.model_validate(asdict(e)) for e in found]
+
+    @app.put(
+        "/series/{series_id}/type",
+        operation_id="setSeriesType",
+        tags=["decisions"],
+        responses=NOT_FOUND,
+    )
+    async def set_series_type(series_id: m.DbId, body: m.SeriesTypeBody) -> m.Series:
+        """The meeting type of its coming meetings; those with a summary keep theirs. The standup type
+        makes it a standup series. What its meetings found or logged stays."""
         series_or_404(series_id)
-        return m.Series.model_validate(asdict(decisions.set_series_kind(conn(), series_id, body.kind)))
+        check_type(conn(), body.type_id)
+        return m.Series.model_validate(asdict(decisions.set_series_type(conn(), series_id, body.type_id)))
 
     @app.get("/standups", operation_id="getStandupLog", tags=["standups"])
     async def get_standup_log() -> list[m.StandupSeriesLog]:
@@ -2651,7 +2702,8 @@ def create_app(
         """Change one engine's settings. A field the engine does not have is refused (422). A key
         belongs to one address (scheme, host and port): moving the OpenAI-compatible service's address
         deletes the old address's key, and the new one needs its key set again (503 when the
-        credential store fails; nothing is saved then)."""
+        credential store fails; nothing is saved then). The context size then goes back to the standard,
+        unless one is given."""
         allowed = engine_status.SETTING_FIELDS[name]
         changes = body.model_dump()
         wrong = [field for field in changes if field not in allowed]
@@ -2661,6 +2713,7 @@ def create_app(
                  for f in wrong]
             )
         updates = engine_status.setting_updates(name, changes)
+        updates = engine_status.with_context_size(deps.settings, updates)
         if "openai_base_url" in updates:
             try:
                 engine_keys.forget_moved_key(deps.settings, dataclasses.replace(deps.settings, **updates))
@@ -2807,12 +2860,50 @@ def create_app(
     async def get_template(template_id: m.DbId) -> m.Template:
         return _template(template_or_404(template_id))
 
+    @app.post(
+        "/templates", operation_id="createTemplate", tags=["settings"], status_code=201, responses=CONFLICT
+    )
+    async def create_template(body: m.TemplateCreate) -> m.Template:
+        """A meeting type of the person's own, with the instructions for its summaries."""
+        try:
+            return _template(meeting_types.create(conn(), body.name, body.prompt))
+        except meeting_types.MeetingTypeError as exc:
+            raise HTTPException(409, str(exc)) from None
+
     @app.patch(
-        "/templates/{template_id}", operation_id="updateTemplate", tags=["settings"], responses=NOT_FOUND
+        "/templates/{template_id}",
+        operation_id="updateTemplate",
+        tags=["settings"],
+        responses=NOT_FOUND_OR_CONFLICT,
     )
     async def update_template(template_id: m.DbId, body: m.TemplatePatch) -> m.Template:
+        """409 for a name in use, or a name for a built-in template."""
+        template = template_or_404(template_id)
+        changes = body.model_dump()
+        try:
+            if "name" in changes:
+                template = meeting_types.rename(conn(), template_id, changes["name"])
+        except meeting_types.MeetingTypeError as exc:
+            raise HTTPException(409, str(exc)) from None
+        if "prompt" in changes:
+            template = store.set_template_prompt(conn(), template_id, changes["prompt"])
+        return _template(template)
+
+    @app.delete(
+        "/templates/{template_id}",
+        operation_id="deleteTemplate",
+        tags=["settings"],
+        status_code=204,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def delete_template(template_id: m.DbId) -> None:
+        """Deletes a meeting type the person made. Summaries written with it stay, and its meetings and
+        series go back to the general type. 409 for a built-in template."""
         template_or_404(template_id)
-        return _template(store.set_template_prompt(conn(), template_id, body.prompt))
+        try:
+            meeting_types.delete(conn(), template_id)
+        except meeting_types.MeetingTypeError as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.post(
         "/templates/{template_id}/reset",
@@ -3526,6 +3617,9 @@ def create_app(
         if restores.active:
             raise HTTPException(409, restore_api.BUSY)
         body = body or m.StartRecording()
+        check_type(conn(), body.type_id)
+        if body.series_id is not None:
+            series_or_404(body.series_id)
         try:
             state.session = RecordingSession(
                 deps,
@@ -3534,6 +3628,8 @@ def create_app(
                 space=body.space,
                 engine=body.engine,
                 label_speakers=body.label_speakers,
+                type_id=body.type_id,
+                series_id=body.series_id,
             )
         except AudioUnavailableError as exc:
             raise HTTPException(503, str(exc)) from None

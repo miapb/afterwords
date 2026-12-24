@@ -1,5 +1,6 @@
 import type { MeetingDetail } from '../../api/types'
 import { SERIES_ROW_ID, SeriesPicker } from '../decisions/SeriesPicker'
+import { TypePicker } from '../meetingTypes/TypePicker'
 import styles from './MeetingDetails.module.css'
 import { Participants } from './Participants'
 import { TagPicker } from './TagPicker'
@@ -21,6 +22,15 @@ export function MeetingDetails({ detail }: { detail: MeetingDetail }) {
           <SeriesPicker meeting={meeting} />
         </dd>
       </div>
+      {/* The type decides the summary, which only a recording gets. */}
+      {meeting.recorded && (
+        <div className={styles.row}>
+          <dt className={styles.label}>Type</dt>
+          <dd className={styles.value}>
+            <TypePicker meeting={meeting} />
+          </dd>
+        </div>
+      )}
       <div className={styles.row}>
         <dt className={styles.label}>Participants</dt>
         <dd className={styles.value}>

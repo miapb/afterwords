@@ -55,6 +55,7 @@ export type Scenario =
   | 'newpc'
   | 'retention'
   | 'standup'
+  | 'series'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -68,6 +69,17 @@ export interface MockTag {
   name: string
   color: string | null
 }
+
+export const STANDUP_TYPE_ID = 11
+/** The built-in meeting types besides General. */
+const MOCK_TYPES: [number, string][] = [
+  [STANDUP_TYPE_ID, 'Standup'],
+  [12, '1-1'],
+  [13, 'Retro'],
+  [14, 'Project status'],
+  [15, 'Customer meeting'],
+]
+export const typePrompt = (label: string) => `${DEFAULT_SUMMARY_PROMPT}\n\nThis was a meeting of the type: ${label}.`
 
 export interface MockMeeting {
   id: number
@@ -89,6 +101,7 @@ export interface MockMeeting {
   has_audio: boolean
   tagIds: number[]
   series_id?: number | null
+  type_id?: number | null
   note: string
   otherNotes: OtherNote[]
   pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
@@ -186,6 +199,8 @@ export interface MockDb {
     saveProblem?: 'disk_full' | 'other'
     /** For trying a PC that does not keep up. */
     liveEnded?: boolean
+    /** For trying a PC that is too slow for the newest words. */
+    liveSlow?: boolean
     /** About how many minutes fitted at the start, on an almost full disk. */
     lowSpaceMin?: number
   } | null
@@ -1426,10 +1441,20 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     speechDownloadError: null,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
-      { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
-      { id: 2, name: 'Default code insight', kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
-      { id: 3, name: 'combine', kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
-      { id: 5, name: 'resolve', kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
+      { id: 1, name: 'summary', label: 'General', own: false, kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
+      { id: 2, name: 'Default code insight', label: 'Default code insight', own: false, kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
+      { id: 3, name: 'combine', label: 'combine', own: false, kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
+      { id: 5, name: 'resolve', label: 'resolve', own: false, kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
+      ...MOCK_TYPES.map(([id, label]) => ({
+        id,
+        name: `Default ${label.toLowerCase()}`,
+        label,
+        own: false,
+        kind: 'summary' as const,
+        prompt: typePrompt(label),
+        is_default: true,
+        has_default: true,
+      })),
     ],
     devices:
       scenario === 'nomic'
@@ -1791,7 +1816,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
-  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk') {
+  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk' || scenario === 'series') {
     const live = add({
       id: 9,
       title: 'Standup',
@@ -1813,6 +1838,11 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       micSilent: scenario === 'nosignal',
       lowSpaceMin: scenario === 'lowdisk' ? 40 : undefined,
     }
+  }
+  // The meeting being recorded follows two others that left something to do.
+  if (scenario === 'series') {
+    db.series.push({ id: 90, name: 'Release planning', kind: 'other', type_id: null })
+    for (const m of db.meetings) if ([9, 1, 4].includes(m.id)) Object.assign(m, { series_id: 90, title: m.id === 9 ? 'Release planning' : m.title })
   }
   return db
 }
@@ -1845,11 +1875,12 @@ export interface MockSeries {
   id: number
   name: string
   kind: 'other' | 'standup'
+  type_id?: number | null
 }
 
 /** A standup series: the release sync has updates to go through, the vendor demo logged some the day before. */
 function addStandups(db: MockDb, now: Date) {
-  db.series.push({ id: 90, name: 'Team standup', kind: 'standup' })
+  db.series.push({ id: 90, name: 'Team standup', kind: 'standup', type_id: STANDUP_TYPE_ID })
   for (const m of db.meetings) if (m.id === 1 || m.id === 3) m.series_id = 90
   db.standupFound.set(1, [
     { person: 'Kari', part: 'done', text: 'Finished the export dialog' },

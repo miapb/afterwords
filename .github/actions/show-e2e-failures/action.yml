@@ -1,0 +1,24 @@
+name: Show what failed in the tests of the whole app
+description: Puts what was on the page and in the service's log into the job's log, for whoever cannot download the report, and keeps the report.
+inputs:
+  name:
+    description: The name of the kept report
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: e2e
+      run: |
+        shopt -s globstar nullglob
+        for page in out/results/**/error-context.md; do
+          echo "::group::$(basename "$(dirname "$page")")"
+          cat "$page"
+          tail -n 100 "$(dirname "$page")/app/service.log" || true
+          echo "::endgroup::"
+        done
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: e2e/out/report
+        retention-days: 7

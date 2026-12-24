@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useMeeting, useRemoveSpeaker, useTranscript } from '../../api/queries'
-import type { Job, Meeting, RecordingStatus, Speaker } from '../../api/types'
+import type { Job, Meeting, Speaker, StateSnapshot } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
@@ -10,7 +10,7 @@ import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
 import { meetingState } from '../../lib/status'
-import { paragraphs, type Line } from '../../lib/transcript'
+import { liveNote, paragraphs, withNewest, type Line } from '../../lib/transcript'
 import { PeopleList } from './People'
 import { SpeakerLabels } from './SpeakerLabels'
 import styles from './TranscriptDrawer.module.css'
@@ -22,8 +22,8 @@ interface Props {
   focusLine: number | null
   searchPhrases: readonly Phrase[]
   liveJob: Job | undefined
-  /** How the transcript of a running recording comes along; an older service does not say. */
-  live?: RecordingStatus['live_transcript']
+  /** The latest state of the service: how the transcript of a running recording comes along. */
+  snapshot: StateSnapshot | undefined
   /** Lies over the page (narrow window) instead of beside it. */
   overlay: boolean
   /** Closed, and on its way out: seen, but no longer there to use. */
@@ -36,7 +36,7 @@ export function TranscriptDrawer({
   focusLine,
   searchPhrases,
   liveJob,
-  live,
+  snapshot,
   overlay,
   leaving,
   onClose,
@@ -88,7 +88,7 @@ export function TranscriptDrawer({
         focusLine={focusLine}
         searchPhrases={searchPhrases}
         liveJob={liveJob}
-        live={live}
+        snapshot={snapshot}
         onClose={close}
       />
     </aside>
@@ -101,7 +101,7 @@ function Content({
   focusLine,
   searchPhrases,
   liveJob,
-  live,
+  snapshot,
   onClose,
 }: Omit<Props, 'meetingId' | 'overlay' | 'leaving'> & { meeting: Meeting; recording: boolean }) {
   const transcript = useTranscript(meeting.id, true)
@@ -136,8 +136,9 @@ function Content({
         </div>
         {recording ? (
           <LiveLines
-            live={live}
+            snapshot={snapshot}
             segments={transcript.data?.segments ?? []}
+            revision={transcript.data?.revision ?? 0}
             searchPhrases={searchPhrases}
           />
         ) : transcript.isPending ? (
@@ -163,15 +164,20 @@ function Content({
   )
 }
 
-const LIVE_NOTES: Record<NonNullable<Props['live']>, string> = {
-  off: 'The transcript is written after you stop recording.',
-  starting: 'The transcript appears here while you record, about half a minute behind.',
-  on: 'Live, about half a minute behind. The last part is added after you stop.',
-  ended: 'This PC could not keep up with the recording. The rest is written after you stop.',
-}
-
-/** The transcript of a running recording. It follows the newest line unless the person scrolled up. */
-function LiveLines({ live = 'off', segments, searchPhrases }: Pick<Props, 'live' | 'searchPhrases'> & { segments: readonly Line[] }) {
+/** The transcript of a running recording. It follows the newest words unless the person scrolled up. */
+function LiveLines({
+  snapshot,
+  segments,
+  revision,
+  searchPhrases,
+}: Pick<Props, 'snapshot' | 'searchPhrases'> & { segments: readonly Line[]; revision: number }) {
+  // A new line comes with the snapshot that no longer has its words as the newest, but is fetched after
+  // it. Until it is here the words stay, or they would be gone for a moment.
+  const [newest, setNewest] = useState(snapshot?.recording.live_newest)
+  if (snapshot && revision >= snapshot.revision && newest !== snapshot.recording.live_newest) {
+    setNewest(snapshot.recording.live_newest)
+  }
+  const lines = useMemo(() => withNewest(segments, newest ?? []), [segments, newest])
   const end = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   useEffect(() => {
@@ -186,11 +192,11 @@ function LiveLines({ live = 'off', segments, searchPhrases }: Pick<Props, 'live'
   useEffect(() => {
     const pane = end.current ? scrollPane(end.current) : null
     if (pane && following.current) pane.scrollTop = pane.scrollHeight
-  }, [segments.length])
+  }, [lines])
   return (
     <>
-      <p className={styles.note}>{LIVE_NOTES[live]}</p>
-      {segments.length > 0 && <Lines segments={segments} focusLine={null} searchPhrases={searchPhrases} />}
+      <p className={styles.note}>{liveNote(snapshot?.recording)}</p>
+      {lines.length > 0 && <Lines segments={lines} focusLine={null} searchPhrases={searchPhrases} />}
       <div ref={end} />
     </>
   )
@@ -240,7 +246,9 @@ function Lines({
                   <span
                     ref={line.id === focusLine ? focusRef : undefined}
                     data-segment={line.id}
-                    className={line.id === focusLine && group.lines.length > 1 ? styles.cited : undefined}
+                    className={
+                      line.newest ? styles.newest : line.id === focusLine && group.lines.length > 1 ? styles.cited : undefined
+                    }
                   >
                     {searchPhrases.length > 0
                       ? markWords(line.text, searchPhrases).map((part, k) =>

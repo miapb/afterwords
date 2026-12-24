@@ -1,0 +1,1 @@
+**Since last time**, at the top of a meeting in a series and while it is recorded: the action items still open from its earlier meetings, to tick there, and the earlier meetings with decisions to go through. It is read from what is already on the PC, so nothing is sent.

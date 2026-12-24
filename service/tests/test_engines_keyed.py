@@ -765,6 +765,20 @@ def test_api_engine_settings_are_checked_per_engine(deps):
     assert Settings.load(deps.data_dir).claude_api_model == "claude-opus-5-5"
 
 
+def test_another_service_starts_with_the_standard_context_size(deps):
+    big = {"base_url": HOSTED, "model": "big", "context_tokens": 200_000}
+    with client_for(deps) as client:
+        assert client.patch("/engines/openai", json=big).json()["context_tokens"] == 200_000
+        # Another path at the same service, or another name, is not another service.
+        same = client.patch("/engines/openai", json={"base_url": f"{HOSTED}/beta", "display_name": "B"})
+        assert same.json()["context_tokens"] == 200_000
+        moved = client.patch("/engines/openai", json={"base_url": "https://other.example.test/v1"})
+        assert moved.json()["context_tokens"] == Settings().openai_context_tokens
+        both = client.patch("/engines/openai", json=big)
+        assert both.json()["context_tokens"] == 200_000
+    assert Settings.load(deps.data_dir).openai_context_tokens == 200_000
+
+
 def test_a_newer_claude_model_is_offered_and_never_switched_to(deps, fake_keyring):
     Settings(claude_api_model="claude-sonnet-5-5").save(deps.data_dir)
     deps.settings = Settings.load(deps.data_dir)
@@ -1043,6 +1057,17 @@ def test_another_400_is_not_retried_with_max_completion_tokens(completion_hosts)
 
 
 # engines set
+
+
+def test_cli_engines_set_starts_another_service_with_the_standard_context_size(deps):
+    size = ("--context-tokens", "200000")
+    assert run(deps, "engines", "set", "openai", *size)[0] == 0
+    # The first address is not a move: a size set before it stays.
+    assert run(deps, "engines", "set", "openai", "--base-url", HOSTED)[0] == 0
+    assert Settings.load(deps.data_dir).openai_context_tokens == 200_000
+    other = ("--base-url", "https://other.example.test/v1")
+    assert run(deps, "engines", "set", "openai", *other)[0] == 0
+    assert Settings.load(deps.data_dir).openai_context_tokens == Settings().openai_context_tokens
 
 
 def test_cli_engines_set_saves_checked_settings(deps, capsys, monkeypatch):

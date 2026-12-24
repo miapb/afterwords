@@ -62,11 +62,12 @@ test('owner and meeting filters work together, and Reset takes both away', async
 })
 
 test('a finished item moves to Done, is still done after a new start, and can be opened again', async ({ app }) => {
+  await row(app.page, 'Order flour').getByRole('checkbox').click()
+  await expect(app.page.locator('#sidebar').getByRole('button', { name: /^Action items/ })).toContainText('17')
+  await app.restart()
+  await app.go('/action-items')
   const { page } = app
   const items = page.getByRole('main').getByRole('checkbox')
-  await row(page, 'Order flour').getByRole('checkbox').click()
-  await expect(page.locator('#sidebar').getByRole('button', { name: /^Action items/ })).toContainText('17')
-  await app.restart()
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(items).toHaveCount(1)
   await row(page, 'Order flour').getByRole('checkbox').click()

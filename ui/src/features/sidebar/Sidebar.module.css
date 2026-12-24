@@ -317,7 +317,7 @@
 }
 
 /* With the pointer over the side menu, a short grip shows which edges can be dragged. */
-.sidebar [role='separator']::before {
+.sidebar [role='separator'][aria-valuenow]::before {
   content: '';
   position: absolute;
   inset: calc(50% - 14px) auto auto 2px;
@@ -329,13 +329,13 @@
   transition: opacity var(--hover-time) ease;
 }
 
-.split [role='separator']::before {
+.split [role='separator'][aria-valuenow]::before {
   inset: calc(50% - 2px) auto auto calc(50% - 14px);
   width: 28px;
   height: 4px;
 }
 
-.sidebar:hover [role='separator']::before {
+.sidebar:hover [role='separator'][aria-valuenow]::before {
   opacity: 0.45;
 }
 

@@ -245,6 +245,8 @@ class RecordingSession:
         space: str | None = None,
         engine: str | None = None,
         label_speakers: bool | None = None,
+        type_id: int | None = None,
+        series_id: int | None = None,
     ) -> None:
         self.conn = conn
         self._settings = deps.settings
@@ -261,6 +263,8 @@ class RecordingSession:
                 label_speakers=(
                     deps.settings.label_speakers_default if label_speakers is None else label_speakers
                 ),
+                type_id=type_id,
+                series_id=series_id,
             )
             audio_dir = deps.audio_dir_for(meeting.id)
             self.meeting = store.update_meeting(conn, meeting.id, audio_dir=str(audio_dir))

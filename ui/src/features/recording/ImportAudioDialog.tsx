@@ -12,6 +12,7 @@ import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
 import { canPickFile, onFileDrag, pickAudioFile } from '../../shell/shell'
 import controls from '../../styles/controls.module.css'
+import { TypeSelect } from '../meetingTypes/TypeSelect'
 import styles from './ImportAudioDialog.module.css'
 
 interface Props {
@@ -37,6 +38,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
   const [path, setPath] = useState(file)
   const [title, setTitle] = useState('')
   const [engine, setEngine] = useState<EngineName | null>(null)
+  const [typeId, setTypeId] = useState<number | null>(null)
   const [labelSpeakers, setLabelSpeakers] = useState<boolean | null>(null)
   // As for a recording: nothing starts before the defaults are here, so a missing answer can never pick the cloud engine.
   const ready = settings.data != null
@@ -86,7 +88,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
     event.preventDefault()
     if (!ready || !path.trim() || importAudio.isPending) return
     importAudio.mutate(
-      { path: path.trim(), title: title.trim() || null, engine: chosenEngine, label_speakers: chosenLabels },
+      { path: path.trim(), title: title.trim() || null, engine: chosenEngine, label_speakers: chosenLabels, type_id: typeId },
       { onSuccess: (meeting) => onImported(meeting.id) },
     )
   }
@@ -125,6 +127,9 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
             onChange={(e) => setTitle(e.target.value)}
           />
         )}
+      </Field>
+      <Field label="Meeting type" hint="Decides the sections of the summary.">
+        {(id, hint) => <TypeSelect id={id} describedBy={hint} value={typeId} onChange={setTypeId} />}
       </Field>
       <Field label="Summary engine">
         {(id) => <EngineSelect id={id} value={chosenEngine} onChange={setEngine} disabled={!ready} />}

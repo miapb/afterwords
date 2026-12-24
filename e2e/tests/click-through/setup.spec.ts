@@ -28,8 +28,8 @@ test('a new install opens the setup, and it can be finished and does not come ba
   await page.getByRole('button', { name: 'Finish' }).click()
   await expect(page.getByRole('heading', heading)).toBeHidden()
   await app.restart()
-  await expect(page.locator('#sidebar').getByRole('button', { name: 'New meeting' })).toBeVisible()
-  await expect(page.getByRole('heading', heading)).toBeHidden()
+  await expect(app.page.locator('#sidebar').getByRole('button', { name: 'New meeting' })).toBeVisible()
+  await expect(app.page.getByRole('heading', heading)).toBeHidden()
 })
 
 test('each choice shows how to get started, and its links open in the browser', async ({ app }) => {

@@ -1,0 +1,99 @@
+name: Test recordings
+
+# Plays invented meetings into the app and checks what it writes (e2e/README.md). Each takes as long as the
+# meeting does, so not on every pull request: at night when dev changed, and by hand for a branch from
+# Actions > Test recordings > Run workflow. The table on the run's page shows how well each was written.
+on:
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: recordings-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ github.event_name != 'schedule' || steps.look.outputs.changed == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - id: look
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Since the last night that went well, so a fault stays red until it is mended.
+          last="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/recordings.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
+          echo "The last good run was of ${last:-nothing}"
+          if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- service ui e2e .github/workflows/recordings.yml; then
+            echo changed=true >> "$GITHUB_OUTPUT"
+          fi
+
+  recordings:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: calls
+            tests: --grep=call|quiet-microphone|norwegian|one-room
+          - name: loudspeakers
+            tests: --grep=mostly-listening|loudspeakers|both-at-once
+          # All that the others don't have, so a new test is never left out.
+          - name: interrupted
+            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once
+    name: recordings (${{ matrix.name }})
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            e2e/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
+        working-directory: service
+      - run: npm ci && npm run build
+        working-directory: ui
+      - run: npm ci && npx playwright install --with-deps --only-shell chromium
+        working-directory: e2e
+      - name: Install a sound server
+        run: sudo apt-get install -y -qq --no-install-recommends pulseaudio pulseaudio-utils
+      # The app pins its models, so they change only with these files.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            e2e/out/models
+          key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py') }}
+      - run: npm run test:recordings -- "${TESTS}"
+        working-directory: e2e
+        env:
+          TESTS: ${{ matrix.tests }}
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: recordings-${{ matrix.name }}

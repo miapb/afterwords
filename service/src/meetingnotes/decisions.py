@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from meetingnotes import store
+from meetingnotes import meeting_types, store
 from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
@@ -29,6 +29,8 @@ class Series:
     meetings: int
     decisions: int
     kind: SeriesKind = "other"
+    # The meeting type its meetings get; None is the general one.
+    type_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,17 @@ PENDING_MEETINGS = 30
 
 
 @dataclass(frozen=True)
+class EarlierMeeting:
+    """A meeting held before another one in the same series."""
+
+    meeting_id: int
+    title: str
+    started_at: str
+    # Found decisions nobody has said anything about yet.
+    to_decide: int
+
+
+@dataclass(frozen=True)
 class MeetingDecisions:
     series_id: int | None
     found: list[Found]
@@ -93,7 +106,7 @@ class MeetingDecisions:
 _SERIES = (
     "SELECT s.id, s.name,"
     " (SELECT COUNT(*) FROM meetings m WHERE m.series_id = s.id) AS meetings,"
-    " (SELECT COUNT(*) FROM decisions d WHERE d.series_id = s.id) AS decisions, s.kind"
+    " (SELECT COUNT(*) FROM decisions d WHERE d.series_id = s.id) AS decisions, s.kind, s.type_id"
     " FROM series s"
 )
 _VERSION = (
@@ -115,10 +128,21 @@ def get_series(conn: sqlite3.Connection, series_id: int) -> Series:
     return Series(**dict(row))
 
 
-def create_series(conn: sqlite3.Connection, name: str, kind: SeriesKind = "other") -> Series:
+def _kind(conn: sqlite3.Connection, type_id: int | None) -> SeriesKind:
+    return "standup" if type_id is not None and meeting_types.is_standup(conn, type_id) else "other"
+
+
+def series_made(conn: sqlite3.Connection, series_id: int) -> str:
+    return conn.execute("SELECT created_at FROM series WHERE id = ?", (series_id,)).fetchone()[0]
+
+
+def create_series(conn: sqlite3.Connection, name: str, type_id: int | None = None) -> Series:
+    if type_id is not None:
+        meeting_types.check(conn, type_id)
     try:
         cur = conn.execute(
-            "INSERT INTO series (name, created_at, kind) VALUES (?, ?, ?)", (name, store.now_iso(), kind)
+            "INSERT INTO series (name, created_at, kind, type_id) VALUES (?, ?, ?, ?)",
+            (name, store.now_iso(), _kind(conn, type_id), type_id),
         )
     except sqlite3.IntegrityError:
         raise DecisionError("a series with that name exists already") from None
@@ -134,17 +158,22 @@ def rename_series(conn: sqlite3.Connection, series_id: int, name: str) -> Series
     return get_series(conn, series_id)
 
 
-def set_series_kind(conn: sqlite3.Connection, series_id: int, kind: SeriesKind) -> Series:
-    """What its meetings found or logged stays; the standup log shows only standup series."""
+def set_series_type(conn: sqlite3.Connection, series_id: int, type_id: int) -> Series:
+    """For its coming meetings; the ones with a summary keep their type. What its meetings found or
+    logged stays, and the standup log shows only standup series."""
     get_series(conn, series_id)
-    conn.execute("UPDATE series SET kind = ? WHERE id = ?", (kind, series_id))
+    meeting_types.check(conn, type_id)
+    conn.execute(
+        "UPDATE series SET type_id = ?, kind = ? WHERE id = ?", (type_id, _kind(conn, type_id), series_id)
+    )
     return get_series(conn, series_id)
 
 
-def delete_series(conn: sqlite3.Connection, series_id: int) -> None:
-    """Its meetings stay, without a series. A series with decisions is kept: the log would go with it."""
-    if get_series(conn, series_id).decisions:
-        raise DecisionError("this series has decisions in its log; it cannot be removed")
+def delete_series(conn: sqlite3.Connection, series_id: int, *, with_decisions: bool = False) -> None:
+    """Its meetings stay, without a series. Its decision log goes with it, so a series that has one is
+    only deleted when that is asked for."""
+    if get_series(conn, series_id).decisions and not with_decisions:
+        raise DecisionError("this series has decisions in its log, which would be deleted with it")
     conn.execute("DELETE FROM series WHERE id = ?", (series_id,))
 
 
@@ -349,11 +378,30 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     ).fetchall()
     found: list[Pending] = []
     for row in rows:
-        outcomes = _outcomes(conn, row["id"])
-        count = sum(1 for c in _lines(conn, row["id"], outcomes) if c.key not in outcomes)
+        count = _to_decide(conn, row["id"])
         if count:
             found.append(Pending(*row, count))
     return found
+
+
+def _to_decide(conn: sqlite3.Connection, meeting_id: int) -> int:
+    outcomes = _outcomes(conn, meeting_id)
+    return sum(1 for c in _lines(conn, meeting_id, outcomes) if c.key not in outcomes)
+
+
+def earlier_meetings(conn: sqlite3.Connection, meeting_id: int) -> list[EarlierMeeting]:
+    """The meetings held before this one in its series, newest first; none without a series. As in
+    pending, only the newest are looked through for decisions."""
+    rows = conn.execute(
+        "SELECT e.id, e.title, e.started_at FROM meetings e JOIN meetings m ON m.series_id = e.series_id"
+        " WHERE m.id = ? AND e.archived_at IS NULL AND (e.started_at, e.id) < (m.started_at, m.id)"
+        " ORDER BY e.started_at DESC, e.id DESC",
+        (meeting_id,),
+    ).fetchall()
+    return [
+        EarlierMeeting(*row, _to_decide(conn, row["id"]) if index < PENDING_MEETINGS else 0)
+        for index, row in enumerate(rows)
+    ]
 
 
 def record(

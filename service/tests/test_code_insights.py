@@ -668,7 +668,7 @@ def test_migration_13_keeps_jobs_and_moves_the_code_template(tmp_path, monkeypat
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 30
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 33
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     job = store.get_job(conn, 7)
     assert (job.kind, job.state, job.attempts, job.destination) == ("ask", "failed", 2, "claude-code")

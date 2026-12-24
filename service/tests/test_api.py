@@ -278,6 +278,8 @@ def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
             "active": False, "meeting_id": None, "state": "idle", "elapsed_ms": 0,
             "mic_active": False, "system_active": False, "save_problem": None, "low_space_min": None,
             "live_transcript": "off",
+            "live_newest": [],
+            "live_keeps_up": True,
         }
         assert client.post("/recording/stop").status_code == 409
         assert client.post("/recording/pause").status_code == 409

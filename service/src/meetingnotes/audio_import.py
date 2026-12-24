@@ -79,6 +79,7 @@ def import_file(
     engine: str | None,
     label_speakers: bool | None,
     started_at: datetime | None,
+    type_id: int | None = None,
 ) -> Meeting:
     """The file as one track, where speakers can be told apart, and a queued job for it."""
     seconds = _duration_s(path)
@@ -100,6 +101,7 @@ def import_file(
                 engine=engine or settings.default_engine,
                 label_speakers=settings.label_speakers_default if label_speakers is None else label_speakers,
                 started_at=iso(started_at),
+                type_id=type_id,
             )
             audio_dir = deps.audio_dir_for(meeting.id)
             audio_dir.mkdir(parents=True, exist_ok=True)

@@ -80,18 +80,27 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
    `site:images` and `site:guide`, see `ui/README.md`.
 3. Run the checks under "Before each shared build" below.
-4. Merge `dev` into `main`, tag that commit (`git tag v0.2.0`) and push the tag.
-5. The workflow checks that the tag is on `main` and matches the versions and the changelog, runs
+4. Open the pull request from `dev` to `main`. It also runs **Installed Windows app**: the tests of the whole
+   app in the installed app, with recordings and an update from the last release (`e2e/README.md`). Merge it
+   when all is green. The new version in `ui/package.json` then starts the workflow; a merge without a new
+   version builds nothing. Do not make the tag yourself: GitHub makes it when the draft is published.
+5. The workflow checks that the versions and the changelog match and that the version has no tag yet, runs
    `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
-   release with the changelog section as its notes.
+   release with the changelog section as its notes. If a run fails for a passing reason, delete the
+   draft if there is one (a failed Linux build still leaves one for Windows) and choose Re-run failed
+   jobs. If the version needs a fix before it is published, merge the fix into `main`, cancel the run
+   if it is still going, delete the draft if there is one, and start Actions > Release > Run workflow on
+   `main`. Otherwise there can be two drafts with the same version.
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
    release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
    leaves pre-releases out of that.
-7. Check the attestation: `gh attestation verify AfterWords_0.2.0_x64-setup.exe --repo miapb/afterwords`.
-8. Publishing also puts the download page online from `main` (`.github/workflows/pages.yml`). Check that
+7. Publishing also puts the download page online from `main` (`.github/workflows/pages.yml`). Check that
    the run went through and open <https://miapb.github.io/afterwords/>. To update the page between
    releases, start the Download page workflow by hand, on `main`.
+8. Publishing starts **After a release** too. It checks the published files, their attestation and the
+   download page, and lets the version before update itself to this one. When it fails, installed apps may
+   not be able to update.
 
 ### The installer test
 
@@ -104,8 +113,8 @@ it backs up that meeting and one with a made-up sound file, changes one and dele
 the backup through the app's own restart, and checks that meetings, notes and audio are as they were.
 
 The run keeps the app's logs and pictures of its window under Artifacts, `installer-test`. The test
-does not record or transcribe, which need sound and the speech model, does not click through the
-installer's windows or the restore dialog, and does not download the update from inside the app. Do not run it on your own
+does not click through the installer's windows. Recording, the restore dialog and the update from inside
+the app are tested by **Installed Windows app**. Do not run it on your own
 PC: it deletes AfterWords and its data, and stops if it finds them.
 
 ### The updater key

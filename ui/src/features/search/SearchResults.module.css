@@ -67,7 +67,8 @@
 
 .meta {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   min-width: 0;
   font-size: var(--fs-meta);
   color: var(--muted);
@@ -77,8 +78,10 @@
   flex: none;
 }
 
+/* On a line of its own when it does not fit beside the time, and cut only when it does not fit there either. */
 .meta > .tags {
-  flex: 1;
+  flex: 0 1 auto;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

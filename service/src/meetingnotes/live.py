@@ -3,23 +3,28 @@
 It only reads what the recorder has written, so nothing here can hold up or damage a recording. What is
 done is kept, and the transcribe step goes on from there. A PC that cannot keep up stops trying, and the
 rest is transcribed after the recording.
+
+A finished stretch is up to half a minute old. The newest words are what was said after it: written again
+every couple of seconds while somebody speaks, shown on the screen, and never part of the transcript.
 """
 import logging
+import math
 import struct
 import time
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from meetingnotes import store
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import gain_for, loud_level
 from meetingnotes.models import Meeting, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
-from meetingnotes.ports import LiveTranscriber
-from meetingnotes.recorder.core import TARGET_RATE
+from meetingnotes.ports import LivePiece, LiveTranscriber
+from meetingnotes.recorder.core import SIGNAL_PEAK, TARGET_RATE
+from meetingnotes.transcribe import take_call_out
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +39,76 @@ SKIP_S = 10.0
 MAX_LAG_S = 180.0
 GIVE_UP_AFTER_S = 120.0
 MAX_FAILURES = 3
+# How often to look for new words, and how often they are written while somebody speaks. The model is at
+# work on them for a third of the time at most.
+LOOK_S = 1.0
+NEWEST_EVERY_S = 2.0
+NEWEST_REST = 3.0
+# After SLOW_PASSES in a row that took longer than this, the newest words would come late and cost too
+# much. They wait, twice as long each time: a PC can also be busy for only a moment.
+SLOW_PASS_S = 2.0
+SLOW_PASSES = 2
+PAUSE_S = 60.0
+# The microphone's last seconds before the ones that are written. They tell how the call reaches it.
+LEAD_S = 10.0
+# Taking the call out of the microphone rests this many times as long as it took, while that is no more
+# than NEWEST_EVERY_S, and NEWEST_REST after that.
+CLEAN_REST = 8.0
+# The microphone hears the PC's sound a little after it was played.
+ECHO_S = 1.0
+
+
+class NewestPace:
+    """When the newest words are due again, by how long the speech model takes on this PC."""
+
+    def __init__(self) -> None:
+        self.due_at = 0.0
+        # False when this PC is too slow for them, for now.
+        self.keeps_up = True
+        self._looked_at = 0.0
+        self._spent_s = 0.0
+        self._first = True
+        self._slow = 0
+        self._paused = False
+        self._pauses = 0
+
+    def look(self, now: float) -> bool:
+        """Whether they are due. Then the next look is LOOK_S away, or further once passed() is told."""
+        if now < self.due_at:
+            return False
+        self._looked_at, self._spent_s, self._paused = now, 0.0, False
+        self.due_at = now + LOOK_S
+        return True
+
+    def cleaned(self, took_s: float) -> None:
+        """The microphone was read, and the call taken out of it, in took_s."""
+        self._spent_s += took_s
+        rest = max(NEWEST_REST * took_s, min(CLEAN_REST * took_s, NEWEST_EVERY_S))
+        self.due_at = max(self.due_at, self._looked_at + rest)
+
+    def look_again(self) -> None:
+        """A stretch was finished, and the newest words are after it. A pause goes on."""
+        if self.keeps_up:
+            self.due_at = self._looked_at
+
+    def passed(self, took_s: float) -> None:
+        """The model wrote newest words, in took_s."""
+        if self._first:
+            # It loaded the model too, which says nothing about the next one.
+            self._first, self.due_at = False, self._looked_at + took_s
+            return
+        self._spent_s += took_s
+        self.due_at = self._looked_at + max(NEWEST_EVERY_S, NEWEST_REST * self._spent_s)
+        if took_s <= SLOW_PASS_S:
+            self.keeps_up, self._slow, self._pauses = True, 0, 0
+            return
+        self._slow += 1
+        if self._slow >= SLOW_PASSES:
+            self.keeps_up = False
+            # Both tracks in one look are one pause.
+            self._pauses += not self._paused
+            self._paused = True
+            self.due_at = self._looked_at + self._spent_s + PAUSE_S * 2 ** (self._pauses - 1)
 
 
 class LiveTranscript:
@@ -48,9 +123,22 @@ class LiveTranscript:
         self._heard_s = 0.0
         # The loudest each track has been: how quiet a track is does not show in a piece of it.
         self._levels: dict[Track, float] = {}
+        # How late the microphone last heard the call.
+        self._delay: int | None = None
+        self._pace = NewestPace()
+        # Where the speech behind the newest words ended.
+        self._heard: dict[Track, float] = {}
+        # How far a track is written while its lines cannot go into the transcript yet.
+        self._drafted: dict[Track, float] = {}
+        self._following = False
+
+    def rest_s(self) -> float:
+        """How long the worker can wait before the next step. Infinite when no newest words are due."""
+        return max(0.0, self._pace.due_at - self._clock()) if self._following else math.inf
 
     def step(self) -> bool:
         """True when a stretch was transcribed, so there may be more to do at once."""
+        self._following = False
         transcriber = self.ctx.transcriber
         if not self.ctx.settings.live_transcript or not isinstance(transcriber, LiveTranscriber):
             return False
@@ -63,10 +151,12 @@ class LiveTranscript:
         done = store.live_transcript(self.ctx.conn, meeting.id)
         if done is not None and done.state == "off":
             return False
+        self._following = True
         try:
             return self._step(transcriber, meeting)
         except Exception as exc:
             self._failures += 1
+            self._following = False
             log.warning("meeting %d live transcript failed: %s", meeting.id, type(exc).__name__)
             if self._failures >= MAX_FAILURES:
                 self._give_up(meeting.id, "it kept failing")
@@ -80,6 +170,10 @@ class LiveTranscript:
         self._least_lag = None
         self._heard_s = 0.0
         self._levels = {}
+        self._delay = None
+        self._pace = NewestPace()
+        self._heard = {}
+        self._drafted = {}
         done = store.live_transcript(self.ctx.conn, meeting.id)
         if done is not None and done.busy:
             # The worker restarts only a few times, and the finished recording needs it.
@@ -87,45 +181,93 @@ class LiveTranscript:
 
     def _step(self, transcriber: LiveTranscriber, meeting: Meeting) -> bool:
         conn = self.ctx.conn
-        done = store.live_transcript(conn, meeting.id)
-        position: dict[Track, float] = {
-            "mic": done.mic_ms / 1000 if done else 0.0,
-            "system": done.system_ms / 1000 if done else 0.0,
-        }
+        position = self._position(meeting)
         paths = track_paths(meeting.audio_dir)
         recorded = {track: recorded_s(paths[track]) for track in TRACK_FILES if track in paths}
         if self._too_slow(max((recorded[t] - position[t] for t in recorded), default=0.0)):
             self._give_up(meeting.id, "this PC does not keep up")
             return False
-        if not meeting.language and not self._find_language(transcriber, meeting, paths, position):
-            return False
-        language = store.get_meeting(conn, meeting.id).language or ""
+        language = meeting.language
+        if not language:
+            self._find_language(transcriber, meeting, paths, position)
+            language = store.get_meeting(conn, meeting.id).language
+            position = self._position(meeting)
         words = store.get_words(conn)
-        # The track that is furthest behind first.
-        for track in sorted(recorded, key=lambda t: position[t] - recorded[t]):
-            audio = read_track(paths[track], position[track], READ_S)
-            gain = self._gain(track, audio)
-            if gain > 1.0 and recorded[track] < READ_S:
-                # A quiet microphone, or nobody has spoken into it yet: raising what it hears of the
-                # others would write their words as the person's own.
-                continue
-            store.set_live_busy(conn, meeting.id, True)
-            piece = transcriber.transcribe_next(audio, track, language=language, hotwords=words, gain=gain)
-            store.set_live_busy(conn, meeting.id, False)
-            if not piece.transcribed and piece.seconds < SKIP_S:
-                continue
-            offset_ms = round(position[track] * 1000)
-            segments = [
-                replace(s, start_ms=s.start_ms + offset_ms, end_ms=s.end_ms + offset_ms)
-                for s in piece.segments
-            ]
-            store.add_live_segments(
-                conn, meeting.id, track, segments, offset_ms + round(piece.seconds * 1000)
+        newest = self._pace.look(self._clock())
+        began = self._clock()
+        audio = {track: self._read(paths, track, position[track]) for track in recorded}
+        if newest:
+            self._pace.cleaned(self._clock() - began)
+        gains = {track: self._gain(track, audio[track]) for track in recorded}
+        # A quiet microphone, or nobody has spoken into it yet: raising what it hears of the others would
+        # write their words as the person's own.
+        unsure = {track: gains[track] > 1.0 and recorded[track] < READ_S for track in recorded}
+        # Without the language, or on such a track, the lines are only for the screen.
+        drafts = {track: unsure[track] or not language for track in recorded}
+        # Lines for the transcript go first, then the track that is furthest behind.
+        for track in sorted(recorded, key=lambda t: (drafts[t], position[t] - recorded[t])):
+            gain, draft = gains[track], drafts[track]
+            start = max(position[track], self._drafted.get(track, 0.0)) if draft else position[track]
+            sound = audio[track][round((start - position[track]) * TARGET_RATE) :]
+            if unsure[track] and track == "mic" and "system" in paths and _has_sound(paths["system"], start):
+                gain = 1.0
+            began = self._clock()
+            piece = transcriber.transcribe_next(
+                sound,
+                track,
+                language=language or None,
+                hotwords=words,
+                gain=gain,
+                heard=self._heard.get(track, 0.0) - start if newest else None,
+                on_model=lambda: store.set_live_busy(conn, meeting.id, True),
             )
+            if piece.newest is not None:
+                self._failures = 0
+                self._pace.passed(self._clock() - began)
+                self._heard[track] = start + piece.heard
+            elif piece.transcribed:
+                self._pace.look_again()
+            self._save(meeting, track, start, piece, draft=draft)
             if piece.transcribed:
                 self._failures = 0
                 return True
         return False
+
+    def _save(self, meeting: Meeting, track: Track, start_s: float, piece: LivePiece, *, draft: bool) -> None:
+        conn = self.ctx.conn
+        passed_on = piece.transcribed or piece.seconds >= SKIP_S
+        newest, from_s = piece.newest, piece.newest_from
+        start_ms = round(start_s * 1000)
+        if draft and passed_on:
+            self._drafted[track] = start_s + piece.seconds
+        if not passed_on and newest is None:
+            return
+        with store.transaction(conn):
+            store.set_live_busy(conn, meeting.id, False)
+            if draft and piece.transcribed:
+                newest, from_s = piece.segments + (newest or []), 0.0
+            elif not draft and passed_on:
+                done_ms = start_ms + round(piece.seconds * 1000)
+                store.add_live_segments(conn, meeting.id, track, moved(piece.segments, start_ms), done_ms)
+            if newest is not None:
+                # Without a pass over them, the words after a finished stretch stay as they were.
+                until_s = piece.seconds if piece.newest is None else piece.heard
+                span_ms = start_ms + round(from_s * 1000), start_ms + round(until_s * 1000)
+                store.set_live_newest(
+                    conn, meeting.id, track, moved(newest, start_ms), span_ms, keeps_up=self._pace.keeps_up
+                )
+
+    def _position(self, meeting: Meeting) -> dict[Track, float]:
+        """How far each track is transcribed."""
+        done = store.live_transcript(self.ctx.conn, meeting.id)
+        return {
+            "mic": done.mic_ms / 1000 if done else 0.0,
+            "system": done.system_ms / 1000 if done else 0.0,
+        }
+
+    def _read(self, paths: dict[Track, Path], track: Track, start_s: float) -> np.ndarray:
+        audio, self._delay = read_own(paths, track, start_s, self._delay)
+        return audio
 
     def _find_language(
         self,
@@ -133,13 +275,13 @@ class LiveTranscript:
         meeting: Meeting,
         paths: dict[Track, Path],
         position: dict[Track, float],
-    ) -> bool:
+    ) -> None:
         conn = self.ctx.conn
         heard_s = sum(recorded_s(path) for path in paths.values())
         if heard_s - self._heard_s < SKIP_S:
-            return False
+            return
         self._heard_s = heard_s
-        tracks = {track: read_track(paths[track], position[track], READ_S) for track in paths}
+        tracks = {track: self._read(paths, track, position[track]) for track in paths}
         full = any(len(audio) >= READ_S * TARGET_RATE for audio in tracks.values())
         heard = [(audio, self._gain(track, audio) if full else 1.0) for track, audio in tracks.items()]
         store.set_live_busy(conn, meeting.id, True)
@@ -148,13 +290,11 @@ class LiveTranscript:
         if language is not None:
             store.update_meeting(conn, meeting.id, language=normalize_language(language))
             log.info("meeting %d live transcript: language found", meeting.id)
-            return True
-        if full:
+        elif full:
             # A long silence at the start: go on after it, but keep what a word may have begun in.
             for track, audio in tracks.items():
                 end_s = position[track] + max(0.0, len(audio) / TARGET_RATE - SKIP_S)
                 store.add_live_segments(conn, meeting.id, track, [], round(end_s * 1000))
-        return False
 
     def _gain(self, track: Track, audio: np.ndarray) -> float:
         self._levels[track] = max(self._levels.get(track, 0.0), loud_level(audio))
@@ -196,6 +336,27 @@ def read_track(path: Path, start_s: float, most_s: float) -> np.ndarray:
         return np.zeros(0, dtype=np.float32)
     whole = len(data) - len(data) % SAMPLE_BYTES
     return np.frombuffer(data[:whole], dtype="<i2").astype(np.float32) / 32768.0
+
+
+def read_own(
+    paths: dict[Track, Path], track: Track, start_s: float, delay: int | None = None
+) -> tuple[np.ndarray, int | None]:
+    """Up to READ_S of a track from start_s: the microphone without the call that it heard, as
+    load_track gives it afterwards. Also how late the call was heard in it: delay is what that last was."""
+    if track != "mic" or "system" not in paths:
+        return read_track(paths[track], start_s, READ_S), delay
+    lead_s = min(start_s, LEAD_S)
+    mic, call = (read_track(paths[t], start_s - lead_s, lead_s + READ_S) for t in ("mic", "system"))
+    if 0 < len(mic) - len(call) < TARGET_RATE:
+        # The tracks are written one after the other, so the last moment of the call may be missing.
+        mic = mic[: len(call)].copy()
+    found = take_call_out(mic, call, delay)
+    return mic[round(lead_s * TARGET_RATE) :], delay if found is None else found
+
+
+def _has_sound(path: Path, start_s: float) -> bool:
+    """Whether the PC played anything that the microphone may have picked up since start_s."""
+    return loud_level(read_track(path, max(0.0, start_s - ECHO_S), READ_S)) >= SIGNAL_PEAK
 
 
 def _header_bytes(path: Path) -> int:

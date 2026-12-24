@@ -145,6 +145,18 @@ def destination_key(settings: Settings, name: str) -> str:
         return ""
 
 
+def with_context_size(settings: Settings, updates: dict) -> dict:
+    """The updates, with the standard context size when they move the OpenAI-compatible engine to another
+    service without giving one: the old service's size says nothing about the new one's models."""
+    size = "openai_context_tokens"
+    before = destination_key(settings, "openai")
+    if not before or "openai_base_url" not in updates or size in updates:
+        return updates
+    if destination_key(dataclasses.replace(settings, **updates), "openai") == before:
+        return updates
+    return {**updates, size: Settings.openai_context_tokens}
+
+
 def input_limit(settings: Settings, name: str, max_output_tokens: int | None = None) -> int:
     """What the engine would accept, from the settings alone, as its input_limit says."""
     if name == "ollama":

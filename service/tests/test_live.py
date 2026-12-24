@@ -1,19 +1,31 @@
 """The transcript of a running recording: reading the growing tracks, the pieces, and the hand over to
 the transcribe step."""
+import sqlite3
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from fakes import FakeClock, FakeTranscriber, make_ctx, make_deps
 from meetingnotes import api, jobqueue, store
-from meetingnotes.live import DETECT_SPEECH_S, LiveTranscript, read_track, recorded_s
+from meetingnotes.live import (
+    DETECT_SPEECH_S,
+    LOOK_S,
+    NEWEST_EVERY_S,
+    PAUSE_S,
+    LiveTranscript,
+    NewestPace,
+    read_track,
+    recorded_s,
+)
 from meetingnotes.models import Segment
 from meetingnotes.ports import LivePiece, LiveTranscriber
 from meetingnotes.recorder.core import TARGET_RATE, TrackWriter
 
 
 class FakeLive(FakeTranscriber):
-    """Every 10 s of sound is a finished stretch with one line."""
+    """Every 10 s of sound is a finished stretch with one line. What is left are the newest words: one
+    line that says up to where it was heard."""
 
     def __init__(self, **kwargs):
         super().__init__(segments={}, **kwargs)
@@ -22,23 +34,39 @@ class FakeLive(FakeTranscriber):
         self.wanted_speech = []
         self.starts = {}
         self.fail = False
+        self.passes = 0
+        # The seconds at the end of a finished stretch that are left for the next one.
+        self.held_back = 0
+        # Called when the model runs, as time goes by.
+        self.on_pass = lambda: None
 
     def live_language(self, tracks, speech_s):
         self.wanted_speech.append(speech_s)
         heard = max((len(a) / TARGET_RATE for a, _ in tracks if a.any()), default=0)
         return self.language if heard and heard >= speech_s else None
 
-    def transcribe_next(self, audio, track, *, language, hotwords=None, gain=1.0):
-        self.gains.append((track, gain))
+    def transcribe_next(
+        self, audio, track, *, language, hotwords=None, gain=1.0, heard=None, on_model=lambda: None
+    ):
+        if len(audio):
+            self.gains.append((track, gain))
         if self.fail:
             raise RuntimeError("driver")
         seconds = len(audio) / TARGET_RATE
         self.pieces.append((track, seconds, language))
         if not audio.any():
             return LivePiece([], max(0.0, seconds - 2), transcribed=False)
-        if seconds < 10:
+        finished = seconds >= 10
+        if not finished and (heard is None or seconds - heard < 0.5):
             return LivePiece([], 0.0, transcribed=False)
-        return LivePiece([Segment(1000, 9000, f"{track} line", track)], 10.0, transcribed=True)
+        on_model()
+        self.passes += 1
+        self.on_pass()
+        if finished:
+            line = Segment(1000, 9000, f"{track} line", track)
+            return LivePiece([line], 10.0 - self.held_back, transcribed=True, heard=10.0)
+        newest = [Segment(500, round(seconds * 1000), f"{track} to {seconds:g}", track)]
+        return LivePiece([], 0.0, transcribed=False, newest=newest, heard=seconds)
 
     def transcribe(self, audio_path, track, *, start_s=0.0, **kwargs):
         self.starts[track] = start_s
@@ -71,6 +99,10 @@ class Recording:
     @property
     def lines(self):
         return [(s.start_ms, s.text) for s in store.get_segments(self.conn, self.meeting.id)]
+
+    @property
+    def newest(self):
+        return [s.text for s in store.live_newest(self.conn, self.meeting.id)]
 
     @property
     def done(self):
@@ -140,7 +172,10 @@ def test_a_quiet_track_waits_until_it_is_clear_that_it_is_quiet(conn, recording)
     recording.add(60, mic=0.002, system=0.2)
     while live.step():
         pass
-    assert {track for track, _ in transcriber.gains} == {"system"}
+    # Read as it was recorded until then, and only for the screen.
+    assert {gain for _, gain in transcriber.gains} == {1.0}
+    assert {text for _, text in recording.lines} == {"system line"}
+    assert recording.done.mic_ms == 0
     recording.add(70, mic=0.002, system=0.2)
     while live.step():
         pass
@@ -164,14 +199,16 @@ def test_the_language_waits_for_enough_speech(conn, recording):
     transcriber = FakeLive()
     live = LiveTranscript(make_ctx(conn, transcriber))
     recording.add(12)
-    assert live.step() is False
+    live.step()
     assert transcriber.wanted_speech == [DETECT_SPEECH_S]
     # Not looked at again before there is clearly more to hear.
     recording.add(1)
-    assert live.step() is False
+    live.step()
     assert len(transcriber.wanted_speech) == 1
+    assert recording.lines == [] and store.get_meeting(conn, recording.meeting.id).language is None
     recording.add(10)
     assert live.step() is True
+    assert recording.lines == [(1000, "mic line")]
 
 
 def test_a_long_silent_start_is_passed_over(conn, recording):
@@ -237,6 +274,285 @@ def test_a_model_that_ended_the_worker_is_not_run_again_in_this_recording(conn, 
     transcriber = FakeLive()
     assert LiveTranscript(make_ctx(conn, transcriber)).step() is False
     assert recording.done.state == "off" and transcriber.pieces == []
+
+
+def watch(conn, transcriber, clock, **settings):
+    return LiveTranscript(make_ctx(conn, transcriber, **settings), clock)
+
+
+def test_the_newest_words_are_on_the_screen_until_the_line_takes_over(conn, recording):
+    clock = FakeClock()
+    live = watch(conn, FakeLive(), clock)
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    before = store.revision(conn)
+    recording.add(3)
+    assert live.step() is False
+    assert recording.newest == ["mic to 3"]
+    clock.t += NEWEST_EVERY_S
+    recording.add(2)
+    live.step()
+    # Written again, not added; the transcript, and so everything made from it, does not have them.
+    assert recording.newest == ["mic to 5"]
+    assert recording.lines == [] and store.revision(conn) == before
+    assert not store.has_transcript(conn, recording.meeting.id)
+    clock.t += NEWEST_EVERY_S
+    recording.add(6)
+    assert live.step() is True
+    assert recording.lines == [(1000, "mic line")] and recording.newest == []
+    assert live.step() is False
+    (line,) = store.live_newest(conn, recording.meeting.id)
+    assert (line.text, line.start_ms, line.end_ms) == ("mic to 1", 10_500, 11_000)
+
+
+def test_the_newest_words_are_written_every_two_seconds_while_somebody_speaks(conn, recording):
+    clock = FakeClock()
+    transcriber = FakeLive()
+    live = watch(conn, transcriber, clock)
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    recording.add(2)
+    live.step()
+    # The first one tells nothing about this PC yet, as it loads the model too.
+    assert (transcriber.passes, live.rest_s()) == (1, 0)
+    recording.add(1)
+    live.step()
+    assert (transcriber.passes, live.rest_s()) == (2, NEWEST_EVERY_S)
+    recording.add(1)
+    live.step()
+    assert transcriber.passes == 2
+    clock.t += NEWEST_EVERY_S
+    assert live.rest_s() == 0
+    live.step()
+    assert transcriber.passes == 3
+    # Nobody has spoken since: a look, no work for the model, and nothing written to the disk.
+    clock.t += NEWEST_EVERY_S
+    commits = []
+    conn.set_trace_callback(lambda sql: commits.append(sql) if sql.startswith("COMMIT") else None)
+    live.step()
+    conn.set_trace_callback(None)
+    assert (transcriber.passes, live.rest_s(), commits) == (3, LOOK_S, [])
+
+
+def test_the_first_words_do_not_wait_for_the_language(conn, recording):
+    clock = FakeClock()
+    transcriber = FakeLive()
+    live = watch(conn, transcriber, clock)
+    recording.add(3)
+    live.step()
+    assert recording.newest == ["mic to 3"]
+    assert ("mic", 3.0, None) in transcriber.pieces
+    # Lines that are finished are kept on the screen, and go into the transcript once it is known.
+    clock.t += NEWEST_EVERY_S
+    recording.add(9)
+    assert live.step() is True
+    clock.t += NEWEST_EVERY_S
+    assert live.step() is False
+    assert recording.newest == ["mic line", "mic to 2"] and recording.lines == []
+    clock.t += NEWEST_EVERY_S
+    recording.add(10)
+    while live.step():
+        pass
+    assert recording.lines == [(1000, "mic line"), (11_000, "mic line")]
+    assert recording.newest == ["mic to 2"]
+
+
+def test_a_quiet_microphone_is_on_the_screen_at_once_when_nobody_else_is_heard(conn, recording):
+    clock = FakeClock()
+    transcriber = FakeLive()
+    live = watch(conn, transcriber, clock)
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    recording.add(4, mic=0.002)
+    live.step()
+    assert recording.newest == ["mic to 4"]
+    assert dict(transcriber.gains)["mic"] == pytest.approx(25, abs=0.5)
+    recording.add(4, mic=0.002, system=0.2)
+    clock.t += NEWEST_EVERY_S
+    live.step()
+    # Now it may be the others that it hears.
+    assert ("mic", 1.0) in transcriber.gains and recording.lines == []
+
+
+def test_a_sound_from_the_pc_does_not_hold_a_quiet_microphone_back_for_long(conn, recording):
+    clock = FakeClock()
+    transcriber = FakeLive()
+    live = watch(conn, transcriber, clock)
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    # Such as the chime of a call that starts.
+    recording.add(3, mic=0.002, system=0.2)
+    live.step()
+    recording.add(8, mic=0.002)
+    clock.t += NEWEST_EVERY_S
+    while live.step():
+        pass
+    assert dict(reversed(transcriber.gains))["mic"] == 1.0
+    recording.add(3, mic=0.002)
+    clock.t += NEWEST_EVERY_S
+    live.step()
+    assert dict(transcriber.gains)["mic"] == pytest.approx(25, abs=0.5)
+
+
+def test_a_pc_too_slow_for_the_newest_words_leaves_them_for_a_while(conn, recording):
+    clock = FakeClock()
+    transcriber = FakeLive()
+    transcriber.on_pass = lambda: setattr(clock, "t", clock.t + 5)
+    live = watch(conn, transcriber, clock)
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    for rest_s in (0, 10):
+        recording.add(2)
+        live.step()
+        assert recording.done.keeps_up is True and live.rest_s() == rest_s
+        clock.t += rest_s
+    recording.add(2)
+    live.step()
+    assert recording.done.keeps_up is False and live.rest_s() == PAUSE_S
+    # The finished lines come as before, and do not end the pause.
+    recording.add(10)
+    assert live.step() is True and recording.lines == [(1000, "mic line")]
+    assert transcriber.passes == 4 and live.rest_s() == PAUSE_S - 5
+    assert live.step() is False and transcriber.passes == 4
+    transcriber.on_pass = lambda: None
+    clock.t += PAUSE_S
+    live.step()
+    assert transcriber.passes == 5 and recording.done.keeps_up is True
+
+
+def slow_pc(conn, recording, *, mic):
+    """A PC that has just begun a pause, with 6 seconds recorded."""
+    clock = FakeClock()
+    transcriber = FakeLive()
+    transcriber.on_pass = lambda: setattr(clock, "t", clock.t + 5)
+    live = watch(conn, transcriber, clock)
+    for _ in range(3):
+        recording.add(2, mic=mic)
+        live.step()
+        clock.t += min(live.rest_s(), 10)
+    assert recording.done.keeps_up is False and live.rest_s() == PAUSE_S - 10
+    return live, transcriber
+
+
+def test_a_slow_pc_shows_what_a_quiet_microphone_heard_one_stretch_at_a_time(conn, recording):
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    live, transcriber = slow_pc(conn, recording, mic=0.002)
+    # A stretch does not wait for the end of the pause, and does not end it.
+    recording.add(4, mic=0.002)
+    assert live.step() is True
+    assert recording.newest == ["mic line"] and recording.lines == []
+    assert live.step() is False and transcriber.passes == 4
+    assert recording.done.keeps_up is False and live.rest_s() == PAUSE_S - 15
+
+
+def test_a_slow_pc_shows_a_stretch_before_the_language_is_known(conn, recording):
+    live, _ = slow_pc(conn, recording, mic=0.2)
+    recording.add(4)
+    assert live.step() is True
+    assert recording.newest == ["mic line"] and recording.lines == []
+
+
+def test_a_stretch_in_a_pause_leaves_the_words_after_it_on_the_screen(conn, recording):
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    live, transcriber = slow_pc(conn, recording, mic=0.002)
+    # The last words the model wrote before the pause, in a line that it leaves for the next stretch.
+    last = [Segment(7000, 9500, "said last", "mic")]
+    store.set_live_newest(conn, recording.meeting.id, "mic", last, (0, 9500), keeps_up=False)
+    transcriber.held_back = 4
+    recording.add(4, mic=0.002)
+    assert live.step() is True
+    assert recording.newest == ["mic line", "said last"]
+
+
+def test_lines_for_the_transcript_come_before_those_of_a_quiet_microphone(conn, recording):
+    live = watch(conn, FakeLive(), FakeClock())
+    store.update_meeting(conn, recording.meeting.id, language="no")
+    recording.add(11, mic=0.002, system=0.2)
+    assert live.step() is True
+    assert recording.lines == [(1000, "system line")] and recording.newest == []
+    while live.step():
+        pass
+    assert recording.lines == [(1000, "system line")] and "mic line" in recording.newest
+
+
+def test_the_pause_gets_longer_while_the_pc_stays_slow():
+    pace = NewestPace()
+    pace.look(0.0)
+    pace.passed(0.1)
+    now, waits = 0.1, []
+    for _ in range(4):
+        assert pace.look(now) and not pace.look(now)
+        pace.passed(5.0)
+        waits.append(pace.due_at - now - 5)
+        now = pace.due_at
+    assert waits == pytest.approx([10, PAUSE_S, 2 * PAUSE_S, 4 * PAUSE_S])
+    # Two tracks in one look are one pause.
+    pace.look(now)
+    pace.passed(5.0)
+    pace.passed(5.0)
+    assert pace.due_at - now - 10 == pytest.approx(8 * PAUSE_S)
+
+
+def test_the_model_rests_two_thirds_of_the_time():
+    pace = NewestPace()
+    pace.look(0.0)
+    pace.passed(9.0)
+    # That one had to load the model as well: the next can come at once.
+    assert (pace.due_at, pace.keeps_up) == (9.0, True)
+    pace.look(100.0)
+    pace.passed(0.5)
+    assert pace.due_at == 102.0
+    # The other track, in the same look.
+    pace.passed(1.0)
+    assert pace.due_at == 104.5
+
+
+def test_taking_the_call_out_of_the_microphone_leaves_the_pc_time_for_other_work():
+    pace = NewestPace()
+    for now, took, due in ((100, 0.0, LOOK_S), (200, 0.2, 1.6), (300, 0.5, NEWEST_EVERY_S), (400, 1.0, 3.0)):
+        pace.look(now)
+        pace.cleaned(took)
+        assert pace.due_at == pytest.approx(now + due)
+    # It counts with the time of the model.
+    pace.look(500)
+    pace.passed(0.1)
+    pace.look(600)
+    pace.cleaned(0.5)
+    pace.passed(0.5)
+    assert pace.due_at == 603
+
+
+def test_how_late_the_call_is_heard_is_remembered_within_one_recording(conn, tmp_path, monkeypatch):
+    known = []
+
+    def read(paths, track, start_s, delay):
+        known.append(delay)
+        return np.full(30 * TARGET_RATE, 0.2, dtype=np.float32), 640
+
+    monkeypatch.setattr("meetingnotes.live.read_own", read)
+    live = LiveTranscript(make_ctx(conn, FakeLive()))
+    for name in ("one", "two"):
+        known.clear()
+        made = Recording(conn, tmp_path / name)
+        made.add(40)
+        live.step()
+        made.stop()
+        assert known[0] is None and set(known[1:]) == {640}
+
+
+@pytest.mark.parametrize("end", ["stop", "give up", "delete"])
+def test_the_newest_words_go_when_the_recording_ends(conn, recording, end):
+    live = watch(conn, FakeLive(), FakeClock())
+    recording.add(3)
+    live.step()
+    meeting_id = recording.meeting.id
+    assert recording.newest
+    if end == "stop":
+        recording.stop()
+        # A pass that was under way when the recording was stopped.
+        store.set_live_newest(
+            conn, meeting_id, "mic", [Segment(0, 900, "late", "mic")], (0, 900), keeps_up=True
+        )
+    elif end == "delete":
+        store.delete_meeting(conn, meeting_id)
+    else:
+        store.end_live_transcript(conn, meeting_id)
+    assert conn.execute("SELECT COUNT(*) FROM live_newest").fetchone()[0] == 0
 
 
 def make_runner(ctx):
@@ -312,6 +628,45 @@ def test_the_worker_follows_a_recording_between_jobs(conn, recording):
     assert priorities == [True]
 
 
+def test_the_worker_looks_more_often_while_it_follows_a_recording(conn, recording):
+    recording.add(3)
+    runner = make_runner(make_ctx(conn, FakeLive()))
+    waits = []
+
+    class Stop:
+        def is_set(self):
+            return len(waits) == 2
+
+        def wait(self, seconds):
+            waits.append(seconds)
+            if len(waits) == 1:
+                recording.stop()
+                conn.execute("DELETE FROM jobs")
+
+    runner.run_forever(Stop())
+    assert waits[0] <= NEWEST_EVERY_S and waits[1] == 5.0
+
+
+def test_the_worker_waits_after_an_error_while_recording(conn, recording, monkeypatch):
+    recording.add(3)
+    runner = make_runner(make_ctx(conn, FakeLive()))
+    waits = []
+
+    class Stop:
+        def is_set(self):
+            return len(waits) == 3
+
+        def wait(self, seconds):
+            waits.append(seconds)
+            monkeypatch.setattr(runner, "run_next", full)
+
+    def full():
+        raise sqlite3.OperationalError("database or disk is full")
+
+    runner.run_forever(Stop())
+    assert waits[1:] == [5.0, 5.0]
+
+
 def test_lines_of_a_deleted_meeting_are_dropped(conn, recording):
     meeting_id = recording.meeting.id
     store.set_live_busy(conn, meeting_id, True)
@@ -336,10 +691,22 @@ def test_the_api_says_how_the_live_transcript_comes_along(tmp_path, monkeypatch)
         assert state() == "off"
         transcriber.model_present = True
         conn = deps.connect()
+        word = Segment(0, 400, "hel", "system")
+        store.set_live_newest(conn, meeting_id, "system", [word], (0, 400), keeps_up=False)
+        snapshot = client.get("/events/state").json()
+        assert snapshot["recording"]["live_transcript"] == "on"
+        assert snapshot["recording"]["live_newest"] == [
+            {"start_ms": 0, "end_ms": 400, "text": "hel", "track": "system", "speaker": "others"}
+        ]
+        assert snapshot["recording"]["live_keeps_up"] is False
+        transcript = client.get(f"/meetings/{meeting_id}/transcript").json()
+        assert (transcript["segments"], transcript["text"]) == ([], "")
+        assert transcript["revision"] == snapshot["revision"]
         store.add_live_segments(conn, meeting_id, "system", [Segment(0, 900, "hello", "system")], 1000)
         assert state() == "on"
         transcript = client.get(f"/meetings/{meeting_id}/transcript").json()
         assert [(s["speaker"], s["text"]) for s in transcript["segments"]] == [("others", "hello")]
+        assert client.get("/recording/status").json()["live_newest"] == []
         assert client.patch("/settings", json={"live_transcript": False}).json()["live_transcript"] is False
         assert state() == "off"
         store.end_live_transcript(conn, meeting_id)

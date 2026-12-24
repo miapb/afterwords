@@ -21,6 +21,7 @@ import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
 import { FirstHome, type SetupNote } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
+import { SinceLastTime } from '../series/SinceLastTime'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
@@ -341,6 +342,8 @@ function MeetingView({
             </p>
           )}
 
+          {meeting.series_id != null && <SinceLastTime meeting={meeting} startOpen={detail.summary == null} />}
+
           <div className={bar.tabRow}>
             {tabs.length > 0 && (
               <Tabs label="Parts of the meeting" tabs={tabs} selected={selectedTab} onSelect={selectTab} panelId={panelId} />
@@ -550,7 +553,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => redo.mutate(engine)} disabled={redo.isPending}>
+        <Button size="sm" variant="accent" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />

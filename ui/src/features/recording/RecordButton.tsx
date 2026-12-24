@@ -1,16 +1,18 @@
 import { useDevices, type Live } from '../../api/queries'
 import { errorText } from '../../api/errors'
+import type { RecordAs } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import styles from './RecordButton.module.css'
+import { RecordAsMenu } from './RecordAsMenu'
 import { barFloats, recorderKind } from './recorderKind'
 
 interface Props {
   live: Live
   /** Under New meeting in the side menu, or small in the top bar while the side menu is away. */
   place: 'side' | 'bar'
-  /** Starts with the defaults from the settings. */
-  onStart: () => void
+  /** Starts with the defaults from the settings, as a general meeting unless a type or series was picked. */
+  onStart: (how?: RecordAs) => void
   starting: boolean
   startError: unknown
   onDismissError: () => void
@@ -36,10 +38,13 @@ export function RecordButton({ live, place, onStart, starting, startError, onDis
           Microphone not available
         </button>
       ) : (
-        <button type="button" className={cx(look, 'press')} onClick={onStart} disabled={starting}>
-          <span className={styles.dot} aria-hidden="true" />
-          {starting ? 'Starting…' : 'New recording'}
-        </button>
+        <div className={styles.split}>
+          <button type="button" className={cx(look, styles.main, 'press')} onClick={() => onStart()} disabled={starting}>
+            <span className={styles.dot} aria-hidden="true" />
+            {starting ? 'Starting…' : 'New recording'}
+          </button>
+          <RecordAsMenu className={place === 'side' ? styles.under : undefined} buttonClassName={cx(look, styles.as)} alignEnd={place === 'side'} disabled={starting} onStart={onStart} />
+        </div>
       )}
       {startError != null && (
         <div className={styles.error}>

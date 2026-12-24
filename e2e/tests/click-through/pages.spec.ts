@@ -7,7 +7,7 @@ import { SETTINGS_GROUPS } from '../../../ui/src/features/settings/settingsSecti
 const PLACES: [place: string, words: string][] = [
   ['/', 'Latest meeting'],
   ['/meetings/1', 'Buy the second oven from the Voss supplier.'],
-  ['/meetings/3', 'Pay the deposit'],
+  ['/meetings/3', 'A meeting with an extremely long title'],
   ['/action-items', 'Follow up number 8'],
   ['/decisions', 'Buy the oven in Voss'],
   ['/standups', 'Shop standup'],
@@ -55,7 +55,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       test('every page can be read and used by everyone, and fits', async ({ app }) => {
         test.slow()
         const { page } = app
-        const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop standup', kind: 'standup' })
+        const series = await app.newSeries('Shop standup', 'Standup')
         await app.api('PUT', '/meetings/5/series', { series_id: series.id })
         await app.api('POST', '/meetings/5/decisions', { kind: 'agreed', text: 'Buy the oven in Voss' })
         for (const [place, words] of PLACES) {
@@ -65,12 +65,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await check(page, place)
           })
         }
+        await test.step('the latest meeting under the pointer', async () => {
+          await app.go('/')
+          await page.getByText('Latest meeting').hover()
+          await check(page, 'the latest meeting under the pointer')
+        })
         await test.step('search results', async () => {
           await app.go('/')
           if (width < 900) await page.getByRole('button', { name: 'Show the side menu' }).first().click()
           await page.getByPlaceholder('Search all meetings').fill('the')
           await expect(page.getByRole('list', { name: 'Search results' })).toBeVisible()
           await check(page, 'search results')
+          // One tag has a name that is longer than the menu is wide.
+          const tags = page.getByRole('list', { name: 'Search results' }).getByText(/, Weekly$| \+\d$/).filter({ hasNotText: 'quite a long name' })
+          expect(await tags.evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), 'tags that are cut').toEqual([])
+          expect(await tags.count()).toBeGreaterThan(5)
         })
       })
     })

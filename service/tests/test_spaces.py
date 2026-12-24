@@ -42,7 +42,7 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 30
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 33
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     for table, rows in before.items():
         now = [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")]

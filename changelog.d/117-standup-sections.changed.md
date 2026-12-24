@@ -1,0 +1,1 @@
+New summaries in a standup series use the sections of the Standup type. Before, they used the same sections as every other meeting. To go back, set the series to General in Settings > Series; its meetings then no longer go into the standup log.

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "test": "playwright test --project=click-through",
+    "test:recordings": "playwright test --project=recordings",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

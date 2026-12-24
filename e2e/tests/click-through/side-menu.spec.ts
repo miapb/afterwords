@@ -29,7 +29,8 @@ test('the width is dragged, and Enter on the edge sets it back', async ({ app })
   const edge = page.getByRole('separator', { name: 'Resize meeting list' })
   const before = Number(await edge.getAttribute('aria-valuenow'))
   const box = (await edge.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + 300)
+  // Waits until nothing lies over the edge any more, as in the first moment after the start.
+  await edge.hover({ position: { x: box.width / 2, y: 300 } })
   await page.mouse.down()
   await page.mouse.move(box.x + 84, box.y + 300, { steps: 6 })
   await page.mouse.up()

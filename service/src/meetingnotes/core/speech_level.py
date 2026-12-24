@@ -10,7 +10,7 @@ import numpy as np
 TARGET_LEVEL = 0.05
 # The loud parts, without the clicks and knocks that would hide how quiet the speech is.
 LOUD_PERCENTILE = 99.5
-# About 30 dB. More would raise what is only the room, or the other side heard through headphones.
+# About 30 dB. More would raise what is only the room.
 MAX_GAIN = 32.0
 # Every 16th sample is enough for a level, and keeps a long track fast.
 STEP = 16
@@ -22,9 +22,12 @@ def quiet_gain(audio: np.ndarray) -> float:
 
 
 def loud_level(audio: np.ndarray) -> float:
-    if audio.size == 0:
-        return 0.0
-    return float(np.percentile(np.abs(audio[::STEP]), LOUD_PERCENTILE))
+    return level_of(audio[::STEP])
+
+
+def level_of(samples: np.ndarray) -> float:
+    """loud_level of every STEP-th sample of a track."""
+    return float(np.percentile(np.abs(samples), LOUD_PERCENTILE)) if samples.size else 0.0
 
 
 def gain_for(level: float) -> float:

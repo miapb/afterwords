@@ -52,7 +52,7 @@ updates:
   # Actions are pinned by commit, so Dependabot is what moves them to new releases.
   - package-ecosystem: github-actions
     cooldown: { default-days: 7 }
-    directory: /
+    directories: [/, /.github/actions/*]
     schedule: { interval: monthly }
     target-branch: dev
     commit-message: { prefix: "chore(deps)" }

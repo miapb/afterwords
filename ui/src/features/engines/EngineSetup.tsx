@@ -10,7 +10,7 @@ import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { ownDisplayName, readyText, whereText } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
-import { CLAUDE_GUIDE, findService, OLLAMA_GUIDE, SERVICES, type Service } from '../../lib/services'
+import { CLAUDE_GUIDE, findService, ollamaGuide, SERVICES, type Service } from '../../lib/services'
 import { KeyField } from './KeyField'
 import { ModelField } from './ModelField'
 import { ServiceGuide } from './ServiceGuide'
@@ -224,7 +224,7 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
   const service = choosing ?? (status.name === 'openai' ? findService(status) : undefined)
   const other = another || (!service && Boolean(status.base_url))
   const guide =
-    status.name === 'claude_api' ? CLAUDE_GUIDE : status.name === 'ollama' ? OLLAMA_GUIDE : other ? undefined : service?.guide
+    status.name === 'claude_api' ? CLAUDE_GUIDE : status.name === 'ollama' ? ollamaGuide() : other ? undefined : service?.guide
   // The status is still that of the service before while another is being chosen.
   const done = !choosing && (status.is_local ? status.usable : status.key_set === true)
   const steps = guide && (

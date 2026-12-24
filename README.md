@@ -63,14 +63,14 @@ Each release lists the SHA-256 of its files in `SHA256SUMS.txt`. On Linux, with 
 folder, run `sha256sum --ignore-missing -c SHA256SUMS.txt`. In PowerShell, in the folder you downloaded to:
 
 ```
-Get-FileHash .\AfterWords_0.3.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\AfterWords_0.3.1_x64-setup.exe -Algorithm SHA256
 ```
 
 The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
 Or let PowerShell compare them, with both files in the same folder:
 
 ```
-(Get-FileHash .\AfterWords_0.3.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+(Get-FileHash .\AfterWords_0.3.1_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
 ```
 
 It prints `True` when they match. The installer is built by GitHub Actions
@@ -78,7 +78,7 @@ from the tagged code, and the build is attested, so with the [GitHub CLI](https:
 `gh auth login`, you can also check where it came from:
 
 ```
-gh attestation verify .\AfterWords_0.3.0_x64-setup.exe --repo miapb/afterwords
+gh attestation verify .\AfterWords_0.3.1_x64-setup.exe --repo miapb/afterwords
 ```
 
 ## Summary engines

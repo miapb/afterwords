@@ -36,7 +36,6 @@ test('a backup is made, restored and undone from Settings', async ({ app }) => {
 })
 
 test('a damaged database opens the recovery screen, and a backup brings the meetings back', async ({ app }) => {
-  const { page } = app
   await backUp(app)
   await app.restart(() => {
     const database = join(app.data, 'meetingnotes.db')
@@ -45,6 +44,7 @@ test('a damaged database opens the recovery screen, and a backup brings the meet
     closeSync(file)
     for (const rest of ['-wal', '-shm']) writeFileSync(database + rest, '')
   })
+  const { page } = app
   await expect(page.getByText('Your meetings could not be opened')).toBeVisible()
   await page.getByRole('main').getByRole('button', { name: /^Restore/ }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()

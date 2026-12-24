@@ -85,11 +85,12 @@ describe('importing an audio file', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Import an audio file' })
     expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/board.mp3')
     await user.type(within(dialog).getByLabelText('Title'), 'Board meeting')
+    await user.selectOptions(within(dialog).getByLabelText('Meeting type'), 'Retro')
     await user.click(within(dialog).getByRole('button', { name: 'Import and transcribe' }))
 
     expect(await screen.findByRole('heading', { name: 'Board meeting', level: 1 })).toBeInTheDocument()
     const meeting = db.meetings.find((m) => m.title === 'Board meeting')
-    expect(meeting).toMatchObject({ space: db.settings.default_space, recorded: true })
+    expect(meeting).toMatchObject({ space: db.settings.default_space, recorded: true, type_id: db.templates.find((t) => t.label === 'Retro')?.id })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import an audio file' })).not.toBeInTheDocument())
   })
 

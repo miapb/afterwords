@@ -49,7 +49,7 @@ def test_imports_a_file_as_one_16k_track_and_queues_it(deps, tmp_path, name):
         conn.close()
 
 
-def test_takes_title_start_and_speaker_labels_from_the_request(deps, tmp_path):
+def test_takes_title_start_type_and_speaker_labels_from_the_request(deps, tmp_path):
     source = tone(tmp_path / "call.wav", rate=16_000, channels=1)
     body = {
         "path": str(source),
@@ -58,7 +58,10 @@ def test_takes_title_start_and_speaker_labels_from_the_request(deps, tmp_path):
         "label_speakers": True,
     }
     with client_for(deps) as client:
-        meeting = client.post("/meetings/import", json=body).json()
+        retro = next(t["id"] for t in client.get("/templates").json() if t["label"] == "Retro")
+        meeting = client.post("/meetings/import", json=body | {"type_id": retro}).json()
+        assert client.post("/meetings/import", json=body | {"type_id": 999}).status_code == 404
+    assert meeting["type_id"] == retro
     assert meeting["title"] == "Board meeting" and meeting["label_speakers"] is True
     assert meeting["started_at"].startswith("2026-11-20T08:00:00")
 

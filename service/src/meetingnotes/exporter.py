@@ -380,7 +380,8 @@ _MANIFEST = ".decision-log.json"
 
 
 def _manifest(folder: Path) -> dict[str, dict]:
-    """The files earlier exports wrote here: {name: {"series": id, "hash": sha256}}."""
+    """The files earlier exports wrote here: {name: {"series": id, "made": when the series was
+    made, "hash": sha256}}. "made" is there because the id of a deleted series is used again."""
     try:
         data = json.loads((folder / _MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -393,6 +394,16 @@ def _manifest(folder: Path) -> dict[str, dict]:
         for k, v in files.items()
         if isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("hash"), str)
     }
+
+
+def _of_series(entry: dict, path: Path, series_id: int, made: str) -> bool:
+    """Whether an earlier export of this very series wrote the file."""
+    if entry.get("series") != series_id:
+        return False
+    if "made" in entry:
+        return entry["made"] == made
+    # Written by an older version: a series made after the file cannot be the one in it.
+    return path.stat().st_mtime >= datetime.fromisoformat(made).timestamp()
 
 
 def decision_log_text(conn: sqlite3.Connection, series_id: int, *, show_people: bool) -> str:
@@ -426,9 +437,11 @@ def export_decision_log(
         path = _inside(folder, folder / name)
         ours = _manifest(folder)
         known = ours.get(os.path.normcase(name))
-        if known and known.get("series") != series_id and path.exists():
+        made = decisions.series_made(conn, series_id)
+        if known and path.exists() and not _of_series(known, path, series_id, made):
             raise ExportConfigError(
-                "Another meeting series already exported to a file with this name. Rename one of them."
+                "The file with this name holds the log of another meeting series, maybe a deleted one."
+                " Rename this series, or move the file away and export again."
             )
         if path.exists() and not (known and _is_ours(path, known["hash"])) and path.read_bytes() != data:
             raise ExportConfigError(
@@ -436,7 +449,7 @@ def export_decision_log(
                 " since. Move it away and export again."
             )
         _atomic_write(path, data)
-        ours[os.path.normcase(name)] = {"series": series_id, "hash": _hash(data)}
+        ours[os.path.normcase(name)] = {"series": series_id, "made": made, "hash": _hash(data)}
         _atomic_write(folder / _MANIFEST, _bytes(json.dumps({"files": ours}, indent=1)))
     log.info("decision log of series %d exported as a %s file", series_id, "Word" if word else "Markdown")
     return path

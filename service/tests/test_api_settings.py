@@ -130,7 +130,9 @@ def test_words_get_and_replace(deps):
 def test_templates_list_update_and_reset(deps):
     with client_for(deps) as client:
         templates = client.get("/templates").json()
-        assert [t["kind"] for t in templates] == ["summary", "code_insights", "combine", "ask", "resolve"]
+        assert [t["kind"] for t in templates] == [
+            "summary", "code_insights", "combine", "ask", "resolve", *["summary"] * 5
+        ]
         summary = templates[0]
         assert summary["is_default"] and summary["has_default"]
         assert summary["prompt"] == DEFAULT_SUMMARY_TEMPLATE

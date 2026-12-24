@@ -90,7 +90,11 @@ export type EngineName = Meeting['engine']
 export type MeetingsQuery = NonNullable<operations['listMeetings']['parameters']['query']>
 export type ActionItemsQuery = NonNullable<operations['listActionItems']['parameters']['query']>
 export type Series = S['Series']
-export type SeriesKind = Series['kind']
+/** What a recording can be started as; empty is a general meeting outside a series. */
+export interface RecordAs {
+  type_id?: number
+  series_id?: number
+}
 export type StandupUpdate = S['StandupUpdate']
 export type StandupPart = StandupUpdate['part']
 export type MeetingStandup = S['MeetingStandup']
