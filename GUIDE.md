@@ -95,7 +95,9 @@ off: the recording is kept, and **Transcribe now** starts it again. In Settings 
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
 The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
-**Notes only**, a meeting without a recording, and **From an audio file**.
+**Notes only**, a meeting without a recording, and **From an audio file**: a WAV, MP3, FLAC, OGG, M4A or
+MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
