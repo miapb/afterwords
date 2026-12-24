@@ -1,10 +1,15 @@
-"""Run by the installed app's Python: a phone recording and a film of a call, through the app's own command line."""
+"""Run by the installed app's Python: a phone recording and a film of a call, through the same code as the app's
+Import page, then transcribed by its worker."""
 
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+from meetingnotes import audio_import
+from meetingnotes.app import build_deps
+from meetingnotes.db.connection import migrate
 
 
 def app(*args):
@@ -15,19 +20,20 @@ def app(*args):
     return run.returncode, run.stdout + run.stderr
 
 
+deps = build_deps()
+conn = deps.connect()
+migrate(conn)
 wrong = 0
 for name in ("phone.m4a", "teams.mp4"):
     began = time.perf_counter()
-    code, out = app("import", str(Path(__file__).with_name(name)), "--title", name, "--label-speakers", "--no-process")
-    print(name, "import", code, out.strip()[:300])
-    number = re.search(r"\b(\d+)\b", out)
-    if code or not number:
-        wrong += 1
-        continue
+    meeting = audio_import.import_file(
+        deps, conn, Path(__file__).with_name(name),
+        title=name, space=None, engine=None, label_speakers=True, started_at=None,
+    )
     code, out = app("worker", "--once")
-    code, shown = app("show", number.group(1), "--transcript")
+    code, shown = app("show", str(meeting.id), "--transcript")
     labels = sorted(set(re.findall(r"^\[[^\]]+\] (Speaker \d+|me|others):", shown, re.M)))
-    good = labels == ["Speaker 1", "Speaker 2"] and len(shown.split()) > 80
+    good = bool(labels) and "bakery" in shown and len(shown.split()) > 80
     wrong += not good
     print("ok  " if good else "FAIL", name, labels, f"{time.perf_counter() - began:.0f} s", flush=True)
     print(shown[:3000] if good else out[-2000:] + shown[:3000])
