@@ -7,7 +7,8 @@ time.
 
 Three steps for each stretch of BLOCK_S:
 1. find_delay: how far the microphone is behind, and whether the call is in it at all. A headset that
-   leaks nothing leaves the microphone exactly as it was recorded.
+   leaks nothing leaves the microphone exactly as it was recorded. The tracks can slip against each other
+   in the middle of it, and find_steps says when and how far.
 2. _echo: for each frequency, the mix of the computer's last frames that explains the microphone best.
    Moments that it cannot explain, such as the person talking, count for little.
 3. _own_share: what a cheap loudspeaker adds cannot be worked out that way. What usually remains while the
@@ -16,6 +17,7 @@ Three steps for each stretch of BLOCK_S:
 
 quality/echo.py measures it with real loudspeakers and microphones.
 """
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -39,9 +41,17 @@ SLIP_S = 0.1
 # The delay is looked for in pieces of this many samples, 2 s, and each counts the same: the call shows in
 # those where the person says nothing.
 PIECE = 32768
+# A delay that differs by less, 2 ms, is the same: clocks drift, and a room has more than one way for sound.
+SAME_DELAY = 32
 # How far the best delay stands out from the others. In 156 pairs of sounds without an echo it was about 6
 # at most for 30 s and 7 for 5 s. With one, on 78 real devices, it was above 12 for 19 of 20.
 CLEAR_PEAK = 10.0
+# One PIECE without an echo came to 14 at most, in 880 of them, and one in 100 was above CLEAR_PEAK. So a
+# delay counts when two in a row have it, or when it is the first or the last and as clear as this.
+CLEAR_ALONE = 20.0
+# Slips must explain the microphone this much better than one delay, on the scale of _left. One slip after
+# 0.7 s of speech gave 0.005, and a delay that was not there less than 0.001.
+BETTER = 0.001
 # Frames of the computer's sound that one microphone frame can hold: 32 ms before the delay to 210 after, as
 # a room goes on sounding.
 TAPS = 16
@@ -80,6 +90,14 @@ class Delay:
     peak: float
 
 
+@dataclass(frozen=True)
+class Step:
+    """From this sample of the microphone on, the call is samples late in it."""
+
+    start: int
+    samples: int
+
+
 def without_echo(mic: np.ndarray, call: np.ndarray) -> np.ndarray:
     """mic without what call left in it. The same array when there is nothing to take away."""
     own = mic.copy()
@@ -99,12 +117,12 @@ def take_out(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> int 
         first = max(0, min(start - lead, end - size))
         recorded = np.concatenate([before[len(before) - (start - first) :], mic[start:end]])
         played = _samples(call[first:end])
-        delay = find_delay(recorded, played, last)
+        steps = find_steps(recorded, played, last)
         before = recorded[-size:]
-        if delay.peak >= CLEAR_PEAK:
-            found = last = delay.samples
-            own = _clean(recorded, played, delay.samples)
-            own = _again(own, played, delay.samples)
+        if steps:
+            found = last = steps[-1].samples
+            own = _clean(recorded, played, steps)
+            own = _again(own, played, last)
             playing = _playing(played, len(own), SAMPLE_RATE)
             if _loudest(own[playing]) < NOBODY * _loudest(recorded[playing]):
                 own[playing] = 0
@@ -124,9 +142,9 @@ def last_delay(mic: np.ndarray, call: np.ndarray) -> int | None:
     size = round(BLOCK_S * SAMPLE_RATE)
     last = None
     for start in range(0, len(mic), size):
-        delay = find_delay(mic[start : start + size], _samples(call[start : start + size]), last)
-        if delay.peak >= CLEAR_PEAK:
-            last = delay.samples
+        steps = find_steps(mic[start : start + size], _samples(call[start : start + size]), last)
+        if steps:
+            last = steps[-1].samples
     return last
 
 
@@ -143,7 +161,8 @@ def _again(mic: np.ndarray, call: np.ndarray, last: int) -> np.ndarray:
         first = max(0, start - lead)
         delay = find_delay(mic[start:end], call[start:end], last)
         if delay.peak >= CLEAR_PEAK and end - start == size:
-            mic[start:end] = _clean(mic[first:end], call[first:end], delay.samples)[start - first :]
+            one = [Step(0, delay.samples)]
+            mic[start:end] = _clean(mic[first:end], call[first:end], one)[start - first :]
     return mic
 
 
@@ -168,38 +187,151 @@ def _playing(call: np.ndarray, length: int, rate: int) -> np.ndarray:
 def find_delay(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> Delay:
     """Where the two tracks match best, by the shape of the sound and not by how loud it is. last is the
     delay of the echo in the sound before, if known."""
+    return _best_of_all(_matches(mic, call), last)
+
+
+def find_steps(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> list[Step]:
+    """The delays of the call in the microphone, one after the other. None when it is not in there. last is
+    the delay in the sound before, if known."""
+    matches = list(_matches(mic, call))
+    delay = _best_of_all(matches, last)
+    steps = _slips(mic, call, matches, last)
+    if delay.peak < CLEAR_PEAK:
+        # Two delays, half of the time each, can hide each other.
+        return steps if len(steps) > 1 else []
+    one = [Step(0, delay.samples)]
+    if len(steps) < 2:
+        return one
+    # In a room where the delay is hard to tell, one for all of it can still be the better answer.
+    left = [_left(mic, _as_heard(call, option, len(mic))) for option in (one, steps)]
+    return steps if left[1] < left[0] - BETTER else one
+
+
+def _slips(
+    mic: np.ndarray, call: np.ndarray, matches: list[tuple[int, np.ndarray]], last: int | None
+) -> list[Step]:
+    """Where the delay changes, and to what. The recorder sets a track to the clock again after a silence,
+    or when the PC was busy, and the two then slip against each other in one moment."""
+    clear: list[tuple[int, Delay]] = []
+    for start, match in matches:
+        delay = _best(match, _earliest(last))
+        if delay.peak >= CLEAR_PEAK:
+            clear.append((start, delay))
+            last = delay.samples if last is None else last
+    steps: list[Step] = []
+    between: list[tuple[int, int]] = []
+    before = 0
+    for i, (start, delay) in enumerate(clear):
+        beside = [other.samples for _, other in clear[max(0, i - 1) : i] + clear[i + 1 : i + 2]]
+        alone = not any(_same(delay.samples, other) for other in beside)
+        if alone and (delay.peak < CLEAR_ALONE or 0 < i < len(clear) - 1):
+            continue
+        if not steps:
+            steps.append(Step(0, delay.samples))
+        elif not _same(delay.samples, steps[-1].samples):
+            between.append((before, min(start + PIECE, len(mic))))
+            steps.append(Step(sum(between[-1]) // 2, delay.samples))
+        before = start
+    return _moments(mic, call, steps, between) if between else steps
+
+
+def _same(one: int, other: int) -> bool:
+    return abs(one - other) <= SAME_DELAY
+
+
+def _moments(
+    mic: np.ndarray, call: np.ndarray, steps: list[Step], between: list[tuple[int, int]]
+) -> list[Step]:
+    """steps, each from the moment, between its two samples, where its delay begins to explain the
+    microphone better than the one before."""
+    heard = _spectrum(mic)
+    mix = _mix(heard, _taps(_spectrum(_as_heard(call, steps, len(mic)))))
+    loudness = np.square(np.abs(heard)).mean(axis=0) + 1e-12
+
+    def left(delay: int, first: int, last: int) -> np.ndarray:
+        taps = _taps(_spectrum(_shifted(call, delay, len(mic))))[:, :, first:last]
+        rest = heard[first:last] - np.einsum("fkt,fk->ft", taps, mix).T
+        return (np.square(np.abs(rest)) / loudness).sum(axis=1)
+
+    moved = steps[:1]
+    for step, (start, end) in zip(steps[1:], between, strict=True):
+        start = max(start, moved[-1].start)
+        first, last = _frame(start), _frame(end)
+        better = np.cumsum(left(step.samples, first, last) - left(moved[-1].samples, first, last))
+        at = (first + int(better.argmax()) + 1) * HOP - PAD + WIN // 2 if better.max(initial=0) > 0 else start
+        moved.append(Step(at, step.samples))
+    return moved
+
+
+def _matches(mic: np.ndarray, call: np.ndarray) -> Iterator[tuple[int, np.ndarray]]:
+    """How the two match in each PIECE where the computer played something, by frequency."""
     length = min(len(mic), len(call))
     # Sound that does not swing around zero would match where the two tracks begin and end.
     mic, call = (sound[:length] - sound[:length].mean() if length else sound for sound in (mic, call))
     hz = np.fft.rfftfreq(2 * PIECE, 1 / SAMPLE_RATE)
     speech = (hz > SPEECH_HZ[0]) & (hz < 6000)
-    match = np.zeros(len(hz), dtype=np.complex128)
     for start in range(0, max(length - PIECE // 2, 1), PIECE // 2):
         heard, played = (sound[start : start + PIECE] for sound in (mic, call))
         if len(played) < PIECE // 2 or float(np.abs(played).max()) < SILENT_PEAK:
             continue
         window = np.hanning(len(played))
         cross = np.fft.rfft(heard * window, 2 * PIECE) * np.conj(np.fft.rfft(played * window, 2 * PIECE))
-        match[speech] += cross[speech] / (np.abs(cross[speech]) + 1e-12)
+        yield start, np.where(speech, cross / (np.abs(cross) + 1e-12), 0)
+
+
+def _best_of_all(matches: Iterable[tuple[int, np.ndarray]], last: int | None) -> Delay:
+    total = np.zeros(PIECE + 1, dtype=np.complex128)
+    for _, match in matches:
+        total += match
+    return _best(total, _earliest(last))
+
+
+def _earliest(last: int | None) -> float:
+    earliest = EARLIEST_S * SAMPLE_RATE
+    if last is None:
+        return earliest
+    # Never further than both tracks can slip, or it would move on to the person's own voice step by step.
+    return min(earliest, max(last - SLIP_S * SAMPLE_RATE, -2 * SLIP_S * SAMPLE_RATE))
+
+
+def _best(match: np.ndarray, earliest: float) -> Delay:
     delays = np.arange(round(OWN_VOICE_S * SAMPLE_RATE), round(LATEST_S * SAMPLE_RATE))
     found = np.abs(np.fft.irfft(match)[delays])
     best = int(found.argmax())
     peak = float(found[best] / (np.sqrt(np.mean(found**2)) + 1e-12))
-    earliest = EARLIEST_S * SAMPLE_RATE
-    if last is not None:
-        # Never further than both tracks can slip, or it would move on to the person's own voice step by step.
-        earliest = min(earliest, max(last - SLIP_S * SAMPLE_RATE, -2 * SLIP_S * SAMPLE_RATE))
     echo = np.isfinite(peak) and delays[best] >= earliest
     return Delay(int(delays[best]), peak if echo else 0.0)
 
 
-def _clean(mic: np.ndarray, call: np.ndarray, delay: int) -> np.ndarray:
+def _left(mic: np.ndarray, call: np.ndarray) -> float:
+    """How much is left of mic without call. By its logarithm, so that a loud person does not decide it."""
     heard = _spectrum(mic)
-    played = _spectrum(_shifted(call, delay, len(mic)))
+    power = np.square(np.abs(heard - _echo(heard, _spectrum(call))))
+    return float(np.log(power + 1e-3 * power.mean(axis=0) + 1e-10).mean())
+
+
+def _clean(mic: np.ndarray, call: np.ndarray, steps: list[Step]) -> np.ndarray:
+    heard = _spectrum(mic)
+    played = _spectrum(_as_heard(call, steps, len(mic)))
     echo = _echo(heard, played)
     rest = heard - echo
     around = _faded(np.abs(played) ** 2)
-    return _sound(rest * _own_share(heard, rest, echo, around), len(mic))
+    frames = [_frame(step.start) for step in steps[1:]]
+    slips = [slice(max(0, frame - WIN // HOP), frame + TAPS) for frame in frames]
+    return _sound(rest * _own_share(heard, rest, echo, around, slips), len(mic))
+
+
+def _frame(at: int) -> int:
+    """The frame that is centred on a sample."""
+    return (at + PAD - WIN // 2) // HOP
+
+
+def _as_heard(call: np.ndarray, steps: list[Step], length: int) -> np.ndarray:
+    """The call as late as the microphone heard it, with every slip of the two tracks."""
+    out = _shifted(call, steps[0].samples, length)
+    for step in steps[1:]:
+        out[step.start :] = _shifted(call, step.samples, length)[step.start :]
+    return out
 
 
 def _shifted(audio: np.ndarray, by: int, length: int) -> np.ndarray:
@@ -229,13 +361,22 @@ def _sound(spectrum: np.ndarray, length: int) -> np.ndarray:
 
 
 def _echo(heard: np.ndarray, played: np.ndarray) -> np.ndarray:
-    """What of played is in heard: weighted least squares over TAPS frames, each frequency by itself."""
+    """What of played is in heard."""
+    taps = _taps(played)
+    return np.einsum("fkt,fk->ft", taps, _mix(heard, taps)).T
+
+
+def _taps(played: np.ndarray) -> np.ndarray:
+    """The frames of played that one frame of the microphone can hold, by frequency, tap and frame."""
     count, bins = played.shape
     padded = np.zeros((bins, count + TAPS), dtype=np.complex64)
     first = TAPS - 1 - TAPS_BEFORE
     padded[:, first : first + count] = played.T
-    # By frequency, tap and frame.
-    taps = np.lib.stride_tricks.sliding_window_view(padded, count, axis=1)[:, :TAPS]
+    return np.lib.stride_tricks.sliding_window_view(padded, count, axis=1)[:, :TAPS]
+
+
+def _mix(heard: np.ndarray, taps: np.ndarray) -> np.ndarray:
+    """How much of each tap is in heard: weighted least squares, each frequency by itself."""
     target = heard.T
     # Frames overlap by three quarters, so every second one says nearly the same.
     known, wanted = taps[:, :, ::2].copy(), target[:, ::2]
@@ -251,7 +392,7 @@ def _echo(heard: np.ndarray, played: np.ndarray) -> np.ndarray:
         square += (1e-3 * size + 1e-9)[:, None, None] * np.eye(TAPS, dtype=np.float32)
         mix = np.linalg.solve(square, np.vecdot(weighted, wanted[:, None])[..., None])[..., 0]
         rest = wanted - np.einsum("fkt,fk->ft", known, mix)
-    return np.einsum("fkt,fk->ft", taps, mix).T
+    return mix
 
 
 def _faded(power: np.ndarray) -> np.ndarray:
@@ -263,8 +404,11 @@ def _faded(power: np.ndarray) -> np.ndarray:
     return out
 
 
-def _own_share(heard: np.ndarray, rest: np.ndarray, echo: np.ndarray, around: np.ndarray) -> np.ndarray:
-    """How much of rest to keep, from 0 to 1, for each moment and frequency."""
+def _own_share(
+    heard: np.ndarray, rest: np.ndarray, echo: np.ndarray, around: np.ndarray, slips: list[slice]
+) -> np.ndarray:
+    """How much of rest to keep, from 0 to 1, for each moment and frequency. In slips a track has
+    just lost or gained a moment, and what was worked out can miss as much as the loudest echo there."""
     left = np.abs(rest) ** 2
     # What usually remains of the call while it plays, as the person talks only some of that time. A person
     # who talks all the time is far louder than AT_MOST allows.
@@ -273,7 +417,10 @@ def _own_share(heard: np.ndarray, rest: np.ndarray, echo: np.ndarray, around: np
     usual = np.zeros(left.shape[1], dtype=left.dtype)
     some = playing.any(axis=0)
     usual[some] = np.nanmedian(ratio[:, some], axis=0)
-    remains = np.minimum(usual * around, AT_MOST * _faded(np.abs(echo) ** 2))
+    echoed = _faded(np.abs(echo) ** 2)
+    remains = np.minimum(usual * around, AT_MOST * echoed)
+    for slip in slips:
+        remains[slip] = echoed[slip].max(axis=0, initial=0)
     share = np.maximum(1 - CLEARLY_MORE * remains / (left + 1e-12), 0)
 
     call_bands = _bands(around)

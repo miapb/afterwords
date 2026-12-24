@@ -6,7 +6,7 @@ import pytest
 import soundfile as sf
 
 from meetingnotes import diarize_nemotron, diarize_sherpa
-from meetingnotes.core.echo import SAMPLE_RATE, find_delay, last_delay, own_moments, without_echo
+from meetingnotes.core.echo import SAMPLE_RATE, find_delay, find_steps, last_delay, own_moments, without_echo
 from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.live import read_own
 from meetingnotes.transcribe import load_audio, load_rest, load_track
@@ -49,6 +49,12 @@ def hiss(count: int) -> np.ndarray:
 def level(audio: np.ndarray) -> float:
     """In decibels."""
     return float(10 * np.log10(np.mean(np.square(audio, dtype=np.float64)) + 1e-12))
+
+
+def loudest(audio: np.ndarray) -> float:
+    """The level of the loudest tenth of a second, in decibels."""
+    pieces = audio[: len(audio) // 1600 * 1600].reshape(-1, 1600)
+    return max(map(level, pieces))
 
 
 def at(audio: np.ndarray, start_s: float, end_s: float) -> np.ndarray:
@@ -199,6 +205,55 @@ def test_the_call_is_still_taken_out_after_the_microphone_lost_a_moment():
     moment = round(0.06 * SAMPLE_RATE)
     mic = np.concatenate([mic[:lost], mic[lost + moment :], np.zeros(moment, dtype=np.float32)])
     assert level(at(without_echo(mic, call), 35, 59)) < level(at(mic, 35, 59)) - 20
+
+
+def slipped(track: np.ndarray, at_s: float, by_s: float) -> np.ndarray:
+    """The track with a moment of silence put in, or with a moment lost when by_s is below 0."""
+    at, by = round(at_s * SAMPLE_RATE), round(by_s * SAMPLE_RATE)
+    silence = np.zeros(abs(by), dtype=np.float32)
+    if by > 0:
+        return np.concatenate([track[:at], silence, track[at:-by]])
+    return np.concatenate([track[:at], track[at - by :], silence])
+
+
+@pytest.mark.parametrize(
+    ("of", "at_s", "by_s"),
+    [
+        ("mic", 1.5, 0.06),
+        ("mic", 3.3, -0.1),
+        ("mic", 21, 0.005),
+        ("call", 1.5, -0.1),
+        ("call", 3.3, 0.1),
+        ("call", 8, -0.02),
+    ],
+)
+def test_no_moment_of_the_call_is_left_when_a_track_slips(of, at_s, by_s):
+    call, own = voice(2, 45), voice(1, 45)
+    own[: 30 * SAMPLE_RATE] = 0
+    mic = in_room(call, late_s=0) + own + hiss(len(call))
+    if of == "mic":
+        mic = slipped(mic, at_s, by_s)
+    else:
+        call = slipped(call, at_s, by_s)
+    left, before = (loudest(at(track, 0, 29)) for track in (without_echo(mic, call), mic))
+    assert left < before - 15
+
+
+def test_the_person_is_kept_when_a_track_slips_while_both_talk():
+    call, own = voice(2, 30), voice(1, 30)
+    mic = in_room(call) + own + hiss(len(call))
+    call = slipped(call, 12, 0.08)
+    assert level(without_echo(mic, call) - own) < level(own) - 8
+
+
+def test_more_than_one_slip_in_half_a_minute_is_followed():
+    call = voice(2, 30)
+    mic = in_room(call, late_s=0) + hiss(len(call))
+    for at_s, by_s in ((6, 0.05), (12, -0.08), (20, 0.03)):
+        call = slipped(call, at_s, by_s)
+    found = find_steps(mic, call)
+    assert [round(step.samples / SAMPLE_RATE, 2) for step in found] == [0, -0.05, 0.03, 0]
+    assert [round(step.start / SAMPLE_RATE) for step in found] == [0, 6, 12, 20]
 
 
 def test_the_persons_own_voice_coming_back_is_kept_after_an_echo_too():

@@ -7,7 +7,7 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
-## [0.3.90] - 2026-12-24
+## [0.3.91] - 2026-12-24
 
 ### Added
 
@@ -277,8 +277,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.90...HEAD
-[0.3.90]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.90
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.91...HEAD
+[0.3.91]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.91
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miapb/afterwords/compare/v0.1.2...v0.2.0

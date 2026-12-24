@@ -2,6 +2,7 @@
 
   uv run python echo.py                every device in data/aec/
   uv run python echo.py --every 10     each tenth one, which takes a tenth of the time
+  uv run python echo.py --slips        the two tracks slip against each other twice, by up to 0.1 s each
 
 Reads the <device>_<what>_<mic|lpb>.flac files of the AEC Challenge (see README.md). For each device it
 makes a short call: first only the others, on loudspeakers, then the person at the same time as the others.
@@ -25,6 +26,7 @@ from score import Line, Word, compare, line_words, words_of
 SOURCE = Path(__file__).parent / "data" / "aec"
 RATE = 16_000
 PAUSE_S = 3.0
+MOST_S = 0.1
 OTHERS, OWN = "farend_singletalk", "nearend_singletalk"
 
 
@@ -68,6 +70,18 @@ def tracks(call: Call) -> tuple[np.ndarray, np.ndarray, float]:
     return mic, system, (len(call.heard) + len(pause) / 2) / RATE
 
 
+def with_slips(system: np.ndarray, call: Call, chance: np.random.Generator) -> np.ndarray:
+    """One slip while only the others talk and one while both do, as when the recorder sets the computer's
+    track to the clock again."""
+    alone_s = len(call.heard) / RATE
+    for from_s, to_s in ((1, alone_s - 1), (alone_s + PAUSE_S + 1, 2 * alone_s + PAUSE_S - 1)):
+        at, by = round(chance.uniform(from_s, to_s) * RATE), round(chance.uniform(-MOST_S, MOST_S) * RATE)
+        silence = np.zeros(abs(by), dtype=np.float32)
+        later = [silence, system[at:-by]] if by > 0 else [system[at - by :], silence]
+        system = np.concatenate([system[:at], *later])
+    return system
+
+
 def written(transcriber: OpenVinoTranscriber, mic: np.ndarray, system: np.ndarray | None) -> list[Line]:
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
@@ -88,16 +102,20 @@ def count(said: list[str], lines: list[Line], both_from_s: float) -> Counts:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("--every", type=int, default=1)
-    every = parser.parse_args().every
+    parser.add_argument("--slips", action="store_true")
+    args = parser.parse_args()
+    chance = np.random.default_rng(1)
     transcriber = OpenVinoTranscriber(Settings(openvino_device="CPU"))
     before = after = Counts()
     print("device: words of the others, then the person's wrong words; without and with the call's track")
-    for call in list(calls(SOURCE))[::every]:
+    for call in list(calls(SOURCE))[:: args.every]:
         said = words_of(" ".join(line.text for line in written(transcriber, call.own, None)))
         # Some recordings hold no speech.
         if len(said) < 8:
             continue
         mic, system, both_from_s = tracks(call)
+        if args.slips:
+            system = with_slips(system, call, chance)
         without = count(said, written(transcriber, mic, None), both_from_s)
         with_call = count(said, written(transcriber, mic, system), both_from_s)
         before, after = before + without, after + with_call
