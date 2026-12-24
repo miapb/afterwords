@@ -7,6 +7,46 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.3.90] - 2026-12-24
+
+### Added
+
+- Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings; its decision log goes with it, and the question says how many decisions that is.
+- **Since last time**, at the top of a meeting in a series and while it is recorded: the action items still open from its earlier meetings, to tick there, and the earlier meetings with decisions to go through. It is read from what is already on the PC, so nothing is sent.
+- **Meeting types**: General, Standup, 1-1, Retro, Project status and Customer meeting. The type decides the sections of the summary. Pick it with the arrow beside New recording, when you import an audio file, or with **Type** under a meeting's title. A series remembers its type, so its next meetings get it by themselves. Settings > Meeting types changes the instructions of each and makes your own types.
+- **New recording** has an arrow that records the next meeting straight into a series.
+- **From an audio file** also takes M4A and MP4: a recording from an iPhone or Android phone, or a call that was
+  saved as a film. Windows decodes them itself; on Linux the program ffmpeg has to be installed.
+- After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows the notes for every version.
+
+### Changed
+
+- Summaries with your own Claude key use Claude Sonnet 5.6 on a new install. If Sonnet 5.5 writes your summaries, the
+  side menu offers the newer model once. The price per token is the same, and nothing changes unless you say yes.
+- New summaries in a standup series use the sections of the Standup type. Before, they used the same sections as every other meeting. To go back, set the series to General in Settings > Series; its meetings then no longer go into the standup log.
+- The instructions for the summary moved from Settings > Templates to Settings > Meeting types.
+- While you record, the words show up a few seconds after they are said, not half a minute. The newest ones are
+  grey, as they can still change. The first words no longer wait for the language, nor for a quiet microphone when
+  nothing is heard from the PC. A PC that is too slow for it works as before.
+- **Label speakers** uses a new voice model, NVIDIA Nemotron 3 Diarization. It is better at finding out how many people talked, so two people in one room are told apart without filling in the number, and it takes about a tenth of the time. It is downloaded once (120 MB) the next time you label a meeting, and runs on this PC like the one before. The earlier model is still used when you say there were more than eight people, or more than were found.
+
+### Removed
+
+- Settings no longer offers faster-whisper for transcription and pyannote for speaker labels. The installed app
+  never included either. If one of them was chosen, the built-in one is used from now on, and a Hugging Face
+  token saved for pyannote is deleted from the PC.
+
+### Fixed
+
+- Choosing another summary service no longer keeps the context size of the one before. A long meeting could be sent in pieces that were too big for the new model, so the summary failed or missed part of the meeting.
+- On Linux, the steps for Ollama open its page for Linux and give the command that downloads the model. They were the steps for Windows.
+- In a call on loudspeakers, or with a headset that lets sound through, what the others say is no longer written a second time as your words. Nearly all of what you say yourself stays, also when you all talk at once. This goes for the text while you record too.
+- Tags in the search results can be read beside a full date: they get a line of their own when there is no room.
+- The button on the start page is easier to read in dark mode while the pointer is on it.
+- On some cloud PCs, with the newest Intel Xeon processors, no transcript was written. It is now.
+- When a headset is unplugged during a recording, no moment of what the others say is lost while AfterWords closes it.
+- When two people speak right after each other and the transcript puts them in one line, the line is now cut where the voice changes, so each person's words have their own name. This works for meetings transcribed from this version on.
+
 ## [0.3.1] - 2026-12-24
 
 ### Fixed
@@ -237,7 +277,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.90...HEAD
+[0.3.90]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.90
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miapb/afterwords/compare/v0.1.2...v0.2.0
