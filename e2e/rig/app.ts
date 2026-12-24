@@ -47,6 +47,14 @@ const common = base.extend<Omit<Fixtures, 'app'>>({
 
 /** What Python writes on Windows when the page closes a connection before the answer is through, which browsers may do. */
 const CLOSED_BY_THE_PAGE = /.*_call_connection_lost\(\)\r?\n.*handle: .*\r?\n.*exception ConnectionResetError\]/g
+/** The moment in which the service takes no more questions, and what Python writes on Windows when the page still asks one. */
+const CLOSING = /uvicorn\.error: Shutting down(?:(?!uvicorn\.error: Started server process)[^])*?uvicorn\.error: Waiting for application shutdown/g
+const ASKED_TOO_LATE = [
+  /.*_start_serving\.<locals>\.loop\(\).*\r?\n.*handle: .*\r?\n.*exception AssertionError\]/g,
+  /.*_loop_reading\(\).*\r?\n.*handle: .*\r?\n.*exception h11\._util\.LocalProtocolError\]/g,
+]
+const withoutHarmless = (log: string) =>
+  log.replace(CLOSED_BY_THE_PAGE, '').replace(CLOSING, (moment) => ASKED_TOO_LATE.reduce((rest, error) => rest.replace(error, ''), moment))
 
 /** Gives the test the app, stops it, and looks for errors that the test did not expect. */
 async function run(app: App, faults: string[], use: (app: App) => Promise<void>) {
@@ -57,7 +65,7 @@ async function run(app: App, faults: string[], use: (app: App) => Promise<void>)
     await common.info().attach('service.log', { body: app.log, contentType: 'text/plain' })
   }
   expect(faults, 'errors in the page').toEqual([])
-  expect(app.log.replace(CLOSED_BY_THE_PAGE, ''), 'the service had an error that it did not expect').not.toMatch(/traceback/i)
+  expect(withoutHarmless(app.log), 'the service had an error that it did not expect').not.toMatch(/traceback/i)
 }
 
 const inBrowser = common.extend<{ app: App }, { ui: { origin: string } }>({

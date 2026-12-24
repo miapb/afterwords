@@ -27,10 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: quit-1, sound: true, from: 51584566348}
-          - {name: quit-2, sound: true, from: 51584566348}
-          - {name: quit-3, sound: true, from: 51584566348}
-          - {name: quit-4, sound: true, from: 51584566348}
+          - {name: before, sound: true, from: 51593226854}
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,19 +84,8 @@ jobs:
             ~/.cache/huggingface/hub
             e2e/out/models
           key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
-      - name: with the script of dev
-        continue-on-error: true
+      - run: npx playwright test --workers=1 --project=installed --grep "Quit saves a summary"
         working-directory: e2e
-        run: |
-          cp windows/desktop.ps1 windows/new.ps1
-          git fetch -q --depth 1 origin dev
-          git show FETCH_HEAD:e2e/windows/desktop.ps1 > windows/desktop.ps1
-          npx playwright test --workers=1 --project=installed --grep "Quit during" --repeat-each=8
-      - name: with the new script
-        working-directory: e2e
-        run: |
-          mv windows/new.ps1 windows/desktop.ps1
-          npx playwright test --workers=1 --project=installed --grep "Quit during" --repeat-each=8
       - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:

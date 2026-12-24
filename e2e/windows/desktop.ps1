@@ -105,6 +105,7 @@ switch ($Do) {
     # Up from nothing chooses the last item, which is Quit.
     [Desktop]::TrayKey($Process, 0x26)
     Start-Sleep -Milliseconds 400
+    if (-not [Desktop]::MenuIsOpen($Process)) { throw "The tray menu closed by itself. Open: $([Desktop]::Describe($Process))" }
     [Desktop]::TrayKey($Process, 0x0D)
     WaitForMenu $false
   }
