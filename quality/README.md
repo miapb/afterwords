@@ -47,6 +47,19 @@ uv run python run.py --name with-words --words
 
 `--set` takes any setting of the app. Open `out/<name>/report.html` for the result.
 
+## The call in the microphone
+
+On loudspeakers the microphone hears the others too, and their words must not be written as the person's.
+`echo.py` counts them with real devices from the
+[AEC Challenge](https://github.com/microsoft/AEC-Challenge) (CC BY 4.0). Put its
+`*_farend_singletalk_mic.flac`, `*_farend_singletalk_lpb.flac` and `*_nearend_singletalk_mic.flac` files, at
+16 kHz, in `data/aec/`. A [copy in that format](https://huggingface.co/datasets/richiejp/aec-challenge-16k)
+is in `real/`; one of its shards is more than enough.
+
+```
+uv run python echo.py --every 8
+```
+
 ## Reasons
 
 | Reason | Means | Where to look |

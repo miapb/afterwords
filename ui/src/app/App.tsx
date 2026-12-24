@@ -508,7 +508,7 @@ export function App() {
                 focusLine={lineFocus?.line ?? null}
                 searchPhrases={searching ? searchPhrases : []}
                 liveJob={liveJobs.get(selectedId)}
-                live={live.snapshot?.recording.live_transcript}
+                snapshot={live.snapshot}
                 overlay={drawerOverlay}
                 leaving={leavingPanel === 'transcript'}
                 onClose={leavingPanel === 'transcript' ? nothing : () => setDrawerOpen(false)}

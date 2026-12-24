@@ -1020,6 +1020,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/earlier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Earlier Meetings
+         * @description The meetings held before this one in its series, newest first, without archived ones. Empty for
+         *     a meeting without a series.
+         */
+        get: operations["listEarlierMeetings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/series/{series_id}/type": {
         parameters: {
             query?: never;
@@ -3453,6 +3474,23 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** EarlierMeeting */
+        EarlierMeeting: {
+            /** Meeting Id */
+            meeting_id: number;
+            /** Title */
+            title: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * To Decide
+             * @description Found decisions nobody has said anything about yet; counted for the newest 30 meetings
+             */
+            to_decide: number;
+        };
         /** EngineKey */
         EngineKey: {
             /**
@@ -3928,6 +3966,22 @@ export interface components {
             start: number;
             /** End */
             end: number;
+        };
+        /** LiveLine */
+        LiveLine: {
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Text */
+            text: string;
+            /**
+             * Track
+             * @enum {string}
+             */
+            track: "mic" | "system";
+            /** Speaker */
+            speaker: string;
         };
         /** LogseqDbExport */
         LogseqDbExport: {
@@ -4764,6 +4818,17 @@ export interface components {
              * @enum {string}
              */
             live_transcript: "off" | "starting" | "on" | "ended";
+            /**
+             * Live Newest
+             * @description While recording: what was said after the transcript's last line, oldest first. Written again every couple of seconds, so it can still change, and gone once the recording ends. Always sent
+             */
+            live_newest?: components["schemas"]["LiveLine"][];
+            /**
+             * Live Keeps Up
+             * @description False while this PC is too slow for live_newest: the text then comes about half a minute behind. Always sent
+             * @default true
+             */
+            live_keeps_up: boolean;
         };
         /** RecordingStopped */
         RecordingStopped: {
@@ -5885,6 +5950,11 @@ export interface components {
             text: string;
             /** Speakers */
             speakers: components["schemas"]["Speaker"][];
+            /**
+             * Revision
+             * @description The state snapshot's revision this transcript is from, or older
+             */
+            revision: number;
         };
         /** TranscriptEvidence */
         TranscriptEvidence: {
@@ -9578,6 +9648,55 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listEarlierMeetings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarlierMeeting"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

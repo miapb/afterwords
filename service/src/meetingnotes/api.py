@@ -877,17 +877,24 @@ def create_app(
             or not transcriber.model_presence().present
         ):
             return "off"
-        return "on" if store.has_transcript(conn(), meeting_id) else "starting"
+        if store.has_transcript(conn(), meeting_id) or store.live_newest(conn(), meeting_id):
+            return "on"
+        return "starting"
 
     def recording_status() -> m.RecordingStatus:
         session = state.session
         if session is None:
             return _not_recording()
+        text = live_transcript(session.meeting_id)
+        live = store.live_transcript(conn(), session.meeting_id)
+        newest = store.live_newest(conn(), session.meeting_id) if text == "on" else []
         return m.RecordingStatus(
             active=True,
             meeting_id=session.meeting_id,
             low_space_min=session.low_space_min,
-            live_transcript=live_transcript(session.meeting_id),
+            live_transcript=text,
+            live_newest=[m.LiveLine.model_validate(asdict(s)) for s in with_track_labels(newest)],
+            live_keeps_up=live is None or live.keeps_up,
             **asdict(session.status()),
         )
 
@@ -928,9 +935,12 @@ def create_app(
             ahead = ahead_download().progress if speech_missing and _transcribing(job) else None
             return dataclasses.replace(job, progress=max(job.progress, ahead)) if ahead else job
 
+        # Before the revision: a line that joins the transcript in between is then on the screen twice for
+        # a moment, not missing.
+        recording = recording_status()
         return m.StateSnapshot(
             revision=store.revision(conn()),
-            recording=recording_status(),
+            recording=recording,
             silence_stop=(
                 m.SilenceStop(meeting_id=state.silence_stop[0], minutes=state.silence_stop[1])
                 if state.silence_stop
@@ -1938,8 +1948,11 @@ def create_app(
     )
     async def transcript(meeting_id: m.DbId) -> m.Transcript:
         meeting_or_404(meeting_id)
+        # First, so that a line written meanwhile is asked for again.
+        revision = store.revision(conn())
         segments = with_track_labels(store.get_segments(conn(), meeting_id))
         return m.Transcript(
+            revision=revision,
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
             text=format_transcript(segments),
             speakers=_speakers(conn(), meeting_id),
@@ -2246,6 +2259,19 @@ def create_app(
     async def list_pending_decisions() -> list[m.PendingDecisions]:
         """The newest meetings with found decisions nobody has said anything about yet."""
         return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
+
+    @app.get(
+        "/meetings/{meeting_id}/earlier",
+        operation_id="listEarlierMeetings",
+        tags=["decisions"],
+        responses=NOT_FOUND,
+    )
+    async def list_earlier_meetings(meeting_id: m.DbId) -> list[m.EarlierMeeting]:
+        """The meetings held before this one in its series, newest first, without archived ones. Empty for
+        a meeting without a series."""
+        meeting_or_404(meeting_id)
+        found = decisions.earlier_meetings(conn(), meeting_id)
+        return [m.EarlierMeeting.model_validate(asdict(e)) for e in found]
 
     @app.put(
         "/series/{series_id}/type",

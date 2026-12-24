@@ -1,0 +1,1 @@
+When two people speak right after each other and the transcript puts them in one line, the line is now cut where the voice changes, so each person's words have their own name. This works for meetings transcribed from this version on.

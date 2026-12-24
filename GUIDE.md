@@ -79,10 +79,12 @@ to wait for it.
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
-3. Read along in the transcript panel if you want. The text comes about half a minute behind, written on
-   your PC. A PC that cannot keep up stops trying and writes the rest after the meeting. To save power,
-   or if your calls stutter, turn off **Transcribe while recording** in Settings > Transcription. Until
-   the speech model is on your PC there is no live text, so download it during the setup.
+3. Read along in the transcript panel if you want. The words show up a few seconds after they are said,
+   written on your PC. The newest ones are grey, as they can still change. On a PC without fast graphics
+   the text comes about half a minute behind instead, and a PC that cannot keep up stops trying and writes
+   the rest after the meeting. To save power, or if your calls stutter, turn off **Transcribe while
+   recording** in Settings > Transcription. Until the speech model is on your PC there is no live text, so
+   download it during the setup.
 4. Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
@@ -124,6 +126,10 @@ Beside the date is what the summary cost, for example "About $0.08". Click it to
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
 "About" means an estimate from the service's public prices, before tax; the service's own bill is what
 you pay. For a service whose price AfterWords does not know, you see the tokens only.
+
+**Since last time** shows above the tabs when the meeting is in a series and its earlier meetings left
+something: action items that are still open, to tick there, and decisions to go through. It is open while
+you record, and folded when you open a meeting that has a summary. Nothing is sent to an engine for it.
 
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the

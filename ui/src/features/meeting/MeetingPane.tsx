@@ -21,6 +21,7 @@ import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
 import { FirstHome, type SetupNote } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
+import { SinceLastTime } from '../series/SinceLastTime'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
@@ -340,6 +341,8 @@ function MeetingView({
               {actionError ?? `Not saved: ${errorText(update.error)}`}
             </p>
           )}
+
+          {meeting.series_id != null && <SinceLastTime meeting={meeting} startOpen={detail.summary == null} />}
 
           <div className={bar.tabRow}>
             {tabs.length > 0 && (

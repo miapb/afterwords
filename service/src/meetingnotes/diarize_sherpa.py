@@ -17,7 +17,7 @@ from meetingnotes import modelfiles, runtime
 from meetingnotes.modelfiles import ModelFile
 from meetingnotes.ports import Progress, SpeakerTurn
 from meetingnotes.speakers import SpeakersUnavailableError
-from meetingnotes.transcribe import SAMPLE_RATE, is_silent, load_audio
+from meetingnotes.transcribe import SAMPLE_RATE, is_silent, load_track
 
 log = logging.getLogger(__name__)
 
@@ -103,7 +103,7 @@ class SherpaDiarizer:
         self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
     ) -> list[SpeakerTurn]:
         report = on_progress or (lambda p: None)
-        audio = load_audio(audio_path)
+        audio = load_track(audio_path)
         if is_silent(audio):
             report(1.0)
             return []

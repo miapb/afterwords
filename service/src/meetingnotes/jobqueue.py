@@ -151,19 +151,22 @@ class JobRunner:
 
     def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> None:
         while not stop.is_set():
+            wait_s = idle_seconds
             try:
                 worked = self.run_next()
                 if not worked:
                     # Audio comes due while the queue is empty too, not only in a job's cleanup step.
                     cleanup(self.ctx, 0, lambda p: None)
                     worked = self._transcribe_live()
+                if self._is_recording():
+                    wait_s = min(wait_s, self._live.rest_s())
             except Exception as exc:
                 # A database error outside a step; wait and try again rather than end the worker.
                 log.error("worker loop error: %s", type(exc).__name__)
                 worked = False
             if not worked:
                 self.check_priority()
-                stop.wait(idle_seconds)
+                stop.wait(wait_s)
 
     def _transcribe_live(self) -> bool:
         if not self._is_recording():

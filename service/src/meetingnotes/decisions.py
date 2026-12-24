@@ -85,6 +85,17 @@ PENDING_MEETINGS = 30
 
 
 @dataclass(frozen=True)
+class EarlierMeeting:
+    """A meeting held before another one in the same series."""
+
+    meeting_id: int
+    title: str
+    started_at: str
+    # Found decisions nobody has said anything about yet.
+    to_decide: int
+
+
+@dataclass(frozen=True)
 class MeetingDecisions:
     series_id: int | None
     found: list[Found]
@@ -367,11 +378,30 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     ).fetchall()
     found: list[Pending] = []
     for row in rows:
-        outcomes = _outcomes(conn, row["id"])
-        count = sum(1 for c in _lines(conn, row["id"], outcomes) if c.key not in outcomes)
+        count = _to_decide(conn, row["id"])
         if count:
             found.append(Pending(*row, count))
     return found
+
+
+def _to_decide(conn: sqlite3.Connection, meeting_id: int) -> int:
+    outcomes = _outcomes(conn, meeting_id)
+    return sum(1 for c in _lines(conn, meeting_id, outcomes) if c.key not in outcomes)
+
+
+def earlier_meetings(conn: sqlite3.Connection, meeting_id: int) -> list[EarlierMeeting]:
+    """The meetings held before this one in its series, newest first; none without a series. As in
+    pending, only the newest are looked through for decisions."""
+    rows = conn.execute(
+        "SELECT e.id, e.title, e.started_at FROM meetings e JOIN meetings m ON m.series_id = e.series_id"
+        " WHERE m.id = ? AND e.archived_at IS NULL AND (e.started_at, e.id) < (m.started_at, m.id)"
+        " ORDER BY e.started_at DESC, e.id DESC",
+        (meeting_id,),
+    ).fetchall()
+    return [
+        EarlierMeeting(*row, _to_decide(conn, row["id"]) if index < PENDING_MEETINGS else 0)
+        for index, row in enumerate(rows)
+    ]
 
 
 def record(

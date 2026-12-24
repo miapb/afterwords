@@ -64,6 +64,7 @@ export const keys = {
   seriesDecisions: (id: number) => ['series', id, 'decisions'] as const,
   // Under 'series', so every change to a log or a meeting asks again.
   pendingDecisions: ['series', 'pending'] as const,
+  earlierMeetings: (id: number) => ['series', 'earlier', id] as const,
   meetingDecisions: (id: number) => ['meeting', id, 'decisions'] as const,
   standupLog: ['series', 'standups'] as const,
   meetingStandup: (id: number) => ['meeting', id, 'standup'] as const,
@@ -550,6 +551,8 @@ export function useUpdateMeeting(id: number) {
     onSuccess: (meeting, patch) => {
       queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, meeting } : old))
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      // Which meetings of a series come before which.
+      if ('started_at' in patch || 'archived' in patch) void queryClient.invalidateQueries({ queryKey: keys.series })
       if ('archived' in patch) {
         void queryClient.invalidateQueries({ queryKey: ['search'] })
         void queryClient.invalidateQueries({ queryKey: keys.actionItems() })
@@ -1444,6 +1447,14 @@ export function useSeriesDecisions(seriesId: number | null) {
 /** The newest meetings with found decisions nobody has answered yet. */
 export function usePendingDecisions() {
   return useQuery({ queryKey: keys.pendingDecisions, queryFn: () => api((c) => c.GET('/decisions/pending')) })
+}
+
+/** The meetings held before this one in its series, newest first. */
+export function useEarlierMeetings(meetingId: number) {
+  return useQuery({
+    queryKey: keys.earlierMeetings(meetingId),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/earlier', { params: { path: { meeting_id: meetingId } } })),
+  })
 }
 
 /** Adds a decision no meeting stands behind to the log of a series. */

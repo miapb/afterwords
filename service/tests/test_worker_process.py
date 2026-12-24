@@ -1,10 +1,13 @@
+import signal
 import subprocess
 import sys
 import threading
 import time
 
+import pytest
+
 from meetingnotes import worker_process
-from meetingnotes.config import ENV_DATA_DIR
+from meetingnotes.config import ENV_DATA_DIR, ENV_PLAIN_CPU
 from meetingnotes.worker_process import WorkerProcess, child_environment, worker_command
 
 
@@ -139,6 +142,22 @@ def test_a_child_that_ran_long_gets_a_fresh_restart_count(tmp_path, monkeypatch)
         assert wait_until(lambda: len(popen.procs) == 4)
     finally:
         worker.stop()
+
+
+@pytest.mark.parametrize("refused", [3221225501, -signal.SIGILL])
+def test_after_a_refused_instruction_new_children_do_without_the_newest_ones(tmp_path, monkeypatch, refused):
+    monkeypatch.delenv(ENV_PLAIN_CPU, raising=False)
+    popen = FakePopen()
+    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01)
+    worker.start()
+    try:
+        for expected, code in enumerate((1, refused, 1), start=1):
+            assert wait_until(lambda n=expected: len(popen.procs) == n)
+            popen.procs[-1].exit(code)
+        assert wait_until(lambda: len(popen.procs) == 4)
+    finally:
+        worker.stop()
+    assert [ENV_PLAIN_CPU in kwargs["env"] for _, kwargs in popen.calls] == [False, False, True, True]
 
 
 def test_no_restart_after_stop(tmp_path):

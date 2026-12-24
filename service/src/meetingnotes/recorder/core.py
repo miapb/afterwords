@@ -395,11 +395,11 @@ class Recorder:
             try:
                 if track.active:
                     if block is not None and len(block):
-                        # After a quiet spell the first block is the newest audio, so it ends at the clock.
-                        end_at = target if track.starved else None
+                        end_at = self._newest_end(track, target) if track.starved else None
                         track.writer.write(block, track.rate, end_at=end_at, limit=target + self._slack)
                         track.starved = False
-                    else:
+                    elif track.writer.frames < target - self._slack:
+                        # Quiet, and not one block that is late: that belongs right after the last one.
                         track.starved = True
                 track.writer.pad_to(target - self._slack if track.active else target)
             except Exception as exc:
@@ -408,6 +408,15 @@ class Recorder:
                 failure = exc
         self._mend(now)
         self._note_save(self._save_problem_kind() if failure else None, failure)
+
+    def _newest_end(self, track: _Track, target: int) -> int:
+        """Where the first block after a quiet spell ends. It is the newest audio, so at the clock. But the
+        microphone may lag the clock by up to the slack, and what it hears of the computer's sound must not
+        come before that sound (core/echo.py), so the computer's track then lags as much."""
+        mic = self._tracks[0]
+        if track is mic or not mic.active or mic.starved or mic.writer is None:
+            return target
+        return min(target, max(mic.writer.frames, target - self._slack))
 
     def _skip_sleep(self, now: float) -> None:
         gap = now - self._polled_at

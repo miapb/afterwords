@@ -468,6 +468,7 @@ class Transcript(BaseModel):
     segments: list[Segment]
     text: str
     speakers: list[Speaker]
+    revision: int = Field(description="The state snapshot's revision this transcript is from, or older")
 
 
 class MeetingPatch(Request):
@@ -915,6 +916,14 @@ class StartRecording(Request):
     series_id: DbId | None = Field(default=None, description="The series it belongs to")
 
 
+class LiveLine(BaseModel):
+    start_ms: int
+    end_ms: int
+    text: str
+    track: Track
+    speaker: str
+
+
 class RecordingStatus(BaseModel):
     active: bool
     meeting_id: int | None
@@ -935,6 +944,17 @@ class RecordingStatus(BaseModel):
         description="The transcript while recording: off (turned off, or the speech model is not on this PC"
         " yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed"
         " after the recording). Always sent",
+    )
+    live_newest: list[LiveLine] = Field(
+        default_factory=list,
+        description="While recording: what was said after the transcript's last line, oldest first. Written"
+        " again every couple of seconds, so it can still change, and gone once the recording ends."
+        " Always sent",
+    )
+    live_keeps_up: bool = Field(
+        default=True,
+        description="False while this PC is too slow for live_newest: the text then comes about half a"
+        " minute behind. Always sent",
     )
 
 
@@ -2064,6 +2084,15 @@ class PendingDecisions(BaseModel):
     started_at: datetime
     series_id: DbId | None
     count: int = Field(description="Found decisions nobody has said anything about yet")
+
+
+class EarlierMeeting(BaseModel):
+    meeting_id: DbId
+    title: str
+    started_at: datetime
+    to_decide: int = Field(
+        description="Found decisions nobody has said anything about yet; counted for the newest 30 meetings"
+    )
 
 
 class SetAsideDecision(Request):

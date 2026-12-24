@@ -13,7 +13,9 @@ import soundfile as sf
 
 from fakes import make_ctx
 from meetingnotes import app, silero, store, transcribe_openvino
-from meetingnotes.config import Settings
+from meetingnotes.config import ENV_PLAIN_CPU, Settings
+from meetingnotes.core.word_times import Word, words_of
+from meetingnotes.jobqueue import PROGRESS_WRITE_DELTA
 from meetingnotes.models import Segment
 from meetingnotes.ports import ModelPresence
 from meetingnotes.transcribe import AudioFormatError, TranscriberUnavailableError
@@ -231,7 +233,12 @@ def test_given_language_is_passed_as_a_token_without_detection(wav):
     assert pipeline.detect_calls == []
     assert result.language == "no"
     _, kwargs = pipeline.calls[0]
-    assert kwargs == {"language": "<|no|>", "task": "transcribe", "return_timestamps": True}
+    assert kwargs == {
+        "language": "<|no|>",
+        "task": "transcribe",
+        "return_timestamps": True,
+        "word_timestamps": True,
+    }
 
 
 def test_missing_language_is_detected_then_used(wav):
@@ -264,7 +271,7 @@ def test_meeting_language_is_the_one_with_most_speech_across_tracks(wav):
     regions = [(0.0, 10.0), (40.0, 50.0)]
     transcriber = make(Factory(pipeline), regions)
 
-    assert transcriber.detect_meeting_language([wav(60, name="mic.wav"), wav(60, name="system.wav")]) == "no"
+    assert transcriber.detect_meeting_language([wav(60, name="one.wav"), wav(60, name="two.wav")]) == "no"
     assert len(pipeline.detect_calls) == 4
 
 
@@ -282,7 +289,7 @@ def test_detection_ends_once_two_long_windows_agree(wav):
     agreeing, split = FakePipeline(languages=["no"]), FakePipeline(languages=["no", "en", "no"])
 
     # Two tracks, so each is heard once.
-    paths = [wav(60, name="mic.wav"), wav(60, name="system.wav")]
+    paths = [wav(60, name="one.wav"), wav(60, name="two.wav")]
     assert make(Factory(agreeing), regions).detect_meeting_language(paths) == "no"
     assert len(agreeing.detect_calls) == 2
     assert make(Factory(split), regions).detect_meeting_language(paths) == "no"
@@ -369,6 +376,21 @@ def test_model_and_device_come_from_settings_and_the_cache_dir_is_used(wav, tmp_
     assert factory.calls == [("resolved/local/model", "NPU", {"CACHE_DIR": str(cache)})]
     assert cache.is_dir()
     assert transcriber.device == "NPU"
+
+
+@pytest.mark.parametrize("device", ["GPU", "CPU"])
+def test_after_a_refused_instruction_the_processor_works_in_plain_numbers(wav, monkeypatch, device):
+    def properties():
+        factory = Factory(fail_on={"GPU"})
+        make(factory, openvino_device=device).transcribe(wav(), "mic", language="en")
+        return {name: given for _, name, given in factory.calls}
+
+    monkeypatch.delenv(ENV_PLAIN_CPU, raising=False)
+    assert properties()["CPU"] == {}
+    monkeypatch.setenv(ENV_PLAIN_CPU, "1")
+    now = properties()
+    assert now.pop("CPU") == {"INFERENCE_PRECISION_HINT": "f32"}
+    assert now == ({"GPU": {}} if device == "GPU" else {})
 
 
 def test_device_that_fails_falls_back_to_cpu_and_logs_once(wav, caplog):
@@ -582,9 +604,10 @@ def test_the_app_transcribes_with_openvino(tmp_path):
 
 
 class BrokenPipeline(FakePipeline):
-    """Fails `failures` transcription calls (or only calls with hotwords), then answers."""
+    """Fails `failures` calls (or only calls with hotwords), then answers. A window that fails is tried
+    again without word times, so it takes two."""
 
-    def __init__(self, failures=1, *, only_with_hotwords=False, **kwargs):
+    def __init__(self, failures=2, *, only_with_hotwords=False, **kwargs):
         super().__init__(**kwargs)
         self.failures = failures
         self.only_with_hotwords = only_with_hotwords
@@ -618,15 +641,108 @@ def test_a_failed_run_on_the_gpu_redoes_the_window_on_cpu_and_logs_once(wav, cap
 
     assert [s.text for s in result.segments] == ["a", "b"]
     assert factory.calls == ["GPU", "CPU"]
-    assert len(gpu.attempts) == 1
+    assert len(gpu.attempts) == 2
     assert transcriber.device == "CPU"
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert "RuntimeError" in warnings[0] and "driver" not in warnings[0]
 
 
+def said(text, start, end):
+    return SimpleNamespace(word=text, start_ts=start, end_ts=end)
+
+
+class TimingPipeline(FakePipeline):
+    """Gives words with their times, or refuses to."""
+
+    def __init__(self, words=(), *, refuses=False, **kwargs):
+        super().__init__(**kwargs)
+        self.words = list(words)
+        self.refuses = refuses
+        self.asked = []
+
+    def generate(self, audio, **kwargs):
+        self.asked.append("word_timestamps" in kwargs)
+        if self.refuses and "word_timestamps" in kwargs:
+            raise RuntimeError("no alignment heads")
+        answer = super().generate(audio, **kwargs)
+        if "word_timestamps" in kwargs:
+            answer.words = self.words
+        return answer
+
+
+def test_lines_know_when_each_of_their_words_was_said(wav):
+    pipeline = TimingPipeline(
+        words=[said(" Yes", 0.1, 0.4), said(" please.", 0.5, 0.9), said(" Good", 1.2, 9.0)],
+        chunks=[[chunk(0.0, 1.0, " Yes please."), chunk(1.0, 2.0, " Good")]],
+    )
+    lines = make(Factory(pipeline), [(10.0, 12.0)]).transcribe(wav(15), "mic", language="en").segments
+
+    assert [words_of(line) for line in lines] == [
+        [Word(3, 10_100, 10_400), Word(11, 10_500, 10_900)],
+        # Never past the end of the speech.
+        [Word(4, 11_500, 12_000)],
+    ]
+
+
+def test_a_rest_of_a_track_has_its_word_times_on_the_whole_track(wav):
+    pipeline = TimingPipeline(words=[said("Yes", 0.1, 0.4)], chunks=[[chunk(0.0, 1.0, "Yes")]])
+    transcriber = make(Factory(pipeline), [(1.0, 3.0)])
+    [line] = transcriber.transcribe(wav(15), "mic", language="en", start_s=10.0).segments
+
+    assert words_of(line) == [Word(3, 11_100, 11_400)]
+
+
+def test_a_model_without_word_times_still_transcribes_and_is_asked_three_times_a_track(wav, caplog):
+    pipeline = TimingPipeline(refuses=True, chunks=[[chunk(0, 1, text)] for text in "abcd"])
+    transcriber = make(Factory(pipeline), [(0.0, 2.0), (20.0, 22.0), (40.0, 42.0), (60.0, 62.0)])
+    with caplog.at_level(logging.WARNING):
+        result = transcriber.transcribe(wav(70), "mic", language="en")
+        transcriber.transcribe(wav(70), "system", language="en")
+
+    assert [(s.text, words_of(s)) for s in result.segments] == [(text, []) for text in "abcd"]
+    assert pipeline.asked == 2 * [*3 * [True, False], False]
+    assert transcriber.device == "GPU"
+    assert len(caplog.records) == 2 and "alignment" not in caplog.text
+
+
+@pytest.mark.parametrize("device", ["GPU", "CPU"])
+def test_one_window_that_fails_with_word_times_goes_without_them(wav, device):
+    class Picky(TimingPipeline):
+        def generate(self, audio, **kwargs):
+            self.refuses = len(self.calls) == 1
+            return super().generate(audio, **kwargs)
+
+    pipeline = Picky(words=[said("a", 0.1, 0.4)], chunks=[[chunk(0, 1, "a")]] * 3)
+    regions = [(0.0, 2.0), (10.0, 12.0), (20.0, 22.0)]
+    transcriber = make(DeviceFactory(**{device: pipeline}), regions, openvino_device=device)
+    result = transcriber.transcribe(wav(30), "mic", language="en")
+
+    assert [bool(words_of(s)) for s in result.segments] == [True, False, True]
+    assert pipeline.asked == [True, True, False, True]
+    assert transcriber.device == device
+
+
+def test_a_failure_after_word_times_worked_is_the_devices(wav):
+    class Lost(TimingPipeline):
+        def generate(self, audio, **kwargs):
+            if self.calls:
+                self.asked.append("lost")
+                raise RuntimeError("device lost")
+            return super().generate(audio, **kwargs)
+
+    gpu = Lost(chunks=[[chunk(0, 1, "a")]])
+    cpu = TimingPipeline(chunks=[[chunk(0, 1, "b")]])
+    factory = DeviceFactory(GPU=gpu, CPU=cpu)
+    result = make(factory, [(0.0, 2.0), (20.0, 22.0)]).transcribe(wav(30), "mic", language="en")
+
+    assert [s.text for s in result.segments] == ["a", "b"]
+    assert gpu.asked == [True, "lost", "lost"]
+    assert cpu.asked == [True]
+
+
 def test_after_a_failed_run_the_next_call_tries_the_configured_device_again(wav):
-    gpu = BrokenPipeline(failures=1)
+    gpu = BrokenPipeline()
     factory = DeviceFactory(GPU=gpu, CPU=FakePipeline())
     transcriber = make(factory)
     transcriber.transcribe(wav(), "mic", language="en")
@@ -637,7 +753,7 @@ def test_after_a_failed_run_the_next_call_tries_the_configured_device_again(wav)
 
 
 def test_a_failed_run_on_cpu_raises_and_the_pipeline_is_not_reused(wav):
-    cpu = BrokenPipeline(failures=1)
+    cpu = BrokenPipeline()
     factory = DeviceFactory(CPU=cpu)
     transcriber = make(factory, openvino_device="CPU")
     with pytest.raises(RuntimeError):
@@ -648,7 +764,7 @@ def test_a_failed_run_on_cpu_raises_and_the_pipeline_is_not_reused(wav):
 
 
 def test_when_the_cpu_retry_fails_too_the_error_is_raised(wav):
-    factory = DeviceFactory(GPU=BrokenPipeline(failures=1), CPU=BrokenPipeline(failures=1))
+    factory = DeviceFactory(GPU=BrokenPipeline(), CPU=BrokenPipeline())
     transcriber = make(factory)
     with pytest.raises(RuntimeError):
         transcriber.transcribe(wav(), "mic", language="en")
@@ -663,7 +779,7 @@ def test_detection_failure_falls_back_to_cpu_too(wav):
 
 def test_a_word_list_the_model_refuses_is_dropped_for_the_rest_of_the_track(wav, caplog):
     pipeline = BrokenPipeline(
-        failures=1, only_with_hotwords=True, chunks=[[chunk(0, 1, "a")], [chunk(0, 1, "b")]]
+        only_with_hotwords=True, chunks=[[chunk(0, 1, "a")], [chunk(0, 1, "b")]]
     )
     factory = Factory(pipeline)
     with caplog.at_level(logging.WARNING):
@@ -672,7 +788,7 @@ def test_a_word_list_the_model_refuses_is_dropped_for_the_rest_of_the_track(wav,
         )
 
     assert [s.text for s in result.segments] == ["a", "b"]
-    assert ["hotwords" in a for a in pipeline.attempts] == [True, False, False]
+    assert ["hotwords" in a for a in pipeline.attempts] == [True, True, False, False]
     assert len(factory.calls) == 1
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
 
@@ -757,11 +873,25 @@ def test_openvino_telemetry_is_opted_out_before_the_pipeline_is_made(monkeypatch
 
     def pipeline(path, device, **properties):
         seen["optout"] = environ.get("OPENVINO_TELEMETRY_OPTOUT")
+        seen["properties"] = properties
         return "pipe"
 
     monkeypatch.setitem(sys.modules, "openvino_genai", SimpleNamespace(WhisperPipeline=pipeline))
     assert _default_pipeline_factory("model", "GPU", {}) == "pipe"
     assert seen["optout"] == "1"
+    assert seen["properties"] == {"word_timestamps": True}
+
+
+def test_a_device_that_cannot_give_word_times_still_loads_the_model(monkeypatch, caplog):
+    def pipeline(path, device, **properties):
+        if "word_timestamps" in properties:
+            raise RuntimeError("cannot compile, see C:/driver/dump")
+        return device, properties
+
+    monkeypatch.setitem(sys.modules, "openvino_genai", SimpleNamespace(WhisperPipeline=pipeline))
+    with caplog.at_level(logging.WARNING):
+        assert _default_pipeline_factory("model", "GPU", {"CACHE_DIR": "c"}) == ("GPU", {"CACHE_DIR": "c"})
+    assert "without word times" in caplog.text and "driver" not in caplog.text
 
 
 class StreamingPipeline(FakePipeline):
@@ -853,9 +983,12 @@ def test_a_failure_to_store_progress_is_raised_when_the_pipeline_then_fails_too(
     class FailsAfterAPass(StreamingPipeline):
         def generate(self, audio, *, streamer=None, **kwargs):
             if streamer is not None:
+                self.starts += 1
                 streamer("text of one pass")
                 raise RuntimeError("device lost")
             return super().generate(audio, **kwargs)
+
+        starts = 0
 
     gpu = FailsAfterAPass([], chunks=[[chunk(0, 50, "a")]])
     factory = DeviceFactory(GPU=gpu, CPU=FakePipeline())
@@ -866,7 +999,21 @@ def test_a_failure_to_store_progress_is_raised_when_the_pipeline_then_fails_too(
     with pytest.raises(sqlite3.OperationalError):
         make(factory, [(0.0, 60.0)]).transcribe(wav(70), "mic", language="en", on_progress=failing)
     # The window is not decoded again once progress could not be stored.
-    assert gpu.streamed == []
+    assert (gpu.starts, gpu.streamed) == (1, [])
+
+
+def test_a_long_window_redone_without_word_times_counts_its_passes_again(wav):
+    class Picky(StreamingPipeline):
+        def generate(self, audio, *, streamer=None, **kwargs):
+            if "word_timestamps" in kwargs:
+                streamer("text of one pass")
+                raise RuntimeError("no alignment heads")
+            return super().generate(audio, streamer=streamer, **kwargs)
+
+    seen = []
+    pipeline = Picky(["a"], chunks=[[chunk(0, 50, "a")]])
+    make(Factory(pipeline), [(0.0, 80.0)]).transcribe(wav(100), "mic", language="en", on_progress=seen.append)
+    assert seen[:2] == [0.25, 0.5]
 
 
 # The first download of the speech model
@@ -1199,7 +1346,7 @@ def test_the_transcribe_step_downloads_first_and_the_job_row_starts_again_from_z
     def resolve(name, revision, on_progress):
         def spy(p):
             on_progress(p)
-            rows.append(round(store.get_job(conn, job.id).progress, 3))
+            rows.append(store.get_job(conn, job.id).progress)
 
         return resolve_model_path(name, revision, spy)
 
@@ -1210,7 +1357,10 @@ def test_the_transcribe_step_downloads_first_and_the_job_row_starts_again_from_z
         resolve_model=resolve,
     )
     assert runner(make_ctx(conn, transcriber=transcriber)).run_next()
-    assert rows[-2:] == [1.0, 0.0] and rows[:-1] == sorted(rows[:-1]) and len(set(rows)) > 5
+    *download, reset = rows
+    # The row is written in steps, so the last one before the reset may be just under 1.
+    assert reset == 0.0 and download[-1] > 1 - PROGRESS_WRITE_DELTA
+    assert download == sorted(download) and len(set(download)) > 5
     assert store.get_meeting(conn, meeting.id).status == "done"
 
 
@@ -1294,6 +1444,60 @@ def test_live_talk_in_a_single_line_still_moves_on():
     pipeline = FakePipeline(chunks=[[chunk(0.0, 26.0, "all")]])
     piece = make(Factory(pipeline), [(0.0, 26.0)]).transcribe_next(sound(26), "mic", language="en")
     assert ([s.text for s in piece.segments], piece.seconds) == (["all"], 26.0)
+
+
+def test_live_the_newest_words_of_a_stretch_that_goes_on():
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 3.0, "so far")], [chunk(0.0, 3.4, "so far so")]])
+    transcriber = make(Factory(pipeline), [(10.0, 14.0)])
+    piece = transcriber.transcribe_next(sound(16), "mic", language="en", heard=0.0)
+    assert (piece.segments, piece.seconds, piece.transcribed) == ([], 8.0, False)
+    assert piece.newest == [Segment(10_000, 13_000, "so far", "mic")]
+    assert (piece.newest_from, piece.heard) == (10.0, 14.0)
+    # Nothing was said since.
+    again = transcriber.transcribe_next(sound(16), "mic", language="en", heard=13.8)
+    assert again.newest is None and len(pipeline.calls) == 1
+    assert transcriber.transcribe_next(sound(16), "mic", language="en", heard=13.0).newest is not None
+
+
+def test_live_the_line_left_over_is_the_newest():
+    lines = [chunk(0.0, 12.0, "one"), chunk(12.0, 24.0, "two"), chunk(24.0, 26.0, "th")]
+    piece = make(Factory(FakePipeline(chunks=[lines])), [(1.0, 27.0)]).transcribe_next(
+        sound(27), "mic", language="en", heard=20.0
+    )
+    assert ([s.text for s in piece.segments], piece.seconds) == (["one", "two"], 25.0)
+    assert piece.newest == [Segment(25_000, 27_000, "th", "mic")]
+    assert (piece.newest_from, piece.heard) == (25.0, 27.0)
+
+
+def test_live_after_a_pause_the_newest_words_are_the_next_stretch():
+    pipeline = FakePipeline(chunks=[[chunk(0.0, 3.0, "one")]])
+    piece = make(Factory(pipeline), [(4.0, 7.0), (20.0, 22.0)]).transcribe_next(
+        sound(23), "mic", language="en", heard=0.0
+    )
+    assert [s.text for s in piece.segments] == ["one"] and piece.newest is None
+
+
+def test_live_it_tells_before_the_model_runs_and_only_then():
+    pipeline = FakePipeline()
+    transcriber = make(Factory(pipeline), [(0.0, 3.0)])
+    told = []
+
+    def look(heard):
+        transcriber.transcribe_next(
+            sound(3), "mic", language="en", heard=heard, on_model=lambda: told.append(len(pipeline.calls))
+        )
+
+    look(3.0)
+    assert told == []
+    look(0.0)
+    assert told == [0] and len(pipeline.calls) == 1
+
+
+def test_live_the_model_guesses_a_language_it_is_not_told():
+    pipeline = FakePipeline()
+    make(Factory(pipeline), [(0.0, 3.0)]).transcribe_next(sound(3), "mic", language=None, heard=0.0)
+    ((_, kwargs),) = pipeline.calls
+    assert "language" not in kwargs
 
 
 def test_live_silence_is_passed_over_but_for_its_end():

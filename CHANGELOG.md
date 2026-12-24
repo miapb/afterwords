@@ -7,6 +7,23 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-24
+
+### Fixed
+
+- AfterWords keeps working when the PC loses its network while it is open. Before, the window stopped:
+  pages did not load, and **Record**, **Pause**, **Stop** and changes waited until the network was back. A
+  recording that was running went on and was saved, and so were typed notes.
+- Pressing **Record** in the first seconds after opening AfterWords could stop the app's service, and nothing
+  was recorded. Recording now starts as it should.
+- An English meeting could get a Spanish title. The automatic title is now asked for more clearly in the
+  language of the summary.
+- Search results show the title of every meeting again, with the day, time and tags on their own line
+  under it.
+- **Test** for a summary engine waits until what you just chose is saved, and its result is no longer
+  replaced by "Saved." right after.
+- Closing or updating AfterWords no longer takes 5 seconds longer now and then.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
@@ -220,7 +237,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miapb/afterwords/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/miapb/afterwords/compare/v0.1.1...v0.1.2

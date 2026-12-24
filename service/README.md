@@ -43,7 +43,8 @@ with the package and run by OpenVINO on the CPU) finds the speech first and only
 so silent stretches give no invented text. The first load compiles the model for the device; the compiled
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
-of audio each), so a long talk without pauses still counts up.
+of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
+which speaker labels use; a model or device that cannot goes on without, and the log says so.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -55,6 +56,15 @@ the model's 448-token window with the text. The first 150 tokens are kept: about
 40 to 50 product names or acronyms, 25 Norwegian compound words or ids. A word list can make the model
 repeat a listed word in a loop; such a part is transcribed again without the list, and a list the model
 refuses is left out for the rest of that track. Both are logged.
+
+On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
+voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
+it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
+subtracts that. People in the room stay, and nearly all they say while the others talk. A microphone that
+does not hear the call is used as recorded. The files themselves never change. Live text and the voice
+labels hear the microphone the same way (`load_track` and `load_rest` in `transcribe.py`, `read_own` in
+`live.py`). It takes about a minute of one processor core for an hour of a call on loudspeakers, and
+while recording about a fifth of one core. `quality/echo.py` measures how well it works.
 
 The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
 ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
@@ -75,7 +85,20 @@ quiet, and not just a microphone nobody has spoken into. The lines go into `segm
 transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
 while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
 times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
-says which of these it is. Measured on the processor of GitHub's 4-core Windows machines, with 4 minutes
+says which of these it is.
+
+What was said after the last finished line is written again every 2 seconds while somebody speaks, with the
+same model: the newest words. They go into `live_newest`, never into `segments`, so the transcript, search,
+summaries and exports do not have them, and a trigger deletes them when the recording ends. The state
+snapshot carries them as `recording.live_newest`, as they change too often for its `revision`. Before the
+language is known, and for a quiet microphone in its first 2 minutes, the lines are newest words too; a
+quiet microphone is raised for that only where the PC itself played nothing, or it could hear the others.
+The model works on them for a third of the time at most. After two passes in a row that took more than 2
+seconds they wait for a minute, then 2, 4 and so on (`recording.live_keeps_up` is false), and only whole
+stretches are written, as without them. Those of a quiet microphone, or from before the language is known,
+still go on the screen meanwhile, after the lines for the transcript.
+
+Measured without the newest words on the processor of GitHub's 4-core Windows machines, with 4 minutes
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
 most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
 11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
@@ -113,11 +136,17 @@ fails). Most of the size is one file, the 645 MB encoder.
 Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
 transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
 "me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
-and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me".
+and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me"
+(the call is taken out of that track first, see Transcription, so this is for what is left of it).
 `room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
 out. With labelling off, the microphone is "me" and the computer audio "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
+
+The speech model sometimes puts two people in one line, mostly when it writes no full stops. Such a line is
+cut where the voice changes, if the other voice says at least 3 words that take half a second while the first
+one is silent (`cut_at_voices` in `core/speakers.py`). A short "yes" stays in the line of the one who talks. Lines from
+before the app kept the time of each word are not cut: they go to the one who says most of them.
 
 Labelling needs no account and no extra install. It runs
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the pyannote segmentation 3.0 model and
@@ -170,8 +199,8 @@ When it runs:
   shown on it (`labels_state`, `labels_reason`).
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
   `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
-  own job (`kind: "label"`): it labels the lines in place (their ids and the search index stay as
-  they are) and writes a new summary version only when asked. Once the audio is deleted, labels
+  own job (`kind: "label"`): it labels the lines in place (a line keeps its id, and one that is cut
+  keeps it for its first piece) and writes a new summary version only when asked. Once the audio is deleted, labels
   can no longer be added. A failed label job leaves the meeting `done`; `retry` runs it again.
 - Labelling again keeps renames: a voice that said most of what an earlier "Speaker N" said keeps
   that label and so its name, even when the model numbers the voices differently. A voice that is
@@ -180,7 +209,7 @@ When it runs:
   speakers are lost; the summary stays).
 
 Expect labelling to add CPU time and to make mistakes when people talk over each other; a line where
-two people speak goes to the one who spoke most of it.
+two people speak at the same time goes to the one who spoke most of it.
 
 `scripts/speakers_open_check.py` checks the labelling on any 16 kHz mono WAV files: it
 downloads the models the way the app does and prints, per file, the speakers and segments found and
@@ -312,7 +341,9 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, restarted with a growing pause if it dies (at most 5 times in a
-row), and stops by itself when the API's process is gone. `GET /health` shows whether it runs.
+row), and stops by itself when the API's process is gone. If it died because the processor refused an
+instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
+API ends. `GET /health` shows whether it runs.
 
 ## Search
 
@@ -582,7 +613,8 @@ this PC only sees decisions whose every version came from a meeting that an engi
 already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
 words decide as before. A meeting put in a series after its summary gets the word matching until its
 summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
-lists the newest meetings with lines nobody answered. `POST /series/{id}/decisions` adds a decision by
+lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
+before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
 the next version of one in the same series),
 `PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
@@ -912,8 +944,14 @@ no service and download no model.
 
 ## Known limits
 
-- A headset is the supported setup. With speakers, the microphone also picks up the other people,
-  so their words can appear twice.
+- A headset gives the best result. On loudspeakers the others' words are taken out of the microphone's
+  track, but now and then a few can still be written as "me", or some of yours be lost when you all talk
+  at once, most of all when you are much quieter than the loudspeakers.
+- When the PC plays your own voice back ("Listen to this device", or a headset's own monitoring) within
+  about 30 ms, it looks like an echo and is written as "others".
+- When the microphone and the loudspeakers have clocks of their own, the two tracks can shift against each
+  other in a long call. The echo is followed as they do, but not when they have shifted by more than about
+  0.1 s while nobody in the call spoke, or by 30 ms before the first of them did.
 - Recording works on Windows (WASAPI) and Linux (PulseAudio, or PipeWire with its PulseAudio part).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.

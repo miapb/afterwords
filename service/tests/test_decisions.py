@@ -57,6 +57,33 @@ def test_suggest_tells_a_repeat_from_a_change_and_leaves_unrelated_lines():
     assert text.title_of("x " * 100).endswith("…") and len(text.title_of("x " * 100)) == text.MAX_TITLE_CHARS
 
 
+def test_earlier_meetings_are_those_before_in_the_same_series(deps):
+    first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00", "One")
+    second = add_meeting(deps, SECOND, "2026-11-27T09:00:00+00:00", "Two")
+    outside = add_meeting(deps, FIRST, "2026-11-28T09:00:00+00:00", "Elsewhere")
+    third = add_meeting(deps, None, "2026-12-04T09:00:00+00:00", "Three")
+    later = add_meeting(deps, FIRST, "2026-12-11T09:00:00+00:00", "Four")
+    with client_for(deps) as client:
+
+        def earlier(meeting_id):
+            found = client.get(f"/meetings/{meeting_id}/earlier")
+            assert found.status_code == 200, found.text
+            return [(e["meeting_id"], e["title"], e["to_decide"]) for e in found.json()]
+
+        assert earlier(third) == []
+        series = client.post("/series", json={"name": "Customer sync"}).json()
+        for meeting_id in (first, second, third, later):
+            client.put(f"/meetings/{meeting_id}/series", json={"series_id": series["id"]})
+        assert earlier(third) == [(second, "Two", 2), (first, "One", 2)]
+        assert earlier(first) == [] and earlier(outside) == []
+
+        key = client.get(f"/meetings/{second}/decisions").json()["found"][0]["key"]
+        client.put(f"/meetings/{second}/decisions/found", json={"key": key, "outcome": "ignored"})
+        client.patch(f"/meetings/{first}", json={"archived": True})
+        assert earlier(third) == [(second, "Two", 1)]
+        assert client.get("/meetings/999/earlier").status_code == 404
+
+
 def test_series_are_made_renamed_and_removed_only_without_decisions(deps):
     meeting_id = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00")
     with client_for(deps) as client:

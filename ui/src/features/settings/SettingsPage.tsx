@@ -195,7 +195,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
             <div className={styles.wide}>
               <Checkbox
                 label="Transcribe while recording"
-                hint="The text follows about half a minute behind. If this PC cannot keep up, the rest is written afterwards. Turn it off if your calls stutter."
+                hint="The text follows a few seconds behind, or half a minute on a slower PC. If this PC cannot keep up, the rest is written afterwards. Turn it off to save power, or if your calls stutter."
                 checked={d.get('live_transcript')}
                 onChange={(v) => d.choose('live_transcript', v)}
               />

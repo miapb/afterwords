@@ -1,6 +1,7 @@
 """Speaker labelling through the pipeline and the job queue, with a fake diarizer."""
 
 import logging
+import re
 import sqlite3
 
 import numpy as np
@@ -9,6 +10,7 @@ import soundfile as sf
 
 from fakes import SECRET_SPEECH, FakeDiarizer, FakeEngine, FakeTranscriber, make_ctx, summary_count, write_wav
 from meetingnotes import jobqueue, pipeline, store
+from meetingnotes.core.word_times import packed
 from meetingnotes.db.connection import connect, migrate
 from meetingnotes.jobqueue import JobRunner
 from meetingnotes.models import Segment, job_steps
@@ -409,7 +411,7 @@ def test_migration_4_keeps_jobs_and_their_links(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 31
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 33
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     job = store.get_job(conn, 5)
     assert (job.kind, job.engine, job.with_summary, job.state) == ("redo", "claude_api", False, "done")
@@ -522,10 +524,10 @@ def test_two_processes_opening_an_old_database_at_once_both_succeed(tmp_path, mo
         c.execute("PRAGMA foreign_keys = ON")
 
     # The second has read version 3 and is about to migrate when the first finishes migrating.
-    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == 31
+    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == 33
 
     for c in (first, second):
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 31
+        assert c.execute("PRAGMA user_version").fetchone()[0] == 33
         assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert second.execute("SELECT labels_state FROM meetings WHERE id = 1").fetchone()[0] is None
     first.close()
@@ -724,3 +726,92 @@ def test_a_failure_on_the_microphone_leaves_the_call_unlabelled_too(conn, tmp_pa
 def test_a_recording_without_a_computer_audio_track_labels_the_room(conn, tmp_path):
     meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS), tracks=("mic",))
     assert mic_speakers(conn, meeting) == ["me", "Speaker 1", "me"]
+
+
+# Two people in one line
+
+
+def spoken(text, start, end, track):
+    words = re.findall(r"\s*\S+", text)
+    step = (end - start) / len(words) / 1000
+    said = [(w, start / 1000 + i * step, start / 1000 + (i + 1) * step) for i, w in enumerate(words)]
+    return Segment(start, end, text, track, words=packed(said, text, start))
+
+
+BOTH = "can you do it I will do it"
+
+
+def lines_of(conn, meeting):
+    return [(s.speaker, s.text) for s in store.get_segments(conn, meeting.id)]
+
+
+def in_one_line(conn, tmp_path, diarizer):
+    speech = {"mic": [Segment(0, 900, "hello", "mic")], "system": [spoken(BOTH, 1000, 5000, "system")]}
+    ctx = make_ctx(conn, transcriber=FakeTranscriber(speech), diarizer=diarizer)
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=True)
+    assert runner(ctx).run_next()
+    return meeting
+
+
+def test_two_people_in_one_line_of_the_call_get_a_line_each(conn, tmp_path):
+    turns = [SpeakerTurn(1000, 3000, "SPEAKER_00"), SpeakerTurn(3000, 5000, "SPEAKER_01")]
+    diarizer = FakeDiarizer(turns)
+    meeting = in_one_line(conn, tmp_path, diarizer)
+
+    cut = [("me", "hello"), ("Speaker 1", "can you do it"), ("Speaker 2", "I will do it")]
+    assert lines_of(conn, meeting) == cut
+    # The search finds each part once.
+    found = conn.execute("SELECT count(*) FROM segments_fts WHERE segments_fts MATCH 'will'").fetchone()[0]
+    assert found == 1
+
+    ids = [s.id for s in store.get_segments(conn, meeting.id)]
+    store.rename_speaker(conn, meeting.id, "Speaker 2", "Kari")
+    relabel(conn, meeting, diarizer)
+    assert lines_of(conn, meeting) == [*cut[:2], ("Kari", "I will do it")]
+    assert [s.id for s in store.get_segments(conn, meeting.id)] == ids
+
+
+def test_a_pause_before_a_word_does_not_give_it_to_the_one_before(conn, tmp_path):
+    text = "fine then we also need"
+    words, times = ["fine", " then", " we", " also", " need"], [1.0, 1.4, 1.8, 3.1, 3.5, 4.0]
+    said = list(zip(words, times[:-1], times[1:], strict=True))
+    line = Segment(1000, 4000, text, "system", words=packed(said, text, 1000))
+    turns = [SpeakerTurn(1000, 2600, "SPEAKER_00"), SpeakerTurn(2700, 4000, "SPEAKER_01")]
+    ctx = make_ctx(conn, transcriber=FakeTranscriber({"system": [line]}), diarizer=FakeDiarizer(turns))
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=True)
+    assert runner(ctx).run_next()
+    assert [text for _, text in lines_of(conn, meeting)] == ["fine then", "we also need"]
+    assert store.get_segments(conn, meeting.id)[1].start_ms == 2600
+
+
+def test_a_voice_too_brief_to_be_someone_does_not_cut_a_line(conn, tmp_path):
+    turns = [SpeakerTurn(1000, 3000, "SPEAKER_00"), SpeakerTurn(3000, 4000, "SPEAKER_01")]
+    speech = {"system": [spoken("one two three four five six", 1000, 4000, "system")]}
+    long = spoken("so " * 40 + "on", 5000, 60_000, "system")
+    speech["system"].append(long)
+    diarizer = FakeDiarizer([*turns, SpeakerTurn(5000, 60_000, "SPEAKER_00")])
+    ctx = make_ctx(conn, transcriber=FakeTranscriber(speech), diarizer=diarizer)
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=True)
+    assert runner(ctx).run_next()
+    assert [s for s, _ in lines_of(conn, meeting)] == ["Speaker 1", "Speaker 1"]
+
+
+def test_two_people_in_one_line_of_the_microphone_get_a_line_each(conn, tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "ROOM", [spoken(BOTH, 0, 4000, "mic"), Segment(5000, 7000, "good", "mic")])
+    turns = [
+        SpeakerTurn(0, 2000, "SPEAKER_00"),
+        SpeakerTurn(2000, 4000, "SPEAKER_01"),
+        SpeakerTurn(5000, 7000, "SPEAKER_00"),
+    ]
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=turns), levels=(0.3, 0.3))
+    assert lines_of(conn, meeting) == [("me", "can you do it"), ("Speaker 1", "I will do it"), ("me", "good")]
+
+
+def test_word_times_of_lines_written_while_recording_are_kept(conn, tmp_path):
+    meeting = meeting_with_audio(conn, tmp_path / "a")
+    line = spoken(BOTH, 1000, 5000, "system")
+    store.add_live_segments(conn, meeting.id, "system", [line], 5000)
+    [stored] = store.get_segments(conn, meeting.id)
+    store.replace_segments(conn, meeting.id, [stored])
+    [again] = store.get_segments(conn, meeting.id)
+    assert again.words == stored.words == line.words

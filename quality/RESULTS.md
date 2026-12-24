@@ -3,6 +3,20 @@
 Newest first. Measured with `run.py` and the shipped speech model on a processor, not on built-in
 graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-24, the call in the microphone
+
+Measured with `echo.py --every 8`: 23 loudspeakers and microphones of the AEC Challenge. The others speak
+first, then the person and the others at once. The person's words are compared with what the model writes
+of the person alone.
+
+| | Before | With the call taken out |
+| --- | --- | --- |
+| Words of the others written as the person's | 506 | 12 |
+| The person's words wrong while both talk | 54.7 % | 13.8 % |
+
+Most devices leave nothing of the others. The rest have a loudspeaker that distorts, or a delay that
+changes all the time. A person much quieter than the loudspeakers loses more words.
+
 ## 2026-12-23, first run
 
 | Sample | Wrong words | Largest reasons |
@@ -17,8 +31,8 @@ want in a transcript.
 
 **Quiet recordings (fixed).** Voice detection misses quiet speech. ES2004a lowered by 30 dB lost every
 word; with the track raised before voice detection it had 30.7 % wrong. Recordings at an ordinary level
-are not touched. Raised white noise, hum and the room sound between words gave no false speech. Not
-tested: a microphone that faintly picks up the other side of a call, which may now be written as "me".
+are not touched. Raised white noise, hum and the room sound between words gave no false speech. A
+microphone that picks up the other side of a call: see 2026-12-24.
 
 **Invented subtitle credit (fixed).** The Norwegian sample ended with "Teksting av Nicolai Winther", which
 nobody said. Such lines are now left out: 14.2 % became 13.5 %.

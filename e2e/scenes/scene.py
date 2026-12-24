@@ -128,6 +128,14 @@ def one_room() -> Scene:
     return scene
 
 
+def one_after_the_other() -> Scene:
+    """The speech model writes these voices without full stops, and puts two people in one line."""
+    scene = Scene(["me-1", "joined-1", "joined-2", "me-4", "joined-3", "joined-4", "me-5", "joined-5", "joined-6",
+                   "me-6"])  # fmt: skip
+    scene.noise(-62)
+    return scene
+
+
 def norwegian() -> Scene:
     scene = Scene([f"norsk-{n}" for n in range(1, 9)])
     scene.noise(-62)
@@ -136,7 +144,8 @@ def norwegian() -> Scene:
 
 SCENES = {
     f.__name__.replace("_", "-"): f
-    for f in (call, quiet_microphone, mostly_listening, loudspeakers, both_at_once, one_room, norwegian)
+    for f in (call, quiet_microphone, mostly_listening, loudspeakers, both_at_once, one_room,
+              one_after_the_other, norwegian)
 }
 
 

@@ -4,7 +4,7 @@ import logging
 import sqlite3
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -20,10 +20,12 @@ from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
 from meetingnotes.core.speakers import (
     assign_speakers,
+    cut_at_voices,
     drop_minor_speakers,
     echoed_voices,
     fill_gaps,
     final_labels,
+    labelled,
     own_voice,
 )
 from meetingnotes.core.summarize import describe_meeting
@@ -258,9 +260,9 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
     # One line, or nobody else in the room, leaves nothing to tell apart on the microphone.
     room = len(mic) > 1 and meeting.room_voices != 0
     # So that saying nobody else was there also takes back those found before.
-    labels = {} if room else {s.id: ME_LABEL for s in mic if s.id is not None}
+    lines = [] if room else [[replace(s, speaker=ME_LABEL)] for s in mic]
     if not call and not room:
-        store.set_segment_speakers(ctx.conn, meeting.id, labels)
+        _store_labels(ctx.conn, meeting.id, lines)
         return 0
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
@@ -272,24 +274,36 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
     # Both are found before anything is stored, so a failure leaves the transcript as it was.
     reserved = store.used_labels(ctx.conn, meeting.id)
     if call:
-        found = _found_voices(ctx.diarizer, paths["system"], call, meeting.other_voices, part(0))
+        pieces, found = _found_voices(ctx.diarizer, paths["system"], call, meeting.other_voices, part(0))
         taken = reserved | {s.speaker for s in mic if s.speaker}
-        labels |= _named(call, fill_gaps(found), taken, OTHERS_LABEL)
+        lines += labelled(call, pieces, _named(pieces, fill_gaps(found), taken, OTHERS_LABEL))
     if room:
-        found = _room_voices(ctx.diarizer, paths["mic"], mic, call, meeting.room_voices, part(parts - 1))
-        taken = reserved | {s.speaker for s in call if s.speaker} | set(labels.values())
-        labels |= _named(mic, found, taken, ME_LABEL)
-    store.set_segment_speakers(ctx.conn, meeting.id, labels)
-    return len(set(labels.values()) - {ME_LABEL, OTHERS_LABEL})
+        voices = part(parts - 1)
+        pieces, found = _room_voices(ctx.diarizer, paths["mic"], mic, call, meeting.room_voices, voices)
+        taken = reserved | {s.speaker for s in call if s.speaker} | _speakers(lines)
+        lines += labelled(mic, pieces, _named(pieces, found, taken, ME_LABEL))
+    _store_labels(ctx.conn, meeting.id, lines)
+    return len(_speakers(lines) - {ME_LABEL, OTHERS_LABEL})
+
+
+def _store_labels(conn: sqlite3.Connection, meeting_id: int, lines: list[list[Segment]]) -> None:
+    labels = {line[0].id: line[0].speaker for line in lines}
+    store.set_segment_speakers(conn, meeting_id, labels, [line for line in lines if len(line) > 1])
+
+
+def _speakers(lines: list[list[Segment]]) -> set[str]:
+    return {s.speaker for line in lines for s in line if s.speaker}
 
 
 def _found_voices(
     diarizer: Diarizer, path: Path, segments: list[Segment], count: int | None, on_progress: Progress
-) -> list[str | None]:
+) -> tuple[list[Segment], list[str | None]]:
+    """The segments, cut where the voice changes, and the voice of each."""
     turns = diarizer.diarize(path, on_progress=on_progress, speakers=count)
-    found = assign_speakers(segments, turns)
+    pieces = cut_at_voices(segments, turns)
+    found = assign_speakers(pieces, turns)
     # A number the person gave is kept: a quiet participant is not a fragment.
-    return drop_minor_speakers(found, _weights(segments)) if count is None else found
+    return pieces, drop_minor_speakers(found, _weights(pieces)) if count is None else found
 
 
 def _room_voices(
@@ -299,20 +313,23 @@ def _room_voices(
     call: list[Segment],
     others: int | None,
     on_progress: Progress,
-) -> list[str | None]:
-    """The voice of each microphone line, with None for the person's own."""
+) -> tuple[list[Segment], list[str | None]]:
+    """The microphone's lines, cut where the voice changes, and the voice of each, with None for the
+    person's own."""
     count = None if others is None else others + 1
-    found = _found_voices(diarizer, path, mic, count, on_progress)
-    echoes = echoed_voices(mic, found, call)
+    pieces, found = _found_voices(diarizer, path, mic, count, on_progress)
+    echoes = echoed_voices(pieces, found, call)
     if echoes and count is not None:
         # The call took the place of someone in the room; look for that many more.
-        found = _found_voices(diarizer, path, mic, count + len(echoes), lambda p: on_progress(1.0))
-        echoes = echoed_voices(mic, found, call)
+        more = count + len(echoes)
+        pieces, found = _found_voices(diarizer, path, mic, more, lambda p: on_progress(1.0))
+        echoes = echoed_voices(pieces, found, call)
     # A line of the call stays the person's own, as it is without labels.
     heard = [None if voice in echoes else voice for voice in found]
     in_room = fill_gaps(heard)
-    me = own_voice([s.speaker for s in mic], in_room, _weights(mic), voice_loudness(path, mic, heard))
-    return [
+    loudness = voice_loudness(path, pieces, heard)
+    me = own_voice([s.speaker for s in pieces], in_room, _weights(pieces), loudness)
+    return pieces, [
         None if voice in echoes or room_voice == me else room_voice
         for voice, room_voice in zip(found, in_room, strict=True)
     ]
@@ -324,9 +341,9 @@ def _weights(segments: list[Segment]) -> list[int]:
 
 def _named(
     segments: list[Segment], found: list[str | None], reserved: set[str], fallback: str
-) -> dict[int, str]:
+) -> list[str]:
     labels = final_labels([s.speaker for s in segments], found, _weights(segments), reserved=reserved)
-    return {s.id: label or fallback for s, label in zip(segments, labels, strict=True) if s.id is not None}
+    return [label or fallback for label in labels]
 
 
 def voice_loudness(path: Path, segments: list[Segment], found: list[str | None]) -> dict[str, float]:

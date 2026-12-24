@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 
 APP_NAME = "MeetingNotes"
 ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
+# Set for the worker once this processor refused an instruction of the speech model.
+ENV_PLAIN_CPU = "MEETINGNOTES_PLAIN_CPU"
 LOGSEQ_CONTENTS = ("executive", "summary", "all")
 # The choices for backup_every_days: off, daily, weekly.
 BACKUP_EVERY_DAYS = (0, 1, 7)

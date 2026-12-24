@@ -31,3 +31,15 @@ test('a new summary follows the type chosen on the meeting', async ({ app }) => 
   await expect(page.getByRole('button', { name: 'Type: Retro' })).toBeVisible()
   expect(app.summaries.asked.map((q) => q.messages.map((message) => message.content).join('\n')).join('\n')).toContain('What went well')
 })
+
+test('a meeting shows what the earlier ones of its series left open', async ({ app }) => {
+  const { page } = app
+  const series = await app.newSeries('Weekly sync')
+  for (const id of [4, 5]) await app.api('PUT', `/meetings/${id}/series`, { series_id: series.id })
+  await app.go('/meetings/4')
+  const since = page.getByRole('button', { name: /^Since last time/ })
+  await expect(since).toContainText('2 decisions')
+  if ((await since.getAttribute('aria-expanded')) === 'false') await since.click()
+  await expect(page.getByRole('main').getByText('Follow up number 1')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Decisions to go through in earlier meetings' }).getByRole('link')).toHaveCount(1)
+})

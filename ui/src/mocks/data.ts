@@ -55,6 +55,7 @@ export type Scenario =
   | 'newpc'
   | 'retention'
   | 'standup'
+  | 'series'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -198,6 +199,8 @@ export interface MockDb {
     saveProblem?: 'disk_full' | 'other'
     /** For trying a PC that does not keep up. */
     liveEnded?: boolean
+    /** For trying a PC that is too slow for the newest words. */
+    liveSlow?: boolean
     /** About how many minutes fitted at the start, on an almost full disk. */
     lowSpaceMin?: number
   } | null
@@ -1813,7 +1816,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
-  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk') {
+  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk' || scenario === 'series') {
     const live = add({
       id: 9,
       title: 'Standup',
@@ -1835,6 +1838,11 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       micSilent: scenario === 'nosignal',
       lowSpaceMin: scenario === 'lowdisk' ? 40 : undefined,
     }
+  }
+  // The meeting being recorded follows two others that left something to do.
+  if (scenario === 'series') {
+    db.series.push({ id: 90, name: 'Release planning', kind: 'other', type_id: null })
+    for (const m of db.meetings) if ([9, 1, 4].includes(m.id)) Object.assign(m, { series_id: 90, title: m.id === 9 ? 'Release planning' : m.title })
   }
   return db
 }

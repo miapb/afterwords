@@ -14,7 +14,7 @@ CostBasis = Literal["list", "reported", "local", "unknown"]
 # The day the lists below were compared with the services' own pages:
 # https://platform.claude.com/docs/en/about-claude/pricing and
 # https://developers.openai.com/api/docs/pricing
-PRICES_CHECKED = date(2026, 12, 23)
+PRICES_CHECKED = date(2026, 12, 24)
 
 OPENAI_HOST = "api.openai.com"
 OPENROUTER_HOST = "openrouter.ai"

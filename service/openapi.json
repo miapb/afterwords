@@ -5207,6 +5207,75 @@
         }
       }
     },
+    "/meetings/{meeting_id}/earlier": {
+      "get": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "List Earlier Meetings",
+        "description": "The meetings held before this one in its series, newest first, without archived ones. Empty for\na meeting without a series.",
+        "operationId": "listEarlierMeetings",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EarlierMeeting"
+                  },
+                  "title": "Response Listearliermeetings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/series/{series_id}/type": {
       "put": {
         "tags": [
@@ -12900,6 +12969,38 @@
         ],
         "title": "DisagreementClaim"
       },
+      "EarlierMeeting": {
+        "properties": {
+          "meeting_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Meeting Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "to_decide": {
+            "type": "integer",
+            "title": "To Decide",
+            "description": "Found decisions nobody has said anything about yet; counted for the newest 30 meetings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "title",
+          "started_at",
+          "to_decide"
+        ],
+        "title": "EarlierMeeting"
+      },
       "EngineKey": {
         "properties": {
           "key": {
@@ -13966,6 +14067,43 @@
           "end"
         ],
         "title": "LineRange"
+      },
+      "LiveLine": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "title": "End Ms"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "track": {
+            "type": "string",
+            "enum": [
+              "mic",
+              "system"
+            ],
+            "title": "Track"
+          },
+          "speaker": {
+            "type": "string",
+            "title": "Speaker"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text",
+          "track",
+          "speaker"
+        ],
+        "title": "LiveLine"
       },
       "LogseqDbExport": {
         "properties": {
@@ -15882,6 +16020,20 @@
             "title": "Live Transcript",
             "description": "The transcript while recording: off (turned off, or the speech model is not on this PC yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed after the recording). Always sent",
             "default": "off"
+          },
+          "live_newest": {
+            "items": {
+              "$ref": "#/components/schemas/LiveLine"
+            },
+            "type": "array",
+            "title": "Live Newest",
+            "description": "While recording: what was said after the transcript's last line, oldest first. Written again every couple of seconds, so it can still change, and gone once the recording ends. Always sent"
+          },
+          "live_keeps_up": {
+            "type": "boolean",
+            "title": "Live Keeps Up",
+            "description": "False while this PC is too slow for live_newest: the text then comes about half a minute behind. Always sent",
+            "default": true
           }
         },
         "type": "object",
@@ -18532,13 +18684,19 @@
             },
             "type": "array",
             "title": "Speakers"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "The state snapshot's revision this transcript is from, or older"
           }
         },
         "type": "object",
         "required": [
           "segments",
           "text",
-          "speakers"
+          "speakers",
+          "revision"
         ],
         "title": "Transcript"
       },

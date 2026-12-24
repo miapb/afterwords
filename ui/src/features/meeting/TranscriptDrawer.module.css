@@ -185,6 +185,11 @@
   -webkit-box-decoration-break: clone;
 }
 
+/* While recording: said just now, and written again until its line is finished. */
+.newest {
+  color: var(--muted);
+}
+
 .focused .speaker {
   color: var(--accent-text);
 }

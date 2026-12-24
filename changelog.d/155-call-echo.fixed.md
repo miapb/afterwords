@@ -1,0 +1,1 @@
+In a call on loudspeakers, or with a headset that lets sound through, what the others say is no longer written a second time as your words. Nearly all of what you say yourself stays, also when you all talk at once. This goes for the text while you record too.
