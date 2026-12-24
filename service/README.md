@@ -966,7 +966,8 @@ no service and download no model.
   about 30 ms, it looks like an echo and is written as "others".
 - When the microphone and the loudspeakers have clocks of their own, the two tracks can shift against each
   other in a long call. The echo is followed as they do, but not when they have shifted by more than about
-  0.1 s while nobody in the call spoke, or by 30 ms before the first of them did.
+  0.1 s while nobody in the call spoke, by 30 ms before the first of them did, or in about the first or the
+  last half second of the recording.
 - Recording works on Windows (WASAPI) and Linux (PulseAudio, or PipeWire with its PulseAudio part).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.

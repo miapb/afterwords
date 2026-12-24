@@ -65,10 +65,8 @@ The same with `--slips`, where the two tracks slip against each other twice:
 
 | | One delay per half minute | With each slip found |
 | --- | --- | --- |
-| Words of the others written as the person's | 102 | 14 |
-| The person's words wrong while both talk | 18.8 % | 15.3 % |
-
-The first column had other slips than the second, as many and as large.
+| Words of the others written as the person's | 286 | 14 |
+| The person's words wrong while both talk | 51.2 % | 15.3 % |
 
 Most devices leave nothing of the others. The rest have a loudspeaker that distorts, or a delay that
 changes all the time. A person much quieter than the loudspeakers loses more words.

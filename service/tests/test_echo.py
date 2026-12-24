@@ -160,6 +160,13 @@ def test_a_stretch_where_only_the_call_is_heard_becomes_silent():
     assert level(at(heard, 40, 60) - voice(1, 20) * 0.1) < level(voice(1, 20) * 0.1) - 3
 
 
+def test_a_stretch_becomes_silent_also_when_the_person_talks_right_after_it():
+    call = voice(2, 60)
+    mic = in_room(call) + hiss(len(call))
+    mic[round(30.2 * SAMPLE_RATE) :] += voice(1, 29.8)
+    assert not at(without_echo(mic, call), 0, 30).any()
+
+
 def drifted() -> tuple[np.ndarray, np.ndarray]:
     """The clock of the loudspeaker is slower than the microphone's: in the end the echo comes first."""
     own, call = voice(1, 120), voice(2, 120)
@@ -230,7 +237,7 @@ def slipped(track: np.ndarray, at_s: float, by_s: float) -> np.ndarray:
     ],
 )
 def test_no_moment_of_the_call_is_left_when_a_track_slips(of, at_s, by_s):
-    call, own = voice(2, 45), voice(1, 45)
+    call, own = voice(2, 62), voice(1, 62)
     own[: 33 * SAMPLE_RATE] = 0
     mic = in_room(call, late_s=0) + own + hiss(len(call))
     if of == "mic":
@@ -238,6 +245,7 @@ def test_no_moment_of_the_call_is_left_when_a_track_slips(of, at_s, by_s):
     else:
         call = slipped(call, at_s, by_s)
     left, before = (loudest(at(track, 0, 32)) for track in (without_echo(mic, call), mic))
+    # Where the call's own track lost a moment ("call", 1.5), nothing tells what the microphone heard then.
     assert left < before - 12
 
 

@@ -122,13 +122,15 @@ def take_out(mic: np.ndarray, call: np.ndarray, last: int | None = None) -> int 
         steps = find_steps(recorded, played, last)
         before = recorded[: end - first][-size:]
         if steps:
-            found = last = steps[-1].samples
+            found = last = [step.samples for step in steps if step.start < end - first][-1]
             own = _clean(recorded, played, steps)
+            # The sound after the stretch told where the tracks slip. It says nothing of who spoke in it.
+            own, played, recorded = (sound[: end - first] for sound in (own, played, recorded))
             own = _again(own, played, last)
             playing = _playing(played, len(own), SAMPLE_RATE)
             if _loudest(own[playing]) < NOBODY * _loudest(recorded[playing]):
                 own[playing] = 0
-            mic[start:end] = own[start - first : end - first]
+            mic[start:end] = own[start - first :]
     return found
 
 
