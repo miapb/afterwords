@@ -40,6 +40,7 @@ and the pictures are in the run's `e2e-report`.
 | `side-menu.spec.ts` | Search, tags, width, long lists |
 | `summary-faults.spec.ts` | The summary service refuses, stops half-way or is not there |
 | `no-network.spec.ts` | The PC loses its network: a meeting opens, a change is saved |
+| `release-notes.spec.ts` | What is new after an update, and the release notes in Settings |
 | `backup.spec.ts`, `export.spec.ts` | Back up and restore, export |
 | `pages.spec.ts` | Every page, light and dark, wide and narrow: contrast and names for screen readers (WCAG A and AA), nothing wider than the window, no text without room |
 
@@ -100,7 +101,7 @@ about half an hour.
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
 | `calls`, `loudspeakers`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone |
 | `desktop` (`tests/installed/`) | Quit in the tray menu, also while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
-| `update` (`tests/update/`) | The last release updates itself to your branch from inside the app and keeps its meetings. After it, your branch refuses an update that is not signed with the right key |
+| `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. After it, your branch refuses an update that is not signed with the right key |
 
 After a release is published, **Actions > After a release** does the update once more with the real files: the release
 before it has to find the new one, accept its signature, update itself and keep its meetings. It also checks the
@@ -126,7 +127,7 @@ test('a meeting gets a new title', async ({ app }) => {
   it was asked, and what it should answer), `app.picks` is what the next folder or file dialog answers, and
   `app.restart()` closes and opens the app.
 - `test.use({ start: 'new' })` starts as after a new install, and `'empty'` without meetings. The invented meetings
-  are in `rig/seed.py`.
+  are in `rig/seed.py`. Without `'new'`, the release notes count as read, or they would cover the page.
 - A test that fails now and then is a fault, in the app or in the test. There are no second tries.
 
 ## What still needs a person

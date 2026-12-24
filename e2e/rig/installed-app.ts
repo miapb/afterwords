@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, expect, type Browser, type Page } from '@playwright/test'
-import { App, prepareData, type Start } from './base-app.ts'
+import { ALL_READ, App, NOTES_SEEN, prepareData, type Start } from './base-app.ts'
 import { E2E, INSTALLED } from './paths.ts'
 import type { Connection } from './service.ts'
 import type { SummaryService } from './summary-service.ts'
@@ -72,6 +72,7 @@ export class InstalledApp extends App {
     rmSync(LOG, { force: true })
     try {
       await app.open()
+      if (start !== 'new') await app.#knowsTheNews()
     } catch (error) {
       if (appProcesses().includes(app.process)) app.#kill()
       writeFileSync(join(folder, 'service.log'), app.log)
@@ -131,6 +132,14 @@ export class InstalledApp extends App {
       env: { ...process.env, MEETINGNOTES_DATA_DIR: this.data, HF_HUB_OFFLINE: '1', ANTHROPIC_API_KEY: undefined, ...this.#env },
     })
     await this.attach(child.pid!)
+  }
+
+  /** See ALL_READ. */
+  async #knowsTheNews() {
+    await this.page.evaluate(([key, version]) => localStorage.setItem(key, version), [NOTES_SEEN, ALL_READ] as const)
+    await this.page.reload()
+    await this.connection()
+    await expect(this.page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 30_000 })
   }
 
   /** Takes over the window of an app that runs already. */

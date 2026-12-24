@@ -3,6 +3,6 @@
  * too slow to show the newest words with the app's own model, so what depends on time is tested with this one.
  */
 export const SMALL_MODEL = {
-  openvino_model: 'OpenVINO/whisper-base-int8-ov',
-  openvino_model_revision: '0606293f0511136ada21755a265492f623a934b8',
+  openvino_model: 'OpenVINO/whisper-tiny-int8-ov',
+  openvino_model_revision: 'a850762d97243dee30f46ca309720541af619ab0',
 }
