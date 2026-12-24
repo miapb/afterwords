@@ -145,6 +145,10 @@ export class InstalledApp extends App {
   /** Takes over the window of an app that runs already. */
   async attach(process: number) {
     this.#process = process
+    // First of all, so that desktop.log also tells what is on the screen when the app does not start.
+    const told = openSync(join(this.folder, 'desktop.log'), 'a')
+    spawn('powershell', desktop('pick', String(process), join(this.folder, 'picks.txt')), { stdio: ['ignore', told, told] }).unref()
+    closeSync(told)
     await expect(async () => {
       await this.#browser?.close()
       this.#browser = await chromium.connectOverCDP(WINDOW, { timeout: 5_000 })
@@ -162,9 +166,6 @@ export class InstalledApp extends App {
     await this.page.reload()
     await this.connection()
     await expect(this.page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 30_000 })
-    const told = openSync(join(this.folder, 'desktop.log'), 'a')
-    spawn('powershell', desktop('pick', String(process), join(this.folder, 'picks.txt')), { stdio: ['ignore', told, told] }).unref()
-    closeSync(told)
   }
 
   async restart(whileClosed: () => void = () => undefined) {

@@ -33,7 +33,7 @@ export function PendingRestore({ running, folder }: { running: RestoreRunning; f
       </p>
       {unsaved && (
         <p className={styles.error} role="alert">
-          Some notes could not be saved. If you restore now, the unsaved changes are lost.
+          Some of your text could not be saved. If you restore now, the unsaved changes are lost.
         </p>
       )}
       {problem && (

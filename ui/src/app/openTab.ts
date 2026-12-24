@@ -3,12 +3,12 @@ import userEvent, { type UserEvent } from '@testing-library/user-event'
 
 /** Opens one of the meeting's tabs, once the meeting has loaded. */
 export async function openTab(user: UserEvent | null, name: string | RegExp) {
-  await (user ?? userEvent.setup()).click(await screen.findByRole('tab', { name }, { timeout: 4000 }))
+  await (user ?? userEvent.setup()).click(await screen.findByRole('tab', { name }))
 }
 
 /** Shows your notes beside the part shown, once the meeting has loaded; they have no tab of their own. */
 export async function openNotes(user: UserEvent | null) {
-  const toggle = await screen.findByRole('button', { name: 'Your notes beside' }, { timeout: 4000 })
+  const toggle = await screen.findByRole('button', { name: 'Your notes beside' })
   if (toggle.getAttribute('aria-pressed') !== 'true') await (user ?? userEvent.setup()).click(toggle)
 }
 

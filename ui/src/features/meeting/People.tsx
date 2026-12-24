@@ -47,8 +47,11 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
   return (
     <div className={styles.row}>
       <Avatar speaker={speaker} />
-      {/* Keyed by the name, so a rename from elsewhere shows here. */}
-      <NameField key={name} speaker={speaker} onSave={(displayName) => rename.mutate({ label: speaker.label, displayName })} />
+      <NameField
+        speaker={speaker}
+        saving={rename.isPending}
+        onSave={(displayName, onError) => rename.mutate({ label: speaker.label, displayName }, { onError })}
+      />
       {speaker.display_name && !speaker.added && <span className={styles.label}>{speaker.label}</span>}
       <span className={styles.actions}>
         {hasAudio && !speaker.added && (
@@ -98,15 +101,38 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
   )
 }
 
-function NameField({ speaker, onSave }: { speaker: Speaker; onSave: (displayName: string | null) => void }) {
+interface NameFieldProps {
+  speaker: Speaker
+  saving: boolean
+  onSave: (displayName: string | null, onError: () => void) => void
+}
+
+function NameField({ speaker, saving, onSave }: NameFieldProps) {
   const name = nameOf(speaker)
   const [draft, setDraft] = useState(name)
+  const [typing, setTyping] = useState(false)
+  const [listed, setListed] = useState(name)
+  // The name on its way to the service. The page gets the new list a moment after it is saved.
+  const [sent, setSent] = useState<{ displayName: string | null } | null>(null)
+  const saved = sent ? sent.displayName : (speaker.display_name ?? null)
+  // A rename from elsewhere shows here, but does not take away what is being typed. While a name is on its way,
+  // the list is one from before it.
+  if (listed !== name) {
+    setListed(name)
+    if (!saving) {
+      setSent(null)
+      if (!typing) setDraft(name)
+    }
+  }
   const save = () => {
+    setTyping(false)
     const value = draft.trim()
     // Emptied, or back to the detected label: the label is used again.
     const displayName = value && value !== speaker.label ? value : null
-    if (displayName === (speaker.display_name ?? null)) setDraft(name)
-    else onSave(displayName)
+    setDraft(displayName ?? speaker.label)
+    if (displayName === saved) return
+    setSent({ displayName })
+    onSave(displayName, () => setSent(null))
   }
   return (
     <input
@@ -115,15 +141,20 @@ function NameField({ speaker, onSave }: { speaker: Speaker; onSave: (displayName
       value={draft}
       maxLength={100}
       spellCheck={false}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        setTyping(true)
+        setDraft(e.target.value)
+      }}
       onBlur={save}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()
-        if (e.key === 'Escape' && draft !== name) {
+        const before = saved ?? speaker.label
+        if (e.key === 'Escape' && draft !== before) {
           // Undoes the typing first; the next Escape closes the panel or drawer.
           e.preventDefault()
           e.stopPropagation()
-          setDraft(name)
+          setTyping(false)
+          setDraft(before)
         }
       }}
     />

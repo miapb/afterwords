@@ -60,6 +60,9 @@ is in `real/`; one of its shards is more than enough.
 uv run python echo.py --every 8
 ```
 
+With `--slips` the two tracks also slip against each other twice, as when the recorder has set one of them to
+the clock again.
+
 ## Reasons
 
 | Reason | Means | Where to look |

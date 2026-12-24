@@ -51,6 +51,8 @@ public static class Desktop {
     if (tray == IntPtr.Zero) throw new Exception("AfterWords has no tray icon");
     PostMessageW(tray, TRAY_CLICK, IntPtr.Zero, (IntPtr)WM_RBUTTONUP);
   }
+  // The class of every open menu in Windows.
+  public static bool MenuIsOpen(uint process) { return Find(process, "#32768", true) != IntPtr.Zero; }
   public static void TrayKey(uint process, int key) { PostMessageW(Find(process, "tray_icon_app", false), WM_KEYDOWN, (IntPtr)key, IntPtr.Zero); }
   public static string Question(uint process) {
     var box = Find(process, "#32770", true);
@@ -87,15 +89,25 @@ public static class Desktop {
   }
 }
 '@
+# A busy computer takes a while. Keys that come before the menu would go nowhere.
+function WaitForMenu([bool]$Open) {
+  $end = (Get-Date).AddSeconds(20)
+  while ([Desktop]::MenuIsOpen($Process) -ne $Open) {
+    if ((Get-Date) -gt $end) { throw "The tray menu did not $(if ($Open) { 'open' } else { 'close' }) in 20 seconds. Open: $([Desktop]::Describe($Process))" }
+    Start-Sleep -Milliseconds 100
+  }
+}
 switch ($Do) {
   'end-session' { [Desktop]::EndSession($Process) }
   'tray-quit' {
     [Desktop]::OpenTrayMenu($Process)
-    Start-Sleep -Milliseconds 1200
+    WaitForMenu $true
     # Up from nothing chooses the last item, which is Quit.
     [Desktop]::TrayKey($Process, 0x26)
     Start-Sleep -Milliseconds 400
+    if (-not [Desktop]::MenuIsOpen($Process)) { throw "The tray menu closed by itself. Open: $([Desktop]::Describe($Process))" }
     [Desktop]::TrayKey($Process, 0x0D)
+    WaitForMenu $false
   }
   'question' { [Desktop]::Question($Process) }
   'answer' { [Desktop]::Press($Process, [int]$With) }

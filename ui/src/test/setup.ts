@@ -1,4 +1,8 @@
 import '@testing-library/jest-dom/vitest'
+import { configure } from '@testing-library/react'
+
+// How long findBy and waitFor wait: normally a page is there in half a second, on a busy computer after four.
+configure({ asyncUtilTimeout: 10_000 })
 
 // jsdom lacks these browser APIs; small stand-ins are enough for the components under test.
 Object.defineProperty(window, 'matchMedia', {

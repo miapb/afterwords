@@ -126,7 +126,7 @@ export function RestoreDialog({ choice, folder, broken = false, onClose }: Props
             <p>{kept} AfterWords reloads at the end.</p>
             {unsaved && (
               <p className={styles.error} role="alert">
-                Some notes could not be saved. If you restore now, the unsaved changes are lost.
+                Some of your text could not be saved. If you restore now, the unsaved changes are lost.
               </p>
             )}
             {startError && (

@@ -52,13 +52,12 @@ function renderApp(hash: string, start: Scenario | ((db: Db) => void) = 'default
   return { db, server, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
 const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
 const OVERDUE = 'Send the pilot plan to the steering group'
 const NO_DATE = 'Ask the support team which exports customers use most'
 const DONE = 'Try the list at 1024 pixels wide'
 
-const pageTitle = () => screen.findByRole('heading', { level: 1, name: 'Action items' }, WAIT)
+const pageTitle = () => screen.findByRole('heading', { level: 1, name: 'Action items' })
 const group = (name: string | RegExp) => {
   const heading = screen.getByRole('heading', { level: 2, name })
   const section = heading.closest('section')
@@ -77,7 +76,7 @@ describe('action items page', () => {
   it('groups open items by due, with a link back to each meeting', async () => {
     const { user } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     expect(show('Open')).toHaveAttribute('aria-pressed', 'true')
 
     const overdue = group(/^Overdue/)
@@ -91,14 +90,14 @@ describe('action items page', () => {
     const link = within(overdue).getByRole('link', { name: /^Steering group: rollout plan/ })
     expect(link).toHaveAttribute('href', '#/meetings/10')
     await user.click(link)
-    await screen.findByRole('region', { name: 'Summary' }, WAIT)
+    await screen.findByRole('region', { name: 'Summary' })
     expect(window.location.hash).toBe('#/meetings/10')
   })
 
   it('keeps Done collapsed under All, and lists only done items under Done', async () => {
     const { user } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
 
     await user.click(show('All'))
     const toggle = within(group(/^Done/)).getByRole('button', { name: /^Done/ })
@@ -117,7 +116,7 @@ describe('action items page', () => {
   it('ticks at once, keeps the item in place, and unticks it again', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
-    await user.click(await screen.findByRole('checkbox', { name: OVERDUE }, WAIT))
+    await user.click(await screen.findByRole('checkbox', { name: OVERDUE }))
     expect(box(OVERDUE)).toBeChecked()
     await waitFor(() => expect(db.actionItems.find((i) => i.task === OVERDUE)?.done).toBe(true))
     // Still in its group under Open, so it can be unticked from the keyboard.
@@ -140,15 +139,15 @@ describe('action items page', () => {
     const { server, user } = renderApp('#/action-items')
     await pageTitle()
     server.use(http.patch(url('/meetings/:id/action-items/:itemId'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
-    await user.click(await screen.findByRole('checkbox', { name: OVERDUE }, WAIT))
-    expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent(/^Not saved/)
+    await user.click(await screen.findByRole('checkbox', { name: OVERDUE }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Not saved/)
     await waitFor(() => expect(box(OVERDUE)).not.toBeChecked())
   })
 
   it('filters by owner', async () => {
     const { user } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     const owner = screen.getByRole('combobox', { name: 'Owner' })
 
     await user.selectOptions(owner, 'Unnamed speakers')
@@ -166,7 +165,7 @@ describe('action items page', () => {
   it('offers only the owners with items under Open, Done or All, and keeps the one picked', async () => {
     const { user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     const names = () => within(screen.getByRole('combobox', { name: 'Owner' })).getAllByRole('option').map((o) => o.textContent)
     await waitFor(() => expect(names()).toContain('Ola'))
 
@@ -182,7 +181,7 @@ describe('action items page', () => {
   it('filters by meeting, together with the owner', async () => {
     const { db, user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     const owner = screen.getByRole('combobox', { name: 'Owner' })
     const meeting = screen.getByRole('combobox', { name: 'Meeting' })
     const options = (menu: HTMLElement) => within(menu).getAllByRole('option').map((o) => o.textContent)
@@ -208,7 +207,7 @@ describe('action items page', () => {
   it('offers an item the people of its own meeting, and others by typing', async () => {
     const { db, user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
-    const field = await screen.findByRole('combobox', { name: `Person for: ${OVERDUE}` }, WAIT)
+    const field = await screen.findByRole('combobox', { name: `Person for: ${OVERDUE}` })
     await waitFor(() => expect(within(screen.getByRole('combobox', { name: 'Owner' })).getByRole('option', { name: 'Kari' })).toBeInTheDocument())
     await user.click(field)
     expect(screen.queryByRole('option', { name: /^Kari/ })?.closest('[role=listbox]') ?? null).toBeNull()
@@ -226,7 +225,7 @@ describe('action items page', () => {
   it('renames an owner on all their items, and takes another one off', async () => {
     const { user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     const owner = () => screen.getByRole('combobox', { name: 'Owner' })
     const names = () => within(owner()).getAllByRole('option').map((o) => o.textContent)
     await waitFor(() => expect(names()).toContain('Kari'))
@@ -256,7 +255,7 @@ describe('action items page', () => {
   it('edits the task in its own column, and keeps the other columns as they are', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     await pick(user, OVERDUE, 'Edit')
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
     const task = screen.getByRole('textbox', { name: 'Task' })
@@ -264,7 +263,7 @@ describe('action items page', () => {
     await user.clear(task)
     await user.type(task, 'Send the revised pilot plan{Enter}')
 
-    const edited = await screen.findByRole('checkbox', { name: 'Send the revised pilot plan' }, WAIT)
+    const edited = await screen.findByRole('checkbox', { name: 'Send the revised pilot plan' })
     expect(edited).toBeInTheDocument()
     const saved = db.actionItems.find((i) => i.task === 'Send the revised pilot plan')
     expect(saved?.edited).toBe(true)
@@ -280,7 +279,7 @@ describe('action items page', () => {
   it('keeps focus on an item whose new day moved it to another group', async () => {
     renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     fireEvent.change(screen.getByLabelText(new RegExp(`^Due date for: ${OVERDUE}`)), { target: { value: '' } })
     await waitFor(() => expect(within(group(/^No date/)).getByRole('button', { name: `More: ${OVERDUE}` })).toHaveFocus())
     expect(screen.queryByRole('heading', { name: /^Overdue/ })).not.toBeInTheDocument()
@@ -289,7 +288,7 @@ describe('action items page', () => {
   it('changes the person and the day on the row, and keeps what was said until a day is chosen', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: NO_DATE }, WAIT)
+    await screen.findByRole('checkbox', { name: NO_DATE })
     const said = 'Update the release page with the new scope'
     // "Friday" was said: no day is set, and the words show in its place.
     expect(within(group(/^No date/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
@@ -311,7 +310,7 @@ describe('action items page', () => {
   it('keeps keys on the hidden date field from changing the day', async () => {
     const { db } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     const before = db.actionItems.find((i) => i.task === OVERDUE)?.due_date
     const day = screen.getByLabelText(`Due date for: ${OVERDUE} (overdue)`)
     day.focus()
@@ -325,7 +324,7 @@ describe('action items page', () => {
   it('deletes an item after confirming', async () => {
     const { db, user } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     await pick(user, OVERDUE, 'Delete')
     const confirm = screen.getByRole('dialog', { name: 'Delete this action item?' })
     await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
@@ -343,12 +342,12 @@ describe('action items page', () => {
   it('fills in when the service takes items from older summaries after the start', async () => {
     const { db } = renderApp('#/action-items')
     await pageTitle()
-    await screen.findByRole('checkbox', { name: OVERDUE }, WAIT)
+    await screen.findByRole('checkbox', { name: OVERDUE })
     const taken = db.actionItems.find((i) => i.task === NO_DATE)
     if (!taken) throw new Error('no item')
     db.actionItems.push({ ...taken, id: 99, task: 'Taken after the start' })
     db.revision += 1
-    expect(await screen.findByRole('checkbox', { name: 'Taken after the start' }, { timeout: 6000 })).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: 'Taken after the start' })).toBeInTheDocument()
   })
 
   it('widens a column from the keyboard and keeps the width', async () => {
@@ -368,7 +367,7 @@ describe('action items page', () => {
   it('says plainly when there is nothing', async () => {
     renderApp('#/action-items', 'empty')
     await pageTitle()
-    expect(await screen.findByText(/^No action items yet\./, {}, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText(/^No action items yet\./)).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Owner' })).not.toBeInTheDocument()
   })
 })
@@ -401,7 +400,7 @@ describe('resetting the filters', () => {
 describe('action items in the sidebar', () => {
   it('shows the open count and opens the page', async () => {
     const { db, user } = renderApp('#/meetings/1')
-    const entry = await screen.findByRole('button', { name: /^Action items/ }, WAIT)
+    const entry = await screen.findByRole('button', { name: /^Action items/ })
     const open = db.actionItems.filter((i) => !i.done).length
     await waitFor(() => expect(entry).toHaveTextContent(`${open} open`))
     expect(entry).not.toHaveAttribute('aria-current')
@@ -413,13 +412,13 @@ describe('action items in the sidebar', () => {
 })
 
 describe('action items on a meeting', () => {
-  const block = () => screen.findByRole('region', { name: 'Action items' }, WAIT)
+  const block = () => screen.findByRole('region', { name: 'Action items' })
 
   it('lists the items in summary order and hides the summary section they came from', async () => {
     renderApp('#/meetings/1')
     await openTab(null, /^Action items/)
     const items = await block()
-    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
+    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' })
     expect(within(items).getAllByRole('checkbox')).toHaveLength(3)
     expect(within(items).getAllByRole('checkbox')[1]).toHaveAccessibleName(NO_DATE)
     expect(within(items).queryByRole('link', { name: /Weekly sync/ })).not.toBeInTheDocument()
@@ -434,7 +433,7 @@ describe('action items on a meeting', () => {
 
   it('keeps the summary whole while the items are loading or could not be loaded', async () => {
     renderApp('#/meetings/1', 'default', http.get(url('/action-items'), () => delay('infinite')))
-    const summary = await screen.findByRole('region', { name: 'Summary' }, WAIT)
+    const summary = await screen.findByRole('region', { name: 'Summary' })
     expect(within(summary).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
     stop?.()
     stop = null
@@ -442,7 +441,7 @@ describe('action items on a meeting', () => {
     renderApp('#/meetings/1', 'default', http.get(url('/action-items'), () => HttpResponse.json({ detail: 'disk full' }, { status: 503 })))
     await openTab(null, /^Action items/)
     const items = await block()
-    expect(await within(items).findByText('Action items could not be loaded', {}, WAIT)).toBeInTheDocument()
+    expect(await within(items).findByText('Action items could not be loaded')).toBeInTheDocument()
     await openTab(null, 'Summary')
     const failed = screen.getByRole('region', { name: 'Summary' })
     expect(within(failed).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
@@ -453,7 +452,7 @@ describe('action items on a meeting', () => {
     renderApp('#/meetings/1?q=release+page')
     await openTab(null, /^Action items/)
     const items = await block()
-    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
+    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' })
     await openTab(null, 'Summary')
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(within(summary).getByRole('heading', { name: 'Action items' })).toBeInTheDocument()
@@ -474,7 +473,7 @@ describe('action items on a meeting', () => {
     const { db, user } = renderApp('#/meetings/1')
     await openTab(user, /^Action items/)
     const items = await block()
-    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' }, WAIT)
+    await within(items).findByRole('checkbox', { name: 'Write the migration checklist' })
     await user.click(within(items).getByRole('button', { name: 'Add action item' }))
     const form = within(items).getByRole('form', { name: 'Add an action item' })
 
@@ -485,7 +484,7 @@ describe('action items on a meeting', () => {
     fireEvent.change(within(form).getByLabelText('Due date'), { target: { value: '2026-12-24' } })
     await user.click(within(form).getByRole('button', { name: 'Add' }))
 
-    const added = await within(items).findByRole('checkbox', { name: 'Share the checklist with the team' }, WAIT)
+    const added = await within(items).findByRole('checkbox', { name: 'Share the checklist with the team' })
     expect(within(items).getAllByRole('checkbox').at(-1)).toBe(added)
     expect(added.closest('li')).toHaveTextContent('Added by hand')
     const saved = db.actionItems.find((i) => i.task === 'Share the checklist with the team')
@@ -500,7 +499,7 @@ describe('action items on a meeting', () => {
     renderApp('#/meetings/3')
     await openTab(null, /^Action items/)
     const items = await block()
-    expect(await within(items).findByText(/names no action items|show here/, {}, WAIT)).toBeInTheDocument()
+    expect(await within(items).findByText(/names no action items|show here/)).toBeInTheDocument()
     expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })

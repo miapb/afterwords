@@ -60,11 +60,13 @@ refuses is left out for the rest of that track. Both are logged.
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
 it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
-subtracts that. People in the room stay, and nearly all they say while the others talk. A microphone that
-does not hear the call is used as recorded. The files themselves never change. Live text and the voice
-labels hear the microphone the same way (`load_track` and `load_rest` in `transcribe.py`, `read_own` in
-`live.py`). It takes about a minute of one processor core for an hour of a call on loudspeakers, and
-while recording about a fifth of one core. `quality/echo.py` measures how well it works.
+subtracts that. When the recorder has set one of the tracks to the clock again, the delay changes from one
+moment to the next, and it finds that moment too. People in the room stay, and nearly all they say while
+the others talk. A microphone that does not hear the call is used as recorded. The files themselves never
+change. Live text and the voice labels hear the microphone the same way (`load_track` and `load_rest` in
+`transcribe.py`, `read_own` in `live.py`). It takes about a minute and a half of one processor core for an
+hour of a call on loudspeakers, and while recording about a quarter of one core. `quality/echo.py` measures
+how well it works.
 
 The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
 ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
@@ -951,7 +953,8 @@ no service and download no model.
   about 30 ms, it looks like an echo and is written as "others".
 - When the microphone and the loudspeakers have clocks of their own, the two tracks can shift against each
   other in a long call. The echo is followed as they do, but not when they have shifted by more than about
-  0.1 s while nobody in the call spoke, or by 30 ms before the first of them did.
+  0.1 s while nobody in the call spoke, by 30 ms before the first of them did, or in about the first or the
+  last half second of the recording.
 - Recording works on Windows (WASAPI) and Linux (PulseAudio, or PipeWire with its PulseAudio part).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.

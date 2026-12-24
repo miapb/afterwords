@@ -38,6 +38,8 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: ['./src/test/setup.ts'],
+      // On a busy computer the first page alone takes seconds, so a limit only ends a test that hangs.
+      testTimeout: 30_000,
       // Fixed zone with daylight saving, so the day-boundary tests mean the same on every PC.
       env: { TZ: 'Europe/Oslo' },
       // The contrast test reads the colours; other stylesheets stay empty in tests.
