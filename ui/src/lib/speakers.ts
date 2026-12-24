@@ -4,7 +4,7 @@ import type { MeetingDetail, SpeakersStatus } from '../api/types'
 export function speakerDownloadNote(status: SpeakersStatus | undefined): string | null {
   if (!status || status.download_bytes === 0) return null
   const mb = Math.max(1, Math.round(status.download_bytes / 1_000_000))
-  return `The first time, about ${mb} MB of speaker models is downloaded once from GitHub. The audio stays on this PC.`
+  return `The first time, a speaker model of about ${mb} MB is downloaded once from Hugging Face. The audio stays on this PC.`
 }
 
 type Speaker = MeetingDetail['speakers'][number]

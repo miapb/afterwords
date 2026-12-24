@@ -37,6 +37,29 @@ Your own meetings can be samples too. `data/` and `out/` are ignored by git and 
 anywhere, but a recording of other people stays private: never put it, its words or a report made from
 it in an issue or a pull request.
 
+## Voices
+
+How well speaker labels tell people apart is measured on its own, with public recordings where it is known
+who spoke when. Put these from Hugging Face in `data/`:
+
+| Folder | From | Files |
+| --- | --- | --- |
+| `data/ami-sdm/` | [diarizers-community/ami](https://huggingface.co/datasets/diarizers-community/ami) (AMI, CC BY 4.0), one microphone on the table | `sdm/test-*.parquet` |
+| `data/nb_samtale/` | [Sprakbanken/nb_samtale](https://huggingface.co/datasets/Sprakbanken/nb_samtale) (CC0), Norwegian talk shows and podcasts | `data/test_metadata.jsonl`, `data/test_*.tar.gz` |
+
+```
+uv run python prepare_voices.py
+uv run python voices.py
+uv run python voices.py --given
+```
+
+The first makes about 260 recordings with one person, two, or more, some of them two minutes long as when
+someone tries the app, and some with one of the two far from the microphone. The second labels each as the app
+does and counts how often the number of people is right; the third does it with the number filled in. They
+take 10 to 20 minutes each. Run both after a change of the model, its settings or the OpenVINO version:
+OpenVINO has read this model wrongly without an error before. (After a change of the code give the run a new
+`--name`, as answers are kept in `out/`.)
+
 ## Run
 
 ```

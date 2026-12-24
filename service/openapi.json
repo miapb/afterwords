@@ -13828,7 +13828,7 @@
               }
             ],
             "title": "Activity",
-            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent"
+            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent"
           },
           "error": {
             "anyOf": [
@@ -17737,7 +17737,7 @@
           "models_present": {
             "type": "boolean",
             "title": "Models Present",
-            "description": "The models are on this PC, so no network is needed"
+            "description": "The model is on this PC, so no network is needed"
           },
           "model": {
             "type": "string",
@@ -17758,7 +17758,7 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Download Bytes",
-            "description": "Bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC"
+            "description": "Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the model is on this PC"
           }
         },
         "type": "object",

@@ -278,10 +278,10 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 
 - A transcript has mistakes. Read a summary before you send it to others.
 - **Label speakers** tells the other participants apart, on the call and in the room with you. It is
-  optional, takes extra time and can mix people up. When several people share your microphone, fill in
-  **People in the room besides you**: counting voices by itself can take two people for one. The loudest
-  voice is taken to be you; if that is wrong, open **Participants** and choose **This is me** beside
-  your own.
+  optional, takes extra time and can mix people up. It finds out how many people there were, up to
+  eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
+  number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
+  wrong, open **Participants** and choose **This is me** beside your own.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.

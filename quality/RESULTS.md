@@ -3,6 +3,53 @@
 Newest first. Measured with `run.py` and the shipped speech model on a processor, not on built-in
 graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-24, telling voices apart
+
+`voices.py` with Nemotron 3 Diarization and OpenVINO 2026.5.1, 263 recordings (13 hours), nobody saying
+how many people there were:
+
+| Recordings | Right number of people | Too few | Too many | Right person | Worst |
+| --- | --- | --- | --- | --- | --- |
+| English, group | 8 of 16 | 8 | 0 | 91.0% | 78% |
+| English, one person | 31 of 31 | 0 | 0 | 100.0% | 100% |
+| English, two people | 23 of 25 | 0 | 2 | 96.5% | 83% |
+| English, two people, 2 min | 14 of 17 | 0 | 3 | 94.9% | 84% |
+| Norwegian, group | 12 of 12 | 0 | 0 | 100.0% | 100% |
+| Norwegian, one person | 37 of 37 | 0 | 0 | 100.0% | 100% |
+| Norwegian, two people | 49 of 49 | 0 | 0 | 100.0% | 98% |
+| Norwegian, two people, 2 min | 28 of 28 | 0 | 0 | 100.0% | 100% |
+| Norwegian, two people, one far away, 2 min | 48 of 48 | 0 | 0 | 100.0% | 99% |
+
+**Two people are never taken for one** in the 167 recordings of two. In English meetings with a group the
+app shows too few in half: mostly its own rule, which hides who says less than a tenth of what the longest
+speaker says. Without that rule, recordings of one or two people get voices too many.
+
+**With the number filled in** (`--given`) all recordings of one and two people have the right number, and
+the right person is as often or more often on a line. In 3 of the 16 English groups the count differs,
+each time over someone who spoke for less than five seconds in ten minutes.
+
+**Against the earlier model**, on 97 recordings made the same way, before this script (it takes about ten
+times as long, so not on all):
+
+| Recordings | Earlier, right number | Nemotron 3, right number | Earlier, right person | Nemotron 3, right person |
+| --- | --- | --- | --- | --- |
+| English, group | 0 of 4 | 0 of 4 | 93.8% | 95.6% |
+| English, one person | 11 of 14 | 14 of 14 | 94.2% | 100.0% |
+| English, two people | 15 of 22 | 19 of 22 | 91.4% | 94.6% |
+| Norwegian, group | 4 of 5 | 5 of 5 | 90.3% | 100.0% |
+| Norwegian, one person | 14 of 14 | 14 of 14 | 100.0% | 100.0% |
+| Norwegian, two people | 35 of 38 | 38 of 38 | 97.4% | 100.0% |
+
+No kind of recording got worse, with or without the number given.
+
+**Watch out.** OpenVINO 2026.5.1 reads the published ONNX graph without an error, and then only about 80 %
+of the moments agree with ONNX Runtime. With the graph that ships in the app it is over 99.9 %. Run this again
+with every new version of OpenVINO or the model.
+
+**Not covered:** more than six people, and laptop microphones. The recordings of two are cut from longer
+ones, "far away" is made by editing the sound, and the model was trained on other meetings of the same
+English collection.
+
 ## 2026-12-24, the call in the microphone
 
 Measured with `echo.py --every 8`: 23 loudspeakers and microphones of the AEC Challenge. The others speak

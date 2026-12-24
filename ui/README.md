@@ -311,9 +311,10 @@ back, forward and reload keep them. Highlights come from the service as plain-te
 
 The status in Settings > Speaker labels comes from `GET /speakers`.
 
-The model is downloaded once at the first labelling. While `GET /speakers` says `download_bytes` is above 0, the "Label speakers"
+The model is downloaded once at the first labelling. (A second one, needed only when the user gives a
+number of people the first cannot meet, is downloaded without a note.) While `GET /speakers` says `download_bytes` is above 0, the "Label speakers"
 checkbox (meeting header and new recording) and the "Add speaker labels" dialog say in one line how
-much is downloaded from GitHub and that the audio stays on this PC; after the download nothing is
+much is downloaded from Hugging Face and that the audio stays on this PC; after the download nothing is
 said. While the label step downloads, the live job carries `activity: "downloading_speaker_model"` and
 its progress is the download's: the status reads "Downloading the speaker model", then "Labelling
 speakers" from 0 (`src/lib/status.ts`). Mock mode downloads for a few seconds at the first label job.

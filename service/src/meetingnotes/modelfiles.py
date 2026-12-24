@@ -1,8 +1,8 @@
 """Model files fetched once from a fixed address and checked against a size and SHA-256 pinned here.
 
 A file gets its final name only after the check, so a cut or altered download is never used. Only
-https on ALLOWED_HOSTS is contacted, redirects included. Errors name the file and the cause, never a
-URL: the redirect target carries a signed query.
+https on the hosts of SOURCES is contacted, redirects included. Errors name the file and the cause,
+never a URL: the redirect target carries a signed query.
 """
 import hashlib
 import logging
@@ -22,16 +22,30 @@ from meetingnotes.ports import Progress
 
 log = logging.getLogger(__name__)
 
-# github.com answers a release asset with a redirect to its asset host.
-ALLOWED_HOSTS = frozenset({"github.com", "release-assets.githubusercontent.com"})
+# Both answer with a redirect to where they keep files. Hugging Face has one such host per region, so
+# its two domains are listed; a leading dot stands for any host under them.
+SOURCES = {
+    "GitHub": ("github.com", "release-assets.githubusercontent.com"),
+    "Hugging Face": ("huggingface.co", ".huggingface.co", ".hf.co"),
+}
 MAX_REDIRECTS = 5
 TIMEOUT = httpx.Timeout(30.0)
 CHUNK_BYTES = 1 << 16
 # For a whole file, on top of TIMEOUT per read: a connection that trickles never ends otherwise.
 DEADLINE_S = 600
+# A large file gets the time it needs at this speed.
+SLOWEST_BYTES_S = 50_000
 PART_SUFFIX = ".part"
 # A part file this old is left over from a stopped download, not one running in another process.
 STALE_PART_S = 3600
+
+
+def source_of(host: str) -> str | None:
+    """Which of SOURCES a host belongs to."""
+    for source, hosts in SOURCES.items():
+        if any(host == h or (h.startswith(".") and host.endswith(h)) for h in hosts):
+            return source
+    return None
 
 
 class _HideDownloadRequests(logging.Filter):
@@ -39,7 +53,7 @@ class _HideDownloadRequests(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args if isinstance(record.args, tuple) else ()
-        return not any(a.host in ALLOWED_HOSTS for a in args if isinstance(a, httpx.URL))
+        return not any(source_of(a.host) for a in args if isinstance(a, httpx.URL))
 
 
 logging.getLogger("httpx").addFilter(_HideDownloadRequests())
@@ -171,18 +185,23 @@ def _client(transport: httpx.BaseTransport | None) -> httpx.Client:
     )
 
 
-NO_SECURE_CONNECTION = "no secure connection to GitHub; a company network or proxy may be blocking it"
+NO_SECURE_CONNECTION = "no secure connection to {}; a company network or proxy may be blocking it"
 
 
-def _connection_problem(exc: httpx.HTTPError) -> str:
+def _connection_problem(exc: httpx.HTTPError, item: ModelFile) -> str:
+    no_secure_connection = NO_SECURE_CONNECTION.format(source_of(httpx.URL(item.url).host))
     cause: BaseException | None = exc
     while cause is not None:
         if isinstance(cause, ssl.SSLError):
-            return NO_SECURE_CONNECTION
+            return no_secure_connection
         cause = cause.__cause__ or cause.__context__
     if isinstance(exc, httpx.ProxyError):
-        return NO_SECURE_CONNECTION
+        return no_secure_connection
     return f"no connection ({type(exc).__name__})"
+
+
+def _deadline_s(item: ModelFile) -> float:
+    return max(DEADLINE_S, item.size / SLOWEST_BYTES_S)
 
 
 def _fetch_one(
@@ -199,13 +218,13 @@ def _fetch_one(
         raise DownloadError(f"{label}: could not be saved ({type(exc).__name__})") from None
     try:
         try:
-            digest = _download(client, item, part, received, clock() + DEADLINE_S, clock)
+            digest = _download(client, item, part, received, clock() + _deadline_s(item), clock)
         except httpx.TimeoutException:
             raise DownloadError(f"{label}: the connection timed out") from None
         except httpx.InvalidURL:
             raise DownloadError(f"{label}: the server sent an address that is not valid") from None
         except httpx.HTTPError as exc:
-            raise DownloadError(_connection_problem(exc)) from None
+            raise DownloadError(_connection_problem(exc, item)) from None
         if digest != item.sha256:
             raise DownloadError(f"{label}: the file did not match its expected checksum")
         if item.is_archive:
@@ -254,8 +273,9 @@ def _download(
                     out.write(chunk)
                     received(len(chunk))
                     if clock() > deadline:
+                        minutes = round(_deadline_s(item) / 60)
                         raise DownloadError(
-                            f"{item.names[0]}: the download took longer than {DEADLINE_S // 60} minutes"
+                            f"{item.names[0]}: the download took longer than {minutes} minutes"
                         )
             if size != item.size:
                 raise DownloadError(f"{item.names[0]}: the download stopped before the end")
@@ -265,7 +285,7 @@ def _download(
 
 def _check_url(url: httpx.URL) -> None:
     # Parsed by httpx, so the host checked is the one it connects to.
-    if url.scheme != "https" or url.host not in ALLOWED_HOSTS or url.port not in (None, 443) or url.userinfo:
+    if url.scheme != "https" or not source_of(url.host) or url.port not in (None, 443) or url.userinfo:
         raise DownloadError(f"a redirect led to {url.host or 'an unknown host'}, which is not allowed")
 
 
