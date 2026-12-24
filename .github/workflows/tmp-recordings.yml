@@ -23,9 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: new-1, tests: '--grep=call|newest words'}
-          - {name: new-2, tests: '--grep=call|newest words'}
-          - {name: new-3, tests: '--grep=call|newest words'}
+          - {name: new-1, tests: '--grep=newest words'}
+          - {name: new-2, tests: '--grep=newest words'}
+          - {name: new-3, tests: '--grep=newest words'}
+          - {name: new-4, tests: '--grep=newest words'}
     name: recordings (${{ matrix.name }})
     env:
       UV_PYTHON: "3.13"

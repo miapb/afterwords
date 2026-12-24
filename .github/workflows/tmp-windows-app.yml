@@ -27,11 +27,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: new-1, sound: true, from: 51568099903, run: '--project=recordings --grep "call|newest words"'}
-          - {name: new-2, sound: true, from: 51568099903, run: '--project=recordings --grep "call|newest words"'}
-          - {name: new-3, sound: true, from: 51568099903, run: '--project=recordings --grep "call|newest words"'}
-          - {name: before-1, sound: true, from: 51559448096, run: '--project=recordings --grep "call|newest words"'}
-          - {name: before-2, sound: true, from: 51559448096, run: '--project=recordings --grep "call|newest words"'}
+          - {name: new-1, sound: true, from: 51574114615, run: '--project=recordings --grep "newest words"'}
+          - {name: new-2, sound: true, from: 51574114615, run: '--project=recordings --grep "newest words"'}
+          - {name: new-3, sound: true, from: 51574114615, run: '--project=recordings --grep "newest words"'}
+          - {name: new-4, sound: true, from: 51574114615, run: '--project=recordings --grep "newest words"'}
+          - {name: before-2, sound: true, from: 51559448096, run: '--project=recordings --grep "newest words"'}
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

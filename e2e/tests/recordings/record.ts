@@ -99,14 +99,14 @@ function tabulate(result: { scene: string; mic: Track; system: Track; people: { 
   const file = process.env.GITHUB_STEP_SUMMARY
   if (!file) return
   if (!existsSync(file) || statSync(file).size === 0) {
-    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Live text behind', 'Ready after Stop']
+    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Live text behind: middle word (9 of 10 words)', 'Ready after Stop']
     appendFileSync(file, `| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n`)
   }
   const percent = (share: number) => `${Math.round(share * 100)} %`
   const words = ({ lost, added }: Track) => `${percent(lost)}, ${percent(added)}`
   const { scene, mic, system, people, live, readyAfter, slow } = result
-  const behind = live.middle === undefined ? (slow ? 'the computer is too slow' : 'nothing') : `${Math.round(live.middle)} s, at most ${Math.round(live.most!)} s for 9 of 10 words`
-  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), `${percent(live.mic)}, ${percent(live.system)}`, behind, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
+  const seconds = ({ middle, most }: { middle?: number; most?: number }) => (middle === undefined ? (slow ? 'too slow' : 'nothing') : `${Math.round(middle)} s (${Math.round(most!)} s)`)
+  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), `${percent(live.mic.shown)}, ${percent(live.system.shown)}`, `${seconds(live.mic)}, ${seconds(live.system)}`, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
 }
 
 /** Records one scene from the first to the last word, with these settings, and judges what was written. */
