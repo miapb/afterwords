@@ -99,7 +99,7 @@ function tabulate(result: { scene: string; mic: Track; system: Track; people: { 
   const file = process.env.GITHUB_STEP_SUMMARY
   if (!file) return
   if (!existsSync(file) || statSync(file).size === 0) {
-    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Live text behind: middle word (9 of 10 words)', 'Ready after Stop']
+    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Its middle word behind, and 9 of 10 words: microphone, computer', 'Ready after Stop']
     appendFileSync(file, `| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n`)
   }
   const percent = (share: number) => `${Math.round(share * 100)} %`

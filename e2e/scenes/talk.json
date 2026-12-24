@@ -20,5 +20,11 @@
   "norsk-5": ["me", "Jeg kan jobbe på lørdag, og broren min kan komme på søndag."],
   "norsk-6": ["kari", "Det er bra. Jeg skal ringe dem i morgen tidlig og gi dem adressen vår."],
   "norsk-7": ["me", "Det er en god plan. Da snakker vi sammen igjen neste uke."],
-  "norsk-8": ["kari", "Ja, det passer bra for meg. Takk for i dag."]
+  "norsk-8": ["kari", "Ja, det passer bra for meg. Takk for i dag."],
+  "joined-1": ["kari", "I will do that on Friday, when the prices are ready. My sister can help me with the pictures."],
+  "joined-2": ["ola", "We also need someone at the counter for the first two weekends. I can take the Saturday myself."],
+  "joined-3": ["kari", "Remember to ask about the fuse box, because the new oven needs more power than the old one did."],
+  "joined-4": ["ola", "I wrote it down. The landlord also wants to see the plan for the ventilation before we open."],
+  "joined-5": ["kari", "Only the music. My brother offered to play the guitar in the window on the first morning."],
+  "joined-6": ["ola", "What a lovely idea. The children can taste the cinnamon buns while their parents wait in the queue."]
 }

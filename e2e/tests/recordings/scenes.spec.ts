@@ -6,6 +6,8 @@ import { expect, recordScene, test } from './record.ts'
 const WORDS = 0.12
 /** How many of the lines have to carry the name of the one who said them. The app gets nearly all. */
 const PEOPLE = 0.85
+/** In the meeting that is about this: not one of its ten lines without its name. */
+const ALL_PEOPLE = 0.95
 /** The most seconds that a line may stand before or after its time. */
 const TIME_S = 4
 /**
@@ -14,7 +16,7 @@ const TIME_S = 4
  * is normal.
  */
 const LIVE = { shown: 0.3, behind: 45 }
-/** The same with the small model: 2 to 5 seconds, by how slow the computer is. Without the newest words it is over 10. */
+/** The same with the small model: 2 to 4 seconds, by how slow the computer is. Without the newest words it is over 10. */
 const NEWEST = { shown: 0.7, behind: 7 }
 
 function inTime(track: Track, live: { shown: number; middle?: number }, limit: { shown: number; behind: number }) {
@@ -35,6 +37,7 @@ const SCENES: Record<string, Track[]> = {
   'mostly-listening': ['system'],
   loudspeakers: BOTH,
   'both-at-once': BOTH,
+  'one-after-the-other': BOTH,
 }
 
 for (const [name, tracks] of Object.entries(SCENES))
@@ -47,7 +50,7 @@ for (const [name, tracks] of Object.entries(SCENES))
       expect.soft(added, `added on ${track}`).toBeLessThan(WORDS)
       expect.soft(twice, `lines written twice on ${track}`).toEqual([])
     }
-    expect.soft(people.right, 'lines with the right name').toBeGreaterThan(PEOPLE)
+    expect.soft(people.right, 'lines with the right name').toBeGreaterThan(name === 'one-after-the-other' ? ALL_PEOPLE : PEOPLE)
     expect.soft(people.own.me, 'the name of the person at the microphone').toBe('me')
     expect.soft(wrongBy, 'seconds that a line stands wrong').toBeLessThan(TIME_S)
     // The app only gives up on live text in meetings this short when something breaks.

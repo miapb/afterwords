@@ -62,7 +62,7 @@ a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downl
 (about 900 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
 
 ```
-npm run test:recordings              # all of them, about 20 minutes
+npm run test:recordings              # all of them, about 23 minutes
 npm run test:recordings -- -g call   # one
 ```
 
@@ -74,6 +74,7 @@ npm run test:recordings -- -g call   # one
 | `loudspeakers` | No headset: the microphone hears the others through the room |
 | `both-at-once` | On loudspeakers, and people begin before the other has finished |
 | `one-room` | Two people at one microphone, a third on the call |
+| `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
@@ -82,7 +83,8 @@ lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. Nev
 
 The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English one learned from
 [VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh) and before that from
-[Hi-Fi TTS](https://www.openslr.org/109/) (NVIDIA), both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
+[Hi-Fi TTS](https://www.openslr.org/109/) (NVIDIA), the one for `one-after-the-other` from
+[LibriTTS](https://www.openslr.org/60/) (Google), all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
 Norwegian one learned from [NVCC](https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/) (the National
 Library of Norway, CC0).
 
@@ -97,7 +99,7 @@ about half an hour.
 | --- | --- |
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
 | `calls`, `loudspeakers`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone |
-| `desktop` (`tests/installed/`) | Quit in the tray menu, also while recording, and an almost full disk |
+| `desktop` (`tests/installed/`) | Quit in the tray menu, also while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app and keeps its meetings. After it, your branch refuses an update that is not signed with the right key |
 
 After a release is published, **Actions > After a release** does the update once more with the real files: the release
@@ -105,8 +107,8 @@ before it has to find the new one, accept its signature, update itself and keep 
 checksums, where the files were built and what the download page gives. When it fails, installed apps may not be able to
 update, so look at it at once. To start it by hand, choose the release's tag, so that its own tests are used.
 
-These tests add drivers, fill the disk and change settings of the whole machine, so they refuse to run anywhere but on
-GitHub. Don't get around that on a PC that is in use.
+These tests add drivers, fill the disk, switch off the network and change settings of the whole machine, so they
+refuse to run anywhere but on GitHub. Don't get around that on a PC that is in use.
 
 ## Write one
 
