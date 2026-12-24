@@ -30,7 +30,7 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
   await app.api('POST', '/setup', { default_engine: 'openai' })
   const { id } = await app.api<{ id: number }>('POST', '/meetings', { title: TITLE })
   await app.api('PUT', `/meetings/${id}/note`, { body_markdown: NOTE })
-  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Bakery meetings', kind: 'other' })
+  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Bakery meetings' })
   await app.api('PUT', `/meetings/${id}/series`, { series_id: series.id })
   await app.api('POST', `/meetings/${id}/decisions`, { kind: 'agreed', text: DECISION })
   const before = { title: TITLE, note: NOTE, series: series.id, decision: true }

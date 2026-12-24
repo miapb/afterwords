@@ -114,7 +114,7 @@ test('a deleted meeting can be brought back, and is gone for good after that', a
 
 test('a decision is added to the log of its series, and found there', async ({ app }) => {
   const { page } = app
-  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop plans', kind: 'other' })
+  const series = await app.newSeries('Shop plans')
   await app.api('PUT', '/meetings/1/series', { series_id: series.id })
   await app.go('/meetings/1')
   await page.getByRole('tab', { name: /^Decisions/ }).click()
@@ -130,7 +130,7 @@ test('a decision is added to the log of its series, and found there', async ({ a
 test('a changed date moves the decisions and standup updates of the meeting', async ({ app }) => {
   const { page } = app
   const [first, second] = [5, 6]
-  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop standup', kind: 'standup' })
+  const series = await app.newSeries('Shop standup', 'Standup')
   for (const id of [first, second]) await app.api('PUT', `/meetings/${id}/series`, { series_id: series.id })
   const day = (id: number, date: string) => app.api('PATCH', `/meetings/${id}`, { started_at: `${date}T10:00:00+01:00` })
   await day(first, '2026-11-02')

@@ -43,6 +43,7 @@ def seed(folder: Path) -> None:
     store.seed_templates(conn)
     space = conn.execute("SELECT key FROM spaces LIMIT 1").fetchone()[0]
     now = datetime.now().astimezone().replace(minute=0, second=0, microsecond=0)
+    general, _ = store.get_template(conn, "summary")
     tags = {name: store.create_tag(conn, name).id for name in TAGS}
 
     def meeting(title: str, days: int, hour: int, labels: list[str], names: dict[str, str], summary: str,
@@ -65,7 +66,7 @@ def seed(folder: Path) -> None:
         for label, name in names.items():
             store.rename_speaker(conn, made.id, label, name)
         store.add_summary(
-            conn, made.id, engine="openai", model="invented", template_id=None, body_markdown=summary
+            conn, made.id, engine="openai", model="invented", template_id=general, body_markdown=summary
         )
         job = store.enqueue_job(conn, made.id, engine="openai")
         store.update_job(conn, job.id, state="done")

@@ -54,6 +54,14 @@ export abstract class App {
     await this.page.evaluate((hash) => (window.location.hash = hash), `#${place}`)
   }
 
+  /** Makes a series, with a type for its meetings by the name a person sees, such as "Standup". */
+  async newSeries(name: string, type?: string) {
+    const templates = type ? await this.api<{ id: number; kind: string; label: string }[]>('GET', '/templates') : []
+    const found = templates.find((template) => template.kind === 'summary' && template.label === type)
+    if (type && !found) throw new Error(`There is no meeting type "${type}"`)
+    return this.api<{ id: number }>('POST', '/series', { name, type_id: found?.id })
+  }
+
   /** Waits until no meeting is being worked on. */
   async idle() {
     await expect

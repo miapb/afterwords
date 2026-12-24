@@ -27,16 +27,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: ab-1, sound: true, ab: true}
-          - {name: ab-2, sound: true, ab: true}
-          - {name: race-030-1, sound: true, old: true, run: --project=installed --grep "still looks for microphones"}
-          - {name: race-030-2, sound: true, old: true, run: --project=installed --grep "still looks for microphones"}
-          - {name: race-031, sound: true, run: --project=installed --grep "still looks for microphones"}
+          - {name: new-1, sound: true, from: 51568099903, run: '--project=recordings --grep "call|newest words"'}
+          - {name: new-2, sound: true, from: 51568099903, run: '--project=recordings --grep "call|newest words"'}
+          - {name: new-3, sound: true, from: 51568099903, run: '--project=recordings --grep "call|newest words"'}
+          - {name: before-1, sound: true, from: 51559448096, run: '--project=recordings --grep "call|newest words"'}
+          - {name: before-2, sound: true, from: 51559448096, run: '--project=recordings --grep "call|newest words"'}
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: test/195-live-text-limits
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -52,21 +53,12 @@ jobs:
         working-directory: ui
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
-          path: built
-          run-id: 51553098390
+          name: installer
+          path: installer
+          run-id: ${{ matrix.from }}
           github-token: ${{ github.token }}
-      - name: Take the installer of the release
-        run: |
-          mkdir installer && mv built/packaging/out/installer/* installer/
-          cat built/tag.txt; cd installer && ls -l && tr -d '\r' < SHA256SUMS.txt | sha256sum -c -
-      - name: Take 0.3.0 instead, which has both faults
-        if: matrix.old
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          rm -rf installer && gh release download v0.3.0 --dir installer --pattern '*-setup.exe' && ls installer
+      - run: (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+        shell: pwsh
       - name: Get the last release, and what signs an update
         if: matrix.name == 'update'
         env:
@@ -77,8 +69,6 @@ jobs:
           gh release download --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
           (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
           npm ci --ignore-scripts --prefix packaging/signer
-      - shell: pwsh
-        run: (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
       - name: Install the app
         shell: pwsh
         run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
@@ -92,20 +82,8 @@ jobs:
           path: |
             ~/.cache/huggingface/hub
             e2e/out/models
-          key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py') }}
-      - name: The same call on 0.3.0 and 0.3.1 in turn
-        if: matrix.ab
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release download v0.3.0 --dir old --pattern '*-setup.exe'
-          for version in old installer old installer; do
-            powershell -ExecutionPolicy Bypass -File e2e/windows/install.ps1 "$(cygpath -w "$PWD"/$version/*-setup.exe)"
-            (cd e2e && npx playwright test --workers=1 --project=recordings --grep "call") || true
-          done
-      - if: ${{ !matrix.ab }}
-        run: npx playwright test --workers=1 ${{ matrix.run }}
+          key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      - run: npx playwright test --workers=1 ${{ matrix.run }}
         working-directory: e2e
       - uses: ./.github/actions/show-e2e-failures
         if: failure()
