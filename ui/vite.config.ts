@@ -30,7 +30,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), contentSecurityPolicy()],
     // The mock service worker is served in mock mode only, so it never ships in a build.
     publicDir: mode === 'mock' ? 'mock-public' : false,
-    server: { port: 5173, strictPort: true, host: '127.0.0.1' },
+    server: { port: 5173, strictPort: true, host: '127.0.0.1', fs: { allow: ['.', '../CHANGELOG.md'] } },
     // One ~500 kB bundle is fine for an app loaded from disk by the desktop shell.
     build: { chunkSizeWarningLimit: 700 },
     preview: { port: 4173, strictPort: true, host: '127.0.0.1' },

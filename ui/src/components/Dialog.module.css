@@ -11,6 +11,10 @@
   width: min(1100px, calc(100vw - 32px));
 }
 
+.reading {
+  width: min(640px, calc(100vw - 32px));
+}
+
 .dialog[open] {
   animation: dialog-in 150ms var(--ease-out);
 }

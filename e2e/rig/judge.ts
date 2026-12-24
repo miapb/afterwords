@@ -142,7 +142,7 @@ export interface Shot {
 }
 
 /**
- * The share of what was said on each track that stood on the screen before the end, and how long after a word was said
+ * Of each track, the share of what was said that stood on the screen before the end, and how long after a word was said
  * it stood there, in seconds: for the middle word, and for nine out of ten.
  */
 export function judgeLive(said: Said[], shots: Shot[]) {
@@ -157,7 +157,13 @@ export function judgeLive(said: Said[], shots: Shot[]) {
       if (!seen.has(index)) seen.set(index, shot.at - spoken[index]!.end)
     }
   }
-  const behind = [...seen.values()].sort((x, y) => x - y)
-  const shown = (track: Track) => share([...seen.keys()].filter((index) => spoken[index]!.track === track).length, spoken.filter((word) => word.track === track).length)
-  return { mic: shown('mic'), system: shown('system'), middle: behind[Math.floor(behind.length / 2)], most: behind[Math.floor(behind.length * 0.9)] }
+  const judge = (track: Track) => {
+    const behind = [...seen].filter(([index]) => spoken[index]!.track === track).map(([, seconds]) => seconds).sort((x, y) => x - y)
+    return {
+      shown: share(behind.length, spoken.filter((word) => word.track === track).length),
+      middle: behind[Math.floor(behind.length / 2)],
+      most: behind[Math.floor(behind.length * 0.9)],
+    }
+  }
+  return { mic: judge('mic'), system: judge('system') }
 }

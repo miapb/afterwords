@@ -120,7 +120,7 @@ jobs:
           path: |
             ~/.cache/huggingface/hub
             e2e/out/models
-          key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py') }}
+          key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
       - run: npx playwright test --workers=1 ${{ matrix.run }}
         working-directory: e2e
       - uses: ./.github/actions/show-e2e-failures

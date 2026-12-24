@@ -11,6 +11,15 @@ import type { SummaryService } from './summary-service.ts'
  */
 export type Start = 'meetings' | 'empty' | 'new'
 
+/** Where the window remembers the version whose release notes were read (ui/src/lib/releaseNotes.ts). */
+export const NOTES_SEEN = 'meetingnotes.notesSeen'
+
+/**
+ * Higher than any version. A test that starts with the setup done looks like an update to the app, and the notes
+ * for it would cover the page, so they are read already.
+ */
+export const ALL_READ = '99.0.0'
+
 /** AfterWords with a person in front of it: in a plain browser (browser-app.ts) or as installed (installed-app.ts). */
 export abstract class App {
   readonly folder: string
