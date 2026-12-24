@@ -48,6 +48,11 @@ one and 7 had three. All 175 pieces of one person had one. The same pieces with 
 a second of silence in front gave other answers now and then, but as many had too few people, so hearing a
 recording twice does not help.
 
+**How much the model hears at a time.** Two invented voices of the test rig, one right after the other in a
+recording of a minute, were taken for one in 12 of 60 tries. With half as much at a time (170 steps instead of
+340) that never happened, and with twice as much always. But with 170 steps 3 of 105 English pieces with one
+person got two, against none, and the pieces with two real people were not better. So it stays at 340.
+
 **Watch out.** OpenVINO 2026.5.1 reads the published ONNX graph without an error, and then only about 80 %
 of the moments agree with ONNX Runtime. With the graph that ships in the app it is over 99.9 %. Run this again
 with every new version of OpenVINO or the model.
