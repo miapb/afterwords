@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
-import { App, prepareData, type Start } from './base-app.ts'
+import { ALL_READ, App, NOTES_SEEN, prepareData, type Start } from './base-app.ts'
 import { Service } from './service.ts'
 import { desktopShell } from './shell.ts'
 import type { SummaryService } from './summary-service.ts'
@@ -28,6 +28,16 @@ export class BrowserApp extends App {
     const app = new BrowserApp(page, folder, summaries, await Service.start(folder, origin, env), origin, env)
     await page.exposeFunction('rigShell', (command: string, args: Record<string, unknown>) => app.#shell(command, args))
     await page.addInitScript(desktopShell)
+    if (start !== 'new')
+      await page.addInitScript(
+        ([key, version]) => {
+          // Only once: after that, what the page keeps itself counts.
+          if (sessionStorage.getItem(key)) return
+          sessionStorage.setItem(key, version)
+          localStorage.setItem(key, version)
+        },
+        [NOTES_SEEN, ALL_READ] as const,
+      )
     await page.goto(origin)
     await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible()
     return app

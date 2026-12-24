@@ -36,8 +36,6 @@ function renderApp(scenario: Scenario, hash: string, prepare?: (db: MockDb) => v
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
-
 const section = () => screen.findByRole('region', { name: 'Old meetings' })
 const meetingList = () => screen.getByRole('region', { name: /(?<!(?:Latest|Earlier) )meetings$/i })
 
@@ -47,7 +45,7 @@ describe('old meetings in settings', () => {
     const s = await section()
     expect(within(s).getByRole('checkbox', { name: 'Archive old meetings' })).toBeChecked()
     expect(within(s).getByRole('checkbox', { name: 'Delete old meetings' })).not.toBeChecked()
-    expect(await within(s).findByText('1 meeting is older than 365 days and would be archived.', {}, WAIT)).toBeInTheDocument()
+    expect(await within(s).findByText('1 meeting is older than 365 days and would be archived.')).toBeInTheDocument()
     expect(within(s).getByText(/^Last run .*: 1 archived, 0 deleted\.$/)).toBeInTheDocument()
   })
 
@@ -57,7 +55,7 @@ describe('old meetings in settings', () => {
     await user.click(within(s).getByRole('checkbox', { name: 'Delete old meetings' }))
     const confirm = await within(s).findByRole('group', { name: 'Confirm deleting old meetings' })
     expect(
-      await within(confirm).findByText(/^1 meeting is older than 730 days and would be deleted\. They are deleted at the next run/, {}, WAIT),
+      await within(confirm).findByText(/^1 meeting is older than 730 days and would be deleted\. They are deleted at the next run/),
     ).toBeInTheDocument()
     expect(db.settings.delete_after_days).toBeNull()
 
@@ -82,7 +80,7 @@ describe('old meetings in settings', () => {
     await user.type(days, '450')
     await user.tab()
     const confirm = await within(s).findByRole('group', { name: 'Confirm deleting old meetings' })
-    expect(await within(confirm).findByText(/^2 meetings are older than 450 days/, {}, WAIT)).toBeInTheDocument()
+    expect(await within(confirm).findByText(/^2 meetings are older than 450 days/)).toBeInTheDocument()
     expect(db.settings.delete_after_days).toBe(900)
 
     await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
@@ -119,7 +117,7 @@ describe('archive and keep', () => {
       const meeting = db.meetings.find((m) => m.id === 1)
       if (meeting) meeting.keep = true
     })
-    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 }, WAIT)
+    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitem', { name: /^Archive/ })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /^Keep forever/ })).not.toBeInTheDocument()
@@ -131,7 +129,7 @@ describe('archive and keep', () => {
 
   it('archives a meeting from its menu, and the Archived filter finds it', async () => {
     const { db, user } = renderApp('default', '#/meetings/1')
-    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 }, WAIT)
+    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
     const list = meetingList()
     expect(within(list).getByRole('button', { name: /Weekly sync: release planning/ })).toBeInTheDocument()
 
@@ -145,14 +143,14 @@ describe('archive and keep', () => {
     await user.click(screen.getByRole('button', { name: /^Meetings shown/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'Archived' }))
     expect(screen.getByText('Archived meetings', { selector: 'span' })).toBeInTheDocument()
-    const shown = await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ }, WAIT)
+    const shown = await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ })
     expect(shown).toBeInTheDocument()
     expect(meetingList().querySelectorAll('button[data-meeting]')).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: /^Unarchive/ }))
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.unarchived_at).toBeTruthy())
-    expect(await within(meetingList()).findByText('No archived meetings.', {}, WAIT)).toBeInTheDocument()
+    expect(await within(meetingList()).findByText('No archived meetings.')).toBeInTheDocument()
   })
 
   it('leaves archived meetings out of search until asked', async () => {
@@ -160,9 +158,9 @@ describe('archive and keep', () => {
       const old = db.meetings.find((m) => m.id === 20)
       if (old) old.note = 'zebra crossing by the office'
     })
-    expect(await screen.findByText('No meetings match “zebra”.', {}, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText('No meetings match “zebra”.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Also search archived meetings' }))
-    const results = await screen.findByRole('list', { name: 'Search results' }, WAIT)
+    const results = await screen.findByRole('list', { name: 'Search results' })
     expect(within(results).getByText('Budget review 2025')).toBeInTheDocument()
     expect(within(results).getByText('Archived')).toBeInTheDocument()
   })
@@ -180,20 +178,20 @@ describe('archive and keep', () => {
     const meeting = db.meetings.find((m) => m.id === withItems)
     if (meeting) meeting.archived_at = new Date().toISOString()
     db.revision += 1
-    await waitFor(() => expect(entry).toHaveTextContent(String(before - open)), WAIT)
+    await waitFor(() => expect(entry).toHaveTextContent(String(before - open)))
   })
 
   it('says how many are archived when that is why the list is empty, not the first-run text', async () => {
     const { user } = renderApp('default', '#/', (db) => {
       for (const m of db.meetings) m.archived_at = new Date().toISOString()
     })
-    const count = await within(meetingList()).findByText(/^\d+ archived meetings\. Archived meetings are not in this list\.$/, {}, WAIT)
+    const count = await within(meetingList()).findByText(/^\d+ archived meetings\. Archived meetings are not in this list\.$/)
     expect(count).toBeInTheDocument()
     expect(screen.queryByText(/Your meetings will appear here/)).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Start' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show archived meetings' }))
     expect(screen.getByText('Archived meetings', { selector: 'span' })).toBeInTheDocument()
-    expect(await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ }, WAIT)).toBeInTheDocument()
+    expect(await within(meetingList()).findByRole('button', { name: /Weekly sync: release planning/ })).toBeInTheDocument()
   })
 })
 
@@ -203,7 +201,7 @@ describe('a run held back', () => {
       db.retentionRuns.push({ ran_at: new Date().toISOString(), outcome: 'skipped_clock', archived: 0, deleted: 0, reason: null })
     })
     const s = await section()
-    expect(await within(s).findByText(/nothing was changed, because the PC's clock looks wrong\. Check the date and time/, {}, WAIT)).toBeInTheDocument()
+    expect(await within(s).findByText(/nothing was changed, because the PC's clock looks wrong\. Check the date and time/)).toBeInTheDocument()
     expect(within(s).queryByRole('button', { name: /now…$/ })).not.toBeInTheDocument()
   })
 
@@ -221,13 +219,13 @@ describe('a run held back', () => {
       })
     })
     const s = await section()
-    expect(await within(s).findByText(/nothing deleted, because the delete rule would delete 1 of 1 meetings/, {}, WAIT)).toBeInTheDocument()
+    expect(await within(s).findByText(/nothing deleted, because the delete rule would delete 1 of 1 meetings/)).toBeInTheDocument()
     await user.click(within(s).getByRole('button', { name: 'Delete 1 meeting now…' }))
     const confirm = within(s).getByRole('group', { name: 'Confirm deleting many meetings' })
     expect(confirm).toHaveTextContent('1 meeting is older than 730 days and would be deleted. That is 1 of 1 meetings.')
     expect(db.meetings.some((m) => m.id === 23)).toBe(true)
     await user.click(within(confirm).getByRole('button', { name: 'Delete 1 meeting' }))
-    expect(await within(s).findByText(/^Last run .*: \d+ archived, 1 deleted\.$/, {}, WAIT)).toBeInTheDocument()
+    expect(await within(s).findByText(/^Last run .*: \d+ archived, 1 deleted\.$/)).toBeInTheDocument()
     expect(db.meetings.some((m) => m.id === 23)).toBe(false)
   })
 })
@@ -237,7 +235,7 @@ describe('against an older service', () => {
     const { user } = renderApp('default', '#/meetings/1', (db) => {
       db.noRetention = true
     })
-    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 }, WAIT)
+    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
     expect(screen.queryByRole('button', { name: /^Meetings shown: / })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.queryByRole('menuitem', { name: /^Archive/ })).not.toBeInTheDocument()
@@ -245,7 +243,7 @@ describe('against an older service', () => {
     expect(screen.getByRole('menuitem', { name: /^Delete/ })).toBeInTheDocument()
 
     window.location.hash = '#/settings/old-meetings'
-    await screen.findByRole('region', { name: 'Audio retention' }, WAIT)
+    await screen.findByRole('region', { name: 'Audio retention' })
     expect(screen.queryByRole('region', { name: 'Old meetings' })).not.toBeInTheDocument()
   })
 })

@@ -37,8 +37,6 @@ function renderApp(hash: string, prepare?: (db: ReturnType<typeof createMockServ
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
-
 async function codeSection() {
   return screen.findByRole('region', { name: 'Code' })
 }
@@ -131,7 +129,7 @@ describe('code folders in settings', () => {
     const item = row(section, 'home-budget')
     expect(await within(item).findByText(/^Indexing the folder/)).toBeInTheDocument()
     expect(button).toHaveAttribute('aria-disabled', 'true')
-    expect(await within(item).findByText('Indexed.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(item).findByText('Indexed.')).toBeInTheDocument()
     expect(within(item).getByText(/^64 files, 301 symbols/)).toBeInTheDocument()
     expect(within(section).getByRole('status')).toHaveTextContent(/home-budget is indexed: 64 files, 301 symbols\./)
     expect(db.repos.find((r) => r.name === 'home-budget')?.index_state).toBe('ready')
@@ -139,8 +137,8 @@ describe('code folders in settings', () => {
 })
 
 async function whereInCode() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Code' }, WAIT))
-  return screen.findByRole('region', { name: 'Where in the code' }, WAIT)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Code' }))
+  return screen.findByRole('region', { name: 'Where in the code' })
 }
 
 describe('where in the code on a meeting', () => {
@@ -156,7 +154,7 @@ describe('where in the code on a meeting', () => {
 
   it('keeps the Code tab when nothing matched, and says so', async () => {
     renderApp('#/meetings/6')
-    fireEvent.click(await screen.findByRole('tab', { name: 'Code' }, WAIT))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Code' }))
     expect(await screen.findByText('Nothing in the linked folders matches the topics of this summary.')).toBeInTheDocument()
   })
 

@@ -1,4 +1,5 @@
 import { expect, type App } from '../../rig/app.ts'
+import { NOTES_SEEN } from '../../rig/base-app.ts'
 import { appProcesses, installedVersion, type InstalledApp } from '../../rig/installed-app.ts'
 
 // Letters that are not in every character set, because they must survive too.
@@ -38,6 +39,7 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
 
   await app.page.reload()
   const old = app.process
+  const seen = await app.page.evaluate((key) => localStorage.getItem(key), NOTES_SEEN)
   await takeUpdate(app, offered)
   await expect
     .poll(() => appProcesses().filter((process) => process !== old).length, { timeout: 7 * 60_000, intervals: [1000] })
@@ -46,6 +48,13 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
 
   expect(installedVersion()).toBe(installed)
   expect(await kept(app, id)).toEqual(before)
+  // Between two releases, dev has the version of the last one, and then nothing is new.
+  if (seen !== installed) {
+    const news = app.page.getByRole('dialog', { name: 'What’s new in AfterWords' })
+    await expect(news.getByRole('heading', { name: `Version ${installed}` })).toBeVisible()
+    await news.getByRole('button', { name: 'Close' }).click()
+    await expect(news).toBeHidden()
+  }
   await app.go(`/meetings/${id}`)
   await expect(app.page.getByRole('main').getByText(TITLE).first()).toBeVisible()
 }

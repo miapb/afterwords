@@ -100,7 +100,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ui/src-tauri
@@ -147,7 +149,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils
+      - uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: pulseaudio pulseaudio-utils
       - run: pulseaudio --start --exit-idle-time=-1
       - run: pip install --quiet uv==0.12.7
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets

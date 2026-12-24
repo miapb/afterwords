@@ -40,6 +40,7 @@ and the pictures are in the run's `e2e-report`.
 | `side-menu.spec.ts` | Search, tags, width, long lists |
 | `summary-faults.spec.ts` | The summary service refuses, stops half-way or is not there |
 | `no-network.spec.ts` | The PC loses its network: a meeting opens, a change is saved |
+| `release-notes.spec.ts` | What is new after an update, and the release notes in Settings |
 | `backup.spec.ts`, `export.spec.ts` | Back up and restore, export |
 | `pages.spec.ts` | Every page, light and dark, wide and narrow: contrast and names for screen readers (WCAG A and AA), nothing wider than the window, no text without room |
 
@@ -53,11 +54,13 @@ not part of a pull request. GitHub runs them at night when dev has changed. For 
 transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
 recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, how
 many lines have the right name, how long the live text took and how long the rest took after Stop.
+GitHub's computers are too slow to show the newest words with the app's own speech model, so one test checks that part
+with a small, quick and less exact model (`rig/small-model.ts`).
 
 On Linux you can also run them yourself. They start a PulseAudio server of their own, so nothing is heard and nothing of
 your PC is recorded. Most desktops have PipeWire, and installing `pulseaudio` there can replace it: use a container or
-a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech model
-(about 800 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
+a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downloads the speech models
+(about 900 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
 
 ```
 npm run test:recordings              # all of them, about 23 minutes
@@ -97,16 +100,16 @@ about half an hour.
 | --- | --- |
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
 | `calls`, `loudspeakers`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone |
-| `desktop` (`tests/installed/`) | Quit in the tray menu, also while recording, and an almost full disk |
-| `update` (`tests/update/`) | The last release updates itself to your branch from inside the app and keeps its meetings. After it, your branch refuses an update that is not signed with the right key |
+| `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved and while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
+| `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. After it, your branch refuses an update that is not signed with the right key |
 
 After a release is published, **Actions > After a release** does the update once more with the real files: the release
 before it has to find the new one, accept its signature, update itself and keep its meetings. It also checks the
 checksums, where the files were built and what the download page gives. When it fails, installed apps may not be able to
 update, so look at it at once. To start it by hand, choose the release's tag, so that its own tests are used.
 
-These tests add drivers, fill the disk and change settings of the whole machine, so they refuse to run anywhere but on
-GitHub. Don't get around that on a PC that is in use.
+These tests add drivers, fill the disk, switch off the network and change settings of the whole machine, so they
+refuse to run anywhere but on GitHub. Don't get around that on a PC that is in use.
 
 ## Write one
 
@@ -124,7 +127,7 @@ test('a meeting gets a new title', async ({ app }) => {
   it was asked, and what it should answer), `app.picks` is what the next folder or file dialog answers, and
   `app.restart()` closes and opens the app.
 - `test.use({ start: 'new' })` starts as after a new install, and `'empty'` without meetings. The invented meetings
-  are in `rig/seed.py`.
+  are in `rig/seed.py`. Without `'new'`, the release notes count as read, or they would cover the page.
 - A test that fails now and then is a fault, in the app or in the test. There are no second tries.
 
 ## What still needs a person

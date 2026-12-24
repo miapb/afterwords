@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from echo import RATE, Call, calls, count, tracks
+from echo import RATE, Call, calls, count, tracks, with_slips
 from score import Line
 
 
@@ -21,6 +21,16 @@ def test_the_person_talks_in_the_second_half_only():
     assert both_from_s == 3.5
     assert (mic[0], mic[-1]) == pytest.approx((0.1, 0.3))
     assert len(mic) == len(system) == 7 * RATE
+
+
+def test_a_slip_moves_the_sound_after_it_and_keeps_the_length():
+    call = Call("a", *(np.zeros(5 * RATE, dtype=np.float32) for _ in range(3)))
+    system = np.ones(13 * RATE, dtype=np.float32)
+    slipped = with_slips(system, call, np.random.default_rng(1))
+    assert len(slipped) == len(system)
+    moved = np.flatnonzero(slipped == 0)
+    assert 0 < len(moved) <= 0.2 * RATE
+    assert moved.min() > RATE
 
 
 def test_words_from_before_the_person_talks_are_the_others():

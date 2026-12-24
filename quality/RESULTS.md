@@ -42,6 +42,12 @@ times as long, so not on all):
 
 No kind of recording got worse, with or without the number given.
 
+**Short recordings.** The same recordings in pieces of one minute, no number given, where the second person
+says at least a tenth: all 188 Norwegian pieces with two people had two. Of 77 English ones 65 had two, 5 had
+one and 7 had three. All 175 pieces of one person had one. The same pieces with a quarter to three quarters of
+a second of silence in front gave other answers now and then, but as many had too few people, so hearing a
+recording twice does not help.
+
 **Watch out.** OpenVINO 2026.5.1 reads the published ONNX graph without an error, and then only about 80 %
 of the moments agree with ONNX Runtime. With the graph that ships in the app it is over 99.9 %. Run this again
 with every new version of OpenVINO or the model.
@@ -60,6 +66,17 @@ of the person alone.
 | --- | --- | --- |
 | Words of the others written as the person's | 506 | 12 |
 | The person's words wrong while both talk | 54.7 % | 13.8 % |
+
+The same with `--slips`, where the two tracks slip against each other twice:
+
+| | One delay per half minute | With each slip found |
+| --- | --- | --- |
+| Words of the others written as the person's | 286 | 14 |
+| The person's words wrong while both talk | 51.2 % | 15.3 % |
+
+The first column depends much on where the slips fall. Other slips gave 102 words and 18.8 %, and one device,
+where the model wrote the same words again and again, gave 71 of the 286. The second column had 13 and 17.7 %
+with the other slips.
 
 Most devices leave nothing of the others. The rest have a loudspeaker that distorts, or a delay that
 changes all the time. A person much quieter than the loudspeakers loses more words.

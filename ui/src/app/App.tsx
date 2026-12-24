@@ -20,6 +20,7 @@ import { RecordingPill } from '../features/recording/RecordingPill'
 import { barFloats } from '../features/recording/recorderKind'
 import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
 import { SettingsPage } from '../features/settings/SettingsPage'
+import { WhatsNew } from '../features/updates/ReleaseNotes'
 import { SearchBox } from '../features/sidebar/SearchBox'
 import { SEARCH_INPUT_ID } from '../features/sidebar/searchFocus'
 import { Sidebar } from '../features/sidebar/Sidebar'
@@ -470,6 +471,7 @@ export function App() {
                 openMeeting(id)
               }}
             />
+            <WhatsNew />
             <DeleteToast
               onUndone={(ids) => {
                 if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])

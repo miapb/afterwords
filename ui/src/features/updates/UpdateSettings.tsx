@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { errorText } from "../../api/errors";
 import { Button } from "../../components/Button";
+import { RELEASES } from "../../lib/releaseNotes";
 import styles from "../settings/SettingsPage.module.css";
+import { ReleaseNotesDialog } from "./ReleaseNotes";
 import { useUpdate } from "./useUpdate";
 
 /** The shell answers a failed look with a plain sentence, not an Error. */
@@ -9,6 +12,12 @@ const shellErrorText = (error: unknown) =>
 
 export function UpdateSettings() {
   const { enabled, info, check, install } = useUpdate();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const notesButton = (
+    <Button variant="secondary" onClick={() => setNotesOpen(true)}>
+      Release notes
+    </Button>
+  );
   return (
     <section
       id="updates"
@@ -19,9 +28,12 @@ export function UpdateSettings() {
         Updates
       </h2>
       {!enabled ? (
-        <p className={styles.sectionText}>
-          The desktop app looks for updates; this browser tab does not.
-        </p>
+        <>
+          <p className={styles.sectionText}>
+            The desktop app looks for updates; this browser tab does not.
+          </p>
+          <div className={styles.formActions}>{notesButton}</div>
+        </>
       ) : (
         <>
           <p className={styles.sectionText}>
@@ -46,6 +58,7 @@ export function UpdateSettings() {
                 Restart and update
               </Button>
             )}
+            {notesButton}
           </div>
           <p className={styles.hint} role="status">
             {check.isError
@@ -58,6 +71,12 @@ export function UpdateSettings() {
           </p>
         </>
       )}
+      <ReleaseNotesDialog
+        open={notesOpen}
+        title="Release notes"
+        releases={RELEASES}
+        onClose={() => setNotesOpen(false)}
+      />
     </section>
   );
 }

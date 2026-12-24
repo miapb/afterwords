@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, expect, type Browser, type Page } from '@playwright/test'
-import { App, prepareData, type Start } from './base-app.ts'
+import { ALL_READ, App, NOTES_SEEN, prepareData, type Start } from './base-app.ts'
 import { E2E, INSTALLED } from './paths.ts'
 import type { Connection } from './service.ts'
 import type { SummaryService } from './summary-service.ts'
@@ -72,6 +72,7 @@ export class InstalledApp extends App {
     rmSync(LOG, { force: true })
     try {
       await app.open()
+      if (start !== 'new') await app.#knowsTheNews()
     } catch (error) {
       if (appProcesses().includes(app.process)) app.#kill()
       writeFileSync(join(folder, 'service.log'), app.log)
@@ -133,9 +134,21 @@ export class InstalledApp extends App {
     await this.attach(child.pid!)
   }
 
+  /** See ALL_READ. */
+  async #knowsTheNews() {
+    await this.page.evaluate(([key, version]) => localStorage.setItem(key, version), [NOTES_SEEN, ALL_READ] as const)
+    await this.page.reload()
+    await this.connection()
+    await expect(this.page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 30_000 })
+  }
+
   /** Takes over the window of an app that runs already. */
   async attach(process: number) {
     this.#process = process
+    // First of all, so that desktop.log also tells what is on the screen when the app does not start.
+    const told = openSync(join(this.folder, 'desktop.log'), 'a')
+    spawn('powershell', desktop('pick', String(process), join(this.folder, 'picks.txt')), { stdio: ['ignore', told, told] }).unref()
+    closeSync(told)
     await expect(async () => {
       await this.#browser?.close()
       this.#browser = await chromium.connectOverCDP(WINDOW, { timeout: 5_000 })
@@ -153,9 +166,6 @@ export class InstalledApp extends App {
     await this.page.reload()
     await this.connection()
     await expect(this.page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 30_000 })
-    const told = openSync(join(this.folder, 'desktop.log'), 'a')
-    spawn('powershell', desktop('pick', String(process), join(this.folder, 'picks.txt')), { stdio: ['ignore', told, told] }).unref()
-    closeSync(told)
   }
 
   async restart(whileClosed: () => void = () => undefined) {

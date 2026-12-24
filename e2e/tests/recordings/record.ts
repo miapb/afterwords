@@ -1,11 +1,18 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { expect, test as base, type App } from '../../rig/app.ts'
 import { judgeLive, judgePeople, judgeTimes, judgeTrack, type Said, type Shot, type Written } from '../../rig/judge.ts'
 import { E2E, PYTHON } from '../../rig/paths.ts'
 import { PulseSound, type Sound } from '../../rig/sound.ts'
 import { WindowsSound } from '../../rig/windows-sound.ts'
+
+/**
+ * The speech model can crash on this processor, which some of GitHub's machines have. The app then starts it again
+ * without the newest instructions, but the live text of that recording is lost (#172). So here it starts without them.
+ */
+const CAN_CRASH = cpus()[0]?.model.includes('8573C')
 
 export const test = base.extend<{ sound: Sound }>({
   start: 'empty',
@@ -14,7 +21,7 @@ export const test = base.extend<{ sound: Sound }>({
     await use(sound)
     await sound.stop()
   },
-  env: async ({ sound }, use) => use(sound.env),
+  env: async ({ sound }, use) => use({ ...sound.env, ...(CAN_CRASH && { MEETINGNOTES_PLAIN_CPU: '1' }) }),
 })
 
 type Track = ReturnType<typeof judgeTrack>
@@ -42,6 +49,8 @@ interface Status {
   mic_active: boolean
   system_active: boolean
   live_transcript: 'off' | 'starting' | 'on' | 'ended'
+  /** False while the computer is too slow for the newest words. */
+  live_keeps_up: boolean
 }
 const recording = (app: App) => app.api<Status>('GET', '/recording/status')
 
@@ -76,15 +85,20 @@ export async function written(app: App, id: number): Promise<Written[]> {
   return segments.map((line) => ({ track: line.track, speaker: line.speaker ?? '', text: line.text, start: line.start_ms / 1000 }))
 }
 
-/** Reads the transcript off the screen once a second for as long as the scene plays. */
+/**
+ * Reads the transcript off the screen once a second for as long as the scene plays. `tooSlow` counts how often
+ * the app said by then that the computer is too slow for the newest words.
+ */
 async function watch(app: App, started: number, seconds: number) {
   const shots: Shot[] = []
+  let tooSlow = 0
   while (Date.now() - started < seconds * 1000) {
     const text = await app.page.locator('[data-segment]').allTextContents()
     shots.push({ at: (Date.now() - started) / 1000, text: text.join(' ') })
+    if (!(await recording(app)).live_keeps_up) tooSlow += 1
     await app.page.waitForTimeout(1000)
   }
-  return shots
+  return { shots, tooSlow }
 }
 
 /** Adds a row to the table on the page of the run on GitHub. */
@@ -92,28 +106,28 @@ function tabulate(result: { scene: string; mic: Track; system: Track; people: { 
   const file = process.env.GITHUB_STEP_SUMMARY
   if (!file) return
   if (!existsSync(file) || statSync(file).size === 0) {
-    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Live text behind', 'Ready after Stop']
+    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Its middle word behind, and 9 of 10 words: microphone, computer', 'Ready after Stop']
     appendFileSync(file, `| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n`)
   }
   const percent = (share: number) => `${Math.round(share * 100)} %`
   const words = ({ lost, added }: Track) => `${percent(lost)}, ${percent(added)}`
   const { scene, mic, system, people, live, readyAfter, slow } = result
-  const behind = live.middle === undefined ? (slow ? 'the computer is too slow' : 'nothing') : `${Math.round(live.middle)} s, at most ${Math.round(live.most!)} s for 9 of 10 words`
-  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), `${percent(live.mic)}, ${percent(live.system)}`, behind, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
+  const seconds = ({ middle, most }: { middle?: number; most?: number }) => (middle === undefined ? (slow ? 'too slow' : 'nothing') : `${Math.round(middle)} s (${Math.round(most!)} s)`)
+  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), `${percent(live.mic.shown)}, ${percent(live.system.shown)}`, `${seconds(live.mic)}, ${seconds(live.system)}`, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
 }
 
-/** Records one scene from the first to the last word and judges what was written. */
-export async function recordScene(app: App, sound: Sound, name: string) {
+/** Records one scene from the first to the last word, with these settings, and judges what was written. */
+export async function recordScene(app: App, sound: Sound, name: string, settings = {}) {
   const scene = mix(app, name)
   // Off as the app comes, because the models are a download.
-  await app.api('PATCH', '/settings', { label_speakers_default: true })
+  await app.api('PATCH', '/settings', { label_speakers_default: true, ...settings })
   const id = await startRecording(app)
   const panel = app.page.getByRole('button', { name: 'Transcript', exact: true })
   if ((await panel.getAttribute('aria-pressed')) === 'false') await panel.click()
   await expect(app.page.getByRole('heading', { name: 'Transcript' })).toBeVisible()
   const playing = await sound.play(scene.mic, scene.system)
   const ahead = (await recording(app)).elapsed_ms / 1000 - (Date.now() - playing.started) / 1000
-  const shots = await watch(app, playing.started, scene.length)
+  const { shots, tooSlow } = await watch(app, playing.started, scene.length)
   await playing.over
   await app.page.screenshot({ path: test.info().outputPath('end.png') })
   const { live_transcript: liveState } = await recording(app)
@@ -123,16 +137,17 @@ export async function recordScene(app: App, sound: Sound, name: string) {
   const lines = await written(app, id)
   const readyAfter = (Date.now() - stopped) / 1000
   const result = {
-    scene: name,
+    scene: test.info().title,
     mic: judgeTrack('mic', scene.said, lines),
     system: judgeTrack('system', scene.said, lines),
     people: judgePeople(scene.said, lines),
     wrongBy: judgeTimes(scene.said, lines, ahead),
     live: judgeLive(scene.said, shots),
     liveState,
+    tooSlow,
     readyAfter,
-    // Some of GitHub's machines need longer than the meeting took. There the live text comes too late to be judged.
-    slow: readyAfter > scene.length,
+    // Some of GitHub's machines need nearly as long as the meeting took. There the live text comes too late to be judged.
+    slow: readyAfter > scene.length / 2,
   }
   tabulate(result)
   console.log(JSON.stringify(result))

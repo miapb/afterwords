@@ -122,7 +122,7 @@ describe('since last time', () => {
         failing ? HttpResponse.json({ detail: 'broken' }, { status: 500 }) : undefined,
       ),
     )
-    const alert = await screen.findByText(/^What is left since last time could not be loaded/, {}, { timeout: 5000 })
+    const alert = await screen.findByText(/^What is left since last time could not be loaded/)
     failing = false
     await user.click(within(alert).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('button', { name: /^Since last time/ })).toBeInTheDocument()

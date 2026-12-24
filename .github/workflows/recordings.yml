@@ -78,17 +78,19 @@ jobs:
         working-directory: service
       - run: npm ci && npm run build
         working-directory: ui
+      # Before the browser, which installs packages too.
+      - uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: pulseaudio pulseaudio-utils
       - run: npm ci && npx playwright install --with-deps --only-shell chromium
         working-directory: e2e
-      - name: Install a sound server
-        run: sudo apt-get install -y -qq --no-install-recommends pulseaudio pulseaudio-utils
       # The app pins its models, so they change only with these files.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/huggingface/hub
             e2e/out/models
-          key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py') }}
+          key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
       - run: npm run test:recordings -- "${TESTS}"
         working-directory: e2e
         env:

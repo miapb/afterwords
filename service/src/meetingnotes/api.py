@@ -12,7 +12,7 @@ import sqlite3
 import sys
 import threading
 from collections.abc import AsyncIterator, Callable, Iterable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -1743,44 +1743,43 @@ def create_app(
 
     # POST, so the words searched for stay out of URLs and the access log.
     @app.post("/search", operation_id="searchMeetings", tags=["search"], responses={503: _PROBLEM})
-    async def search(body: m.SearchRequest) -> m.SearchResults:
+    def search(body: m.SearchRequest) -> m.SearchResults:
         """Meetings whose transcript, latest summary or note has every word, newest first, with the
         same filters as listMeetings."""
         phrases = search_text.parse_query(body.q)
         match = search_text.match_expression(phrases)
         if match is None:
             return m.SearchResults(terms=[], meetings=[], total=0, next_offset=None)
+        # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
         try:
-            page = store.search(
-                conn(),
-                match,
-                space=body.space,
-                tag_id=body.tag_id,
-                status=body.status,
-                started_from=iso(body.started_from) if body.started_from else None,
-                started_before=iso(body.started_before) if body.started_before else None,
-                archived=body.archived or "hide",
-                limit=body.limit,
-                offset=body.offset,
-                hits_per_meeting=HITS_PER_MEETING,
-            )
+            with closing(deps.connect()) as db:
+                # All its reads see the same data, also when a meeting is deleted or renamed meanwhile.
+                db.execute("BEGIN")
+                page = store.search(
+                    db,
+                    match,
+                    space=body.space,
+                    tag_id=body.tag_id,
+                    status=body.status,
+                    started_from=iso(body.started_from) if body.started_from else None,
+                    started_before=iso(body.started_before) if body.started_before else None,
+                    archived=body.archived or "hide",
+                    limit=body.limit,
+                    offset=body.offset,
+                    hits_per_meeting=HITS_PER_MEETING,
+                )
+                listed = _meetings(db, [meeting for meeting, _, _ in page.meetings])
+                names = [store.speaker_names(db, meeting.id) for meeting in listed]
         except sqlite3.OperationalError as exc:
             # Not expected: the expression is built from words only. Never log the query.
             log.warning("search failed: %s", type(exc).__name__)
             raise HTTPException(503, "the search could not be run") from None
-        terms = search_text.terms(phrases)
-
-        def named_hits(hits: list[models.SearchHit]) -> list[m.SearchHit]:
-            names = store.speaker_names(conn(), hits[0].meeting_id) if hits else SpeakerNames()
-            return [_hit(h, phrases, names) for h in hits]
-
-        listed = _meetings(conn(), [meeting for meeting, _, _ in page.meetings])
         end = body.offset + len(listed)
         return m.SearchResults(
-            terms=terms,
+            terms=search_text.terms(phrases),
             meetings=[
-                m.SearchMeeting(meeting=out, hits=named_hits(hits), hit_count=count)
-                for out, (_, count, hits) in zip(listed, page.meetings, strict=True)
+                m.SearchMeeting(meeting=out, hits=[_hit(h, phrases, who) for h in hits], hit_count=count)
+                for out, who, (_, count, hits) in zip(listed, names, page.meetings, strict=True)
             ],
             total=page.total,
             next_offset=end if end < page.total else None,

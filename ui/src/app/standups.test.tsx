@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import type { Scenario } from '../mocks/data'
@@ -70,9 +70,9 @@ describe('the standup log', () => {
 
     window.location.hash = '#/settings/series'
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Type of Daily sync' }), 'General')
-    await vi.waitFor(() => expect(db.series.find((s) => s.name === 'Daily sync')?.kind).toBe('other'))
+    await waitFor(() => expect(db.series.find((s) => s.name === 'Daily sync')?.kind).toBe('other'))
     window.location.hash = '#/meetings/1'
     expect(await screen.findByRole('tab', { name: /^Decisions/ })).toBeInTheDocument()
-    await vi.waitFor(() => expect(screen.queryByRole('tab', { name: 'Standup' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('tab', { name: 'Standup' })).not.toBeInTheDocument())
   })
 })

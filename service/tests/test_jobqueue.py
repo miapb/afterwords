@@ -1,9 +1,11 @@
 import ctypes
+import itertools
 import logging
 import sqlite3
 import threading
 import time
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -237,8 +239,13 @@ def test_meeting_without_speech_is_done_without_summary(conn, tmp_path):
     assert engine.calls == []
 
 
-def test_progress_writes_are_throttled(conn, tmp_path):
-    ctx = make_ctx(conn, FakeTranscriber(progress_steps=5000))
+def progress_writes(conn, tmp_path, monkeypatch, *, reports: int, every_s: float) -> int:
+    """How often progress is written, when the transcriber reports it this often a track, every_s apart."""
+    clock = itertools.count(0.0, every_s)
+    monkeypatch.setattr(
+        jobqueue, "time", SimpleNamespace(monotonic=lambda: next(clock), perf_counter=time.perf_counter)
+    )
+    ctx = make_ctx(conn, FakeTranscriber(progress_steps=reports))
     queue_meeting(conn, tmp_path / "a")
     writes: list[str] = []
 
@@ -249,8 +256,19 @@ def test_progress_writes_are_throttled(conn, tmp_path):
     conn.set_trace_callback(trace)
     runner(ctx).run_next()
     conn.set_trace_callback(None)
-    # About 1 / delta writes for the long transcription, plus one at the end of each other step.
-    assert 0 < len(writes) <= 1 / jobqueue.PROGRESS_WRITE_DELTA + len(STEPS)
+    return len(writes)
+
+
+def test_progress_writes_are_throttled(conn, tmp_path, monkeypatch):
+    writes = progress_writes(conn, tmp_path, monkeypatch, reports=5000, every_s=0.0)
+    # 1 / delta writes for the long transcription, plus one at the end of each other step.
+    assert 0 <= writes - 1 / jobqueue.PROGRESS_WRITE_DELTA <= len(STEPS)
+
+
+def test_slow_progress_is_written_every_second(conn, tmp_path, monkeypatch):
+    writes = progress_writes(conn, tmp_path, monkeypatch, reports=5000, every_s=jobqueue.PROGRESS_WRITE_S / 4)
+    # Every fourth report of each of the two tracks.
+    assert writes == pytest.approx(2 * 5000 / 4, rel=0.01)
 
 
 def test_priority_drops_while_recording_and_returns_after(conn, tmp_path):

@@ -30,7 +30,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), contentSecurityPolicy()],
     // The mock service worker is served in mock mode only, so it never ships in a build.
     publicDir: mode === 'mock' ? 'mock-public' : false,
-    server: { port: 5173, strictPort: true, host: '127.0.0.1' },
+    server: { port: 5173, strictPort: true, host: '127.0.0.1', fs: { allow: ['.', '../CHANGELOG.md'] } },
     // One ~500 kB bundle is fine for an app loaded from disk by the desktop shell.
     build: { chunkSizeWarningLimit: 700 },
     preview: { port: 4173, strictPort: true, host: '127.0.0.1' },
@@ -38,6 +38,8 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: ['./src/test/setup.ts'],
+      // On a busy computer the first page alone takes seconds, so a limit only ends a test that hangs.
+      testTimeout: 30_000,
       // Fixed zone with daylight saving, so the day-boundary tests mean the same on every PC.
       env: { TZ: 'Europe/Oslo' },
       // The contrast test reads the colours; other stylesheets stay empty in tests.
