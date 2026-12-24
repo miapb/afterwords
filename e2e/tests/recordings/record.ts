@@ -1,11 +1,18 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { expect, test as base, type App } from '../../rig/app.ts'
 import { judgeLive, judgePeople, judgeTimes, judgeTrack, type Said, type Shot, type Written } from '../../rig/judge.ts'
 import { E2E, PYTHON } from '../../rig/paths.ts'
 import { PulseSound, type Sound } from '../../rig/sound.ts'
 import { WindowsSound } from '../../rig/windows-sound.ts'
+
+/**
+ * The speech model crashes on this processor, which some of GitHub's machines have. The app then starts it again without
+ * the newest instructions, but the live text of that recording is lost (#172). So here it starts without them.
+ */
+const CRASHES = cpus()[0]?.model.includes('8573C')
 
 export const test = base.extend<{ sound: Sound }>({
   start: 'empty',
@@ -14,7 +21,7 @@ export const test = base.extend<{ sound: Sound }>({
     await use(sound)
     await sound.stop()
   },
-  env: async ({ sound }, use) => use(sound.env),
+  env: async ({ sound }, use) => use({ ...sound.env, ...(CRASHES && { MEETINGNOTES_PLAIN_CPU: '1' }) }),
 })
 
 type Track = ReturnType<typeof judgeTrack>

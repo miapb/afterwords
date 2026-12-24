@@ -48,22 +48,31 @@ jobs:
           cache-dependency-path: |
             ui/package-lock.json
             e2e/package-lock.json
+      - id: cpu
+        shell: pwsh
+        run: |
+          $name = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          "processor: $name"
+          if ($name -match '8573C') { 'crashes=yes' >> $env:GITHUB_OUTPUT }
       - run: npm ci
+        if: steps.cpu.outputs.crashes == 'yes'
         working-directory: e2e
       # The test of every page takes the list of the settings from the interface's source.
       - run: npm ci --ignore-scripts
-        if: matrix.name == 'clicks'
+        if: steps.cpu.outputs.crashes == 'yes' && (matrix.name == 'clicks')
         working-directory: ui
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.cpu.outputs.crashes == 'yes'
         with:
           name: installer
           path: installer
           run-id: ${{ matrix.from }}
           github-token: ${{ github.token }}
       - run: (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+        if: steps.cpu.outputs.crashes == 'yes'
         shell: pwsh
       - name: Get the last release, and what signs an update
-        if: matrix.name == 'update'
+        if: steps.cpu.outputs.crashes == 'yes' && (matrix.name == 'update')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -73,22 +82,24 @@ jobs:
           (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
           npm ci --ignore-scripts --prefix packaging/signer
       - name: Install the app
+        if: steps.cpu.outputs.crashes == 'yes'
         shell: pwsh
         run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
       - name: Add a sound card and a microphone
-        if: matrix.sound
+        if: steps.cpu.outputs.crashes == 'yes' && (matrix.sound)
         shell: pwsh
         run: e2e/windows/sound.ps1
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.sound
+        if: steps.cpu.outputs.crashes == 'yes' && (matrix.sound)
         with:
           path: |
             ~/.cache/huggingface/hub
             e2e/out/models
           key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
       - run: npx playwright test --workers=1 ${{ matrix.run }}
+        if: steps.cpu.outputs.crashes == 'yes'
         working-directory: e2e
       - uses: ./.github/actions/show-e2e-failures
-        if: failure()
+        if: steps.cpu.outputs.crashes == 'yes' && (failure())
         with:
           name: windows-${{ matrix.name }}
