@@ -115,10 +115,15 @@ def test_an_item_stays_when_its_line_is_under_another_heading_now(tmp_path, monk
     conn.close()
 
 
-def test_a_deleted_line_that_only_someone_the_app_knew_made_an_item_stays_away(tmp_path, monkeypatch):
-    conn, meeting_id = older_meeting(tmp_path, monkeypatch, "Call Berg\n\nSend the offer (Kari, Friday)")
-    alone = "## Action items\nSend the offer (Kari, Friday)"
-    assert len(extract(alone, DAY, name_starts(["Kari"])).items) == 1 and extract(alone, DAY).items == []
+@pytest.mark.parametrize("name", ["Kari", "Anne\u2011Marie"])
+def test_a_deleted_line_that_only_someone_the_app_knew_made_an_item_stays_away(tmp_path, monkeypatch, name):
+    line = f"Send the offer ({name}, Friday)"
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, f"Call Berg\n\n{line}")
+    if name != "Kari":
+        store.add_speaker(conn, meeting_id, name)
+    alone = f"## Action items\n{line}"
+    assert len(extract(alone, DAY, name_starts([name])).items) == 1
+    assert extract(alone, DAY, version=3).items == []
     assert store.backfill_action_items(conn) == 1 and items(conn, meeting_id) == []
     conn.close()
 
@@ -139,8 +144,28 @@ def test_a_line_under_a_heading_with_another_hyphen_is_found_again(tmp_path, mon
     conn.close()
 
 
+@pytest.mark.parametrize("lines", [["Ola", "Kari"], ["Kari", "Ola"]])
+def test_the_tick_stays_with_its_own_person_under_a_heading_with_another_hyphen(tmp_path, monkeypatch, lines):
+    # Kari's was ticked before the summary was made again, with a heading that 0.4.0 did not know.
+    body = "\n".join(f"- Review the draft - {name} - Friday" for name in lines)
+    conn, meeting_id = older_meeting(
+        tmp_path, monkeypatch, f"Call Berg\n## To\u2011dos\n{body}",
+        ("Call Berg", None, None, 0), ("Review the draft", "Kari", "Friday", 1),
+    )
+    line = "\nReview the draft - Kari - Friday"
+    conn.execute("UPDATE action_items SET read_from = ?, in_summary = 0 WHERE done", (line,))
+    conn.execute("UPDATE action_items SET read_from = ? WHERE NOT done", ("\nCall Berg",))
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.owner, i.done, i.in_summary) for i in items(conn, meeting_id)} == {
+        (None, False, True), ("Ola", False, True), ("Kari", True, True)
+    }
+    conn.close()
+
+
 def test_a_deleted_item_stays_away_when_its_line_is_under_another_heading_now(tmp_path, monkeypatch):
-    body = "Call Berg\n### Follow\u2011up\n- Book the room\n### Kari\n- Send it\n## To\u2011dos\n- Send it"
+    # 0.4.0 took the first of the two lines, with the day in the task.
+    line = written("- Send it - 2026=12=18", "\u2011")
+    body = f"Call Berg\n### Follow\u2011up\n- Book the room\n### Kari\n{line}\n## To\u2011dos\n{line}"
     rows = ("Call Berg", None, None, 0), ("Book the room", None, None, 0)
     conn, meeting_id = older_meeting(tmp_path, monkeypatch, body, *rows)
     line = "Follow\u2011up\nBook the room"

@@ -567,9 +567,9 @@ class _Line:
     said: bool = False
 
 
-def name_starts(names: Iterable[str]) -> frozenset[str]:
+def name_starts(names: Iterable[str], version: int = VERSION) -> frozenset[str]:
     """What a line about one of these people can start with: the whole name, and the first name."""
-    whole = {" ".join(plain_hyphens(name).split()) for name in names}
+    whole = {" ".join(as_read(name, version).split()) for name in names}
     first = {name.split()[0] for name in whole if name}
     # A whole name can be of any kind, such as "Kari (Sales)" and "de Vries".
     return frozenset(
