@@ -134,6 +134,12 @@ describe('people to pick', () => {
     expect(here(2)).toEqual(['Mia', 'Kari', 'Nora'])
     expect(pick(1).filter((p) => p.from)).toEqual([{ name: 'Nora', from: expect.stringMatching(/^Meeting 2, .*2031/) as string }])
   })
+
+  it('offers someone once when their name has another hyphen in an older meeting', () => {
+    const pick = peoplePicker([person('Anne-Marie', [2]), person('Anne\u2011Marie', [1], true)], [])
+    expect(pick(1)).toEqual([{ name: 'Anne-Marie' }])
+    expect(pick(2)).toEqual([{ name: 'Anne-Marie' }])
+  })
 })
 
 describe('meeting filter', () => {

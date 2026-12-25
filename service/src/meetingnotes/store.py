@@ -2552,6 +2552,10 @@ def _read_what_was_read(conn: sqlite3.Connection, meeting_id: int) -> None:
         log.warning("meeting %d action items not read again: %s", meeting_id, type(exc).__name__)
 
 
+# The first version of the words with which a line could be an item because of who the app knew.
+_READ_WITH_PEOPLE = 3
+
+
 def reread_action_items(
     conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
 ) -> bool:
@@ -2574,25 +2578,32 @@ def reread_action_items(
         rows = conn.execute(
             "SELECT * FROM action_items WHERE meeting_id = ? ORDER BY position, id", (meeting_id,)
         ).fetchall()
+        # By their task and by their line. From version 3 on an item knows its line, which is surer: who the
+        # app knew when it read the line is not known any more.
         stored: dict[str, list[sqlite3.Row]] = {}
+        of_line: dict[str, list[sqlite3.Row]] = {}
         # Those that are kept from an earlier summary are no items of this one.
         kept: dict[str, list[sqlite3.Row]] = {}
-        # From version 3 on, an item knows its line, which is surer than its task: who the app knew when it
-        # read the line is not known any more.
-        of_line: dict[str, list[sqlite3.Row]] = {}
+        kept_of_line: dict[str, list[sqlite3.Row]] = {}
         for row in rows:
             if row["source"] == "summary":
+                tasks, lines = (stored, of_line) if row["in_summary"] else (kept, kept_of_line)
                 key = names.key(row["match_key"] or action_items.match_key(row["task"]))
-                (stored if row["in_summary"] else kept).setdefault(key, []).append(row)
-                if row["in_summary"] and row["read_from"]:
-                    of_line.setdefault(_line_of(row), []).append(row)
+                tasks.setdefault(key, []).append(row)
+                if line := _line_of(row):
+                    lines.setdefault(line, []).append(row)
         read = action_items.extract(body_markdown, day, people)
         now_read = {item.line: item for item in read.items}
         # What was read then and its row, by the number of the line.
         then: dict[int, action_items.ExtractedItem] = {}
         row_at: dict[int, sqlite3.Row] = {}
         earlier: dict[str, list[action_items.ExtractedItem]] = {}
-        for item in action_items.extract(body_markdown, day, version=run["words"]).items:
+        found_then = action_items.extract(body_markdown, day, version=run["words"]).items
+        if run["words"] >= _READ_WITH_PEOPLE:
+            # A line that only the name of someone the app knew made an item.
+            known_people = action_items.extract(body_markdown, day, people, run["words"]).items
+            found_then = list({item.line: item for item in (*found_then, *known_people)}.values())
+        for item in found_then:
             then[item.line] = item
             if same := of_line.get(plain_hyphens(item.read_from)):
                 row_at[item.line] = same.pop(0)
@@ -2605,6 +2616,7 @@ def reread_action_items(
             if pairs is None:
                 return False
             row_at |= {line: row for row, line in pairs}
+        used = {row["id"] for row in row_at.values()}
         updates = [(row, now_read[line]) for line, row in row_at.items() if line in now_read]
         # Made of a sentence that says there are none, and not a line that is under another heading now.
         gone = [
@@ -2615,17 +2627,22 @@ def reread_action_items(
         ]
         # The same task on a line that was read and on one that was not is one task, and so is one that the
         # person typed in.
-        known = {key_of(item.task) for item in read.items if item.line in then}
+        known = {key_of(now_read.get(line, item).task) for line, item in then.items()}
         known |= {key_of(row["task"]) for row in rows if row["source"] == "manual" or row["edited"]}
         position = max((row["position"] for row in rows), default=-1) + 1
         for item in read.items:
-            if item.line in then or key_of(item.task) in known:
+            if item.line in then:
                 continue
-            if same := stored.get(key_of(item.task)) or kept.get(key_of(item.task)):
-                updates.append((same.pop(0), item))
-                continue
-            _insert_found(conn, meeting_id, summary_id, position, item, now)
-            position += 1
+            key = key_of(item.task)
+            same = [*of_line.get(item.read_from, ()), *kept_of_line.get(item.read_from, ())]
+            if key not in known:
+                same += [*stored.get(key, ()), *kept.get(key, ())]
+            if row := next((row for row in same if row["id"] not in used), None):
+                used.add(row["id"])
+                updates.append((row, item))
+            elif key not in known:
+                _insert_found(conn, meeting_id, summary_id, position, item, now)
+                position += 1
         for row, item in updates:
             _update_found(conn, row, summary_id, item, people, now, is_same_line=True)
         for row in gone:

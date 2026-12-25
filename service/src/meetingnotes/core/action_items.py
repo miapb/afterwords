@@ -829,11 +829,13 @@ def sure_owner(value: str, people: frozenset[str] = frozenset()) -> str | None:
 
 def people_in(owner: str, people: Collection[str] = ()) -> list[str]:
     """The people of an owner, each alone: "Kari og Ola" is two. What someone typed can be any text, and
-    there only a comma is sure to be between two. people are names of any kind, in small letters."""
-    if owner.strip().casefold() in people:
+    there only a comma is sure to be between two. people are names of any kind, in small letters and with
+    plain hyphens."""
+    is_known = lambda name: plain_hyphens(name).casefold() in people  # noqa: E731
+    if is_known(owner.strip()):
         return [owner.strip()]
     names = _AND.split(owner.strip())
-    if all(name.casefold() in people or _is_person(name) for name in names):
+    if all(is_known(name) or _is_person(plain_hyphens(name)) for name in names):
         return names
     return [name for part in owner.split(",") if (name := part.strip())]
 

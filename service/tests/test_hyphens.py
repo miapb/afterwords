@@ -115,6 +115,60 @@ def test_an_item_stays_when_its_line_is_under_another_heading_now(tmp_path, monk
     conn.close()
 
 
+def test_a_deleted_line_that_only_someone_the_app_knew_made_an_item_stays_away(tmp_path, monkeypatch):
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, "Call Berg\n\nSend the offer (Kari, Friday)")
+    alone = "## Action items\nSend the offer (Kari, Friday)"
+    assert len(extract(alone, DAY, name_starts(["Kari"])).items) == 1 and extract(alone, DAY).items == []
+    assert store.backfill_action_items(conn) == 1 and items(conn, meeting_id) == []
+    conn.close()
+
+
+def test_a_line_under_a_heading_with_another_hyphen_is_found_again(tmp_path, monkeypatch):
+    # 0.4.0 did not know the heading, so the item is one that is kept from an earlier summary.
+    line = written("Send the offer - 2026=12=18", "\u2011")
+    conn, meeting_id = older_meeting(
+        tmp_path, monkeypatch, f"Call Berg\n## To\u2011dos\n- {line}",
+        ("Call Berg", None, None, 0), (line, None, None, 1),
+    )
+    conn.execute("UPDATE action_items SET read_from = ?, in_summary = 0 WHERE done", (f"\n{line}",))
+    conn.execute("UPDATE action_items SET read_from = ? WHERE NOT done", ("\nCall Berg",))
+    assert store.backfill_action_items(conn) == 1
+    assert [(i.task, i.due_date, i.done, i.in_summary) for i in items(conn, meeting_id)] == [
+        ("Call Berg", None, False, True), ("Send the offer", "2026-12-18", True, True)
+    ]
+    conn.close()
+
+
+def test_a_deleted_item_stays_away_when_its_line_is_under_another_heading_now(tmp_path, monkeypatch):
+    body = "Call Berg\n### Follow\u2011up\n- Book the room\n### Kari\n- Send it\n## To\u2011dos\n- Send it"
+    rows = ("Call Berg", None, None, 0), ("Book the room", None, None, 0)
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, body, *rows)
+    line = "Follow\u2011up\nBook the room"
+    conn.execute("UPDATE action_items SET read_from = ? WHERE task = 'Book the room'", (line,))
+    assert store.backfill_action_items(conn) == 1
+    assert [i.task for i in items(conn, meeting_id)] == ["Call Berg", "Book the room"]
+    conn.close()
+
+
+def test_a_tick_stays_when_the_stored_line_has_another_hyphen(tmp_path, monkeypatch):
+    # The line is not read at the update, as its group comes after "Follow-up", and is so when that is gone.
+    line = written("Send the offer - Anne=Marie - Friday", "\u2011")
+    body = f"Call Berg\n### Follow\u2011up\n- Book the room\n### Budget\n- {line}"
+    first = [(task, None, None, 0) for task in ("Call Berg", "Book the room")]
+    ticked = "Send the offer", None, "Friday", 1
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, body, *first, ticked)
+    conn.execute("UPDATE action_items SET read_from = ? WHERE done", (f"Budget\n{line}",))
+    store.backfill_action_items(conn)
+    assert conn.execute("SELECT read_from FROM action_items WHERE done").fetchone()[0] == f"Budget\n{line}"
+    summary = store.latest_summary(conn, meeting_id)
+    body = f"## Action items\n### Budget\n- Send the offer - Lars - Friday\n- {line}"
+    store.rewrite_summary(conn, summary, body)
+    assert {(i.task, i.owner, i.done) for i in items(conn, meeting_id)} == {
+        ("Send the offer", "Anne-Marie", True), ("Send the offer", "Lars", False)
+    }
+    conn.close()
+
+
 def test_an_earlier_version_reads_such_a_line_as_it_did():
     text = written("Send the offer - 2026=12=18", "\u2011")
     (item,) = extract(f"## Action items\n- {text}", DAY, version=3).items
@@ -131,6 +185,8 @@ def test_a_typed_deadline_and_owner_with_any_hyphen(tmp_path, monkeypatch, hyphe
     changed = store.update_action_item(conn, meeting_id, item.id, owner=owner, due_text=due)
     assert (changed.owner, changed.due_text, changed.due_date) == (owner, due, "2026-12-18")
     assert changed.owner_is_participant
+    changed = store.update_action_item(conn, meeting_id, item.id, owner=f"{owner} og Kari")
+    assert changed.owners == [owner, "Kari"] and changed.owner_is_participant
     conn.close()
 
 
