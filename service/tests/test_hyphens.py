@@ -6,7 +6,7 @@ import pytest
 
 from fakes import make_deps
 from meetingnotes import store
-from meetingnotes.core.action_items import extract, name_starts, parse_due
+from meetingnotes.core.action_items import extract, name_starts
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.db.connection import connect
@@ -46,7 +46,6 @@ def test_a_heading_a_sentence_and_a_deadline_with_any_hyphen(hyphen):
     for name in ("## To=dos", "## Follow=up", "**Follow=up**", "To=dos:"):
         assert len(extract(written(f"{name}\n- Call Kari", hyphen), DAY).items) == 1, name
     assert extract(written("## Action items\n- No follow=ups were agreed.", hyphen), DAY).items == []
-    assert parse_due(written("2026=12=18", hyphen), DAY).date == DUE
     span = written("## Action items\n- Book it 2026=12=18 - 2026=12=20 - Kari", hyphen)
     (span,) = extract(span, DAY, frozenset({"Kari"})).items
     assert (span.task, span.owner) == ("Book it 2026-12-18 - 2026-12-20", "Kari")
@@ -59,6 +58,80 @@ def test_a_decision_and_a_range_of_speakers_with_any_hyphen(hyphen):
     # As the model wrote it, and the same decision whatever the hyphen.
     assert decision.text == text and decision.key == "the follow up is on 2026 12 18"
     assert SpeakerNames({"Speaker 1": "Kari"}).in_text(f"Speaker 1{hyphen}3") == f"Speaker 1{hyphen}3"
+
+
+def older_meeting(tmp_path, monkeypatch, line, *rows):
+    """A meeting whose summary has this line, with the items that 0.4.0 made of it."""
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(
+        conn, title="Sync", space="work", engine="claude_api", started_at="2026-12-17T12:00:00+00:00"
+    )
+    store.add_speaker(conn, meeting.id, "Kari")
+    read_by_0_3_1(conn, meeting.id, f"## Action items\n- {line}", *rows)
+    conn.execute("UPDATE action_item_runs SET words = 3")
+    conn.execute("UPDATE action_items SET read_from = ?", (f"\n{line}",))
+    return conn, meeting.id
+
+
+@pytest.mark.parametrize("line, was, owner", [
+    # Without a day in it, the whole line was the task.
+    ("Send the offer - 2026=12=18", ("Send the offer - 2026=12=18", None, None), None),
+    ("Send it (not stated, 2026=12=18)", ("Send it (not stated, 2026=12=18)", None, None), None),
+    ("Send the offer - 2026=12=18 - Kari", ("Send the offer - 2026=12=18", "Kari", None), "Kari"),
+    # Read with Kari known.
+    ("Kari - Send the offer - 2026=12=18", ("Send the offer", "Kari", "2026=12=18"), "Kari"),
+    ("Kari: Send the offer - 2026=12=18", ("Send the offer - 2026=12=18", "Kari", None), "Kari"),
+])
+@pytest.mark.parametrize("done", [0, 1])
+def test_a_line_that_was_read_without_its_day_gets_it(tmp_path, monkeypatch, line, was, owner, done):
+    line, *was = (part and written(part, "\u2011") for part in (line, *was))
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, line, (*was, done))
+    assert store.backfill_action_items(conn) == 1
+    (item,) = items(conn, meeting_id)
+    assert (item.owner, item.due_date) == (owner, "2026-12-18")
+    assert item.task in ("Send the offer", "Send it")
+    assert item.done == bool(done) and listed(conn, meeting_id) == ["## Action items", f"- {line}"]
+    conn.close()
+
+
+def test_a_deleted_line_with_another_hyphen_stays_away(tmp_path, monkeypatch):
+    line = written("Send the offer - 2026=12=18", "\u2011")
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, line)
+    assert store.backfill_action_items(conn) == 1 and items(conn, meeting_id) == []
+    conn.close()
+
+
+def test_an_item_stays_when_its_line_is_under_another_heading_now(tmp_path, monkeypatch):
+    # "Follow-up" is a heading of its own for the app, so the lines under Kari are not among the action items.
+    line = "not stated - Send the offer - Friday"
+    conn, meeting_id = older_meeting(
+        tmp_path, monkeypatch, f"Call Berg\n### Follow\u2011up\n- Book the room\n### Kari\n- {line}",
+        ("Call Berg", None, None, 1), ("Book the room", None, None, 1), ("not stated", "Kari", "Friday", 0),
+    )
+    conn.execute("UPDATE action_items SET read_from = ? WHERE NOT done", (f"Kari\n{line}",))
+    store.backfill_action_items(conn)
+    (item,) = (item for item in items(conn, meeting_id) if not item.done)
+    assert (item.task, item.owner, item.due_text) == ("not stated", "Kari", "Friday")
+    conn.close()
+
+
+def test_an_earlier_version_reads_such_a_line_as_it_did():
+    text = written("Send the offer - 2026=12=18", "\u2011")
+    (item,) = extract(f"## Action items\n- {text}", DAY, version=3).items
+    assert item.task == text
+    assert extract(written("## To=dos\n- Call Kari", "\u2011"), DAY, version=3).items == []
+
+
+@pytest.mark.parametrize("hyphen", HYPHENS)
+def test_a_typed_deadline_and_owner_with_any_hyphen(tmp_path, monkeypatch, hyphen):
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, "Call Berg", ("Call Berg", None, None, 0))
+    store.add_speaker(conn, meeting_id, "Anne-Marie")
+    (item,) = items(conn, meeting_id)
+    owner, due = written("Anne=Marie", hyphen), written("2026=12=18", hyphen)
+    changed = store.update_action_item(conn, meeting_id, item.id, owner=owner, due_text=due)
+    assert (changed.owner, changed.due_text, changed.due_date) == (owner, due, "2026-12-18")
+    assert changed.owner_is_participant
+    conn.close()
 
 
 @pytest.mark.parametrize("change", ["none", "tick", "edit", "delete"])

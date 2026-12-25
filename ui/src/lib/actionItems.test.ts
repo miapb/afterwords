@@ -102,6 +102,9 @@ describe('several owners', () => {
     expect(filterItems(voices, 'all', UNNAMED_VOICES)).toHaveLength(voices.length)
     // Andra is a first name too.
     expect(ownersOf([item({ id: 1, owner: 'Andra' })])).toEqual(['Andra'])
+    // Some models write another hyphen, which looks the same.
+    const hyphens = ['Anne-Marie', 'Anne\u2011Marie', 'Anne\u2010Marie'].map((owner, id) => item({ id, owner }))
+    expect(ownersOf(hyphens)).toEqual(['Anne-Marie'])
   })
 })
 

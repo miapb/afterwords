@@ -101,7 +101,8 @@ export function filterItems(
 /** The item's owner as shown: one or more people, or a team. Empty when nobody was named for sure. */
 export const ownerOf = (item: Pick<ActionItem, 'owner'>) => item.owner?.trim() ?? ''
 
-const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
+// Some models write one of the other hyphens in "Anne-Marie", as in plain_hyphens in the service's code_match.py.
+const ownerKey = (owner: string) => owner.trim().replace(/[\u2010\u2011]/g, '-').toLocaleLowerCase()
 
 /** Whether the item is this person's, alone or with others. */
 export const isOf = (item: Pick<ActionItem, 'owners'>, person: string) => item.owners.some((o) => ownerKey(o) === ownerKey(person))

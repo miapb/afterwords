@@ -991,7 +991,6 @@ def parse_due(text: str | None, day: date) -> Due:
     if not text:
         return Due(None)
     # "Friday (tentative)" is Friday.
-    text = plain_hyphens(text)
     value = whole = _simple(without_note(text) or text)
     while (stripped := _PREFIX.sub("", value)) != value:
         value = stripped
