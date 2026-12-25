@@ -7,7 +7,7 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
-## [0.3.92] - 2026-12-24
+## [0.3.93] - 2026-12-25
 
 ### Added
 
@@ -29,6 +29,7 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   grey, as they can still change. The first words no longer wait for the language, nor for a quiet microphone when
   nothing is heard from the PC. A PC that is too slow for it works as before.
 - **Label speakers** uses a new voice model, NVIDIA Nemotron 3 Diarization. It is better at finding out how many people talked, so two people in one room are told apart without filling in the number, and it takes about a tenth of the time. It is downloaded once (120 MB) the next time you label a meeting, and runs on this PC like the one before. The earlier model is still used when you say there were more than eight people, or more than were found.
+- After you change to another summary service outside your PC, the new one no longer gets earlier decisions from meetings that only the old one read. A new decision that may be about one of those waits on the Decisions tab until you add it.
 
 ### Removed
 
@@ -38,14 +39,36 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ### Fixed
 
+- A line with only words from your word list is no longer written when nobody said them, which could happen while loud music played. Often you now get what was said under the music instead. This goes for the text while you record too.
+- The rest of the app no longer waits while a search runs, such as opening a meeting or starting a recording. With many meetings that could take a second or more.
+- The model list stays open when you click it while a new service address is being saved.
 - Choosing another summary service no longer keeps the context size of the one before. A long meeting could be sent in pieces that were too big for the new model, so the summary failed or missed part of the meeting.
 - On Linux, the steps for Ollama open its page for Linux and give the command that downloads the model. They were the steps for Windows.
 - In a call on loudspeakers, or with a headset that lets sound through, what the others say is no longer written a second time as your words. Nearly all of what you say yourself stays, also when you all talk at once. This goes for the text while you record too.
 - Tags in the search results can be read beside a full date: they get a line of their own when there is no room.
+- Test no longer says "Works" while a field shows a value that was not saved, or while a new key is being saved.
 - The button on the start page is easier to read in dark mode while the pointer is on it.
 - On some cloud PCs, with the newest Intel Xeon processors, no transcript was written. It is now.
 - When a headset is unplugged during a recording, no moment of what the others say is lost while AfterWords closes it.
 - When two people speak right after each other and the transcript puts them in one line, the line is now cut where the voice changes, so each person's words have their own name. This works for meetings transcribed from this version on.
+- On Windows, two downloads of the same model can now finish even if one briefly keeps the file busy.
+- A name corrected or taken away right after it was typed is kept now, also on a slow PC. Before, the first name could come back.
+- Quit now also saves a summary you are editing, and asks first when it could not be saved. Such a text also stays when you go to another meeting and come back.
+- After you choose the latest version of a summary in its version menu, an edit and Redo summary show the new text, not the one from before.
+- Action items and decisions are now found in German, Swedish and Danish summaries too. Meetings you already have get theirs the first time you start this version.
+- Action items keep shared owners and teams, such as Ola og Kari or the design team, and the owner can come last on the line. A deadline without a set day, such as Friday or week 2, shows in the words of the meeting. When a line says more than the list can hold, the summary shows it as it was written.
+- When several action items have the same words, a tick stays with the right one after a summary is redone or changed. If the app can't tell which one it was, the new one is open and the ticked one stays in the list, marked "No longer in the summary".
+- In a meeting series with more than 60 decisions, a new meeting is now compared with the decisions it is most likely about and the newest ones, not with the 60 oldest. Changes to newer decisions are found, and new decisions go into the log by themselves again. When a new line waits for you because it was not compared with all of them, the Decisions tab says so.
+- With a summary service outside your PC, one decision that you added to the log yourself no longer stops new ones from going in by themselves. A new one that may be about it waits, and the Decisions tab says so.
+- Comparing long notes, updating the combined notes with your choices, and long answers under Ask or Code now use the room the model has, so they stop with "cut off" far less often. When notes are too long for the engine, the message says what you can do.
+- A summary service you add yourself no longer gets the name of a service you clicked just before it.
+- A model on your own PC now writes the summary in the language of the meeting. Small models often answered in English after a Norwegian meeting.
+- Another speech model typed under Settings > Transcription > Advanced now starts at its latest version. It kept the version of the model before it, and could not be downloaded.
+- A tag name that is refused or left empty in Settings gives way to the name the tag still has, and when a tag cannot be deleted, the question says why.
+- The Decisions tab no longer says nothing enters the log until you add it; it now explains that new decisions go in after a summary while changes wait for you.
+- Lines with no letters or numbers, such as `...`, are no longer written to the transcript.
+- Meetings with a summary in Nynorsk show their action items, also those from before.
+- At the end of a long stretch of talk without a pause, the transcript far less often gets a last line, such as "Thank you.", that nobody said.
 
 ## [0.3.1] - 2026-12-24
 
@@ -277,8 +300,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.92...HEAD
-[0.3.92]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.92
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.93...HEAD
+[0.3.93]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.93
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miapb/afterwords/compare/v0.1.2...v0.2.0
