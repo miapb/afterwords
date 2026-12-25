@@ -38,13 +38,12 @@ function renderApp(hash: string) {
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
 const CLAUDE = 'Ask Claude (API key)?'
 
 // The panel with its thread loaded.
 const askView = async () => {
-  const view = await screen.findByRole('complementary', { name: 'Ask' }, WAIT)
-  await within(view).findByRole('textbox', { name: 'Ask about this meeting' }, WAIT)
+  const view = await screen.findByRole('complementary', { name: 'Ask' })
+  await within(view).findByRole('textbox', { name: 'Ask about this meeting' })
   return view
 }
 const field = () => screen.getByRole('textbox', { name: 'Ask about this meeting' })
@@ -60,7 +59,7 @@ const exchange = (index: number) => {
 describe('ask about a meeting', () => {
   it('opens from the top bar with focus in the field, and closes back to its toggle', async () => {
     const { user } = renderApp('#/meetings/1')
-    const toggle = await screen.findByRole('button', { name: 'Ask' }, WAIT)
+    const toggle = await screen.findByRole('button', { name: 'Ask' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await user.click(toggle)
     await askView()
@@ -75,7 +74,7 @@ describe('ask about a meeting', () => {
 
   it('closes on a click on the page beside it, and keeps a question that was not sent', async () => {
     const { user } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'Ask' }, WAIT))
+    await user.click(await screen.findByRole('button', { name: 'Ask' }))
     await askView()
     await user.type(field(), 'Who owns the')
     await user.click(screen.getByRole('region', { name: 'Summary' }))
@@ -193,7 +192,7 @@ describe('ask about a meeting', () => {
     await user.keyboard('{Enter}')
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
     expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
-    const item = await within(await screen.findByRole('list', { name: 'Questions and answers' }, WAIT)).findByText('When does the recording bar hide?')
+    const item = await within(await screen.findByRole('list', { name: 'Questions and answers' })).findByText('When does the recording bar hide?')
     const sent = item.closest('li') as HTMLElement
     expect(within(sent).getByRole('status', { name: 'Answering' })).toBeInTheDocument()
     expect(sent).not.toHaveTextContent(/%/)
@@ -205,7 +204,7 @@ describe('ask about a meeting', () => {
 
     // Finish at once instead of waiting for the mock's answer.
     if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
-    expect(await within(sent).findByText(/That is the closest the meeting comes/, undefined, WAIT)).toBeInTheDocument()
+    expect(await within(sent).findByText(/That is the closest the meeting comes/)).toBeInTheDocument()
     expect(within(sent).getByRole('button', { name: /^Open the transcript at / })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Answer ready.')).toBeInTheDocument())
     expect(screen.getByText('Answer ready.').closest('[aria-live="polite"]')).not.toBeNull()
@@ -269,7 +268,7 @@ describe('ask about a meeting', () => {
     const failed = exchange(0)
     expect(within(failed).getByText('Ollama is not running at http://127.0.0.1:11434. Start it and try again.')).toBeInTheDocument()
     await user.click(within(failed).getByRole('button', { name: 'Retry' }))
-    expect(await within(failed).findByText('Reading the meeting', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(failed).findByText('Reading the meeting')).toBeInTheDocument()
     expect(db.questions.find((q) => q.meeting_id === 5)?.state).toBe('pending')
     expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'ollama' })
   })
@@ -290,7 +289,7 @@ describe('ask about a meeting', () => {
 
     await user.click(retry)
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
-    expect(await within(failed).findByText('Reading the meeting', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(failed).findByText('Reading the meeting')).toBeInTheDocument()
     expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'claude_api', state: 'running' })
   })
@@ -304,7 +303,7 @@ describe('ask about a meeting', () => {
     const job = db.jobs.find((j) => j.meeting_id === 6 && j.kind === 'ask' && j.state === 'running')
     if (job) job.progress = 0.1
     db.revision += 1
-    await waitFor(() => expect(line()).toHaveTextContent('Claude (API key) is writing the answer'), WAIT)
+    await waitFor(() => expect(line()).toHaveTextContent('Claude (API key) is writing the answer'))
     expect(line()).not.toHaveTextContent('Reading the meeting')
     await vi.advanceTimersByTimeAsync(4000)
     expect(line()).toHaveTextContent(/\d+ s$/)
@@ -319,7 +318,7 @@ describe('ask about a meeting', () => {
     expect(exchanges().at(-1)).toHaveTextContent('Waiting for other work to finish')
     if (job) job.state = 'running'
     db.revision += 1
-    await waitFor(() => expect(exchanges().at(-1)).not.toHaveTextContent('Waiting for other work'), WAIT)
+    await waitFor(() => expect(exchanges().at(-1)).not.toHaveTextContent('Waiting for other work'))
     expect(exchanges().at(-1)).toHaveTextContent('Reading the meeting')
     // The sidebar keeps the meeting as it is; a question is never its status.
     for (const row of screen.getAllByRole('button', { name: /Arkitekturmøte/ })) {
@@ -339,12 +338,12 @@ describe('ask about a meeting', () => {
     await user.type(field(), 'First?{Enter}')
     await waitFor(() => expect(db.questions.some((q) => q.meeting_id === 4)).toBe(true))
     finish()
-    await waitFor(() => expect(region()).toHaveTextContent('Answer ready.'), WAIT)
+    await waitFor(() => expect(region()).toHaveTextContent('Answer ready.'))
 
     await user.type(field(), 'Second?{Enter}')
-    await waitFor(() => expect(region()).toHaveTextContent(/^$/), WAIT)
+    await waitFor(() => expect(region()).toHaveTextContent(/^$/))
     finish()
-    await waitFor(() => expect(region()).toHaveTextContent('Answer ready.'), WAIT)
+    await waitFor(() => expect(region()).toHaveTextContent('Answer ready.'))
     expect(exchanges()).toHaveLength(2)
   })
 

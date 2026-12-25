@@ -397,6 +397,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       ...item,
       task: named(m, item.task),
       owner,
+      owners: owner ? owner.split(/\s*,\s*|\s+(?:and|og)\s+/) : [],
       owner_is_participant: m.speakers.some((s) => (s.is_me ? me : s.display_name) != null && (s.is_me ? me : s.display_name) === owner),
       meeting_title: m.title,
       meeting_started_at: m.started_at,
@@ -1350,7 +1351,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           suggestion = { decision_id: d.id, kind: shared === mine.size && shared === theirs.size ? 'same' : 'changed' }
         }
       }
-      return { key, text, suggestion, outcome }
+      return { key, text, suggestion, outcome, unchecked: !outcome && !suggestion && standing.length > 0 }
     })
     return { series_id: m.series_id ?? null, found, recorded }
   }
@@ -2702,7 +2703,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const tag = db.tags.find((t) => t.id === Number(params.id))
       if (!tag) return problem(404, `tag ${String(params.id)} not found`)
       const body = (await request.json()) as { name?: string; color?: string | null }
-      if (body.name !== undefined) tag.name = body.name.trim()
+      const name = body.name?.trim()
+      if (name !== undefined && db.tags.some((t) => t !== tag && t.name.toLowerCase() === name.toLowerCase())) {
+        return problem(409, 'a tag with that name exists already')
+      }
+      if (name !== undefined) tag.name = name
       if (body.color !== undefined) tag.color = body.color
       bump()
       return json(tagOut(tag))
@@ -2801,12 +2806,19 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.put(url('/engines/:name/key'), async ({ params, request }) => {
       const name = engineName(params.name)
       if (name !== 'claude_api' && name !== 'openai') return problem(422, 'this engine does not use a key')
-      const body = (await request.json()) as { key: string }
+      const body = (await request.json()) as { key: string; base_url?: string }
       // The value is checked and dropped; the mock keeps only that one is set.
       if (!/^[\x21-\x7e]{8,500}$/.test(body.key.trim())) {
         return json({ detail: [{ loc: ['body', 'key'], msg: 'That does not look like an API key: 8 to 500 characters, no spaces.', type: 'value_error' }] }, 422)
       }
-      if (name === 'openai' && !db.engines.openai.baseUrl) return problem(409, "Set the service's address before its key.")
+      if (name === 'openai') {
+        const { baseUrl } = db.engines.openai
+        if (!baseUrl) return problem(409, "Set the service's address before its key.")
+        const given = body.base_url ?? ''
+        if (!URL.canParse(given) || new URL(given).origin !== new URL(baseUrl).origin) {
+          return problem(409, "The service's address has changed or is not saved. Check it, and save the key again.")
+        }
+      }
       if (name === 'claude_api') db.engines.claudeApi.keySet = true
       else db.engines.openai.keySet = true
       return json(engineOf(name))

@@ -173,7 +173,7 @@ export function HomePage({ query }: Props) {
                     />
                     <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
                       <span className={styles.task}>{item.task}</span>
-                      <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '') : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
+                      <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
                     </a>
                   </li>
                 ))}

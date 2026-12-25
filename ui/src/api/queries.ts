@@ -617,20 +617,15 @@ export function useRedoSummary(id: number) {
   })
 }
 
-export function useEditSummary(id: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { base_id: number; body_markdown: string }) =>
-      api((c) => c.PUT('/meetings/{meeting_id}/summary', { params: { path: { meeting_id: id } }, body })),
-    onSuccess: (summary) => {
-      // Shown at once when the editor closes, before the meeting is fetched again.
-      queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, summary } : old))
-      invalidateAfterJob(queryClient, id)
-      // A rewrite in place does not move the revision.
-      void queryClient.invalidateQueries({ queryKey: ['search'] })
-      void queryClient.invalidateQueries({ queryKey: ['export'] })
-    },
-  })
+export async function saveSummary(queryClient: QueryClient, id: number, body: { base_id: number; body_markdown: string }) {
+  const summary = await api((c) => c.PUT('/meetings/{meeting_id}/summary', { params: { path: { meeting_id: id } }, body }))
+  // Shown at once when the editor closes, before the meeting is fetched again.
+  queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, summary } : old))
+  invalidateAfterJob(queryClient, id)
+  // A rewrite in place does not move the revision.
+  void queryClient.invalidateQueries({ queryKey: ['search'] })
+  void queryClient.invalidateQueries({ queryKey: ['export'] })
+  return summary
 }
 
 export function useAddSpeakerLabels(id: number) {
@@ -1031,6 +1026,8 @@ export function usePlaySpeakerClip(id: number) {
 export function useRenameSpeaker(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    // One at a time, so that a name corrected at once is not overtaken by the first one.
+    scope: { id: `speakers-${String(id)}` },
     mutationFn: ({ label, displayName }: { label: string; displayName: string | null }) =>
       api((c) =>
         c.PUT('/meetings/{meeting_id}/speakers/{label}', {
@@ -1093,10 +1090,11 @@ export type KeyEngineName = Extract<EngineName, 'claude_api' | 'openai'>
 
 /**
  * Sends a key once. Deliberately not a mutation: TanStack keeps a mutation's variables in its cache,
- * and the key must live only in the input until it is sent.
+ * and the key must live only in the input until it is sent. `baseUrl` is the address it was given for,
+ * which the Claude engine does not have.
  */
-export function saveEngineKey(name: KeyEngineName, key: string) {
-  return api((c) => c.PUT('/engines/{name}/key', { params: { path: { name } }, body: { key } }))
+export function saveEngineKey(name: KeyEngineName, key: string, baseUrl: string | undefined) {
+  return api((c) => c.PUT('/engines/{name}/key', { params: { path: { name } }, body: { key, base_url: baseUrl } }))
 }
 
 export function removeEngineKey(name: KeyEngineName) {

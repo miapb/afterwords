@@ -35,7 +35,7 @@ test('people get names: with Enter, by leaving the field, and Esc keeps the old 
 test('a name typed just before clicking somewhere else is kept', async ({ app }) => {
   const { page } = app
   await app.go('/meetings/4')
-  await page.getByRole('main').getByText('Participants', { exact: true }).locator('xpath=following::button[1]').click()
+  await page.getByRole('button', { name: /^Participants: / }).click()
   await page.getByRole('dialog').last().getByRole('textbox', { name: 'Name of Speaker 1' }).fill('Åse Endret')
   await page.mouse.click(700, 600)
   await expect.poll(() => names(app, 4)).toMatchObject({ 'Speaker 1': 'Åse Endret' })

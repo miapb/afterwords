@@ -1,0 +1,1 @@
+When several action items have the same words, a tick stays with the right one after a summary is redone or changed. If the app can't tell which one it was, the new one is open and the ticked one stays in the list, marked "No longer in the summary".

@@ -1,0 +1,128 @@
+name: Test summaries
+
+# Writes summaries of invented and public meetings with a model on GitHub's own machines, and counts what is right
+# (quality/summaries/README.md). It takes hours and says how good the summaries are, not whether something broke, so
+# it is started by hand, for a branch that changes the instructions or the model, and before a release: Actions >
+# Test summaries > Run workflow. The table is on the run's page.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: A model in Ollama
+        default: qwen3:14b
+      apart:
+        description: Only the meetings kept apart, before a release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: summaries-${{ github.ref }}-${{ inputs.model }}-${{ inputs.apart }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON: "3.13"
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    # The most that GitHub allows is six hours.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        # "redo": the same meetings a second time, as after Redo summary.
+        include: >-
+          ${{ fromJSON(inputs.apart && '[
+            {"name": "apart", "meetings": "no-idrettslag en-museum mix-nettbutikk"}
+          ]' || '[
+            {"name": "norwegian-1", "meetings": "no-booking no-innkjop", "redo": true},
+            {"name": "norwegian-2", "meetings": "nn-kulturhus mix-support", "redo": true},
+            {"name": "english", "meetings": "en-release en-office", "redo": true},
+            {"name": "others", "meetings": "de-baeckerei sv-bageri da-bageri", "redo": true},
+            {"name": "ami-1", "meetings": "ES2008a"},
+            {"name": "ami-2", "meetings": "TS3008a"},
+            {"name": "ami-3", "meetings": "IS1009a"},
+            {"name": "ami-4", "meetings": "ES2015a"},
+            {"name": "ami-5", "meetings": "IS1000a"},
+            {"name": "ami-6", "meetings": "ES2008b"},
+            {"name": "ami-7", "meetings": "ES2015c"},
+            {"name": "ami-8", "meetings": "IS1008d"}
+          ]') }}
+    name: write (${{ matrix.name }})
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+        ports: ["11434:11434"]
+    env:
+      MODEL: ${{ inputs.model || 'qwen3:14b' }}
+      MEETINGS: ${{ matrix.meetings }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen
+        working-directory: service
+      - run: uv run --frozen python ../quality/summaries/fetch_ami.py
+        if: startsWith(matrix.name, 'ami')
+        working-directory: service
+      - name: Download the model
+        run: |
+          jq -n --arg model "$MODEL" '{model: $model, stream: false}' > model.json
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d @model.json
+      - name: Write the summaries
+        run: |
+          # shellcheck disable=SC2086 # Several names.
+          uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name first --model "$MODEL"
+        working-directory: service
+      - name: Write them again, as Redo summary does
+        if: matrix.redo && !cancelled()
+        run: |
+          # shellcheck disable=SC2086
+          uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name redo --model "$MODEL" --seed 2
+        working-directory: service
+      # The whole answers, for who can't download the files of a run.
+      - run: tail -v -n +1 out/*/*
+        if: always()
+        working-directory: quality/summaries
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: answers-${{ matrix.name }}
+          path: quality/summaries/out/
+
+  count:
+    needs: write
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen
+        working-directory: service
+      - run: uv run --frozen python ../quality/summaries/fetch_ami.py
+        working-directory: service
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: answers-*
+          path: quality/summaries/out/
+          merge-multiple: true
+      - name: Count
+        run: |
+          mkdir -p ../quality/summaries/out/redo
+          uv run --frozen python ../quality/summaries/count.py out/first --redo out/redo --details > counted.md
+          cat counted.md
+          sed -n '/^| |/,$p' counted.md >> "$GITHUB_STEP_SUMMARY"
+        working-directory: service

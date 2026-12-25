@@ -10,11 +10,13 @@ import {
   filterItems,
   GROUP_TITLES,
   groupItems,
+  isOf,
   isUnnamedVoice,
   meetingsOf,
   NO_OWNER,
   ownerOf,
   ownersOf,
+  ownerWithout,
   UNNAMED_VOICES,
   type Group,
   type PersonChoice,
@@ -65,7 +67,7 @@ export function ActionItemsPage() {
   const menuOwners = ownersOf(inMeeting)
   const pickedPerson = shownOwner !== null && shownOwner !== NO_OWNER && shownOwner !== UNNAMED_VOICES ? shownOwner : null
   if (pickedPerson && !menuOwners.some((o) => sameName(o, pickedPerson))) menuOwners.push(pickedPerson)
-  const anyUnnamed = inMeeting.some((i) => isUnnamedVoice(ownerOf(i))) || shownOwner === UNNAMED_VOICES
+  const anyUnnamed = inMeeting.some((i) => i.owners.some(isUnnamedVoice)) || shownOwner === UNNAMED_VOICES
   const anyWithoutOwner = inMeeting.some((i) => !ownerOf(i)) || shownOwner === NO_OWNER
   const ofOwner = filterItems(all, state, shownOwner, ticks.doneAs)
   const menuMeetings = meetingsOf(all.filter((i) => i.meeting_id === shownMeeting || ofOwner.includes(i)), today)
@@ -140,7 +142,7 @@ export function ActionItemsPage() {
                     <OwnerEdit
                       key={pickedPerson}
                       owner={pickedPerson}
-                      items={all.filter((i) => sameName(ownerOf(i), pickedPerson))}
+                      items={all.filter((i) => isOf(i, pickedPerson))}
                       others={owners.filter((o) => !sameName(o, pickedPerson))}
                       onDone={(next, changed) => {
                         setOwner(next)
@@ -353,7 +355,7 @@ function OwnerEdit({ owner, items, others, onDone }: OwnerEditProps) {
   const apply = async (to: string | null) => {
     setSaving(true)
     setProblem(null)
-    const results = await Promise.allSettled(items.map((item) => update.mutateAsync({ item, patch: { owner: to } })))
+    const results = await Promise.allSettled(items.map((item) => update.mutateAsync({ item, patch: { owner: ownerWithout(item, owner, to) } })))
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
     setSaving(false)
     if (failed[0]) {

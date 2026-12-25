@@ -15,12 +15,9 @@ test('a new install opens the setup, and it can be finished and does not come ba
   await address.fill(app.summaries.url)
   await address.press('Enter')
   await expect(page.getByText('Click to see the models')).toBeVisible()
-  // The field is made anew for the new address (#147), so a list opened too early is closed again.
+  await page.getByLabel('Model', { exact: true }).click()
   const model = page.getByRole('option', { name: /^invented-large/ })
-  await expect(async () => {
-    await page.getByLabel('Model', { exact: true }).click()
-    await expect(model).toBeVisible({ timeout: 2_000 })
-  }).toPass()
+  await expect(model).toBeVisible()
   await model.click()
   await page.getByRole('button', { name: 'Test', exact: true }).click()
   await expect(page.getByText(/^Works \(/)).toBeVisible()

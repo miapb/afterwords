@@ -1,6 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
+import { MOCK_CONNECTION } from '../api/connection'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
@@ -32,7 +34,7 @@ function renderApp(hash: string, prepare?: (db: ReturnType<typeof createMockServ
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 const ASK = 'Ask the support team which exports customers use most'
@@ -69,6 +71,112 @@ describe('speaker names', () => {
     expect(screen.queryByRole('dialog', { name: 'Participants' })).not.toBeInTheDocument()
     await waitFor(() => expect(speaker()?.display_name).toBe('Kari'))
     expect(await screen.findByRole('button', { name: /^Participants: .*Kari/ })).toBeInTheDocument()
+  })
+
+  describe('changed again before the page has the new list', () => {
+    async function openParticipants() {
+      const { user, db, server } = renderApp('#/meetings/1')
+      const saved = () => db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.label === 'Speaker 1')?.display_name
+      await user.click(await screen.findByRole('button', { name: /^Participants: / }))
+      const field = () => within(screen.getByRole('dialog', { name: 'Participants' })).getByRole('textbox', { name: 'Name of Speaker 1' })
+      let send: () => void = () => undefined
+      const sent = new Promise<void>((resolve) => (send = resolve))
+      // Without an answer of its own, the usual one follows.
+      server.use(http.get(`${MOCK_CONNECTION.baseUrl}/meetings/1`, () => sent))
+      await user.clear(field())
+      await user.type(field(), 'Kar{Enter}')
+      await waitFor(() => expect(saved()).toBe('Kar'))
+      expect(screen.queryByRole('button', { name: /^Participants: .*Kar/ })).not.toBeInTheDocument()
+      return { user, saved, field, send }
+    }
+
+    it('saves that a name was taken away', async () => {
+      const { user, saved, field, send } = await openParticipants()
+      await user.clear(field())
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(saved()).toBeNull())
+      send()
+      await waitFor(() => expect(field()).toHaveValue('Speaker 1'))
+    })
+
+    it('keeps what is being typed when the list comes in', async () => {
+      const { user, saved, field, send } = await openParticipants()
+      await user.type(field(), 'i')
+      send()
+      expect(await screen.findByRole('button', { name: /^Participants: .*Kar/ })).toBeInTheDocument()
+      expect(field()).toHaveValue('Kari')
+      expect(field()).toHaveFocus()
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(saved()).toBe('Kari'))
+      // The list beside the page has the same people.
+      await waitFor(() => expect(screen.getAllByRole('textbox', { name: 'Name of Speaker 1' }).map((f) => (f as HTMLInputElement).value)).toEqual(['Kari', 'Kari']))
+    })
+  })
+
+  describe('given twice in a row, with a slow service', () => {
+    /** Types two names. Each reaches the service when it is let through. */
+    async function typeTwo(first: string, second: string) {
+      const { user, db, server } = renderApp('#/meetings/1')
+      const saved = () => db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.label === 'Speaker 1')?.display_name
+      const waiting: (() => void)[] = []
+      server.use(http.put(`${MOCK_CONNECTION.baseUrl}/meetings/1/speakers/:label`, () => new Promise<void>((resolve) => waiting.push(resolve))))
+      await user.click(await screen.findByRole('button', { name: /^Participants: / }))
+      const field = within(screen.getByRole('dialog', { name: 'Participants' })).getByRole('textbox', { name: 'Name of Speaker 1' })
+      const type = async (name: string) => {
+        await user.clear(field)
+        await user.type(field, `${name}{Enter}`)
+      }
+      await type(first)
+      await type(second)
+      const letThrough = async () => {
+        await waitFor(() => expect(waiting).not.toHaveLength(0))
+        waiting.shift()?.()
+      }
+      return { saved, field, type, letThrough, waiting }
+    }
+    const inTheList = (name: string) => screen.findByRole('button', { name: new RegExp(`^Participants: .*${name}(,|$)`) })
+
+    it('saves them in the order they were typed', async () => {
+      const { saved, field, letThrough, waiting } = await typeTwo('Kar', 'Kari')
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(waiting).toHaveLength(1)
+      await letThrough()
+      await letThrough()
+      await waitFor(() => expect(saved()).toBe('Kari'))
+      expect(await inTheList('Kari')).toBeInTheDocument()
+      expect(field).toHaveValue('Kari')
+    })
+
+    it('goes on showing the second when the list with the first comes in', async () => {
+      const { saved, field, type, letThrough } = await typeTwo('Kar', 'Kari')
+      await letThrough()
+      expect(await inTheList('Kar')).toBeInTheDocument()
+      expect(field).toHaveValue('Kari')
+      // Back to the first one, which is what the list says at the moment.
+      await type('Kar')
+      await letThrough()
+      await waitFor(() => expect(saved()).toBe('Kari'))
+      await letThrough()
+      await waitFor(() => expect(saved()).toBe('Kar'))
+      expect(field).toHaveValue('Kar')
+    })
+  })
+
+  it('can save the same name once more after an error', async () => {
+    const { user, db, server } = renderApp('#/meetings/1')
+    server.use(
+      http.put(`${MOCK_CONNECTION.baseUrl}/meetings/1/speakers/:label`, () => HttpResponse.json({ detail: 'disk full' }, { status: 500 }), { once: true }),
+    )
+    await user.click(await screen.findByRole('button', { name: /^Participants: / }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Participants' }))
+    const field = dialog.getByRole('textbox', { name: 'Name of Speaker 1' })
+    await user.clear(field)
+    await user.type(field, 'Kari{Enter}')
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Disk full.')
+    expect(field).toHaveValue('Kari')
+    await user.click(field)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.label === 'Speaker 1')?.display_name).toBe('Kari'))
   })
 
   it('lists everyone in the meeting for an item, whoever has it now', async () => {

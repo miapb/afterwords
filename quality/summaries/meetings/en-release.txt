@@ -1,0 +1,46 @@
+me: Okay, everyone is here. We have the release of version 4, the pricing page, and support over the holidays.
+Priya: Let me start with the release. Code freeze is on Monday the 11th of January, and we planned to ship on the 18th.
+Marcus: The import still fails on files over 200 megabytes. I'm fairly sure I can solve it, but I need the test server for a day.
+Priya: Is it a blocker?
+Marcus: For the big customers, yes. For everyone else, no.
+me: How many big customers are we talking about?
+Dana: Eleven. Two of them asked about it last week.
+me: Then it's a blocker. We don't ship without a working import.
+Priya: Agreed. Marcus, can you have it done before the code freeze?
+Marcus: Yes, I'll fix the import by the 8th of January.
+Dana: Could we ship a beta to those eleven customers first?
+Priya: I would rather not. We tried that last year and spent a week answering emails.
+Dana: Fair enough, forget it.
+me: So the release stays on the 18th of January.
+Priya: Yes. I'll write the release notes, but I need the list of changes from Marcus.
+Marcus: You'll have it tomorrow.
+Priya: Great, then the notes are ready on Wednesday.
+me: Next one, the pricing page. Dana, you had numbers.
+Dana: Right. 38 percent leave the page without scrolling. People don't understand the difference between Team and Business.
+Marcus: Honestly, I don't either.
+Dana: So I suggest that we drop the Business plan.
+Priya: We can't just drop it, there are customers on it.
+Dana: Existing customers keep it. We only stop selling it to new ones.
+me: I like that. Any objections?
+Marcus: No.
+Priya: Not from me.
+me: Good, then we stop selling Business to new customers from the 1st of February. Existing customers keep their plan.
+Dana: And should we raise the Team price to 15 dollars at the same time?
+me: One change at a time. Let's look at the price again in the spring.
+Dana: Okay. I'll make a draft of the new page, and Priya and I can go through it together.
+Priya: Sure. I need to see it before the code freeze, though.
+Dana: Then you get it on Thursday the 7th.
+me: Perfect. Support over the holidays. Who is around between Christmas and New Year?
+Marcus: I'm away, sorry. No laptop, I promised.
+Priya: I can do the 28th and the 29th.
+Dana: I'll take the 30th and the 31st.
+me: Thank you both. So Priya and Dana share support that week. Do we answer the phone too?
+Dana: Last year we got four calls in total.
+me: Then email only. I'll put a message on the phone line.
+Priya: Don't forget to tell Oliver at the front desk.
+me: Good point, I'll tell Oliver as well, before I leave on Tuesday.
+Marcus: One more thing. The certificate for the download server, somebody should look at who owns it.
+me: Can you find out?
+Marcus: I can't get into that account. Dana has the login, I think.
+Dana: I do. I'll check it this afternoon.
+me: Great. That's everything. Happy holidays, and see you on the 5th.

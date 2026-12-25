@@ -62,12 +62,14 @@ class ClaudeApiEngine:
         *,
         timeout_s: float = 600.0,
         max_retries: int = MAX_RETRIES,
+        fallback: bool = True,
         http_client: Any = None,
     ) -> None:
         self.model = model.strip() or DEFAULT_MODEL
         self._key = (api_key or "").strip() or None
         self._timeout_s = timeout_s
         self._max_retries = max_retries
+        self._fallback = fallback
         self._http_client = http_client
         self.on_usage: Callable[[CallUsage], None] | None = None
 
@@ -109,13 +111,16 @@ class ClaudeApiEngine:
             if info.lifecycle != "retired" and _takes_our_request(info.capabilities)
         ]
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
         if self._key is None:
             raise EngineError("No Claude API key is set. Add it in settings.")
         size = len(system) + len(user)
         if size > self.max_input_chars:
             raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")
         sdk = load_sdk()
+        fallback = {"betas": [FALLBACK_BETA], "fallbacks": "default"} if self._fallback else {}
         started = time.monotonic()
         try:
             with self.client().beta.messages.stream(
@@ -125,8 +130,7 @@ class ClaudeApiEngine:
                 messages=[{"role": "user", "content": user}],
                 thinking={"type": "adaptive"},
                 output_config={"effort": EFFORT},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **fallback,
             ) as stream:
                 message = stream.get_final_message()
         except sdk.AnthropicError as exc:
@@ -233,7 +237,7 @@ def _answer(message: Any) -> str:
         shown = f", {category}" if isinstance(category, str) and _CATEGORY.match(category) else ""
         raise EngineError(f"Claude declined to answer this request (refusal{shown}).")
     if message.stop_reason == "max_tokens":
-        raise AnswerCutOff("Claude stopped at its answer length limit; the answer was cut off")
+        raise AnswerCutOff("Claude")
     parts = [block.text for block in message.content if getattr(block, "type", None) == "text"]
     text = "\n\n".join(p.strip() for p in parts if p.strip())
     if not text:

@@ -40,13 +40,12 @@ function renderApp(hash: string, prepare?: (db: ReturnType<typeof createMockServ
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
 const CLAUDE = 'Ask Claude (API key)?'
 const WRITE = 'Write code insights'
 
 async function codeSection() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Code' }, WAIT))
-  return screen.findByRole('region', { name: 'Where in the code' }, WAIT)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Code' }))
+  return screen.findByRole('region', { name: 'Where in the code' })
 }
 
 function stored(db: ReturnType<typeof createMockServer>['db'], meetingId: number) {
@@ -83,7 +82,7 @@ describe('code insights on a meeting', () => {
     const { user } = renderApp('#/meetings/1')
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const section = await codeSection()
-    const insights = await within(section).findByRole('region', { name: 'Code insights' }, WAIT)
+    const insights = await within(section).findByRole('region', { name: 'Code insights' })
     expect(within(insights).getByText('Written from 1 file')).toBeInTheDocument()
     // Named in the answer but never sent: plain code, no link.
     expect(within(insights).getByText('src/migrate/notes.py').closest('button')).toBeNull()
@@ -96,7 +95,7 @@ describe('code insights on a meeting', () => {
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/1')
     const section = await codeSection()
-    await user.click(await within(section).findByRole('button', { name: WRITE }, WAIT))
+    await user.click(await within(section).findByRole('button', { name: WRITE }))
     const notice = screen.getByRole('dialog', { name: CLAUDE })
     expect(within(notice).getByText(/^The summary, its topics and code snippets from the linked folders are sent to .+\. The transcript and your notes are not sent. Obvious secrets are left out by pattern, which cannot catch them all: with a cloud engine, do not link a repo that has secrets in its code\.$/)).toBeInTheDocument()
     await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
@@ -106,16 +105,16 @@ describe('code insights on a meeting', () => {
     await user.click(within(section).getByRole('button', { name: WRITE }))
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
     expect(localStorage.getItem(CODE_CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
-    expect(await within(section).findByText('Writing code insights…', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(section).findByText('Writing code insights…')).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: WRITE })).toHaveAttribute('aria-disabled', 'true')
     const job = db.jobs.find((j) => j.meeting_id === 1 && j.kind === 'code_insights')
     expect(job).toMatchObject({ engine: 'claude_api', progress_known: false })
 
     // Finish at once instead of waiting for the mock's answer.
     if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
-    expect(await within(section).findByRole('button', { name: 'Show earlier versions (1)' }, WAIT)).toBeInTheDocument()
+    expect(await within(section).findByRole('button', { name: 'Show earlier versions (1)' })).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: /^Copy path docs\/migration\/checklist\.md:/ })).toBeInTheDocument()
-    await waitFor(() => expect(within(section).getByRole('button', { name: WRITE })).not.toHaveAttribute('aria-disabled'), WAIT)
+    await waitFor(() => expect(within(section).getByRole('button', { name: WRITE })).not.toHaveAttribute('aria-disabled'))
 
     // Accepted for code now: no second question.
     await user.click(within(section).getByRole('button', { name: WRITE }))
@@ -125,7 +124,7 @@ describe('code insights on a meeting', () => {
   it('writes with the engine the notice named, even if the meeting changed engine meanwhile', async () => {
     const { user, db } = renderApp('#/meetings/1')
     const section = await codeSection()
-    await user.click(await within(section).findByRole('button', { name: WRITE }, WAIT))
+    await user.click(await within(section).findByRole('button', { name: WRITE }))
     const notice = screen.getByRole('dialog', { name: CLAUDE })
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.engine = 'ollama'
@@ -139,7 +138,7 @@ describe('code insights on a meeting', () => {
       if (newest) newest.note = 'One matched file was not sent: ignored, moved or not safe to read.'
     })
     const section = await codeSection()
-    expect(await within(section).findByText('One matched file was not sent: ignored, moved or not safe to read.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(section).findByText('One matched file was not sent: ignored, moved or not safe to read.')).toBeInTheDocument()
     expect(stored(db, 1)).toHaveLength(1)
   })
 
@@ -149,7 +148,7 @@ describe('code insights on a meeting', () => {
       if (meeting) meeting.engine = 'ollama'
     })
     const section = await codeSection()
-    await user.click(await within(section).findByRole('button', { name: WRITE }, WAIT))
+    await user.click(await within(section).findByRole('button', { name: WRITE }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(within(section).queryByText(/are sent to/)).not.toBeInTheDocument()
     await waitFor(() => expect(stored(db, 1)).toHaveLength(2))
@@ -158,7 +157,7 @@ describe('code insights on a meeting', () => {
   it('has no button and says so quietly when no match is strong enough', async () => {
     const { db } = renderApp('#/meetings/4')
     const section = await codeSection()
-    expect(await within(section).findByText('No match is strong enough to write code insights from.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(section).findByText('No match is strong enough to write code insights from.')).toBeInTheDocument()
     expect(within(section).queryByRole('button', { name: WRITE })).not.toBeInTheDocument()
     expect(db.jobs.some((j) => j.kind === 'code_insights')).toBe(false)
   })
@@ -169,7 +168,7 @@ describe('code insights on a meeting', () => {
       if (meeting) meeting.status = 'queued'
     })
     const section = await codeSection()
-    const button = await within(section).findByRole('button', { name: WRITE }, WAIT)
+    const button = await within(section).findByRole('button', { name: WRITE })
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(within(section).getByText('The meeting can get code insights once processing is done.')).toBeInTheDocument()
     expect(button).toHaveAccessibleDescription('The meeting can get code insights once processing is done.')
@@ -181,9 +180,9 @@ describe('code insights on a meeting', () => {
       db.codeInsights.push(failed({}))
     })
     const section = await codeSection()
-    expect(await within(section).findByText('Ollama error.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(section).findByText('Ollama error.')).toBeInTheDocument()
     await user.click(within(section).getByRole('button', { name: 'Retry' }))
-    expect(await within(section).findByText('Writing code insights…', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(section).findByText('Writing code insights…')).toBeInTheDocument()
     expect(db.codeInsights.find((v) => v.id === 7)?.state).toBe('pending')
 
     await user.click(within(section).getByRole('button', { name: 'Show earlier versions (1)' }))
@@ -208,12 +207,12 @@ describe('code insights on a meeting', () => {
 describe('the code insights template', () => {
   it('can be edited and reset in Settings', async () => {
     const { user, db } = renderApp('#/settings/templates')
-    const field = await screen.findByRole('textbox', { name: /^Code insights/ }, WAIT)
+    const field = await screen.findByRole('textbox', { name: /^Code insights/ })
     expect(screen.getByText(/the transcript and your notes are never sent/)).toBeInTheDocument()
     expect(field).toHaveValue(DEFAULT_CODE_PROMPT)
     await user.clear(field)
     await user.type(field, 'Short, please.')
-    await waitFor(() => expect(db.templates.find((t) => t.kind === 'code_insights')?.prompt).toBe('Short, please.'), WAIT)
+    await waitFor(() => expect(db.templates.find((t) => t.kind === 'code_insights')?.prompt).toBe('Short, please.'))
     await user.click(await screen.findByRole('button', { name: 'Reset to default' }))
     await waitFor(() => expect(field).toHaveValue(DEFAULT_CODE_PROMPT))
   })

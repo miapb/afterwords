@@ -16,8 +16,6 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const WAIT = { timeout: 5000 }
-
 async function record(prepare?: (db: ReturnType<typeof createMockServer>['db']) => void) {
   const { server, db } = createMockServer('default')
   prepare?.(db)
@@ -35,21 +33,21 @@ async function record(prepare?: (db: ReturnType<typeof createMockServer>['db']) 
     server.close()
   }
   const user = userEvent.setup()
-  const [button] = await screen.findAllByRole('button', { name: 'New recording' }, WAIT)
+  const [button] = await screen.findAllByRole('button', { name: 'New recording' })
   if (!button) throw new Error('no button')
   await user.click(button)
-  await waitFor(() => expect(db.recording).not.toBeNull(), WAIT)
-  const drawer = await screen.findByRole('complementary', { name: 'Transcript' }, WAIT)
+  await waitFor(() => expect(db.recording).not.toBeNull())
+  const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
   return { db, user, drawer }
 }
 
 describe('the transcript while recording', () => {
   it('says that lines are coming, shows them as they come, and that the rest follows after Stop', async () => {
     const { db, drawer } = await record()
-    expect(await within(drawer).findByText(/^The transcript appears here while you record/, undefined, WAIT)).toBeInTheDocument()
+    expect(await within(drawer).findByText(/^The transcript appears here while you record/)).toBeInTheDocument()
     if (!db.recording) throw new Error('not recording')
     db.recording.startedAt -= 10_000
-    expect(await within(drawer).findByText(/servers are almost full/, undefined, WAIT)).toBeInTheDocument()
+    expect(await within(drawer).findByText(/servers are almost full/)).toBeInTheDocument()
     expect(within(drawer).getByText(/^Live\. .* The last part is added after you stop\.$/)).toBeInTheDocument()
     expect(within(drawer).queryByText(/servers/)?.closest('li')).toHaveTextContent('others')
   })
@@ -60,7 +58,7 @@ describe('the transcript while recording', () => {
     // The clock stands still 7.5 seconds in: the second line is half said.
     db.recording.pausedAt = Date.now()
     db.recording.startedAt = db.recording.pausedAt - 7500
-    const newest = await within(drawer).findByText('Two of our servers are almost full, so', undefined, WAIT)
+    const newest = await within(drawer).findByText('Two of our servers are almost full, so')
     expect(newest).toHaveClass(styles.newest ?? '')
     expect(newest.closest('li')).toHaveTextContent('others')
     expect(within(drawer).getByText(/We take the capacity first/)).not.toHaveClass(styles.newest ?? '')
@@ -69,7 +67,7 @@ describe('the transcript while recording', () => {
     const watcher = new MutationObserver(() => seen.push(drawer.textContent.includes('Two of our servers')))
     watcher.observe(drawer, { childList: true, subtree: true, characterData: true })
     db.recording.startedAt -= 2000
-    const line = await within(drawer).findByText(/move something this week/, undefined, WAIT)
+    const line = await within(drawer).findByText(/move something this week/)
     expect(line).not.toHaveClass(styles.newest ?? '')
     expect(within(drawer).getAllByText(/servers/)).toHaveLength(1)
     watcher.disconnect()
@@ -81,7 +79,7 @@ describe('the transcript while recording', () => {
     if (!db.recording) throw new Error('not recording')
     db.recording.liveSlow = true
     db.recording.startedAt -= 7500
-    expect(await within(drawer).findByText(/^Live, about half a minute behind/, undefined, WAIT)).toBeInTheDocument()
+    expect(await within(drawer).findByText(/^Live, about half a minute behind/)).toBeInTheDocument()
     expect(within(drawer).queryByText(/servers/)).not.toBeInTheDocument()
   })
 
@@ -89,9 +87,9 @@ describe('the transcript while recording', () => {
     const { db, drawer } = await record()
     if (!db.recording) throw new Error('not recording')
     db.recording.startedAt -= 6000
-    await within(drawer).findByText(/We take the capacity first/, undefined, WAIT)
+    await within(drawer).findByText(/We take the capacity first/)
     db.recording.liveEnded = true
-    expect(await within(drawer).findByText(/^This PC could not keep up/, undefined, WAIT)).toBeInTheDocument()
+    expect(await within(drawer).findByText(/^This PC could not keep up/)).toBeInTheDocument()
     expect(within(drawer).getByText(/We take the capacity first/)).toBeInTheDocument()
   })
 
@@ -99,6 +97,6 @@ describe('the transcript while recording', () => {
     const { drawer } = await record((db) => {
       db.settings.live_transcript = false
     })
-    expect(await within(drawer).findByText('The transcript is written after you stop recording.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(drawer).findByText('The transcript is written after you stop recording.')).toBeInTheDocument()
   })
 })

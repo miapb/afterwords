@@ -62,9 +62,8 @@ function renderApp(hash = '#/meetings/1') {
   return { user: userEvent.setup(), root: () => view.container.firstElementChild as HTMLElement }
 }
 
-const WAIT = { timeout: 4000 }
-const sidebarHandle = () => screen.findByRole('separator', { name: 'Resize meeting list' }, WAIT)
-const drawerHandle = () => screen.findByRole('separator', { name: 'Resize transcript' }, WAIT)
+const sidebarHandle = () => screen.findByRole('separator', { name: 'Resize meeting list' })
+const drawerHandle = () => screen.findByRole('separator', { name: 'Resize transcript' })
 const token = (root: HTMLElement, name: string) => root.style.getPropertyValue(name)
 const saved = () => JSON.parse(localStorage.getItem(PANE_WIDTHS_KEY) ?? 'null') as unknown
 
@@ -160,7 +159,7 @@ describe('resizing the side panes', () => {
     localStorage.setItem(PANE_WIDTHS_KEY, '{"sidebar":480,"drawer":640}')
     mockWidth(760)
     const { root } = renderApp()
-    await screen.findByRole('button', { name: 'Show meetings' }, WAIT)
+    await screen.findByRole('button', { name: 'Show meetings' })
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
     expect(token(root(), '--sidebar-width')).toBe('')
     expect(token(root(), '--drawer-width')).toBe('')
@@ -232,7 +231,7 @@ describe('resizing the side panes', () => {
 })
 
 describe('resizing the tags in the side menu', () => {
-  const tags = () => screen.findByRole('region', { name: 'Tags' }, WAIT)
+  const tags = () => screen.findByRole('region', { name: 'Tags' })
   const fold = async () => within(await tags()).getByRole('button', { name: 'Tags' })
   const rows = async () => within(await tags()).queryAllByRole('button', { pressed: false }).length
 
@@ -249,7 +248,7 @@ describe('resizing the tags in the side menu', () => {
 
   it('gives the tags the room that is dragged, keeps it, and goes back on double-click', async () => {
     const { user } = renderApp()
-    const handle = await screen.findByRole('separator', { name: 'Resize tags' }, WAIT)
+    const handle = await screen.findByRole('separator', { name: 'Resize tags' })
     expect(handle).toHaveAttribute('aria-orientation', 'horizontal')
     expect(handle).toHaveAttribute('aria-valuenow', '180')
     expect(handle).toHaveAttribute('aria-valuemax', '360')
@@ -269,7 +268,7 @@ describe('resizing the tags in the side menu', () => {
 
   it('folds the tags when dragged down to their heading, and opens them again', async () => {
     renderApp()
-    const handle = await screen.findByRole('separator', { name: 'Resize tags' }, WAIT)
+    const handle = await screen.findByRole('separator', { name: 'Resize tags' })
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 500 })
     fireEvent.pointerMove(handle, { pointerId: 1, clientY: 800 })
     fireEvent.pointerUp(handle, { pointerId: 1, clientY: 800 })
@@ -284,7 +283,7 @@ describe('resizing the tags in the side menu', () => {
 
   it('changes nothing on a click without a drag', async () => {
     renderApp()
-    const handle = await screen.findByRole('separator', { name: 'Resize tags' }, WAIT)
+    const handle = await screen.findByRole('separator', { name: 'Resize tags' })
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 500 })
     fireEvent.pointerUp(handle, { pointerId: 1, clientY: 500 })
     expect((await tags()).style.height).toBe('')

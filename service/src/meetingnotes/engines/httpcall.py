@@ -57,13 +57,15 @@ def post_json(
     timeout: httpx.Timeout,
     provider: str,
     sleep: Callable[[float], None] = time.sleep,
+    waits: bool = True,
 ) -> httpx.Response:
+    """With waits, a 429 is tried once more when the service says to try again soon."""
     for attempt in range(2):
         try:
             response = _send(client, "POST", url, headers, body, timeout, provider)
         except httpx.HTTPError as exc:
             raise _failed(exc, timeout, provider) from None
-        if response.status_code == 429 and attempt == 0:
+        if response.status_code == 429 and attempt == 0 and waits:
             wait = retry_wait(response)
             if wait is not None and wait <= MAX_RETRY_WAIT_S:
                 log.info("%s rate limit: retrying once in %.1f s", provider, wait)

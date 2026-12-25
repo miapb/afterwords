@@ -71,10 +71,10 @@ describe('the automatic accessibility check', () => {
     ['a running recording', '#/meetings/9', /./, 'recording'],
   ])('finds nothing on %s', async (_, hash, heading, scenario) => {
     renderApp(hash, scenario)
-    await screen.findAllByRole('heading', { name: heading }, { timeout: 4000 })
+    await screen.findAllByRole('heading', { name: heading })
     // The side menu is where the tags are.
     if (scenario === 'default' && !hash.includes('settings')) await screen.findByRole('button', { name: /^Planning 5 meetings$/ })
-    if (scenario === 'recording') await screen.findByRole('button', { name: 'Stop' }, { timeout: 4000 })
+    if (scenario === 'recording') await screen.findByRole('button', { name: 'Stop' })
     expect(await problems()).toEqual([])
     expect(misnamed()).toEqual([])
   })

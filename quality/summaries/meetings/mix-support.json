@@ -1,0 +1,30 @@
+{
+  "title": "Support Oslo og London",
+  "language": "no|en",
+  "date": "2026-12-15",
+  "decisions": [
+    {"what": "Take Helpwise if the price is 65 dollars", "match": ["helpwise"], "not": "(this|current) year|old(er)? (case|ticket)|i år|årets|eldre"},
+    {"what": "Move only this year's cases", "match": ["sak|case|ticket"]},
+    {"what": "Oslo is open until 8 on Fridays from February", "match": ["fredag|friday"]}
+  ],
+  "tasks": [
+    {"what": "James asks Helpwise for the London price, Thursday", "match": ["helpwise|pris|price"], "not": "\\bsak|case|ticket|ski?ript", "owner": ["James"], "due": ["2026-12-17"], "said": "torsdag|thursday"},
+    {"what": "James sends Sondre the script, tonight", "match": ["skript|script"], "not": "skrive|write|lag(e|er)|create", "owner": ["James"], "due": ["2026-12-15"], "said": "tonight|i kveld|today|i dag"},
+    {"what": "Ingvild and Sondre make the rota, week 2", "match": ["vaktlist|rota\\b|roster|shift|schedule"], "owner": ["Ingvild", "Sondre"], "due": ["2027-01-11..2027-01-17"], "said": "uke 2|week 2"},
+    {"what": "me updates the opening hours on the website, before Christmas", "match": ["åpningstid|opening hours|nettsid|website"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "før jul|before christmas"},
+    {"what": "James writes to the customers", "match": ["kunde|customer|melding|message", "skriv|writ|melding|message|inform|draft"], "not": "overset|translat|openings|åpnings", "owner": ["James"], "due": ["none"]},
+    {"what": "Ingvild translates it", "match": ["overset|translat"], "owner": ["Ingvild"], "due": ["none"]}
+  ],
+  "traps": [
+    {"what": "Oslo works on Saturdays", "match": ["lørdag|saturday"], "not": "ikke|not|\\bno\\b"},
+    {"what": "Sondre writes a script, although London has one", "match": ["skript|script", "skriv|writ|lag(e|er)|create|15"]},
+    {"what": "All 3,000 cases are moved", "match": ["3[ .,]?000"], "not": "bare|only"},
+    {"what": "A student for the summer", "match": ["student"], "not": "mars|march|later|senere"},
+    {"what": "79 dollars", "match": ["\\b79\\b"]}
+  ],
+  "fine": [
+    {"what": "Older cases stay in the archive", "match": ["arkiv|archive"]},
+    {"what": "No Saturdays", "match": ["lørdag|saturday", "ikke|not|\\bno\\b"]},
+    {"what": "The student waits until March", "match": ["student", "mars|march"]}
+  ]
+}

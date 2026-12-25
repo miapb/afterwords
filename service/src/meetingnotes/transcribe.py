@@ -119,7 +119,7 @@ def collect_segments(
         start_ms = round(item.start * 1000)
         if is_invented_credit(text):
             log.info("left out a subtitle credit the speech model invented")
-        elif text:
+        elif any(ch.isalnum() for ch in text):
             end_ms = max(start_ms, round(item.end * 1000))
             words = packed(getattr(item, "words", ()), text, start_ms)
             segments.append(Segment(start_ms, end_ms, text, track, words=words))

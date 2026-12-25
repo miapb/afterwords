@@ -36,8 +36,6 @@ function renderApp(scenario: Scenario = 'default', hash = '#/') {
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
-
 /** Media queries as a window of this width would answer them; jsdom answers none. */
 function mockWidth(width: number) {
   return vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
@@ -80,7 +78,7 @@ describe('the app against the mock service', () => {
 
   it('opens on the summary and shows one part at a time, switched with the tabs or the arrow keys', async () => {
     const { user } = renderApp('default', '#/meetings/1')
-    const summary = await screen.findByRole('tab', { name: 'Summary' }, WAIT)
+    const summary = await screen.findByRole('tab', { name: 'Summary' })
     expect(summary).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tabpanel', { name: 'Summary' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument()
@@ -96,7 +94,7 @@ describe('the app against the mock service', () => {
 
   it('opens a meeting without a summary with your notes beside', async () => {
     renderApp('default', '#/meetings/12')
-    expect(await screen.findByRole('button', { name: 'Your notes beside' }, WAIT)).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: 'Your notes beside' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('textbox', { name: 'Your notes' })).toBeVisible()
     expect(screen.queryByRole('tab', { name: 'Summary' })).not.toBeInTheDocument()
   })
@@ -241,13 +239,13 @@ describe('the app against the mock service', () => {
   it('makes a running recording unmistakable, pauses it and says so', async () => {
     const { user, db } = renderApp('recording', '#/meetings/9')
     const recorder = await screen.findByRole('region', { name: /^Recorder/ })
-    const pause = await within(recorder).findByRole('button', { name: 'Pause recording' }, WAIT)
+    const pause = await within(recorder).findByRole('button', { name: 'Pause recording' })
     expect(within(recorder).getByRole('button', { name: 'Stop' })).toBeInTheDocument()
     expect(document.title).toContain('Recording')
     expect(recorder).toHaveAccessibleName('Recorder: Microphone and computer audio')
     expect(await screen.findByText('Microphone and computer audio')).toBeInTheDocument()
     await user.click(pause)
-    await within(recorder).findByRole('button', { name: 'Resume recording' }, WAIT)
+    await within(recorder).findByRole('button', { name: 'Resume recording' })
     expect(within(recorder).getByRole('status')).toHaveTextContent('Recording paused')
     expect(db.recording?.state).toBe('paused')
   })
@@ -255,10 +253,10 @@ describe('the app against the mock service', () => {
   it('announces when a recording starts and stops', async () => {
     const { user } = renderApp('empty')
     await user.click(await sideButton('New recording'))
-    const recorder = await screen.findByRole('region', { name: /^Recorder/ }, WAIT)
-    await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording started'), WAIT)
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+    await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording started'))
     await user.click(within(recorder).getByRole('button', { name: 'Stop' }))
-    await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording stopped'), WAIT)
+    await waitFor(() => expect(within(recorder).getByRole('status')).toHaveTextContent('Recording stopped'))
   })
 
   it('lays nothing over the page while no recording runs, and moves focus to the page when one starts', async () => {
@@ -266,7 +264,7 @@ describe('the app against the mock service', () => {
     const start = await sideButton('New recording')
     expect(screen.queryByRole('region', { name: /^Recorder/ })).not.toBeInTheDocument()
     await user.click(start)
-    await screen.findByRole('region', { name: /^Recorder/ }, WAIT)
+    await screen.findByRole('region', { name: /^Recorder/ })
     expect(screen.queryByRole('button', { name: 'New recording' })).not.toBeInTheDocument()
     expect(document.body).not.toHaveFocus()
   })
@@ -300,7 +298,7 @@ describe('the app against the mock service', () => {
 
   it('sends a missing microphone to the recording settings', async () => {
     const { user } = renderApp('nomic')
-    await user.click(await screen.findByRole('button', { name: 'Microphone not available' }, WAIT))
+    await user.click(await screen.findByRole('button', { name: 'Microphone not available' }))
     expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/settings/recording')
     expect(screen.getByText(/No devices listed: No microphone was found/)).toBeInTheDocument()
@@ -311,7 +309,7 @@ describe('the app against the mock service', () => {
     await openNotes(user)
     const editor = await screen.findByRole('textbox', { name: 'Your notes' })
     await user.type(editor, 'Check the dry run')
-    await screen.findByText('Saved', undefined, WAIT)
+    await screen.findByText('Saved')
     expect(db.meetings.find((m) => m.id === 1)?.note).toContain('Check the dry run')
   })
 
@@ -402,7 +400,7 @@ describe('the app against the mock service', () => {
 
   it('shows your notes beside another part, and remembers it', async () => {
     const { user } = renderApp('default', '#/meetings/1')
-    const toggle = await screen.findByRole('button', { name: 'Your notes beside' }, WAIT)
+    const toggle = await screen.findByRole('button', { name: 'Your notes beside' })
     expect(screen.getByRole('heading', { name: 'Your notes', hidden: true })).not.toBeVisible()
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -513,7 +511,7 @@ describe('the app against the mock service', () => {
 
   it('closes only the remove question on Escape, and keeps the participants open', async () => {
     const { user } = renderApp('default', '#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: /^Participants: / }, WAIT))
+    await user.click(await screen.findByRole('button', { name: /^Participants: / }))
     const panel = screen.getByRole('dialog', { name: 'Participants' })
     await user.click(within(panel).getByRole('button', { name: 'Remove Speaker 2' }))
     expect(await screen.findByRole('dialog', { name: /^Remove/ })).toBeInTheDocument()
@@ -538,7 +536,7 @@ describe('the app against the mock service', () => {
   it('adds a participant by hand, and makes two speakers one when they get the same name', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
-    await user.click(await screen.findByRole('button', { name: /^Participants: / }, WAIT))
+    await user.click(await screen.findByRole('button', { name: /^Participants: / }))
     const panel = screen.getByRole('dialog', { name: 'Participants' })
     await user.type(within(panel).getByRole('textbox', { name: 'Add a participant' }), 'Kari{Enter}')
     expect(await within(panel).findByDisplayValue('Kari')).toBeInTheDocument()
@@ -563,7 +561,7 @@ describe('the app against the mock service', () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(true)
-    const people = await screen.findByRole('list', { name: 'Participants' }, WAIT)
+    const people = await screen.findByRole('list', { name: 'Participants' })
     await user.click(within(people).getByRole('button', { name: 'Remove Speaker 1' }))
     const dialog = screen.getByRole('dialog', { name: 'Remove “Speaker 1”?' })
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
@@ -574,7 +572,7 @@ describe('the app against the mock service', () => {
 
   it('removes one speaker after asking, and never the user or “others”', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    const people = await screen.findByRole('list', { name: 'Participants' }, WAIT)
+    const people = await screen.findByRole('list', { name: 'Participants' })
     await user.click(within(people).getByRole('button', { name: 'Remove Speaker 2' }))
     expect(screen.queryByRole('button', { name: 'Remove me' })).not.toBeInTheDocument()
     const dialog = screen.getByRole('dialog', { name: 'Remove “Speaker 2”?' })
@@ -606,7 +604,7 @@ describe('the app against the mock service', () => {
     const { db } = renderApp('recording', '#/meetings/9')
     if (db.recording) db.recording.systemSilent = true
     expect(
-      await screen.findByText('Microphone only: computer audio is not being recorded', undefined, WAIT),
+      await screen.findByText('Microphone only: computer audio is not being recorded'),
     ).toBeInTheDocument()
     expect(screen.getByRole('region', { name: /^Recorder/ })).toHaveAccessibleName(
       'Recorder: Microphone only: computer audio is not being recorded',
@@ -719,7 +717,7 @@ describe('the app against the mock service', () => {
 
   it('leaves the page empty while a search finds nothing', async () => {
     renderApp('default', '#/?q=zebra')
-    expect(await screen.findByText(/No meetings match/, undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText(/No meetings match/)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Start' })).not.toBeInTheDocument()
   })
 

@@ -21,11 +21,13 @@ public static class Desktop {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr window, int item);
   [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
+  [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+  [DllImport("user32.dll")] static extern int GetMenuState(IntPtr menu, int item, uint flags);
   [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr w, string l, uint flags, uint milliseconds, out IntPtr result);
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendNumberTimeoutW(IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint milliseconds, out IntPtr result);
 
-  const uint BM_CLICK = 0xF5, WM_SETTEXT = 0x0C, WM_ENDSESSION = 0x16, WM_KEYDOWN = 0x100, WM_COMMAND = 0x111, WM_RBUTTONUP = 0x205;
+  const uint BM_CLICK = 0xF5, WM_SETTEXT = 0x0C, WM_ENDSESSION = 0x16, WM_KEYDOWN = 0x100, WM_COMMAND = 0x111, MN_GETHMENU = 0x1E1, WM_RBUTTONUP = 0x205, MF_HILITE = 0x80, MF_BYPOSITION = 0x400;
   // The message the tray icon's own window gets from Windows for a click (the tray-icon crate).
   const uint TRAY_CLICK = 6002;
 
@@ -50,6 +52,13 @@ public static class Desktop {
     var tray = Find(process, "tray_icon_app", false);
     if (tray == IntPtr.Zero) throw new Exception("AfterWords has no tray icon");
     PostMessageW(tray, TRAY_CLICK, IntPtr.Zero, (IntPtr)WM_RBUTTONUP);
+  }
+  // The class of every open menu in Windows.
+  public static bool MenuIsOpen(uint process) { return Find(process, "#32768", true) != IntPtr.Zero; }
+  public static bool LastIsChosen(uint process) {
+    IntPtr menu; SendNumberTimeoutW(Find(process, "#32768", true), MN_GETHMENU, IntPtr.Zero, IntPtr.Zero, 0, 5000, out menu);
+    var state = GetMenuState(menu, GetMenuItemCount(menu) - 1, MF_BYPOSITION);
+    return state != -1 && (state & MF_HILITE) != 0;
   }
   public static void TrayKey(uint process, int key) { PostMessageW(Find(process, "tray_icon_app", false), WM_KEYDOWN, (IntPtr)key, IntPtr.Zero); }
   public static string Question(uint process) {
@@ -87,15 +96,27 @@ public static class Desktop {
   }
 }
 '@
+# A busy computer takes a while.
+function WaitUntil([scriptblock]$Done, [string]$What, [scriptblock]$Again = {}) {
+  $end = (Get-Date).AddSeconds(20)
+  while (-not (& $Done)) {
+    if ((Get-Date) -gt $end) { throw "$What in 20 seconds. Open: $([Desktop]::Describe($Process))" }
+    & $Again
+    $next = (Get-Date).AddSeconds(2)
+    while ((Get-Date) -lt $next -and -not (& $Done)) { Start-Sleep -Milliseconds 100 }
+  }
+}
+# A key is lost when it comes before the menu, or while the app opens another window, such as the small one of a
+# recording. So each is pressed until it has worked.
+function PressUntil([int]$Key, [scriptblock]$Done, [string]$What) { WaitUntil $Done $What { [Desktop]::TrayKey($Process, $Key) } }
 switch ($Do) {
   'end-session' { [Desktop]::EndSession($Process) }
   'tray-quit' {
     [Desktop]::OpenTrayMenu($Process)
-    Start-Sleep -Milliseconds 1200
+    WaitUntil { [Desktop]::MenuIsOpen($Process) } 'The tray menu did not open'
     # Up from nothing chooses the last item, which is Quit.
-    [Desktop]::TrayKey($Process, 0x26)
-    Start-Sleep -Milliseconds 400
-    [Desktop]::TrayKey($Process, 0x0D)
+    PressUntil 0x26 { [Desktop]::LastIsChosen($Process) } 'Quit was not chosen in the tray menu'
+    PressUntil 0x0D { -not [Desktop]::MenuIsOpen($Process) } 'The tray menu did not close'
   }
   'question' { [Desktop]::Question($Process) }
   'answer' { [Desktop]::Press($Process, [int]$With) }

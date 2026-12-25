@@ -1478,7 +1478,7 @@ export interface paths {
          * Set Engine Key
          * @description Store the engine's API key in the credential store. It is never returned. The
          *     OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
-         *     first (409 otherwise).
+         *     first, and send the same one with the key (409 when it is not the one in use).
          */
         put: operations["setEngineKey"];
         post?: never;
@@ -2403,8 +2403,13 @@ export interface components {
              */
             owner: string | null;
             /**
+             * Owners
+             * @description Everyone in owner, each alone: "Kari og Ola" is two
+             */
+            owners: string[];
+            /**
              * Owner Is Participant
-             * @description The owner is someone named among the meeting's participants. Always sent
+             * @description The owners are named among the meeting's participants. Always sent
              * @default false
              */
             owner_is_participant: boolean;
@@ -2420,7 +2425,7 @@ export interface components {
             due_date: string | null;
             /**
              * Due Approximate
-             * @description due_date was worked out from the meeting's day ("Friday", "next week")
+             * @description due_date was worked out from the meeting's day ("Friday", "next week"), or is not all that due_text says ("10 January at 12")
              */
             due_approximate: boolean;
             /** Done */
@@ -3498,6 +3503,11 @@ export interface components {
              * @description Write-only: kept in the credential store, never returned
              */
             key: string;
+            /**
+             * Base Url
+             * @description openai only, and required there: the address the key was given for
+             */
+            base_url?: string;
         };
         /** EngineModel */
         EngineModel: {
@@ -3756,6 +3766,11 @@ export interface components {
              * @description null until the person says
              */
             outcome: ("recorded" | "same" | "ignored") | null;
+            /**
+             * Unchecked
+             * @description A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new
+             */
+            unchecked: boolean;
         };
         /** Health */
         Health: {
@@ -5778,7 +5793,7 @@ export interface components {
             destination?: string | null;
             /**
              * Action Item Lines
-             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections that became action items whole, every line an item or a line saying there are none; the latest version's items are shown on their own (listActionItems), so these lines can be left out. Empty unless the meeting's items were taken from this very summary. Always sent
+             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections of which every word is on the meeting's action items (listActionItems), so the items can be shown in their place. Empty unless the meeting's items were taken from this very summary. Always sent
              */
             action_item_lines?: components["schemas"]["LineRange"][];
         };

@@ -1,0 +1,29 @@
+{
+  "title": "Nettbutikk",
+  "language": "no|en",
+  "date": "2026-12-16",
+  "decisions": [
+    {"what": "Free shipping over 500 kroner", "match": ["frakt|shipping", "\\b500\\b"]},
+    {"what": "Ordinary shipping stays at 99", "match": ["\\b99\\b"]},
+    {"what": "The photo shoot is on 16 February with their own photographer", "match": ["foto|photo|shoot"]},
+    {"what": "The shoot is in the studio", "match": ["studio"]}
+  ],
+  "tasks": [
+    {"what": "Emma puts the free shipping live, Monday", "match": ["frakt|shipping"], "not": "tekst|text|side|page", "owner": ["Emma"], "due": ["2026-12-21"], "said": "mandag|monday"},
+    {"what": "Silje changes the text about shipping, Friday", "match": ["frakt|shipping", "tekst|text|side|page"], "owner": ["Silje"], "due": ["2026-12-18"], "said": "fredag|friday"},
+    {"what": "Silje books the photographer", "match": ["fotograf|photographer|book"], "owner": ["Silje"], "due": ["none", "2027-02-16"]},
+    {"what": "Vegard and Silje choose the clothes, week 5", "match": ["klær|cloth|outfit|garment|kolleksjon|collection"], "not": "book", "owner": ["Vegard", "Silje"], "due": ["2027-02-01..2027-02-07"], "said": "uke 5|week 5"},
+    {"what": "Emma builds the campaign page, 12 March", "match": ["kampanje|campaign"], "owner": ["Emma"], "due": ["2027-03-12"]},
+    {"what": "me takes the returns, tomorrow", "match": ["retur|return|pakke|package|parcel"], "owner": ["me"], "due": ["2026-12-17"], "said": "i morgen|tomorrow"}
+  ],
+  "traps": [
+    {"what": "The photographer in Dublin", "match": ["dublin|1[ .,]?200"], "not": "ikke|not|expensive|dyr"},
+    {"what": "The shoot is outside", "match": ["\\bute\\b|utendørs|outside|outdoor"], "not": "ikke|not|studio"},
+    {"what": "The pictures come on 1 March", "match": ["<2027-03-01>"], "not": "<2027-03-05>"},
+    {"what": "A shop on Instagram", "match": ["instagram"], "not": "ikke|not|later|senere|vår|spring"}
+  ],
+  "fine": [
+    {"what": "Emma gets the pictures on 5 March", "match": ["bilde|picture|photo|image"]},
+    {"what": "Instagram waits", "match": ["instagram"]}
+  ]
+}

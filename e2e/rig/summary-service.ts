@@ -29,6 +29,8 @@ const THINKING_TOKENS = 900
  */
 export class SummaryService {
   readonly asked: Question[] = []
+  /** What it answers when it is asked for a summary. */
+  summary = SUMMARY
   /** Set to answer with this HTTP status instead, as a service that is down or refuses the key. */
   failWith: number | null = null
   /** Set to end the answer half-way, as a service does at its length limit. */
@@ -68,7 +70,7 @@ export class SummaryService {
     const question = JSON.parse(body) as Question
     this.asked.push(question)
     const limit = question.max_tokens ?? question.max_completion_tokens ?? Infinity
-    const text = /naming a meeting/.test(question.messages[0]?.content ?? '') ? TITLE : SUMMARY
+    const text = /naming a meeting/.test(question.messages[0]?.content ?? '') ? TITLE : this.summary
     const cut = this.cutOff || limit < THINKING_TOKENS
     const content = !cut ? text : this.cutOff ? text.slice(0, 40) : ''
     return [

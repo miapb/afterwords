@@ -452,7 +452,9 @@ class ActionItem:
     meeting_title: str
     meeting_started_at: str
     meeting_space: str
-    # The owner is someone in the meeting's list of participants, so surely a name.
+    # Everyone in owner, each alone.
+    owners: list[str] = field(default_factory=list)
+    # They are all in the meeting's list of participants, so surely names.
     owner_is_participant: bool = False
 
 

@@ -52,10 +52,10 @@ pub fn quit_confirmations(flush: Flush, service: ServiceCheck) -> Vec<Confirm> {
 pub fn question(confirm: Confirm) -> &'static str {
     match confirm {
         Confirm::UnsavedNotes => {
-            "Some notes could not be saved. If you quit now, the unsaved changes are lost.\n\nQuit anyway?"
+            "Some of your text could not be saved. If you quit now, the unsaved changes are lost.\n\nQuit anyway?"
         }
         Confirm::NotesUnknown => {
-            "The window did not confirm that your notes are saved. If you quit now, unsaved changes may be lost.\n\nQuit anyway?"
+            "The window did not confirm that your text is saved. If you quit now, unsaved changes may be lost.\n\nQuit anyway?"
         }
         Confirm::StopRecording => {
             "A recording is running. Quitting stops it; what was recorded is kept and processed.\n\nStop the recording and quit?"

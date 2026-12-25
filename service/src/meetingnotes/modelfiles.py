@@ -124,16 +124,20 @@ def remove_damaged(folder: Path, files: Sequence[ModelFile]) -> list[str]:
 
 def _matches(path: Path, size: int, sha256: str | None) -> bool:
     try:
-        if path.stat().st_size != size:
-            return False
-        if sha256 is None:
-            return True
-        digest = hashlib.sha256()
-        with path.open("rb") as f:
-            while chunk := f.read(1 << 20):
-                digest.update(chunk)
+        return _check_file(path, size, sha256)
     except OSError:
         return False
+
+
+def _check_file(path: Path, size: int, sha256: str | None) -> bool:
+    if path.stat().st_size != size:
+        return False
+    if sha256 is None:
+        return True
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
     return digest.hexdigest() == sha256
 
 
@@ -326,8 +330,19 @@ def _place(part: Path, final: Path, size: int, sha256: str | None) -> None:
     except OSError:
         # Another download of the same file got there first and holds it open (Windows refuses the
         # replace then); its file is as good as ours when it matches.
-        if not _matches(final, size, sha256):
-            raise
+        # The same handle can briefly prevent opening the file for verification too.
+        for delay in (0, 0.01, 0.05):
+            if delay:
+                time.sleep(delay)
+            try:
+                if _check_file(final, size, sha256):
+                    return
+                break
+            except PermissionError:
+                continue
+            except OSError:
+                break
+        raise
 
 
 def _copy(source, out, limit: int) -> int:

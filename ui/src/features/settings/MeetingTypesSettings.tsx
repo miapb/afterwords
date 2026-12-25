@@ -56,16 +56,16 @@ export function MeetingTypesSettings() {
 
 const TypeHint = () => (
   <>
-    What the summary engine is told. The meeting&apos;s title, date and length, the transcript and your notes are added after it. A
+    What the summary engine is told. The meeting&apos;s title, date, length and language, the transcript and your notes are added after it. A
     change applies to the next summary.
   </>
 )
 
-/** The decision log and the action items are read from these two sections. */
+/** The decision log and the action items are read from these two sections. All their names are in summary_words.py. */
 function missingSections(prompt: string): string | null {
   const missing = [
-    /decision|beslutning|vedtak/i.test(prompt) ? null : 'Decisions',
-    /action item|action point|aksjonspunkt|tiltak|oppgave/i.test(prompt) ? null : 'Action items',
+    /decision|beslut|vedtak|avgjerd|avgjersle|entscheidung|beschl[uü]ss/i.test(prompt) ? null : 'Decisions',
+    /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt/i.test(prompt) ? null : 'Action items',
   ].filter((name) => name != null)
   if (missing.length === 0) return null
   return `There is no section called ${missing.join(' or ')} here, so ${missing.length === 1 ? 'that tab stays' : 'those tabs stay'} empty for meetings of this type.`
