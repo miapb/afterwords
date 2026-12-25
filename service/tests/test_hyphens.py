@@ -162,6 +162,42 @@ def test_the_tick_stays_with_its_own_person_under_a_heading_with_another_hyphen(
     conn.close()
 
 
+@pytest.mark.parametrize("version", [1, 3])
+@pytest.mark.parametrize("line, new", [
+    ("Testing - de Vries - Monday", "Testing - de Vries"), ("Testing - not stated", "Testing - not stated"),
+])
+def test_a_tick_does_not_go_to_a_new_line_when_another_item_had_the_same_task(
+    tmp_path, monkeypatch, line, new, version
+):
+    # Kari's was ticked in the summary before, where Ola had the same task. Nobody de Vries is known.
+    conn, meeting_id = older_meeting(
+        tmp_path, monkeypatch, f"Testing - Ola - Friday\n## To\u2011dos\n- {line}",
+        ("Testing", "Ola", "Friday", 0), ("Testing", "Kari", "Friday", 1),
+    )
+    conn.execute("UPDATE action_items SET read_from = '\nTesting - ' || owner || ' - Friday'")
+    conn.execute("UPDATE action_items SET in_summary = 0 WHERE done")
+    if version == 1:
+        conn.execute("UPDATE action_items SET read_from = NULL")
+        conn.execute("UPDATE action_item_runs SET words = 1")
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.task, i.owner, i.done, i.in_summary) for i in items(conn, meeting_id)} == {
+        ("Testing", "Ola", False, True), ("Testing", "Kari", True, False), (new, None, False, True)
+    }
+    conn.close()
+
+
+def test_the_owner_above_a_heading_with_another_hyphen_stays(tmp_path, monkeypatch):
+    conn, meeting_id = older_meeting(
+        tmp_path, monkeypatch, "Call Berg\n### Kari\nTo\u2011dos:\n- Send the offer - Friday",
+        ("Call Berg", None, None, 0), ("Send the offer", "Kari", "Friday", 0),
+    )
+    conn.execute("UPDATE action_items SET read_from = 'Kari\nSend the offer - Friday' WHERE owner = 'Kari'")
+    assert store.backfill_action_items(conn) == 1
+    owners = {i.task: i.owner for i in items(conn, meeting_id)}
+    assert owners == {"Call Berg": None, "Send the offer": "Kari"}
+    conn.close()
+
+
 def test_a_deleted_item_stays_away_when_its_line_is_under_another_heading_now(tmp_path, monkeypatch):
     # 0.4.0 took the first of the two lines, with the day in the task.
     line = written("- Send it - 2026=12=18", "\u2011")

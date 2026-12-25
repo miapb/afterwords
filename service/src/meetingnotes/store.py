@@ -2630,17 +2630,19 @@ def reread_action_items(
         known |= {key_of(row["task"]) for row in rows if row["source"] == "manual" or row["edited"]}
         position = max((row["position"] for row in rows), default=-1) + 1
         used = {row["id"] for row in row_at.values()}
-        left = [row for row in rows if row["source"] == "summary" and row["id"] not in used]
-        added = [item for item in read.items if item.line not in then]
-        for item, row in zip(added, _paired(added, left, day, people, names), strict=True):
+        # All of them are compared, as after a redo: whether two are the same depends on the others too.
+        found = [row for row in rows if row["source"] == "summary"]
+        for item, row in zip(read.items, _paired(read.items, found, day, people, names), strict=True):
+            if item.line in then:
+                continue
             is_known = key_of(item.task) in known
-            if row and (not is_known or _line_of(row) == item.read_from):
+            if row and row["id"] not in used and (not is_known or _line_of(row) == item.read_from):
                 updates.append((row, item))
             elif not is_known:
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
                 position += 1
         for row, item in updates:
-            is_same_line = not row["read_from"] or _line_of(row) == item.read_from
+            is_same_line = row["id"] in used or not row["read_from"] or _line_of(row) == item.read_from
             _update_found(conn, row, summary_id, item, people, now, is_same_line)
         for row in gone:
             if not row["done"] and not row["edited"]:
