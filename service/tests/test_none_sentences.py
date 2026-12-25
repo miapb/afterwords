@@ -1,0 +1,145 @@
+"""Sentences that say there are no action items or decisions, and tasks that begin like one."""
+
+import pytest
+
+from fakes import make_deps
+from meetingnotes import store
+from meetingnotes.core.action_items import extract, is_none_line
+from meetingnotes.core.decisions import extract as decisions
+from meetingnotes.core.summary_words import CODES, LANGUAGES
+from meetingnotes.db.connection import connect
+from test_action_items import items, left_out
+from test_summary_words import DAY, listed, read_by_0_3_1
+
+NONE = {
+    "en": """No action items were explicitly assigned during the meeting.
+        No action items were assigned.
+        No specific action items were mentioned.
+        None were assigned.
+        None were explicitly mentioned in the transcript.
+        There were no specific action items assigned in this meeting.
+        There were none.
+        No action items, tasks or follow-ups were identified.
+        No further action items were identified.
+        No clear action items have been agreed yet.
+        In this meeting, no tasks were assigned to anyone.
+        The meeting did not include any action items.
+        *No action items were discussed.*
+        (No formal decisions were made during the meeting.)
+        Nothing was decided.""",
+    "no": """Det ble ikke avtalt noen tiltak.
+        Det ble ikke avtalt noen konkrete tiltak i møtet.
+        Ingen konkrete tiltak ble avtalt under møtet.
+        Det var ingen tiltak.
+        Ingen spesifikke oppgaver nevnt.
+        I møtet ble det ikke tatt noen beslutninger.
+        Møtet inneholdt ingen tiltak eller beslutninger.
+        Det ble ikke avtalt noe.
+        Det vart ikkje avtalt nokon tiltak.
+        Ingen oppgåver vart fordelte i møtet.""",
+    "sv": """Inga konkreta åtgärder beslutades under mötet.
+        Det beslutades inga åtgärder.
+        Under mötet fattades inga beslut.
+        Inga uppgifter har tilldelats.
+        Inget beslutades.""",
+    "da": """Der blev ikke aftalt nogen opgaver.
+        Ingen konkrete opgaver blev aftalt på mødet.
+        På mødet blev der ikke truffet nogen beslutninger.
+        Ingen handlingspunkter blev identificeret.
+        Intet blev besluttet.""",
+    "de": """Es wurden keine konkreten Aufgaben vereinbart.
+        Keine konkreten Maßnahmen wurden im Meeting festgelegt.
+        Im Meeting wurden keine Aufgaben explizit zugewiesen.
+        Es gibt keine offenen Aufgaben.
+        Es wurden in diesem Meeting keine Entscheidungen getroffen.
+        Es wurde nichts beschlossen.""",
+}
+KEPT = """No release without a test
+    No follow-up meeting in January
+    No action until the customer has answered
+    No action items were assigned, so Kari sends a list by Friday
+    No tasks are to be closed without a test
+    No decision without Kari
+    No decision yet on the venue
+    No new tasks this week
+    No one assigned the venue: ask Ola
+    Nothing was decided about the venue
+    None of the old desks are taken along
+    There were tasks not assigned to anyone
+    The meeting was not recorded
+    The meeting identified tasks
+    Tasks were assigned
+    Not all tasks were assigned: ask Ola
+    Do not mention the decision to the team
+    Find out why no action items were recorded
+    Ingen utgivelse uten test
+    Ingen nye oppgaver til Kari før jul
+    Det ble ikke avtalt hvem som bestiller rommet
+    Det ble avtalt nye tiltak
+    Møtet ble ikke notert
+    Ikke del referatet
+    Inga nya uppgifter till Kari före jul
+    Det är inte bestämt
+    Ingen møder om fredagen
+    Der er opgaver, der ikke er fordelt
+    Keine neuen Aufgaben für Kari vor Weihnachten
+    Keine Entscheidung ohne Kari
+    Nicht alle Aufgaben wurden verteilt"""
+
+
+def each(lines):
+    return [line.strip() for line in lines.split("\n")]
+
+
+@pytest.mark.parametrize("line", [line for lines in NONE.values() for line in each(lines)])
+def test_a_sentence_that_says_there_are_none_is_no_item(line):
+    for summary in (f"## Action items\n- {line}", f"## Action items\n{line}"):
+        found = extract(summary, DAY)
+        # The empty list says so too.
+        assert found.items == [] and left_out(found) == [(0, 2)]
+    assert decisions(f"## Decisions\n- {line}") == []
+
+
+@pytest.mark.parametrize("line", each(KEPT))
+def test_a_line_that_says_more_is_kept(line):
+    (item,) = extract(f"## Action items\n- {line} - Ola - Friday", DAY).items
+    assert (item.task, item.owner, item.due_text) == (line, "Ola", "Friday")
+    assert len(extract(f"## Action items\n- {line}", DAY).items) == 1
+    assert [found.text for found in decisions(f"## Decisions\n- {line}")] == [line]
+
+
+def test_every_language_has_such_sentences():
+    assert set(NONE) == CODES and sum(bool(words.none_what) for words in LANGUAGES) == len(CODES)
+
+
+def test_a_table_and_a_section_with_tasks_leave_the_sentence_out():
+    table = "## Action items\n| Task | Owner |\n|---|---|\n| No action items were assigned | - |"
+    assert extract(table, DAY).items == []
+    found = extract("## Action items\n- Call Berg - Kari - Friday\n\nNo further tasks were identified.", DAY)
+    assert [item.task for item in found.items] == ["Call Berg"] and left_out(found) == [(0, 4)]
+
+
+def test_a_long_line_is_read_at_once():
+    assert not is_none_line("no " + "tasks, " * 20_000 + "Kari")
+    assert not is_none_line("there " + "in the meeting " * 10_000 + "no Kari")
+
+
+@pytest.mark.parametrize("change", ["none", "tick", "edit", "delete"])
+def test_an_older_meeting_loses_the_sentence_when_the_person_left_it(tmp_path, monkeypatch, change):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    sentence = "No specific action items were assigned during the meeting."
+    body = f"## Action items\n- {sentence}\n- Call Berg - Kari - Friday"
+    read_by_0_3_1(conn, meeting.id, body, (sentence, None, None, 0), ("Call Berg", "Kari", "Friday", 0))
+    first = items(conn, meeting.id)[0]
+    if change == "tick":
+        store.update_action_item(conn, meeting.id, first.id, done=True)
+    elif change == "edit":
+        store.update_action_item(conn, meeting.id, first.id, task="Ask why no tasks were assigned")
+    elif change == "delete":
+        store.delete_action_item(conn, meeting.id, first.id)
+    assert store.backfill_action_items(conn) == 1
+    left = {"tick": [sentence], "edit": ["Ask why no tasks were assigned"]}.get(change, [])
+    assert {item.task for item in items(conn, meeting.id)} == {*left, "Call Berg"}
+    assert listed(conn, meeting.id) == body.split("\n")
+    conn.close()

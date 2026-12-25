@@ -20,7 +20,7 @@ from meetingnotes.core.code_match import (
     summary_lines,
     without_note,
 )
-from meetingnotes.core.summary_words import LANGUAGES, VERSION, every, numbered, pattern
+from meetingnotes.core.summary_words import LANGUAGES, VERSION, Words, every, numbered, pattern
 
 MAX_TASK_CHARS = 500
 MAX_FIELD_CHARS = 100
@@ -107,6 +107,8 @@ _MORE_SHAPES = 3
 # week 53.
 _ANY_DAY = date(2020, 1, 6)
 _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
+# The first version of the words that knows whole sentences that say so.
+_NONE_SENTENCES = 4
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -293,7 +295,7 @@ def _section_items(
             cells = _cells(row.group(1))
             if not was_table:
                 columns, head = _columns(cells, version), raw.strip()
-            elif columns and (item := _table_item(cells, columns, day, people)):
+            elif columns and (item := _table_item(cells, columns, day, people, version)):
                 read_from = f"{label or ''}\n{head}\n{raw.strip()}"
                 items.append(replace(item, line=line.index, read_from=read_from))
             continue
@@ -308,7 +310,7 @@ def _section_items(
             text = bullet.group(1)
         else:
             text = raw.strip()
-        if is_none_line(text) or (_is_sample(text) and version >= _MORE_SHAPES):
+        if is_none_line(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
         read = _read_line(text, people, version)
         # A plain sentence such as "These were agreed:" is not an item.
@@ -514,14 +516,14 @@ def _columns(heads: list[str], version: int) -> list[str]:
 
 
 def _table_item(
-    cells: list[str], columns: list[str], day: date, people: frozenset[str]
+    cells: list[str], columns: list[str], day: date, people: frozenset[str], version: int
 ) -> ExtractedItem | None:
     if len(cells) != len(columns):
         text = " | ".join(c for c in cells if c)
         return ExtractedItem(_clip(text, MAX_TASK_CHARS), None, None, Due(None)) if text else None
     fields = {name: cell for name, cell in zip(columns, cells, strict=True) if name}
     task = fields["task"]
-    if not task or is_none_line(task):
+    if not task or is_none_line(task, version):
         return None
     owner = sure_owner(fields.get("owner", ""), people)
     due_text = _present(fields.get("due", ""))
@@ -530,9 +532,28 @@ def _table_item(
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
 
 
-def is_none_line(text: str) -> bool:
+def _none_sentence(words: Words) -> str:
+    """The pattern of a whole sentence that says there are none, in one language."""
+    start, no, no_more, nothing, what, other = (
+        "|".join(re.escape(word) for word in words.listed(field))
+        for field in ("none_start", "none_no", "none_not", "nothing", "none_what", "none_words")
+    )
+    more = f"(?:,? (?:{other}))*"
+    return (
+        f"(?:(?:{start}){more},? (?:{no}|{no_more})|{no}){more} (?:{what})(?:,? (?:{other}|{what}|{no}))*|"
+        f"(?:(?:{start}){more} )?(?:{nothing}){more}"
+    )
+
+
+_NONE_SENTENCE = re.compile("|".join(_none_sentence(words) for words in LANGUAGES if words.none_what))
+
+
+def is_none_line(text: str, version: int = VERSION) -> bool:
+    """Whether it says that there are none, as an earlier version of the words would tell."""
     simple = _simple(text)
-    return simple in MISSING or bool(_NONE_LINE.match(simple))
+    if simple in MISSING or _NONE_LINE.match(simple):
+        return True
+    return version >= _NONE_SENTENCES and bool(_NONE_SENTENCE.fullmatch(simple))
 
 
 @dataclass(frozen=True)

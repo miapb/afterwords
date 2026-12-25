@@ -1,0 +1,1 @@
+A sentence such as "No action items were assigned during the meeting" is no longer shown as an action item, and one about decisions no longer as a decision. In meetings you already have, it goes away after the update, unless you ticked or changed it.

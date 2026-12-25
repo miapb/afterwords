@@ -2550,10 +2550,10 @@ def reread_action_items(
     conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
 ) -> bool:
     """Go through a summary that was read by an earlier version of the app once more: take the items it did
-    not find, and the owners and deadlines it could not keep. An item that it did find and that is gone was
-    deleted by the person, so it stays away; nothing they wrote, changed or ticked is touched. False when it
-    is done already, when a newer summary was read meanwhile, or when it can't be told which of two items the
-    person deleted."""
+    not find, and the owners and deadlines it could not keep, and take away what it made of a sentence that
+    says there are none. An item that it did find and that is gone was deleted by the person, so it stays
+    away; nothing they wrote, changed or ticked is touched. False when it is done already, when a newer
+    summary was read meanwhile, or when it can't be told which of two items the person deleted."""
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
     people = _line_starts(conn)
     now = now_iso()
@@ -2581,11 +2581,15 @@ def reread_action_items(
         for item in action_items.extract(body_markdown, day, version=run["words"]).items:
             earlier.setdefault(key_of(item.task), []).append(item)
         updates: list[tuple[sqlite3.Row, action_items.ExtractedItem]] = []
+        # Made of a sentence that says there are none.
+        gone: list[sqlite3.Row] = []
         for key, found in earlier.items():
             pairs = _rows_of_lines(stored.pop(key, []), found, now_read)
             if pairs is None:
                 return False
             updates += [(row, now_read[line]) for row, line in pairs if line in now_read]
+            if action_items.is_none_line(found[0].task):
+                gone += [row for row, line in pairs if line not in now_read]
         # The same task on a line that was read and on one that was not is one task, and so is one that the
         # person typed in.
         before = {item.line for found in earlier.values() for item in found}
@@ -2602,6 +2606,9 @@ def reread_action_items(
             position += 1
         for row, item in updates:
             _update_found(conn, row, summary_id, item, people, now, is_same_line=True)
+        for row in gone:
+            if not row["done"] and not row["edited"]:
+                conn.execute("DELETE FROM action_items WHERE id = ?", (row["id"],))
         conn.execute(
             "UPDATE action_item_runs SET words = ?, listed_lines = ? WHERE meeting_id = ?",
             (summary_words.VERSION, json.dumps(_listed_sections(conn, meeting_id, read, names)), meeting_id),

@@ -39,6 +39,15 @@ class Words:
     # "No action items were agreed": the first word, and those that may follow it.
     none: str = ""
     none_rest: str = ""
+    # The same as a whole sentence, "In this meeting there were no specific tasks or decisions": what it can
+    # start with before "no", "no" itself, and "not", which needs such a start. "None were agreed" needs no
+    # more. Then what there is none of, and all other words that the sentence may have.
+    none_start: str = ""
+    none_no: str = ""
+    none_not: str = ""
+    nothing: str = ""
+    none_what: str = ""
+    none_words: str = ""
     # What a task can have or not and still be the same: "the" and "a". Not what can be more than that, such
     # as German "des" and "dem", which also say whose it is or who gets it.
     articles: str = ""
@@ -510,7 +519,121 @@ LATER_WORDS = Words(
     owner_label="owners | eiere | ansvariga | ansvarlige | verantwortliche personen",
 )
 
-LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS)
+
+# A whole sentence that says there are none, language by language. It has only these words, since one more can
+# make it a task or a rule: "No release without a test", "No tasks were assigned, so Kari sends a list".
+NONE_SENTENCES = (
+    Words(
+        version=4,
+        none_start="""there | the meeting | this meeting | the call | the discussion | the transcript |
+            the conversation | in the meeting | in this meeting | during the meeting | during this meeting""",
+        none_no="no",
+        none_not="not",
+        nothing="none | nothing",
+        none_what="""action item | action items | action point | action points | actions | task | tasks |
+            to-do | to-dos | todos | follow-up | follow-ups | follow ups | next step | next steps |
+            decision | decisions""",
+        none_words="""specific | concrete | clear | explicit | formal | firm | definite | particular | open |
+            new | further | additional | other | any | or | and | and/or | was | were | is | are | has |
+            have | had | been | did | does | include | included | includes | contain | contained | contains |
+            mention | identify | explicitly | clearly | specifically | formally | directly | agreed |
+            agreed on | agreed upon | assigned | mentioned | identified | recorded | made | taken | reached |
+            decided | discussed | stated | given | set | noted | listed | defined | specified | found |
+            raised | captured | documented | planned | outlined | determined | provided | in the meeting |
+            in this meeting | during the meeting | during this meeting | at the meeting | in this session |
+            during this session | from the meeting | from this meeting | for this meeting |
+            in the transcript | in this transcript | in the provided transcript | from the transcript |
+            in the discussion | during the discussion | in the call | during the call | in the conversation |
+            during the conversation | yet | so far | to anyone""",
+    ),
+    Words(
+        # Bokmål and Nynorsk.
+        version=4,
+        none_start="""det | møtet | samtalen | samtala | transkripsjonen | diskusjonen | i møtet | på møtet |
+            under møtet | i dette møtet | i samtalen | i samtala | under samtalen""",
+        none_no="ingen | inga",
+        none_not="ikke | ikkje",
+        nothing="ingenting | intet",
+        none_what="""tiltak | oppgave | oppgaver | oppgåve | oppgåver | aksjonspunkt | aksjonspunkter |
+            handlingspunkt | handlingspunkter | oppfølgingspunkt | oppfølgingspunkter | gjøremål | gjeremål |
+            aksjoner | beslutning | beslutninger | avgjerd | avgjerder | vedtak | neste skritt | noe |
+            noko""",
+        none_words="""konkrete | spesifikke | klare | tydelige | tydelege | eksplisitte | formelle |
+            bestemte | nye | flere | fleire | andre | ytterligere | noen | nokon | nokre | eller | og | ble |
+            blei | vart | var | er | har | hadde | blitt | vorte | vorten | finnes | finst | fantes |
+            foreligger | inneholder | inneholdt | inneheld | nevner | eksplisitt | uttrykkelig | tydelig |
+            tydeleg | konkret | spesifikt | formelt | direkte | det | avtalt | avtalte | nevnt | nevnte |
+            nemnt | nemnde | tildelt | tildelte | fordelt | fordelte | tatt | teke | tekne | fattet | fatta |
+            gjort | truffet | besluttet | bestemt | vedtatt | vedtatte | identifisert | identifiserte |
+            registrert | registrerte | notert | noterte | definert | definerte | diskutert | diskuterte |
+            angitt | oppgitt | omtalt | planlagt | dokumentert | fastsatt | satt | i møtet | på møtet |
+            under møtet | i dette møtet | fra møtet | frå møtet | i samtalen | i samtala | under samtalen |
+            i transkripsjonen | i diskusjonen | ennå | enno | enda | foreløpig | så langt | til noen""",
+    ),
+    Words(
+        version=4,
+        none_start="""det | mötet | samtalet | transkriptionen | diskussionen | under mötet | i mötet |
+            på mötet | vid mötet | under samtalet | i samtalet""",
+        none_no="inga | inget | ingen",
+        none_not="inte",
+        nothing="ingenting | inget",
+        none_what="""åtgärd | åtgärder | åtgärdspunkter | uppgift | uppgifter | handlingspunkter |
+            aktionspunkter | nästa steg | beslut | något""",
+        none_words="""konkreta | specifika | tydliga | uttryckliga | formella | bestämda | nya | fler |
+            andra | ytterligare | några | eller | och | har | hade | blev | blivit | är | var | fanns |
+            finns | det | innehöll | innehåller | uttryckligen | tydligt | specifikt | formellt | direkt |
+            beslutades | beslutats | beslutade | bestämdes | bestämts | avtalades | avtalats | avtalade |
+            överenskoms | tilldelades | tilldelats | tilldelade | nämndes | nämnts | nämnda | fattades |
+            fattats | fattade | togs | tagits | tagna | identifierades | identifierats | identifierade |
+            noterades | noterats | noterade | diskuterades | diskuterats | planerades | planerats |
+            dokumenterades | angavs | angetts | under mötet | i mötet | på mötet | vid mötet | från mötet |
+            under samtalet | i samtalet | i transkriptionen | i diskussionen | ännu | än | hittills""",
+    ),
+    Words(
+        version=4,
+        none_start="""der | mødet | samtalen | transskriptionen | diskussionen | på mødet | i mødet |
+            under mødet | på dette møde | i samtalen | under samtalen""",
+        none_no="ingen",
+        none_not="ikke",
+        nothing="intet | ingenting",
+        none_what="""handlingspunkt | handlingspunkter | handlinger | opgave | opgaver | aktionspunkter |
+            tiltag | næste skridt | beslutning | beslutninger | noget""",
+        none_words="""konkrete | specifikke | klare | tydelige | eksplicitte | formelle | bestemte | nye |
+            flere | andre | yderligere | nogen | nogle | eller | og | blev | var | er | har | havde |
+            blevet | været | findes | fandtes | indeholdt | indeholder | der | eksplicit | udtrykkeligt |
+            tydeligt | konkret | specifikt | formelt | direkte | aftalt | nævnt | tildelt | uddelt |
+            fordelt | truffet | taget | besluttet | bestemt | identificeret | registreret | noteret |
+            defineret | diskuteret | planlagt | dokumenteret | angivet | på mødet | i mødet | under mødet |
+            på dette møde | fra mødet | i samtalen | under samtalen | i transskriptionen | i diskussionen |
+            endnu | indtil videre | til nogen""",
+    ),
+    Words(
+        version=4,
+        none_start="""es | das meeting | das gespräch | die besprechung | die sitzung | das transkript |
+            im meeting | in diesem meeting | während des meetings | in der besprechung |
+            in dieser besprechung | während der besprechung | in der sitzung | im gespräch | im transkript |
+            bisher | bislang""",
+        none_no="keine | keinen",
+        none_not="nicht",
+        nothing="nichts",
+        none_what="""aufgabe | aufgaben | maßnahme | maßnahmen | massnahmen | aktionspunkte |
+            handlungspunkte | aktionen | to-dos | nächste schritte | nächsten schritte | entscheidung |
+            entscheidungen | beschlüsse""",
+        none_words="""konkrete | konkreten | spezifische | spezifischen | klare | klaren | eindeutige |
+            eindeutigen | explizite | expliziten | formelle | formellen | bestimmte | bestimmten | offene |
+            offenen | neue | neuen | weitere | weiteren | andere | anderen | oder | und | wurde | wurden |
+            worden | gab | gibt | sind | hat | hatte | enthält | enthielt | es | explizit | ausdrücklich |
+            konkret | klar | eindeutig | formell | direkt | vereinbart | festgelegt | getroffen | gefasst |
+            zugewiesen | vergeben | verteilt | zugeteilt | genannt | erwähnt | identifiziert | besprochen |
+            definiert | beschlossen | entschieden | festgehalten | notiert | abgeleitet | geplant |
+            dokumentiert | erfasst | im meeting | in diesem meeting | während des meetings |
+            aus dem meeting | in der besprechung | in dieser besprechung | während der besprechung |
+            aus der besprechung | in der sitzung | während der sitzung | im gespräch |
+            während des gesprächs | im transkript | bisher | bislang | noch""",
+    ),
+)
+
+LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS, *NONE_SENTENCES)
 CODES = frozenset({"en", "no", "sv", "da", "de"})
 VERSION = max(words.version for words in LANGUAGES)
 

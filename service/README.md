@@ -672,7 +672,9 @@ the name). All words that action items and decisions are recognised by are in
 `core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
 language is. Each bullet, numbered line or table row with a task column is one item; a line such as
 `None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
-out.
+out. A whole sentence such as `No action items were assigned during the meeting` means it too, but
+only with the words that `NONE_SENTENCES` has for it. One other word makes it an item, as in `No
+release without a test`. Decisions go by the same.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
@@ -743,7 +745,8 @@ summary is read once more at the next start, both as that version did and as the
 item that the earlier reading did not have is added. One that it had gets the task, owner and
 deadline that the app reads now, unless the person changed it or it would then say less than before;
 when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
-that the line itself names. Nothing is removed, and ticks stay. When several lines gave the same
+that the line itself names. An item that was made of a sentence that says there are none is removed
+when it is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same
 task and it can't be told which of them was deleted, the meeting is left as it is, and its summary
 goes on showing its own lines.
 
