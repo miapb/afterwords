@@ -53,6 +53,17 @@ public static class Desktop {
   }
   // The class of every open menu in Windows.
   public static bool MenuIsOpen(uint process) { return Find(process, "#32768", true) != IntPtr.Zero; }
+  [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+  [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint item, uint flags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuStringW(IntPtr menu, uint item, StringBuilder text, int size, uint flags);
+  public static string Look(uint process) {
+    var window = Find(process, "#32768", true); IntPtr menu;
+    if (window == IntPtr.Zero) return "closed";
+    SendNumberTimeoutW(window, 0x1E1, IntPtr.Zero, IntPtr.Zero, 0, 2000, out menu);
+    var count = GetMenuItemCount(menu); var text = new StringBuilder("items " + count);
+    for (uint i = 0; i < count; i++) { var words = new StringBuilder(100); GetMenuStringW(menu, i, words, 100, 0x400); text.Append(" [" + words + " " + GetMenuState(menu, i, 0x400).ToString("x") + "]"); }
+    return text.ToString();
+  }
   public static void TrayKey(uint process, int key) { PostMessageW(Find(process, "tray_icon_app", false), WM_KEYDOWN, (IntPtr)key, IntPtr.Zero); }
   public static string Question(uint process) {
     var box = Find(process, "#32770", true);
@@ -108,6 +119,22 @@ switch ($Do) {
     if (-not [Desktop]::MenuIsOpen($Process)) { throw "The tray menu closed by itself. Open: $([Desktop]::Describe($Process))" }
     [Desktop]::TrayKey($Process, 0x0D)
     WaitForMenu $false
+  }
+  'tray-look' {
+    [Desktop]::OpenTrayMenu($Process)
+    WaitForMenu $true
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Write-Output "  0 $([Desktop]::Look($Process))"
+    [Desktop]::TrayKey($Process, 0x26)
+    $before = ''
+    while ($clock.ElapsedMilliseconds -lt 9000) {
+      $now = [Desktop]::Look($Process)
+      if ($now -ne $before) { Write-Output "  $($clock.ElapsedMilliseconds) $now"; $before = $now }
+      Start-Sleep -Milliseconds 15
+    }
+    [Desktop]::TrayKey($Process, 0x0D)
+    WaitForMenu $false
+    Write-Output "  $($clock.ElapsedMilliseconds) Enter, and the menu is closed"
   }
   'question' { [Desktop]::Question($Process) }
   'answer' { [Desktop]::Press($Process, [int]$With) }
