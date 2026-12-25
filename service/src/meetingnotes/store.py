@@ -2482,7 +2482,8 @@ def _paired(
             # The earlier versions of the app kept no line, but one without a deadline was often all task.
             key, due_text = row["match_key"], row["due_text"]
             line = "" if due_text else key
-            due = day_of(row["due_date"], due_text)
+            # A deadline such as "next Wednesday" had no date in them.
+            due = day_of(row["due_date"] or _due_columns(due_text, day)[1], due_text)
             before.append(said(None, line, key, key, row["owner"], "", due, by_hand, **state))
     found = same_items.pairs(before, [of_item(item, item.read_from) for item in items])
     return [None if i is None else rows[i] for i in found]

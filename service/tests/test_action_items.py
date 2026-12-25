@@ -353,7 +353,7 @@ def test_due_dates_that_are_clear(text, day, approximate):
     [
         "soon", "ASAP", "3/4", "5/12", "31 February", "next month", "neste måned", "uke 60", "morning",
         "kl 12", "after lunch", "Friday 12", "Q1", "på dagen", "Friday if possible", "1.520",
-        "10.122026", "next Friday", "neste torsdag", "Next Monday (tentative)", "", None,
+        "10.122026", "next Friday", "Next Friday (tentative)", "neste fredag", "", None,
     ],
 )
 def test_due_text_without_a_clear_day_gets_no_date(text):
@@ -366,13 +366,82 @@ def test_weekdays_count_from_the_meetings_own_day():
     assert parse_due("Monday", monday).date == date(2026, 12, 7)
 
 
-def test_next_weekday_could_be_this_week_or_the_next_so_it_gets_no_date():
-    friday = date(2026, 12, 4)
-    assert parse_due("Friday", friday) == Due(date(2026, 12, 11), approximate=True)
-    for text in ("next Friday", "Next friday", "neste fredag"):
-        assert parse_due(text, friday).date is None, text
-    item = extract("## Action items\n- Do TASK-AN - me - next Friday\n", friday).items[0]
+def test_next_weekday_that_could_be_this_week_or_the_next_gets_no_date():
+    monday = date(2026, 11, 30)
+    assert parse_due("Friday", monday) == Due(date(2026, 12, 4), approximate=True)
+    for text in ("next Friday", "Next friday", "neste fredag", "neste søndag"):
+        assert parse_due(text, monday).date is None, text
+    item = extract("## Action items\n- Do TASK-AN - me - next Friday\n", monday).items[0]
     assert (item.due_text, item.due.date) == ("next Friday", None)
+
+
+@pytest.mark.parametrize("said, text, found", [
+    # The coming one is in the week after too.
+    (date(2026, 12, 3), "next Wednesday", date(2026, 12, 9)),
+    (date(2026, 12, 3), "neste torsdag", date(2026, 12, 10)),
+    (date(2026, 12, 3), "Next Monday (tentative)", date(2026, 12, 7)),
+    (date(2026, 12, 4), "next Friday", date(2026, 12, 11)),
+    (date(2026, 12, 6), "nächsten Montag", date(2026, 12, 7)),
+    (date(2026, 12, 31), "nästa måndag", date(2027, 1, 4)),
+])
+def test_next_weekday_in_the_week_after_is_that_day(said, text, found):
+    assert parse_due(text, said) == Due(found, approximate=True)
+
+
+MORE_WORDS = {
+    date(2026, 12, 7): """mandag neste uke | Monday, next week | next week on Monday |
+        måndag nästa vecka""",
+    date(2026, 12, 8): """next week, Monday or Tuesday | neste uke, mandag eller tirsdag |
+        Tuesday or Monday next week | nächste Woche Dienstag |
+        mandag eller tirsdag i næste uge""",
+    date(2026, 12, 17): """the afternoon of 2026-12-17 | in the morning of 17 December |
+        kvelden 17. desember | på eftermiddagen den 17 december |
+        am Nachmittag des 17. Dezember | on the evening of December 17th""",
+    date(2026, 12, 31): """før månedsskiftet | innan månadsskiftet | before the month is over |
+        før måneden er omme | bis zum Monatswechsel |
+        bevor der Monat zu Ende ist""",
+    date(2027, 1, 31): "last week of January | siste uka i januar | before January is over",
+    date(2027, 2, 28): """før februar er ute | before February is over | innan februari är slut |
+        før februar er omme | bevor der Februar vorbei ist""",
+    date(2027, 3, 31): """last week of March | the last week in March | i siste uke av mars |
+        siste veka i mars | sista veckan i mars | den sidste uge i marts |
+        in der letzten Woche des März""",
+    date(2027, 4, 17): """two weeks before 1 May | to uker før 1. mai |
+        två veckor före den 1 maj | 2 uger inden den 1. maj |
+        zwei Wochen vor dem 1. Mai | 14 days before 1 May""",
+    date(2027, 5, 15): """first half of May | in the first half of May | første halvdel av mai |
+        första hälften av maj | i første halvdel af maj |
+        in der ersten Hälfte des Mai""",
+}
+
+
+@pytest.mark.parametrize(
+    "text, found", [(text.strip(), day) for day, texts in MORE_WORDS.items() for text in texts.split("|")]
+)
+def test_due_dates_in_more_words(text, found):
+    assert parse_due(text, DAY) == Due(found, approximate=True)
+    # The person sees the words, not a day that nobody said.
+    (item,) = extract(f"## Action items\n- Do TASK-AN - me - {text}", DAY).items
+    assert (item.task, item.owner, item.due_text, item.due.date) == ("Do TASK-AN", "me", text, found)
+
+
+@pytest.mark.parametrize("text", [
+    "after February is over", "etter månedsskiftet", "kvelden før 17. desember",
+    "the evening before 17 December", "two weeks after 1 May", "two weeks before the race",
+    "Monday or Tuesday", "last week", "in March",
+    # Before the meeting.
+    "a week before 5 December",
+])
+def test_due_dates_in_more_words_that_say_no_day_get_none(text):
+    assert parse_due(text, DAY) == Due(None)
+
+
+def test_more_words_for_a_day_do_not_change_what_a_line_is_taken_for():
+    # As before: the last part may be more about the task.
+    for text in ("next Wednesday", "last week of March", "two weeks before 1 May"):
+        for version in (3, 4):
+            (item,) = extract(f"## Action items\n- Kari sends TASK-AZ - {text}", DAY, version=version).items
+            assert item.due_text is None, (text, version)
 
 
 def test_match_key_ignores_case_marks_and_spacing():

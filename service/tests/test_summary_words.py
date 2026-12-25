@@ -456,6 +456,40 @@ def read_by_0_3_1(conn, meeting_id, body, *rows):
     return summary
 
 
+def test_an_older_meeting_gets_the_date_of_a_deadline_in_more_words(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    started = "2026-12-03T12:00:00+00:00"
+    meeting = store.create_notes_meeting(
+        conn, title="Sync", space="work", engine="claude_api", started_at=started
+    )
+    body = "## Action items\n- Send TASK-A - Kari - next Wednesday\n- Book TASK-B - Ola - last week of March"
+    rows = ("Send TASK-A", "Kari", "next Wednesday", 1), ("Book TASK-B", "Ola", "last week of March", 0)
+    read_by_0_3_1(conn, meeting.id, body, *rows)
+    # The person's own words, which are left alone.
+    conn.execute("UPDATE action_items SET edited = 1, owner = 'Per' WHERE task = 'Book TASK-B'")
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.task, i.owner, i.due_text, i.due_date, i.done) for i in items(conn, meeting.id)} == {
+        ("Send TASK-A", "Kari", "next Wednesday", "2026-12-09", True),
+        ("Book TASK-B", "Per", "last week of March", None, False),
+    }
+    conn.close()
+
+
+def test_a_tick_finds_its_deadline_in_more_words_after_a_redo(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    started = "2026-12-03T12:00:00+00:00"
+    meeting = store.create_notes_meeting(
+        conn, title="Sync", space="work", engine="claude_api", started_at=started
+    )
+    read_by_0_3_1(conn, meeting.id, "## Action items", ("Send TASK-A", "Kari", "next Wednesday", 1))
+    body = "## Action items\n- Send TASK-A - Kari - Friday\n- Send TASK-A - Kari - next Wednesday"
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+    assert {(i.due_text, i.done) for i in items(conn, meeting.id)} == {
+        ("Friday", False), ("next Wednesday", True)
+    }
+    conn.close()
+
+
 def test_an_older_meeting_with_a_named_speaker_and_an_item_typed_in(tmp_path, monkeypatch, caplog):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
     meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")

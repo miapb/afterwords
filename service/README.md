@@ -707,11 +707,15 @@ month in any of the languages (a day already a month past at the meeting is next
 `today`, `tonight` or `i morgen`. A note in brackets or a time of day is left aside (`Friday
 (tentative)` and `Friday at 12` are Friday). The interface shows the words themselves when the date
 is worked out from them, or is not all that was said. A weekday is the first one after the meeting's
-day; `next Friday` or `neste fredag` could mean either Friday, so it gets no date. `next week` is
-the Friday of the week after, `this week` that week's Friday, `week 2` the Friday of that week, `end
-of month` and `end of January` the last day, `before Christmas` 23 December and `in 3 days` just
-that; these are marked `due_approximate`. A slashed date that could be read two ways, or any other
-text such as `next month`, gets no date.
+day; `next Friday` or `neste fredag` could mean either Friday when there is one left this week, so
+it gets a date only when the first one is in the week after. `next week` is the Friday of the week
+after, `this week` that week's Friday, `week 2` the Friday of that week, `end of month` and `end of
+January` the last day, `before Christmas` 23 December and `in 3 days` just that; these are marked
+`due_approximate`. So are deadlines in more words: `last week of March` and `before March is over`
+(the last day), `first half of May` (the 15th), `next week, Monday or Tuesday` (the later one), `the
+afternoon of 17 December` and `two weeks before 1 May`. Those only give an item its date, and never
+decide which part of a line is the deadline. A slashed date that could be read two ways, or any
+other text such as `next month`, gets no date.
 
 When a summary is redone, its items are matched to the stored ones (`core/same_items.py`): first
 those from the very same line under the same label, and then those with the same task text (case,

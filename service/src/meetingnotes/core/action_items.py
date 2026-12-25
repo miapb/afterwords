@@ -540,7 +540,7 @@ def _label_owner(label: str, people: frozenset[str]) -> str | None:
         return None
     if simple in MISSING or _NOT_AN_OWNER.search(label):
         return None
-    if parse_due(label, _ANY_DAY).date is not None or _WEEKDAY_ONLY.match(simple):
+    if _clear_due(label, _ANY_DAY).date is not None or _WEEKDAY_ONLY.match(simple):
         return None
     return sure_owner(label, people)
 
@@ -784,7 +784,7 @@ def _runs_forward(first: str, last: str) -> bool:
     span."""
     if re.fullmatch(r"\d{1,2}\.\d{1,2}", first) and re.search(r"[^\W\d_]", last):
         return False
-    start, end = (parse_due(day, _ANY_DAY).date for day in (first, last))
+    start, end = (_clear_due(day, _ANY_DAY).date for day in (first, last))
     if not start or not end:
         return True
     if _HAS_YEAR.search(first) and _HAS_YEAR.search(last):
@@ -839,7 +839,7 @@ def _is_clear_day(value: str) -> bool:
     # The end of "(Monday - Friday)" is not one either.
     whole = value.count("(") == value.count(")") and len(value.split()) <= MAX_DUE_WORDS
     bare = _simple(without_note(value) or value)
-    return whole and parse_due(value, _ANY_DAY).date is not None and not _MAYBE_A_DAY.match(bare)
+    return whole and _clear_due(value, _ANY_DAY).date is not None and not _MAYBE_A_DAY.match(bare)
 
 
 def _is_day_span(value: str) -> bool:
@@ -1018,6 +1018,26 @@ _TIME = re.compile(rf",?\s+(?:{pattern('time_pattern')})$")
 _NEXT_WEEK = re.compile(rf"^(?:{pattern('next_week_pattern')})$")
 _THIS_WEEK = re.compile(rf"^(?:{pattern('this_week_pattern')})$")
 _END_OF_MONTH = re.compile(rf"^(?:{pattern('end_of_month_pattern')})$")
+# Deadlines in more words, for _worded_due.
+_WEEKDAYS_OR = rf"({_WEEKDAY})(?:\s+(?:{pattern('or_pattern')})\s+({_WEEKDAY}))?"
+_DAY_OF_NEXT_WEEK = re.compile(
+    rf"^(?:(?:{pattern('next_week_pattern')}),?\s+(?:(?:{_any('by')})\s+)?{_WEEKDAYS_OR}"
+    rf"|{_WEEKDAYS_OR},?\s+(?:{pattern('next_week_pattern')}))$"
+)
+# "In the first half of May"; what else goes before a day is gone by then.
+_IN = r"(?:(?:in|at|i|ved)\s+)?(?:(?:the|den)\s+)?"
+_FIRST_HALF = re.compile(rf"^{_IN}(?:{pattern('first_half_pattern')})\s+({_MONTH})$")
+_LAST_WEEK = re.compile(rf"^{_IN}(?:{pattern('last_week_pattern')})\s+({_MONTH})$")
+_MONTH_IS_OVER = re.compile(rf"^(?:bevor\s+(?:der\s+)?)?({_MONTH})\s+(?:{pattern('is_over_pattern')})$")
+_THIS_MONTH_IS_OVER = re.compile(rf"^(?:bevor\s+)?(?:{pattern('month_is_over_pattern')})$")
+# Not "the evening before 17 December".
+_PART_OF_DAY = re.compile(
+    rf"^{_IN}(?:{pattern('part_of_day_pattern')})\s+(?:den\s+)?((?:\d|{_MONTH}|{_WEEKDAY}).*)$"
+)
+_EARLIER = re.compile(
+    rf"^(\d{{1,2}}|{'|'.join(_NUMBERS)})\s+({_any('day_unit')}|{_any('week_unit')})\s+"
+    rf"(?:{pattern('earlier_pattern')})\s+(.+)$"
+)
 _WHOLE_DAYS = {
     word: days
     for days, field in enumerate(("today", "tomorrow", "day_after_tomorrow"))
@@ -1029,6 +1049,43 @@ _RELATIVE_DAYS = _WHOLE_DAYS | dict.fromkeys(every("part_of_today"), 0)
 def parse_due(text: str | None, day: date) -> Due:
     """The date a deadline names, when that is clear. Weekdays and weeks are counted from the meeting's
     day and marked approximate; anything else, such as "soon" or 3/4, gets no date."""
+    due = _clear_due(text, day)
+    if due.date or not text:
+        return due
+    found = _worded_due(text, day)
+    return Due(found, approximate=found is not None)
+
+
+def _worded_due(text: str, day: date) -> date | None:
+    """The date of a deadline in more words, such as "the first half of May". They don't help to tell which
+    part of a line is the deadline, so that lines are taken apart as before."""
+    value = _simple(without_note(text) or text)
+    while (stripped := _PREFIX.sub("", value)) != value:
+        value = stripped
+    if _NEXT_WEEKDAY.match(value) and (match := _WEEKDAY_ONLY.match(value)):
+        coming = _coming(match[1], day)
+        # On a Thursday, "next Wednesday" is the coming one, which is in the week after too. "Next Friday"
+        # could be tomorrow or that of the week after, so it gets no date.
+        return coming if coming.isocalendar()[:2] != day.isocalendar()[:2] else None
+    if match := _DAY_OF_NEXT_WEEK.match(value):
+        # The last of "Monday or Tuesday".
+        last = max(_WEEKDAYS[name] for name in match.groups() if name)
+        return day + timedelta(days=7 - day.weekday() + last)
+    if match := _FIRST_HALF.match(value):
+        return _soonest(day, lambda year: date(year, _MONTHS[match[1]], 15))
+    if match := _LAST_WEEK.match(value) or _MONTH_IS_OVER.match(value):
+        return _end_of(match[1], day)
+    if _THIS_MONTH_IS_OVER.match(value):
+        return day.replace(day=monthrange(day.year, day.month)[1])
+    if match := _PART_OF_DAY.match(value):
+        return _clear_due(match[1], day).date
+    if (match := _EARLIER.match(value)) and (then := _clear_due(match[3], day).date):
+        found = then - _span_of(match[1], match[2])
+        return found if found >= day else None
+    return None
+
+
+def _clear_due(text: str | None, day: date) -> Due:
     if not text:
         return Due(None)
     # "Friday (tentative)" is Friday.
@@ -1061,8 +1118,7 @@ def parse_due(text: str | None, day: date) -> Due:
         if _NEXT_WEEKDAY.match(value):
             # The coming one or the one in the week after: either could be meant.
             return Due(None)
-        ahead = (_WEEKDAYS[match[1]] - day.weekday() - 1) % 7 + 1
-        return Due(day + timedelta(days=ahead), approximate=True)
+        return Due(_coming(match[1], day), approximate=True)
     if _NEXT_WEEK.match(value) or _NEXT_WEEK.match(whole):
         return Due(day + timedelta(days=7 - day.weekday() + 4), approximate=True)
     if _THIS_WEEK.match(value):
@@ -1071,23 +1127,34 @@ def parse_due(text: str | None, day: date) -> Due:
         return Due(day.replace(day=monthrange(day.year, day.month)[1]), approximate=True)
     # Also as it was written: "inden for to uger" starts with a word that goes before a day too.
     if match := _IN_SPAN.match(value) or _IN_SPAN.match(whole):
-        count = int(match[1]) if match[1].isdigit() else _NUMBERS[match[1]]
-        unit = 7 if match[2] in _WEEK_UNITS else 1
-        return Due(day + timedelta(days=count * unit), approximate=True)
+        return Due(day + _span_of(match[1], match[2]), approximate=True)
     if match := _WEEK_NUMBER.match(value):
         friday = _soonest(day, lambda year: _friday(year, int(match[1])))
         return Due(friday, approximate=friday is not None)
     if match := _END_OF.match(value):
-        month = _MONTHS[match[1]]
-        last = _soonest(day, lambda year: date(year, month, monthrange(year, month)[1]))
-        return Due(last, approximate=True)
+        return Due(_end_of(match[1], day), approximate=True)
     if _BEFORE_CHRISTMAS.match(whole):
         return Due(_soonest(day, lambda year: date(year, 12, 23), past_days=0), approximate=True)
     # "Monday morning" and "10 January at 12" are more than the day alone.
     if (without_time := _TIME.sub("", value)) != value:
-        due = parse_due(without_time, day)
+        due = _clear_due(without_time, day)
         return replace(due, approximate=due.date is not None)
     return Due(None)
+
+
+def _coming(weekday: str, day: date) -> date:
+    """The first such day after this one."""
+    return day + timedelta(days=(_WEEKDAYS[weekday] - day.weekday() - 1) % 7 + 1)
+
+
+def _span_of(count: str, unit: str) -> timedelta:
+    number = int(count) if count.isdigit() else _NUMBERS[count]
+    return timedelta(days=number * (7 if unit in _WEEK_UNITS else 1))
+
+
+def _end_of(name: str, day: date) -> date | None:
+    month = _MONTHS[name]
+    return _soonest(day, lambda year: date(year, month, monthrange(year, month)[1]))
 
 
 def _friday(year: int, week: int) -> date | None:

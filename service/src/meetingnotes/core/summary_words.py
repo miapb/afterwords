@@ -89,6 +89,17 @@ class Words:
     # Before the name of a month: "end of January".
     end_of_pattern: str = ""
     before_christmas_pattern: str = ""
+    # These only give a deadline its date, and never say which part of a line is the deadline. So they are no
+    # new version. Before and after the name of a month: "the first half of May", "the last week of March" and
+    # "before February is over", and the same of this month.
+    first_half_pattern: str = ""
+    last_week_pattern: str = ""
+    is_over_pattern: str = ""
+    month_is_over_pattern: str = ""
+    # "the afternoon of 17 December", "two weeks before 1 May", and "Monday or Tuesday".
+    part_of_day_pattern: str = ""
+    earlier_pattern: str = ""
+    or_pattern: str = ""
     # What starts with a capital letter after a number that is not its place in a list: "2. Quartal".
     period_pattern: str = ""
 
@@ -159,6 +170,13 @@ ENGLISH = Words(
     end_of_month_pattern=r"(?:the\s+)?end of (?:the |this )?month",
     end_of_pattern=r"(?:at )?(?:the )?end of",
     before_christmas_pattern="(?:before|by) (?:christmas|xmas)",
+    first_half_pattern="first half of",
+    last_week_pattern="last week (?:of|in)",
+    is_over_pattern="is over|is out|ends",
+    month_is_over_pattern="(?:the )?month (?:is over|is out|ends)",
+    part_of_day_pattern="(?:morning|afternoon|evening) of",
+    earlier_pattern="before|ahead of",
+    or_pattern="or",
 )
 
 NORWEGIAN = Words(
@@ -225,6 +243,13 @@ NORWEGIAN = Words(
     end_of_month_pattern=r"slutten av (?:måneden|denne måneden)|månedsslutt|utgangen av måneden",
     end_of_pattern="(?:i |ved )?(?:slutten|utgangen) av",
     before_christmas_pattern="(?:før|innen) jul(?:en|a)?",
+    first_half_pattern="første halvdel av",
+    last_week_pattern="siste (?:uke|uka|uken) (?:i|av)",
+    is_over_pattern="er (?:ute|over|omme|slutt)",
+    month_is_over_pattern="månedsskiftet|måneden er (?:ute|over|omme|slutt)",
+    part_of_day_pattern="morgenen|formiddagen|ettermiddagen|kvelden",
+    earlier_pattern="før",
+    or_pattern="eller",
 )
 
 # Only what differs from NORWEGIAN, which has the rest. Its "anna" (other) and "helga" (the weekend) are left
@@ -271,6 +296,11 @@ NYNORSK = Words(
     this_week_pattern="i helga",
     end_of_month_pattern="slutten av (?:månaden|denne månaden)|månadsslutt|utgangen av månaden",
     before_christmas_pattern="innan jul(?:a)?",
+    first_half_pattern="fyrste halvdel av",
+    last_week_pattern="siste (?:veke|veka) (?:i|av)",
+    month_is_over_pattern="månadsskiftet|månaden er (?:ute|over|omme|slutt)",
+    part_of_day_pattern="morgonen|føremiddagen",
+    earlier_pattern="innan",
 )
 
 SWEDISH = Words(
@@ -349,6 +379,13 @@ SWEDISH = Words(
     end_of_month_pattern=r"(?:i\s+)?slutet (?:av|på) (?:månaden|denna månad)|månadens slut",
     end_of_pattern="(?:i )?slutet (?:av|på)",
     before_christmas_pattern="(?:före|innan) jul(?:en)?",
+    first_half_pattern="första (?:halvan|hälften) av",
+    last_week_pattern="sista veckan (?:i|av)",
+    is_over_pattern="är (?:slut|över)",
+    month_is_over_pattern="månadsskiftet|månaden är (?:slut|över)",
+    part_of_day_pattern="morgonen|förmiddagen|eftermiddagen|kvällen",
+    earlier_pattern="före|innan",
+    or_pattern="eller",
 )
 
 DANISH = Words(
@@ -422,6 +459,13 @@ DANISH = Words(
     end_of_month_pattern=r"(?:i\s+)?(?:slutningen|udgangen) af (?:måneden|denne måned)|månedens udgang",
     end_of_pattern="(?:i |ved )?(?:slutningen|udgangen) af",
     before_christmas_pattern="(?:før|inden) jul(?:en)?",
+    first_half_pattern="første halvdel af",
+    last_week_pattern="sidste uge (?:i|af)",
+    is_over_pattern="er (?:omme|slut|ovre|forbi)",
+    month_is_over_pattern="månedsskiftet|måneden er (?:omme|slut|ovre|forbi)",
+    part_of_day_pattern="morgenen|formiddagen|eftermiddagen|aftenen",
+    earlier_pattern="før|inden",
+    or_pattern="eller",
 )
 
 GERMAN = Words(
@@ -499,6 +543,13 @@ GERMAN = Words(
     end_of_month_pattern=r"ende (?:des|dieses|diesen) monats|monatsende",
     end_of_pattern="ende(?: des)?",
     before_christmas_pattern="(?:vor|bis) weihnachten",
+    first_half_pattern="(?:der )?ersten? hälfte(?: des| vom| von)?",
+    last_week_pattern="(?:der )?letzten? woche (?:im|des)",
+    is_over_pattern="(?:vorbei|vorüber|zu ende) ist",
+    month_is_over_pattern="monatswechsel|(?:der )?monat (?:vorbei|vorüber|zu ende) ist",
+    part_of_day_pattern="(?:morgen|vormittag|nachmittag|abend) (?:des|vom)",
+    earlier_pattern="vor",
+    or_pattern="oder",
     period_pattern="Quartal|Halbjahr|Woche|Monat",
 )
 
