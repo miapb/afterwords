@@ -321,9 +321,11 @@ def meeting(conn, started_at="2026-12-03T12:00:00+00:00", space="work", title="S
     )
 
 
-def summary(conn, meeting_id, *lines, heading="## Action items"):
+def summary(conn, meeting_id, *lines, heading="## Action items", engine="e"):
     body = "## Summary\nText.\n\n" + heading + "\n" + "\n".join(f"- {line}" for line in lines) + "\n"
-    return store.add_summary(conn, meeting_id, engine="e", model="m", template_id=None, body_markdown=body)
+    return store.add_summary(
+        conn, meeting_id, engine=engine, model="m", template_id=None, body_markdown=body
+    )
 
 
 def items(conn, meeting_id):
@@ -397,6 +399,159 @@ def test_the_same_task_twice_is_two_items_matched_in_order(conn):
     (kept,) = [i for i in items(conn, m.id) if i.in_summary]
     assert kept.id == first.id
     assert store.get_action_item(conn, m.id, second.id).done
+
+
+def ticks_after(conn, before, after, ticked=0):
+    """The lines of the new summary with a tick, when one of the first summary's lines was ticked."""
+    m = meeting(conn)
+    summary(conn, m.id, *before)
+    (item,) = [i for i in items(conn, m.id) if i.position == ticked]
+    store.update_action_item(conn, m.id, item.id, done=True)
+    summary(conn, m.id, *after)
+    now = sorted(items(conn, m.id), key=lambda i: i.position)
+    assert [i.position for i in now] == list(range(len(now)))
+    assert sum(i.done for i in now) == 1, "the task that was ticked is still in the list, once"
+    assert len([i for i in now if i.in_summary]) == len(after)
+    return [after[i.position] for i in now if i.done and i.in_summary]
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("Send the report - Kari - Friday", "Send report - Kari - Friday"),
+        ("Book a room for the workshop - Kari - Friday", "Book the room for a workshop - Kari - Friday"),
+        ("Sende den nye planen - Kari - fredag", "Sende en nye planen - Kari - fredag"),
+        ("Skicka den nya planen - Kari - fredag", "Skicka en nya planen - Kari - fredag"),
+        ("Bestille et rum - Kari - fredag", "Bestille rum - Kari - fredag"),
+        ("Bericht an die Kunden schicken - Kari - Freitag", "Bericht an Kunden schicken - Kari - Freitag"),
+        # What is not known on one side is no other owner or day.
+        ("Send the report - Kari - not stated", "Send report - Kari - Friday"),
+        ("Send the report - not stated - Friday", "Send report - Kari - Friday"),
+        # The same words: the engine corrected the day, or found the owner.
+        ("Send the report - Kari - Friday", "Send the report - Kari - Monday"),
+        ("Send the report - Kari - Friday", "Send the report - not stated - Friday"),
+    ],
+)
+def test_a_tick_stays_when_the_new_summary_says_the_same_with_small_differences(conn, before, after):
+    others = ("Call the supplier - Ola - Monday", "Water the plants - me - Friday")
+    assert ticks_after(conn, (before, *others), (*others, after)) == [after]
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # Someone else's, or for another day.
+        (["Fill in the form - Kari - Friday"], ["Fill in the form - Ola - Friday"]),
+        (["Fill in the form - Kari - Friday"], ["Fill in a form - Ola - Friday"]),
+        (["Send the report - Kari - Friday"], ["Send a report - Kari - Monday"]),
+        # Several with the same words, and the ticked one is not there or could be two.
+        (["Fill in the form - Kari - Friday", "Fill in the form - Ola - Friday"],
+         ["Fill in the form - Ola - Friday"]),
+        (["Send the report - Kari - 2026-12-18", "Send the report - Kari - 2027-01-08"],
+         ["Send the report - Kari - 2027-01-08"]),
+        (["Send the report - Kari - 2026-12-18", "Send the report - Kari - 2027-01-08"],
+         ["Send the report - Kari - 2027-01-15"]),
+        (["Fill in the form - Kari - Friday"],
+         ["Fill in the form - not stated - Monday", "Fill in the form - not stated - Tuesday"]),
+        (["Send the report - Kari - Friday", "Send a report - Kari - Friday"],
+         ["Send report - Kari - Friday"]),
+        (["Send the report - Kari - Friday"],
+         ["Send report - Kari - Friday", "Send a report - Kari - Friday"]),
+        (["Fill in the form - Kari - Friday", "Fill in the form - Kari - Friday"],
+         ["Fill in the form - Kari - Friday"]),
+        # Nearly the same words, and another task.
+        (["Book room A - Kari - Friday"], ["Book a room - Kari - Friday"]),
+        (["Book room A - Kari - Friday"], ["Book room B - Kari - Friday"]),
+        (["Send the offer - Kari - Friday"], ["Do not send the offer - Kari - Friday"]),
+        (["Move the desk from Oslo to Bergen - Kari - Friday"],
+         ["Move the desk from Bergen to Oslo - Kari - Friday"]),
+        (["Test version 1 - Kari - Friday"], ["Test version 2 - Kari - Friday"]),
+    ],
+)  # fmt: skip
+def test_a_tick_never_lands_on_another_task(conn, before, after):
+    assert ticks_after(conn, before, after) == []
+
+
+def test_two_people_with_the_same_task_keep_their_own_tick(conn):
+    lines = ("Fill in the form - Kari - Friday", "Fill in the form - Ola - Friday")
+    assert ticks_after(conn, lines, lines[::-1]) == [lines[0]]
+    assert ticks_after(conn, lines, lines[::-1], ticked=1) == [lines[1]]
+
+
+def test_two_times_the_same_line_are_kept_as_they_were(conn):
+    lines = ("Fill in the form - Kari - Friday", "Fill in the form - Kari - Friday")
+    m = meeting(conn)
+    summary(conn, m.id, *lines)
+    store.update_action_item(conn, m.id, items(conn, m.id)[1].id, done=True)
+    before = [(i.id, i.done) for i in items(conn, m.id)]
+    summary(conn, m.id, *lines)
+    assert [(i.id, i.done) for i in items(conn, m.id)] == before
+
+
+def test_a_task_that_went_and_came_back_has_its_tick_again(conn):
+    m = meeting(conn)
+    summary(conn, m.id, "Send the report - Kari - Friday")
+    (item,) = items(conn, m.id)
+    store.update_action_item(conn, m.id, item.id, done=True)
+    summary(conn, m.id, "Something else - me - Friday")
+    summary(conn, m.id, "Send a report - Kari - Friday")
+    (back,) = items(conn, m.id)
+    assert (back.id, back.task, back.done, back.in_summary) == (item.id, "Send a report", True, True)
+    # And it goes by its new words from now on.
+    summary(conn, m.id, "Send report - Kari - Friday")
+    assert [(i.id, i.done) for i in items(conn, m.id)] == [(item.id, True)]
+
+
+def test_the_task_in_the_list_goes_before_one_that_is_gone(conn):
+    m = meeting(conn)
+    summary(conn, m.id, "Fill in the form - Kari - Friday", "Fill in the form - Kari - Friday")
+    store.update_action_item(conn, m.id, items(conn, m.id)[0].id, done=True)
+    line = "Fill in the form - Kari - Friday"
+    # One of the two is gone, and it can't be said which, so the new one is open.
+    summary(conn, m.id, line)
+    new = next(i for i in items(conn, m.id) if i.in_summary)
+    assert not new.done
+    summary(conn, m.id, line)
+    assert [i.id for i in items(conn, m.id) if i.in_summary] == [new.id]
+
+
+def test_an_edited_item_is_found_again_with_other_articles(conn):
+    m = meeting(conn)
+    summary(conn, m.id, "Send the report - Kari - Friday", "Call the supplier - Ola - Friday")
+    report, call = items(conn, m.id)
+    store.update_action_item(conn, m.id, report.id, due_text="2027-01-15")
+    store.update_action_item(conn, m.id, call.id, task="Call them")
+    for line in ("Send a report - Kari - Friday", "Send report - Kari - Friday"):
+        summary(conn, m.id, "Call the supplier - Ola - Friday", line)
+        now = items(conn, m.id)
+        assert [(i.id, i.task, i.due_date) for i in now] == [
+            (call.id, "Call them", "2026-12-04"),
+            (report.id, "Send the report", "2027-01-15"),
+        ]
+    # What the person wrote is not what the summary says, so it is not compared with it.
+    summary(conn, m.id, "Call supplier - Ola - Friday", "Call them - Ola - Friday")
+    assert [i.id in (call.id, report.id) for i in items(conn, m.id) if i.in_summary] == [False, False]
+
+
+def test_an_item_with_words_of_its_own_still_makes_it_unsure_which_one_is_meant(conn):
+    m = meeting(conn)
+    summary(conn, m.id, "Send the report - Kari - Friday", "Send a report - Kari - Monday")
+    first, second = items(conn, m.id)
+    store.update_action_item(conn, m.id, first.id, done=True)
+    store.update_action_item(conn, m.id, second.id, task="Send it to the board")
+    summary(conn, m.id, "Send report - Kari - not stated")
+    assert [(i.task, i.done) for i in items(conn, m.id) if i.in_summary] == [("Send report", False)]
+
+
+def test_correcting_the_owner_in_the_summary_keeps_the_tick(conn):
+    m = meeting(conn)
+    summary(conn, m.id, "Send the report - Kari - Friday")
+    (item,) = items(conn, m.id)
+    store.update_action_item(conn, m.id, item.id, done=True)
+    # It is saved while the person types.
+    for owner in ("Kar", "O", "Ola"):
+        summary(conn, m.id, f"Send the report - {owner} - Friday", engine=store.EDITED_ENGINE)
+        assert [(i.id, i.owner, i.done) for i in items(conn, m.id)] == [(item.id, owner, True)]
 
 
 def test_a_checkbox_written_by_the_engine_never_ticks_or_unticks(conn):

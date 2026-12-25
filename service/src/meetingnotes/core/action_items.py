@@ -4,6 +4,7 @@ does not split cleanly is all task. The words it goes by are in summary_words.py
 import re
 import unicodedata
 from calendar import monthrange
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -54,6 +55,7 @@ _MARKS = re.compile(r"[*_`~\[\]()\"“”«»]")
 _UNCLEAR = re.compile(rf"[(?/]|\b(?:{pattern('unsure_pattern')})\b", re.IGNORECASE)
 _SPEAKER_LABEL = re.compile(rf"{pattern('me_pattern')}|{pattern('speaker_pattern')}", re.IGNORECASE)
 MISSING = frozenset({*every("missing"), "-", "--", "—", "–", "?"})
+_ARTICLES = frozenset(every("articles"))
 _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
 _TABLE_HEADERS = {
     name: column
@@ -96,6 +98,70 @@ def match_key(task: str) -> str:
     """The task as it is compared across summary versions: case, marks, spacing and punctuation dropped."""
     text = unicodedata.normalize("NFKC", task).casefold()
     return " ".join(re.findall(r"\w+", text))
+
+
+# The same task in two summaries
+
+
+@dataclass(frozen=True)
+class TaskFacts:
+    """What tells a task from the others of its meeting."""
+
+    # The match_key, and the short_key.
+    key: str
+    short: str
+    owner: str | None
+    due: str | None
+    # The person changed the task or the summary, so another owner or day can be their correction.
+    by_hand: bool = False
+    # The person wrote other words, so the summary's own are only known in small letters.
+    reworded: bool = False
+    # An earlier summary had it, but not the last one.
+    gone: bool = False
+
+    def fits(self, new: "TaskFacts") -> bool:
+        """Whether the new one, the only one with these words, is this one: nothing says that it is for
+        someone else, or for another day when the articles differ too."""
+        same_owner = None in (self.owner, new.owner) or self.owner == new.owner
+        same_day = None in (self.due, new.due) or self.due == new.due
+        if self.key == new.key:
+            return same_owner or self.by_hand
+        return same_owner and (same_day or self.by_hand) and not self.reworded
+
+
+def short_key(task: str) -> str:
+    """The match_key without "the" and "a". In capitals it is a name: "Book room A" is not "Book a room"."""
+    words = re.findall(r"\w+", unicodedata.normalize("NFKC", task))
+    return " ".join(word.casefold() for word in words if word not in _ARTICLES) or match_key(task)
+
+
+def same_tasks(before: Sequence[TaskFacts], after: Sequence[TaskFacts]) -> dict[int, int]:
+    """Which tasks of a new summary are surely one that the meeting had, as places in the two lists. A tick
+    goes with it, and must never end on another task than the one that is done. So several people with the
+    same task, or one with it on several days, are told apart, and a task that could be two is left out."""
+    pairs: dict[int, int] = {}
+    for new, old in _by(before, after, lambda task: (task.key, task.owner, task.due)):
+        old = [j for j in old if not before[j].gone] or old
+        if len(new) == len(old):
+            pairs.update(zip(new, old, strict=True))
+    # Then on another day, without an owner on one side, and with other articles, when there is only one.
+    for key_of in (lambda task: (task.key, task.owner), lambda task: task.key, lambda task: task.short):
+        for new, old in _by(before, after, key_of):
+            if len(new) == len(old) == 1 and new[0] not in pairs and old[0] not in pairs.values():
+                if before[old[0]].fits(after[new[0]]):
+                    pairs[new[0]] = old[0]
+    return pairs
+
+
+def _by(
+    before: Sequence[TaskFacts], after: Sequence[TaskFacts], key_of: Callable[[TaskFacts], Hashable]
+) -> Iterable[tuple[list[int], list[int]]]:
+    """The places in after, and those in before, of the tasks with the same key."""
+    found: dict[Hashable, tuple[list[int], list[int]]] = {}
+    for side, tasks in enumerate((after, before)):
+        for i, task in enumerate(tasks):
+            found.setdefault(key_of(task), ([], []))[side].append(i)
+    return found.values()
 
 
 def extract(summary_markdown: str, day: date, read_with: int = 0) -> Extraction:

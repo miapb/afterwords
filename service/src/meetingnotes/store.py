@@ -2343,10 +2343,10 @@ def _due_columns(due_text: str | None, day: date) -> tuple[str | None, str | Non
 def sync_action_items(
     conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str, only_latest: bool = False
 ) -> bool:
-    """Take the items of a new summary version. Items found again (same task once normalised) keep
-    their tick; old items that are gone are removed unless done or edited, which stay marked as no
-    longer in the summary. Items added or edited by hand are never changed. With only_latest, nothing
-    is done (False) when a newer summary came meanwhile, or another run took these items already."""
+    """Take the items of a new summary version. Items found again (see same_tasks) keep their tick; old
+    items that are gone are removed unless done or edited, which stay marked as no longer in the summary.
+    Items added or edited by hand are never changed. With only_latest, nothing is done (False) when a newer
+    summary came meanwhile, or another run took these items already."""
     meeting = get_meeting(conn, meeting_id)
     found = action_items.extract(body_markdown, action_items.meeting_date(meeting.started_at)).items
     now = now_iso()
@@ -2358,24 +2358,23 @@ def sync_action_items(
             if latest != summary_id or action_items_taken_from(conn, meeting_id) == summary_id:
                 return False
         rows = conn.execute(
-            "SELECT id, match_key, done, edited FROM action_items WHERE meeting_id = ? AND source = 'summary'"
-            " ORDER BY position, id",
+            "SELECT * FROM action_items WHERE meeting_id = ? AND source = 'summary' ORDER BY position, id",
             (meeting_id,),
         ).fetchall()
         # The new summary may have names where the one before had labels.
         names = speaker_names(conn, meeting_id)
-        waiting: dict[str, list[sqlite3.Row]] = {}
-        for row in rows:
-            waiting.setdefault(names.key(row["match_key"]), []).append(row)
+        by_hand = get_summary(conn, meeting_id, summary_id).engine == EDITED_ENGINE
+        same = action_items.same_tasks(
+            [_facts_of_row(row, names, by_hand) for row in rows],
+            [_facts_of_item(item, names) for item in found],
+        )
         kept: set[int] = set()
         for position, item in enumerate(found):
-            key = action_items.match_key(item.task)
-            same = waiting.get(names.key(key))
-            row = same.pop(0) if same else None
             due_date = item.due.date.isoformat() if item.due.date else None
-            if row is None:
+            if position not in same:
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
                 continue
+            row = rows[same[position]]
             kept.add(row["id"])
             if row["edited"]:
                 conn.execute(
@@ -2383,11 +2382,15 @@ def sync_action_items(
                     (position, summary_id, row["id"]),
                 )
             else:
+                key = action_items.match_key(item.task)
+                if names.key(key) == names.key(row["match_key"]):
+                    key = row["match_key"]
                 conn.execute(
                     "UPDATE action_items SET position = ?, task = ?, owner = ?, due_text = ?, due_date = ?,"
-                    " due_approximate = ?, summary_id = ?, in_summary = 1, updated_at = ? WHERE id = ?",
+                    " due_approximate = ?, match_key = ?, summary_id = ?, in_summary = 1, updated_at = ?"
+                    " WHERE id = ?",
                     (position, item.task, item.owner, item.due_text, due_date, int(item.due.approximate),
-                     summary_id, now, row["id"]),
+                     key, summary_id, now, row["id"]),
                 )
         for row in rows:
             if row["id"] in kept:
@@ -2411,6 +2414,29 @@ def sync_action_items(
             (meeting_id, summary_id, now, summary_words.VERSION),
         )
     return True
+
+
+def _facts_of_row(row: sqlite3.Row, names: SpeakerNames, by_hand: bool) -> action_items.TaskFacts:
+    key = names.key(row["match_key"])
+    reworded = names.key(action_items.match_key(row["task"])) != key
+    return action_items.TaskFacts(
+        key,
+        names.key(action_items.short_key(row["match_key"] if reworded else row["task"])),
+        names.person(row["owner"]).casefold() if row["owner"] else None,
+        row["due_date"],
+        by_hand=by_hand or bool(row["edited"]),
+        reworded=reworded,
+        gone=not row["in_summary"],
+    )
+
+
+def _facts_of_item(item: action_items.ExtractedItem, names: SpeakerNames) -> action_items.TaskFacts:
+    return action_items.TaskFacts(
+        names.key(action_items.match_key(item.task)),
+        names.key(action_items.short_key(item.task)),
+        names.person(item.owner).casefold() if item.owner else None,
+        item.due.date.isoformat() if item.due.date else None,
+    )
 
 
 def _insert_found(

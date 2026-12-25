@@ -24,11 +24,13 @@ interface Question {
 const THINKING_TOKENS = 900
 
 /**
- * Stands in for a summary service: an OpenAI-compatible server on this PC that always gives the same
- * answers. It keeps what it was asked, so a test can check what the app sends out.
+ * Stands in for a summary service: an OpenAI-compatible server on this PC that gives the same answers
+ * each time. It keeps what it was asked, so a test can check what the app sends out.
  */
 export class SummaryService {
   readonly asked: Question[] = []
+  /** The next summary, for a test that needs another one. */
+  summary = SUMMARY
   /** Set to answer with this HTTP status instead, as a service that is down or refuses the key. */
   failWith: number | null = null
   /** Set to end the answer half-way, as a service does at its length limit. */
@@ -68,7 +70,7 @@ export class SummaryService {
     const question = JSON.parse(body) as Question
     this.asked.push(question)
     const limit = question.max_tokens ?? question.max_completion_tokens ?? Infinity
-    const text = /naming a meeting/.test(question.messages[0]?.content ?? '') ? TITLE : SUMMARY
+    const text = /naming a meeting/.test(question.messages[0]?.content ?? '') ? TITLE : this.summary
     const cut = this.cutOff || limit < THINKING_TOKENS
     const content = !cut ? text : this.cutOff ? text.slice(0, 40) : ''
     return [

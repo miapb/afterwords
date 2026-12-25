@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../../rig/app.ts'
 
 const row = (page: Page, task: string) =>
@@ -76,6 +76,38 @@ test('a finished item moves to Done, is still done after a new start, and can be
   await row(page, 'Order flour').getByRole('checkbox').click()
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(items).toHaveCount(18)
+})
+
+test('a new summary keeps the ticks, each on its own task', async ({ app }) => {
+  const { page } = app
+  const rows = page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('combobox') })
+  const said = async (one: Locator) => {
+    const state = (await one.getByRole('checkbox').isChecked()) ? 'done' : 'open'
+    return `${state}: ${await one.locator('label').innerText()}, ${await one.getByRole('combobox').inputValue()}`
+  }
+  const list = async () => (await Promise.all((await rows.all()).map(said))).sort()
+  const redo = async (...tasks: string[]) => {
+    app.summaries.summary = ['## Summary', 'The team packs.', '', '## Action items', ...tasks.map((task) => `- ${task} - 2027-01-04`)].join('\n')
+    await page.getByRole('button', { name: 'More actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Redo summary' }).click()
+    await page.getByRole('dialog', { name: 'Redo the summary' }).getByRole('button', { name: 'Redo' }).click()
+  }
+  await app.go('/meetings/1')
+  await page.getByRole('tab', { name: /^Action items/ }).click()
+  await redo('Fill in the form - Ola', 'Fill in the form - Kari', 'Pack the boxes - Ola')
+  await expect.poll(list, { timeout: 30_000 }).toEqual(['open: Fill in the form, Kari', 'open: Fill in the form, Ola', 'open: Pack the boxes, Ola'])
+
+  const tick = async (task: string) => {
+    const saved = page.waitForResponse((answer) => answer.request().method() === 'PATCH')
+    await page.getByRole('checkbox', { name: task }).first().click()
+    expect((await saved).ok()).toBe(true)
+  }
+  await tick('Fill in the form')
+  await tick('Pack the boxes')
+  await expect.poll(list).toEqual(['done: Fill in the form, Ola', 'done: Pack the boxes, Ola', 'open: Fill in the form, Kari'])
+
+  await redo('Fill in the form - Kari', 'Fill in the form - Ola', 'Pack boxes - Ola')
+  await expect.poll(list, { timeout: 30_000 }).toEqual(['done: Fill in the form, Ola', 'done: Pack boxes, Ola', 'open: Fill in the form, Kari'])
 })
 
 test('several items are picked from the menu of a row', async ({ app }) => {

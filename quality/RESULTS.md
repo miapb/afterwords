@@ -37,7 +37,9 @@ the model also gave one task to the wrong person, and two deadlines in the wrong
 meeting in December 2026.
 
 **Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, nearly all
-because the model words them in another way each time.
+because the model words them in another way each time. With #222 mended 24 of the 34 do, read from the same
+answers: a tick stays when only a small word such as "the" differs, since it must never land on another task.
+Asking the person about the rest is #248.
 
 **Long meetings are thin.** In the AMI meetings a quarter of the decisions and a third of the tasks that
 people noted are in the lists. How much of the rest the text says was not read by hand. Many of AMI's

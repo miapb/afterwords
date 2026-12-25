@@ -662,11 +662,15 @@ of the week after, `this week` that week's Friday, `end of month` its last day a
 that; these are marked `due_approximate`. A slashed date that could be read two ways, or any other
 text, gets no date.
 
-When a summary is redone, its items are matched to the stored ones by their task text (case, marks
-of punctuation and spacing aside), in order. A matched item keeps its tick and takes the new owner
-and deadline. An item that is gone is removed when it was open and kept with `in_summary: false`
-when it was done. Items added by hand, and items whose task, owner or deadline was edited, are never
-changed or removed by a redo; an edited one still matches its old task, so it is not added twice.
+When a summary is redone, its items are matched to the stored ones. It must be sure, since a tick must
+never end on another task: the words are the same (case, marks of punctuation and spacing aside) and
+nothing says that it is someone else's, or only articles differ ("Send the report", "Send a report") and
+the owner and the deadline fit too. Several people with the same task keep their own, and a task that
+could be two is a new one. A matched item keeps its tick and takes the new words, owner and deadline. An
+item that is gone is removed when it was open and kept with `in_summary: false` when it was done. Items
+added by hand, and items whose task, owner or deadline was edited, are never changed or removed by a redo;
+an edited one still matches its old task, so it is not added twice. In a summary changed by hand another
+owner is a correction, and the tick stays.
 Moving a meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
