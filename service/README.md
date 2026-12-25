@@ -718,12 +718,12 @@ does it go to a task of someone else when several items had its words, unless th
 its place. "Testing - de Vries - Monday" and "Testing - not stated" are compared as the task
 "Testing", since a name that the app does not know can also be a part of the task; two different
 ones after the same word stay two tasks. "Send the report" and "Send a report" are the same when the
-person and the day are too, and that person has it only once in each summary. One that is no longer
-in the summary comes back when its task does, but among others with that task only if the owner or
-the label is the same too. A matched item keeps its tick and takes the new task, owner and deadline.
-An item that is gone is removed when it was open and kept with `in_summary: false` when it was done.
-Items added by hand, and items whose task, owner or deadline was edited, are never changed or
-removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
+person and the day are too, and that person has it only once among those that are left. One that is
+no longer in the summary comes back when its task does, but among others with that task only if the
+owner or the label is the same too. A matched item keeps its tick and takes the new task, owner and
+deadline. An item that is gone is removed when it was open and kept with `in_summary: false` when it
+was done. Items added by hand, and items whose task, owner or deadline was edited, are never changed
+or removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
 meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose

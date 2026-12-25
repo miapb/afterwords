@@ -95,9 +95,9 @@ _IT = frozenset(every("it"))
 _TO_NEXT_WORD = re.compile(r"\s+[\"'“”„‘’«»(]*")
 # German "an den Kunden" is "to the customer", and "Review section 2 a with the board" has a section "2 a".
 _BEFORE = {
-    "an": re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}"),
+    "an": re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}|8|1[18]\b"),
     "a": re.compile(
-        r"(?!(?:with|for|from|to|by|before|until|the|this|next|today|tomorrow)\b)[^\W\daeio]|one\b|eu"
+        r"(?!(?:with|for|from|to|by|before|until|the|this|next|today|tomorrow)\b(?![-‐‑]))[^\Waeio]|one\b|eu"
     ),
 }
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
@@ -187,7 +187,7 @@ def without_articles(task: str) -> tuple[str, frozenset[str]]:
     for place, (word, after) in enumerate(zip(words, [*words[1:], None], strict=True)):
         said = word[0].casefold() if place == 0 and word[0].istitle() else word[0]
         is_article = said in _ARTICLES and after and _TO_NEXT_WORD.fullmatch(text[word.end() : after.start()])
-        if is_article and (said not in _BEFORE or _BEFORE[said].match(after[0])):
+        if is_article and (said not in _BEFORE or _BEFORE[said].match(text, after.start())):
             left_out.add(said)
         else:
             kept.append(said.casefold())

@@ -145,8 +145,8 @@ class _Matching:
 
     def pair_without_articles(self) -> None:
         """Pair "Send the report" and "Send a report" when both are for the same person and day, and that
-        person has it only once in each summary, whatever the day. When only the day differs, it can be the
-        same task too, so the item is not someone else's "Send the report"."""
+        person has it only once among those that are left, whatever the day. When only the day differs, it can
+        be the same task too, so the item is not someone else's "Send the report"."""
         with_words: defaultdict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
         for i in self.left & self.listed:
             with_words[self.items[i].bare][0].append(i)
@@ -235,7 +235,7 @@ def _names_in_common(item: Said, task: Said) -> int:
 def _is_same_person(item: Said, task: Said) -> bool:
     """Whether the two are for the same person or topic, or neither says who it is for."""
     names = [(name, other) for name in item.people for other in task.people]
-    return item.who == task.who or any(may_be_same(name, other) for name, other in names)
+    return any(may_be_same(name, other) for name, other in names) if names else item.who == task.who
 
 
 def _groups(alike: list[tuple[int, int]]) -> Iterator[list[tuple[int, int]]]:

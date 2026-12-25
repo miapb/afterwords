@@ -353,6 +353,9 @@ def test_a_tick_goes_to_no_other_task(conn, before, after, gone, again):
     ("Send the report - Kari - Friday", "Send a report - Kari Berg - Friday"),
     ("Send the report", "Send a report"),
     ("Sign an NDA", "Sign the NDA"),
+    ("Write an 8-page report", "Write the 8-page report"),
+    ("Schedule a 30-minute call with the vendor", "Schedule 30-minute call with the vendor"),
+    ("Make a to-do list", "Make the to-do list"),
     ('Send the "Spring" plan', 'Send "Spring" plan'),
     ("Send the report - Kari - week 3", "Send report - Kari - week 3"),
     ("Send the report - Kari - Friday", "Send report - Kari - 2026-12-18"),
@@ -562,6 +565,16 @@ def test_a_label_tells_whose_a_task_is_when_its_line_has_no_name(conn):
     tick(conn, meeting.id, [True, False])
     write(conn, meeting.id, f"{lars}### Kari\n- Send the offer - to the customer - Friday")
     assert ticks(conn, meeting.id) == [False, True]
+
+
+def test_another_article_is_not_the_same_task_under_another_name(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    for name in ("Kari", "Lars"):
+        store.add_speaker(conn, meeting.id, name)
+    write(conn, meeting.id, "### Kari\n- Send the report - by mail - Friday")
+    tick(conn, meeting.id, [True])
+    write(conn, meeting.id, "### Lars\n- Send a report - by mail - Friday")
+    assert ticks(conn, meeting.id) == [False]
 
 
 def test_an_item_that_was_given_to_someone_else_by_hand_is_theirs(conn):
