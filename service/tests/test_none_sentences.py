@@ -19,6 +19,7 @@ NONE = {
         No action items were assigned.
         No specific action items were mentioned.
         None were assigned.
+        No decisions were explicitly made during the meeting.
         None were explicitly mentioned in the transcript.
         There were no specific action items assigned in this meeting.
         There were none.
@@ -37,6 +38,7 @@ NONE = {
         Nothing was decided.""",
     "no": """Det ble ikke avtalt noen tiltak.
         Det ble ikke avtalt noen konkrete tiltak i møtet.
+        Det ble ikke tatt noen beslutninger under møtet.
         Ingen konkrete tiltak ble avtalt under møtet.
         Det var ingen tiltak.
         Ingen spesifikke oppgaver nevnt.
@@ -47,16 +49,23 @@ NONE = {
         Ingen oppgåver vart fordelte i møtet.
         Det ble ikke tatt noen avgjørelser.""",
     "sv": """Inga konkreta åtgärder beslutades under mötet.
+        Inga specifika åtgärder tilldelades under mötet.
+        Det avtalades inga åtgärder under mötet.
+        Det fattades inga beslut under mötet.
         Det beslutades inga åtgärder.
         Under mötet fattades inga beslut.
         Inga uppgifter har tilldelats.
         Inget beslutades.""",
     "da": """Der blev ikke aftalt nogen opgaver.
+        Der blev ikke aftalt nogen opgaver under mødet.
+        Der blev ikke truffet nogen beslutninger i mødet.
         Ingen konkrete opgaver blev aftalt på mødet.
         På mødet blev der ikke truffet nogen beslutninger.
         Ingen handlingspunkter blev identificeret.
         Intet blev besluttet.""",
     "de": """Es wurden keine konkreten Aufgaben vereinbart.
+        Es wurden keine konkreten Aufgaben während des Meetings zugewiesen.
+        Es wurden keine Entscheidungen im Meeting getroffen.
         Keine konkreten Maßnahmen wurden im Meeting festgelegt.
         Im Meeting wurden keine Aufgaben explizit zugewiesen.
         Es gibt keine offenen Aufgaben.
