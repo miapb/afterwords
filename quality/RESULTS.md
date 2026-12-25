@@ -85,6 +85,77 @@ around, that word at the end was enough in the 19 pieces tried.
 Voice detection stops most such sound before the model, and these pieces went past it, so 28 of 75 is not how
 often it happens in a meeting.
 
+## 2026-12-25, summaries of OpenAI's models
+
+Measured with [`summaries/`](summaries/README.md), once at `dev` 080aa3f, for at most 0.67 dollars in all (#305).
+GPT-6.2 Sol is what the app suggests with a key from OpenAI, and GPT-6 Luna is their cheap one. Claude Sonnet 5.6 is
+beside them, from the run further down, read with the same code. "Redo" is the same meetings once more.
+
+| | GPT-6 Luna, invented (9) | Redo (9) | GPT-6.2 Sol, invented (9) | Redo (9) | Claude, invented (9) | Redo (9) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Decisions found | 29 of 29 | 28 of 29 | 29 of 29 | 29 of 29 | 29 of 29 | 29 of 29 |
+| Tasks found | 43 of 44 | 43 of 44 | 41 of 44 | 42 of 44 | 44 of 44 | 43 of 44 |
+| Fell for a trap, of 36 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Owner right in the app | 43 of 43 | 43 of 43 | 41 of 41 | 42 of 42 | 43 of 44 | 42 of 43 |
+| Deadline right in the app | 33 of 33 | 32 of 32 | 33 of 33 | 32 of 33 | 33 of 33 | 32 of 32 |
+| Owner or deadline wrong in the app | 0 | 0 | 0 | 0 | 0 | 0 |
+| In the meeting's language | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 |
+| Headings in the language of the text | 3 of 9 | 3 of 9 | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 |
+| Ticks kept after Redo summary | 18 of 42 | | 22 of 41 | | 25 of 43 | |
+| Seconds for each | 12 | 11 | 9 | 10 | 14 | 15 |
+| Cents for each | 0.1 | 0.1 | 1.2 | 0.8 | 2.7 | 2.7 |
+
+| | GPT-6 Luna, long (4) | GPT-6.2 Sol, long (4) | qwen3:14b, long (4) |
+| --- | --- | --- | --- |
+| Decisions found | 26 of 28 | 28 of 28 | 20 of 28 |
+| Tasks found | 32 of 32 | 32 of 32 | 24 of 32 |
+| Fell for a trap, of 35 | 0 | 0 | 2 |
+| Owner right in the app | 32 of 32 | 32 of 32 | 19 of 24 |
+| Deadline right in the app | 24 of 28 | 23 of 28 | 9 of 20 |
+| Owner, deadline wrong in the app | 0, 0 | 0, 0 | 3, 1 |
+| Cents for each | 0.2 | 2.9 | 0 |
+
+| | GPT-6 Luna, AMI (8) | GPT-6.2 Sol, AMI (8) | Claude, AMI (8) |
+| --- | --- | --- | --- |
+| Decisions found | 31 of 48 | 31 of 48 | 28 of 48 |
+| Tasks found | 25 of 34 | 27 of 34 | 30 of 34 |
+| Items not on the list | 12 | 17 | 18 |
+| Cents for each | 0.2 | 3.4 | 8.0 |
+
+- **All three find nearly everything in the invented meetings.** One to three more or fewer means nothing. Both of
+  OpenAI's models give every task that changes hands in the long meetings to the right person. In the AMI meetings
+  Claude finds five tasks more than GPT-6 Luna and three more than GPT-6.2 Sol, but AMI's notes are not a mark.
+- **GPT-6 Luna finds as much as GPT-6.2 Sol for about a tenth of the price or less, but writes worse.** Over most
+  summaries that are not in English it puts English headings (#308), also over the two long Norwegian ones, and in one
+  it wrote "ikke stated". In the first run it made "say no to Nordkart, but keep the door open" into "contact Nordkart
+  and keep the door open", which the count takes as found.
+- **The meetings are clean text**, and the longest AMI one is under 13,000 tokens, so this says little about long
+  meetings with many misheard words.
+- **What they miss is mostly in another list.** The missing task is mostly the one where two people take the till
+  together, written as a decision, and in one Redo a task stands in one line with another. The three decisions that
+  GPT-6 Luna misses, two in the long meetings and one in Redo, are all among its tasks.
+- **Every deadline that is missing was written where it belongs**, nearly all in words the app doesn't read, such as
+  "next Wednesday" and "first half of May" (#306).
+- Redo costs less, since OpenAI remembers the same text from the first run.
+- **Redo summary loses about half of the ticks** with these models too (#222).
+- Every action item stands on one line with its owner and deadline, in all 60 answers.
+- Every item was read by hand, and the headings were counted by hand. The count called some right
+  answers wrong, and that is mended: a shared task written once for each person, which GPT-6.2 Sol does often, a no to
+  Saturday opening, a question about a student for the summer, and "rotated", taken for "rota". The numbers of the
+  older runs stay the same.
+
+**The meetings kept apart, before 0.4.0.** qwen3:14b at d7d1397, and the first time at 35919ed. Only the totals are
+looked at, so that nothing is made to fit these three.
+
+| | Before 0.4.0 | First time |
+| --- | --- | --- |
+| Decisions found | 11 of 13 | 12 of 13 |
+| Tasks found | 11 of 17 | 12 of 17 |
+| Owner right in the app | 8 of 11 | 5 of 12 |
+| Deadline right in the app | 5 of 10 | 2 of 11 |
+| Owner, deadline wrong in the app | 1, 1 | 0, 1 |
+| In the meeting's language | 3 of 3 | 2 of 3 |
+
 ## 2026-12-25, summaries as 0.4.0 reads them, and four longer meetings
 
 The same saved answers as in the next section, read again with `dev` at 77eefb2 (#219, #269). No model was asked, so

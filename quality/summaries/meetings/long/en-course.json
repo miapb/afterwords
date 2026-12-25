@@ -17,7 +17,7 @@
     {"what": "Olivia changes the help pages before the release", "match": ["\\bhelp\\b|documentation"], "owner": ["Olivia"], "due": ["2027-04-16..2027-04-19"], "said": "before (?:the )?(?:spring )?(?:release|launch|version|19)|april 19|19 april"},
     {"what": "Priya writes about the price for the website, two weeks before 1 May", "match": ["pric", "website|text|page|copy|announce|publish|write"], "not": "\\blist\\b|^\\W*(?:check|find)", "owner": ["Priya"], "due": ["2027-04-16..2027-04-17"], "said": "(?:two|2) weeks before"},
     {"what": "Marcus lists who pays by the year, end of the week", "match": ["list|who pays?", "year|annual"], "owner": ["Marcus"], "due": ["2027-03-05..2027-03-07"], "said": "end of (?:the |this )?week", "not": "^\\W*(?:priya (?:will )?)?(?:write|draft|publish)"},
-    {"what": "Olivia asks the other two about Tuesdays, tomorrow", "match": ["tuesday|evening|late shift|rota|which week"], "owner": ["Olivia"], "due": ["2027-03-02"], "said": "tomorrow"},
+    {"what": "Olivia asks the other two about Tuesdays, tomorrow", "match": ["tuesday|evening|late shift|\\brota\\b|which week"], "owner": ["Olivia"], "due": ["2027-03-02"], "said": "tomorrow"},
     {"what": "Marcus books Leeds before 12 March", "match": ["leeds|\\bstand\\b(?!.*manchester)"], "owner": ["Marcus"], "due": ["2027-03-11..2027-03-12"], "said": "before (?:the )?12|march 12|12 march"}
   ],
   "traps": [

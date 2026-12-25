@@ -21,7 +21,7 @@ GOOD = {
 
 ## Action items
 - Call Brightside to apologise for the video outage - me - 2027-03-01
-- Fix the video freezing on older iPads when the screen is turned - Dan - 2027-03-05
+- Fix the video freezing on older iPads when the screen is rotated - Dan - 2027-03-05
 - Run a certificate test with three customers (companies, e.g. Halden Bikes) - Priya and Dan - 2027-03-31
 - Update the help pages with certificates before the release - Olivia - 2027-04-19
 - Write and publish the text on the price change for the website - Priya - 2027-04-17
