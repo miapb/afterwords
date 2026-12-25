@@ -30,10 +30,11 @@ def test_a_group_after_an_inner_heading_is_read(inner, group):
 
 @pytest.mark.parametrize("inner", ["#### Follow-up", "**Next steps**", "To-dos:"])
 def test_what_is_right_under_someone_is_theirs(inner):
-    group = f"### Kari\n{inner}\n- Send it\n- Call Berg - Ola"
-    assert tasks(f"## Action items\n{group}\n### Ola\n- Check it") == [
-        ("Send it", "Kari"), ("Call Berg", "Ola"), ("Check it", "Ola")
-    ]
+    for blank in ("", "\n"):
+        group = f"### Kari\n{blank}{inner}\n{blank}- Send it\n- Call Berg - Ola"
+        assert tasks(f"## Action items\n{group}\n### Ola\n- Check it") == [
+            ("Send it", "Kari"), ("Call Berg", "Ola"), ("Check it", "Ola")
+        ]
 
 
 @pytest.mark.parametrize("inner, owner", [
@@ -90,6 +91,7 @@ def test_the_list_ends_where_it_did(body):
     ("### Follow-up (after the holidays)\n- Send it", False),
     ("### Kari\n### Follow-up\n- Send it", False),
     ("### Kari\n- Send it\n**Follow-up**\n- Call Berg", False),
+    ("### Kari\n\n**Follow-up**\n\n- Send it", True),
     ("### Kari\n- None\n**Follow-up**\n- Send it", False),
     ("- Send it\n### Kari\n- None\nTo-dos:\n- Call Berg", False),
     ("### Budget\nTo-dos:\n- Send it - Kari - Friday\n- Call Berg", False),
