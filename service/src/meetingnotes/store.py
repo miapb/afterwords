@@ -2444,13 +2444,13 @@ def _paired(
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
             item.named, label, day_of(item.due.date, item.due_text), by_hand, item.maybe_owner,
-            action_items.without_articles(item.task), **state,
+            *action_items.without_articles(item.task), **state,
         )
 
     def said(
         read_from: str | None, line: str, task: str, first_part: str,
         owner: str | None, label: str, due: str, by_hand: str | None = None,
-        maybe_owner: str | None = None, bare: str = "", **state: bool,
+        maybe_owner: str | None = None, bare: str = "", its: frozenset[str] = frozenset(), **state: bool,
     ) -> Said:
         # A label can be a topic too. One that is someone the app knows is the owner on the page when the line
         # has something else than a name there, such as "by mail".
@@ -2462,7 +2462,7 @@ def _paired(
             due,
             frozenset(names.person(name).casefold() for name in (who, by_hand) if name),
             names.key(task if maybe_owner is None else first_part),
-            names.person(maybe_owner or "").casefold(), names.key(bare), **state,
+            names.person(maybe_owner or "").casefold(), names.key(bare), its, **state,
         )
 
     before = []

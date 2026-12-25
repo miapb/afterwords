@@ -42,6 +42,8 @@ class Words:
     # What a task can have or not and still be the same: "the" and "a". Not what can be more than that, such
     # as German "des" and "dem", which also say whose it is or who gets it.
     articles: str = ""
+    # Those of them that can also be "it" or "them".
+    it: str = ""
     # Words that make an owner unsure.
     unsure_pattern: str = ""
     # Between two owners, and a group of people as the owner.
@@ -176,6 +178,7 @@ NORWEGIAN = Words(
     none_rest="""tiltak | aksjonspunkter | oppgaver | handlingspunkter | oppfølgingspunkter | gjøremål |
         ble avtalt | avtalt | nevnt | oppgitt | identifisert | ble""",
     articles="en | ei | ein | et | eit | den | det | de",
+    it="den | det | de",
     unsure_pattern=r"trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|ikke|eller",
     and_pattern="og",
     team_pattern=(
@@ -295,6 +298,7 @@ SWEDISH = Words(
         beslut | överenskomna | bestämdes | beslutades | fattades | fattade | togs | avtalades | nämndes |
         nämnda | identifierades | identifierade | angavs | angivna | att göra""",
     articles="en | ett | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart|oklar|osäkert|osäker|"
         r"föresl\S*|inte|eller"
@@ -369,6 +373,7 @@ DANISH = Words(
         beslutninger | aftalt | blev aftalt | blev truffet | truffet | nævnt | angivet | identificeret |
         blev | at gøre""",
     articles="en | et | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|uklart|usikkert|usikker|foresl\S*|"
         r"ikke|eller"
@@ -447,6 +452,7 @@ GERMAN = Words(
         konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt |
         erwähnt | besprochen | wurden | wurde""",
     articles="die | das | den | ein | eine | einen",
+    it="die | das | den",
     unsure_pattern=(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"

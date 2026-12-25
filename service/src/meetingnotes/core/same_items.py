@@ -21,7 +21,8 @@ class Said:
     the task up to its first dash, and `owner` only what the line itself has: the label over it can be a
     person too. `maybe_owner` is the end of the task when it can be the owner instead, and `short` the task
     without it. `people` are those it is for: the owner, or else `maybe_owner`, or else the label when it is
-    someone the app knows, and the owner that was set by hand. `bare` is the task without "the" and "a"."""
+    someone the app knows, and the owner that was set by hand. `bare` is the task without "the" and "a", and
+    `its` those left out that can also be "it"."""
 
     read_from: str | None
     line: str
@@ -34,6 +35,7 @@ class Said:
     short: str = ""
     maybe_owner: str = ""
     bare: str = ""
+    its: frozenset[str] = frozenset()
     done: bool = False
     edited: bool = False
     in_summary: bool = True
@@ -143,7 +145,8 @@ class _Matching:
 
     def pair_without_articles(self) -> None:
         """Pair "Send the report" and "Send a report" when both are for the same person and day, and that
-        person has it only once in each summary, whatever the day."""
+        person has it only once in each summary, whatever the day. When only the day differs, it can be the
+        same task too, so the item is not someone else's "Send the report"."""
         with_words: defaultdict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
         for i in self.left & self.listed:
             with_words[self.items[i].bare][0].append(i)
@@ -155,8 +158,12 @@ class _Matching:
             of_one = [(i, t) for i in mine for t in new if _is_same_person(self.items[i], self.tasks[t])]
             of_item, of_task = Counter(i for i, _ in of_one), Counter(t for _, t in of_one)
             for i, t in of_one:
-                if of_item[i] == of_task[t] == 1 and self.items[i].due == self.tasks[t].due:
+                item, task = self.items[i], self.tasks[t]
+                is_same = item.due == task.due and (item.its <= task.its or task.its <= item.its)
+                if is_same and of_item[i] == of_task[t] == 1:
                     self._pair([i], [t])
+            in_same_words = {i for i, t in of_one if self.items[i].task == self.tasks[t].task}
+            self.unclear |= {i for i in of_item if self.items[i].who and i not in in_same_words}
 
     def _is_someone_elses(self, i: int, t: int) -> bool:
         """Whether a touched item is one person's and the task another's. It can be the same task with a

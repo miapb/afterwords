@@ -90,9 +90,16 @@ _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le t
 _GERMAN_THE = frozenset({"das", "den", "der"})
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
 _ARTICLES = frozenset(every("articles"))
+_IT = frozenset(every("it"))
 # A space, and what a name can stand in: "the 'Spring' plan", but not "A-Team" or "part a, b and c".
 _TO_NEXT_WORD = re.compile(r"\s+[\"'“”„‘’«»(]*")
-_AFTER_AN = re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}")
+# German "an den Kunden" is "to the customer", and "Review section 2 a with the board" has a section "2 a".
+_BEFORE = {
+    "an": re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}"),
+    "a": re.compile(
+        r"(?!(?:with|for|from|to|by|before|until|the|this|next|today|tomorrow)\b)[^\W\daeio]|one\b|eu"
+    ),
+}
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
@@ -170,20 +177,21 @@ def match_key(task: str) -> str:
     return " ".join(re.findall(r"\w+", text))
 
 
-def without_articles(task: str) -> str:
-    """The match_key without "the" and "a". Inside the task a capital makes it a name: "Book room A" is not
-    "Book a room". One that no other word follows is more than an article: "Send den" is "send it"."""
+def without_articles(task: str) -> tuple[str, frozenset[str]]:
+    """The match_key without "the" and "a", and those left out that can also be "it": "Send den til Ola" is
+    not "Send det til Ola". Inside the task a capital makes it a name: "Book room A" is not "Book a room"."""
     text = unicodedata.normalize("NFKC", task)
     words = list(re.finditer(r"\w+", text))
     kept: list[str] = []
+    left_out: set[str] = set()
     for place, (word, after) in enumerate(zip(words, [*words[1:], None], strict=True)):
         said = word[0].casefold() if place == 0 and word[0].istitle() else word[0]
         is_article = said in _ARTICLES and after and _TO_NEXT_WORD.fullmatch(text[word.end() : after.start()])
-        # German "an den Kunden" is "to the customer".
-        if is_article and (said != "an" or _AFTER_AN.match(after[0])):
-            continue
-        kept.append(said.casefold())
-    return " ".join(kept)
+        if is_article and (said not in _BEFORE or _BEFORE[said].match(after[0])):
+            left_out.add(said)
+        else:
+            kept.append(said.casefold())
+    return " ".join(kept), _IT & left_out
 
 
 def extract(
