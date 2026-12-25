@@ -2402,8 +2402,13 @@ export interface components {
              */
             owner: string | null;
             /**
+             * Owners
+             * @description Everyone in owner, each alone: "Kari og Ola" is two
+             */
+            owners: string[];
+            /**
              * Owner Is Participant
-             * @description The owner is someone named among the meeting's participants. Always sent
+             * @description The owners are named among the meeting's participants. Always sent
              * @default false
              */
             owner_is_participant: boolean;
@@ -2419,7 +2424,7 @@ export interface components {
             due_date: string | null;
             /**
              * Due Approximate
-             * @description due_date was worked out from the meeting's day ("Friday", "next week")
+             * @description due_date was worked out from the meeting's day ("Friday", "next week"), or is not all that due_text says ("10 January at 12")
              */
             due_approximate: boolean;
             /** Done */
@@ -5787,7 +5792,7 @@ export interface components {
             destination?: string | null;
             /**
              * Action Item Lines
-             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections that became action items whole, every line an item or a line saying there are none; the latest version's items are shown on their own (listActionItems), so these lines can be left out. Empty unless the meeting's items were taken from this very summary. Always sent
+             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections of which every word is on the meeting's action items (listActionItems), so the items can be shown in their place. Empty unless the meeting's items were taken from this very summary. Always sent
              */
             action_item_lines?: components["schemas"]["LineRange"][];
         };

@@ -309,10 +309,9 @@ class Summary(BaseModel):
     )
     action_item_lines: list["LineRange"] = Field(
         default_factory=list,
-        description="Lines of body_markdown (from 0, end exclusive) holding action item sections that"
-        " became action items whole, every line an item or a line saying there are none; the latest"
-        " version's items are shown on their own (listActionItems), so these lines can be left out. Empty"
-        " unless the meeting's items were taken from this very summary. Always sent",
+        description="Lines of body_markdown (from 0, end exclusive) holding action item sections of which"
+        " every word is on the meeting's action items (listActionItems), so the items can be shown in their"
+        " place. Empty unless the meeting's items were taken from this very summary. Always sent",
     )
 
 
@@ -1900,15 +1899,17 @@ class ActionItem(BaseModel):
     owner: str | None = Field(
         description="As written, with a speaker's name in place of its label; null when not stated"
     )
+    owners: list[str] = Field(description="Everyone in owner, each alone: \"Kari og Ola\" is two")
     owner_is_participant: bool = Field(
-        default=False, description="The owner is someone named among the meeting's participants. Always sent"
+        default=False, description="The owners are named among the meeting's participants. Always sent"
     )
     due_text: str | None = Field(description="The deadline as written; null when not stated")
     due_date: date | None = Field(
         description="The day due_text names, when that is clear; null for text such as \"soon\" or 3/4"
     )
     due_approximate: bool = Field(
-        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\")"
+        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\"), or is not"
+        " all that due_text says (\"10 January at 12\")"
     )
     done: bool
     done_at: datetime | None

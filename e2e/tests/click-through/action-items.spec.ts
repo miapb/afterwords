@@ -86,3 +86,27 @@ test('several items are picked from the menu of a row', async ({ app }) => {
   await page.getByRole('menuitem', { name: 'Select', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: /^Select: /, checked: true })).toHaveCount(1)
 })
+
+test('a shared item is found under each of its people, and an unsure owner can still be read', async ({ app }) => {
+  const { page } = app
+  const actions = `- Kari Nordmann - Taste the bread - week 2
+- Paint the sign - Kari Nordmann og Ola Hansen - next week
+- Rent a van - the design team - Friday`
+  app.summaries.summary = `## Summary\nBread.\n\n## Action items\n${actions}\n`
+  await app.api('POST', '/meetings/1/summaries', {})
+  await expect(owner(page, 'Paint the sign')).toHaveValue('Kari Nordmann og Ola Hansen', { timeout: 30_000 })
+  await expect(row(page, 'Paint the sign')).toContainText('next week')
+  await page.getByLabel('Owner', { exact: true }).selectOption({ label: 'Ola Hansen' })
+  await expect(row(page, 'Paint the sign')).toBeVisible()
+  await expect(row(page, 'Taste the bread')).toBeHidden()
+  await page.getByLabel('Owner', { exact: true }).selectOption({ label: 'Kari Nordmann' })
+  await expect(row(page, 'Taste the bread')).toBeVisible()
+
+  // Nothing is lost in the list, so the summary leaves the section to it.
+  await app.go('/meetings/1')
+  await expect(page.getByText('Rent a van').first()).toBeVisible()
+  await expect(page.getByText('Rent a van - the design team - Friday')).toBeHidden()
+  app.summaries.summary = `## Summary\nBread.\n\n## Action items\n${actions}\n- Call the baker - Ola or Kari - Friday\n`
+  await app.api('POST', '/meetings/1/summaries', {})
+  await expect(page.getByText('Call the baker - Ola or Kari - Friday')).toBeVisible({ timeout: 30_000 })
+})

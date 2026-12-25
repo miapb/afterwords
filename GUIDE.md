@@ -178,8 +178,9 @@ deadline and text can be edited, and you can add items by hand. Drag the edge of
 make the column wider or narrower.
 
 The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
-meeting; type a name to find someone from another meeting, or to write a new one. **Reset filters** shows
-everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
+meeting; type a name to find someone from another meeting, or to write a new one. When several people
+share an item, write their names with a comma between; it is then found under each of them.
+**Reset filters** shows everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
 
 ![The action items page](docs/images/action-items.png)
 

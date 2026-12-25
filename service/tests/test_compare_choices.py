@@ -791,7 +791,7 @@ def test_migration_11_keeps_a_version_10_database_and_adds_choices(tmp_path, mon
     templates = old.execute("SELECT * FROM templates ORDER BY id").fetchall()
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert [tuple(r) for r in conn.execute("SELECT * FROM templates ORDER BY id")] == templates
     assert store.get_summary(conn, 1, 1).template_id == 7

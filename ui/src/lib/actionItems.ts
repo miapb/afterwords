@@ -93,49 +93,35 @@ export function filterItems(
     if (state === 'done' && !done) return false
     if (meetingId !== null && item.meeting_id !== meetingId) return false
     if (owner === null) return true
-    if (owner === UNNAMED_VOICES) return isUnnamedVoice(ownerOf(item))
-    return owner === NO_OWNER ? !ownerOf(item) : ownerKey(ownerOf(item)) === ownerKey(owner)
+    if (owner === UNNAMED_VOICES) return item.owners.some(isUnnamedVoice)
+    return owner === NO_OWNER ? !ownerOf(item) : isOf(item, owner)
   })
 }
 
-// The service has the same words, and those that start a transcript line, in summary_words.py.
-const UNCLEAR = new RegExp(
-  `[(?/]|\\b(?:${[
-    'probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or',
-    'trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\\S*|ikke|eller',
-    'kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart?|osäkert?|föresl\\S*|inte',
-    'måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|usikkert',
-    'vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|nicht|oder',
-  ].join('|')})\\b`,
-  'i',
-)
-
-// Who a transcript line starts with, as a summary writes it.
-const LABEL = /^(?:me|meg|mig|mich|jeg|jag|ich|i|others|andre|andra|övriga|andere|(?:speaker|talare|taler|sprecher) \d+)$/i
-const NAME = /^\p{Lu}[\p{L}.-]*(?: \p{Lu}[\p{L}.-]*){0,2}$/u
-
-/**
- * The item's owner as a name alone. What a summary wrote counts only when it looks like a name, so
- * "Kari took the lead" is no owner; what a person typed, or named a participant, is kept as it is.
- */
-export const ownerOf = (item: Pick<ActionItem, 'owner' | 'edited' | 'source'> & Partial<Pick<ActionItem, 'owner_is_participant'>>) => {
-  const name = item.owner?.trim() ?? ''
-  if (item.edited || item.source === 'manual' || item.owner_is_participant) return name
-  return LABEL.test(name) || (NAME.test(name) && !UNCLEAR.test(name)) ? name : ''
-}
+/** The item's owner as shown: one or more people, or a team. Empty when nobody was named for sure. */
+export const ownerOf = (item: Pick<ActionItem, 'owner'>) => item.owner?.trim() ?? ''
 
 const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
+
+/** Whether the item is this person's, alone or with others. */
+export const isOf = (item: Pick<ActionItem, 'owners'>, person: string) => item.owners.some((o) => ownerKey(o) === ownerKey(person))
+
+/** The item's owner after one person is renamed, or taken off with null; those they share it with stay. */
+export function ownerWithout(item: Pick<ActionItem, 'owners'>, person: string, next: string | null): string | null {
+  const names = item.owners.map((o) => (ownerKey(o) === ownerKey(person) ? next : o)).filter((o) => o !== null)
+  return names.filter((o, i) => names.findIndex((n) => ownerKey(n) === ownerKey(o)) === i).join(', ') || null
+}
 
 /** The people named on the items, once each whatever the case, sorted. */
 export function ownersOf(items: readonly ActionItem[]): string[] {
   const found = new Map<string, string>()
-  for (const item of items) {
-    const name = ownerOf(item)
-    if (name && !isUnnamedVoice(name) && !found.has(ownerKey(name))) found.set(ownerKey(name), name)
+  for (const name of items.flatMap((item) => item.owners)) {
+    if (!isUnnamedVoice(name) && !found.has(ownerKey(name))) found.set(ownerKey(name), name.trim())
   }
   return [...found.values()].sort((a, b) => a.localeCompare(b))
 }
 
+// As in speaker_pattern in the service's summary_words.py.
 const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher) \d+(?!\w)|(?:others|andre|övriga|andere)$)/i
 
 /** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. Andra is also a first name. */
@@ -167,11 +153,12 @@ export function peoplePicker(people: readonly KnownPerson[], items: readonly Act
     everyone.set(ownerKey(p.name), { name: p.name, isMe: p.is_me, from, meetings: new Set(p.meeting_ids) })
   }
   for (const item of [...items].sort((a, b) => b.meeting_started_at.localeCompare(a.meeting_started_at))) {
-    const name = ownerOf(item)
-    if (!name || isUnnamedVoice(name)) continue
-    const known = everyone.get(ownerKey(name))
-    if (known) known.meetings.add(item.meeting_id)
-    else everyone.set(ownerKey(name), { name, isMe: false, from: meetingLabel(item.meeting_title, item.meeting_started_at), meetings: new Set([item.meeting_id]) })
+    for (const name of item.owners) {
+      if (isUnnamedVoice(name)) continue
+      const known = everyone.get(ownerKey(name))
+      if (known) known.meetings.add(item.meeting_id)
+      else everyone.set(ownerKey(name), { name, isMe: false, from: meetingLabel(item.meeting_title, item.meeting_started_at), meetings: new Set([item.meeting_id]) })
+    }
   }
   const sorted = [...everyone.values()].sort((a, b) => Number(b.isMe) - Number(a.isMe) || a.name.localeCompare(b.name))
   return (meetingId) => [
@@ -197,9 +184,14 @@ export function openCount(items: readonly ActionItem[] | undefined): number {
   return items?.filter((i) => !i.done).length ?? 0
 }
 
-export function formatDay(day: string, locale?: string): string {
+/** Over half a year away, "1 Mar" could be taken for another year's. The weekday makes room for the year. */
+const DAYS_WITHOUT_YEAR = 183
+
+export function formatDay(day: string, today: Date, locale?: string): string {
   const [y, m, d] = day.split('-').map(Number)
-  return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(y ?? 0, (m ?? 1) - 1, d ?? 1))
+  const date = new Date(y ?? 0, (m ?? 1) - 1, d ?? 1)
+  const isFar = Math.abs(date.getTime() - today.getTime()) > DAYS_WITHOUT_YEAR * 86_400_000
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(isFar ? { year: 'numeric' } : { weekday: 'short' }) }).format(date)
 }
 
 const inRanges = (i: number, ranges: readonly LineRange[]) => ranges.some((r) => i >= r.start && i < r.end)

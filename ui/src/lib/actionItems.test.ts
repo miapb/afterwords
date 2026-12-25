@@ -1,5 +1,5 @@
 import type { ActionItem, KnownPerson } from '../api/types'
-import { dueGroup, dueHint, filterItems, formatDay, groupItems, linesIn, meetingsOf, NO_OWNER, openCount, ownersOf, peoplePicker, setDate, UNNAMED_VOICES, withoutLines } from './actionItems'
+import { dueGroup, dueHint, filterItems, formatDay, groupItems, linesIn, meetingsOf, NO_OWNER, openCount, ownersOf, ownerWithout, peoplePicker, setDate, UNNAMED_VOICES, withoutLines } from './actionItems'
 
 const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   meeting_id: 1,
@@ -14,6 +14,7 @@ const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   source: 'summary',
   summary_id: 1,
   edited: false,
+  owners: fields.owner ? [fields.owner] : [],
   owner_is_participant: false,
   in_summary: true,
   created_at: '2026-12-01T09:00:00Z',
@@ -71,34 +72,24 @@ describe('action item groups', () => {
     expect(openCount(items)).toBe(3)
     expect(openCount(undefined)).toBe(0)
   })
-
-  it('counts an unsure owner as no owner', () => {
-    const items = [item({ id: 1, owner: 'Kari' }), item({ id: 2, owner: 'Kari (unclear)' }), item({ id: 3, owner: 'probably Ola' })]
-    expect(ownersOf(items)).toEqual(['Kari'])
-    expect(filterItems(items, 'all', 'Kari').map((i) => i.id)).toEqual([1])
-    expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([2, 3])
-  })
 })
 
-describe('owner as a name alone', () => {
-  it('leaves out what a summary wrote that is not a name, and keeps what a person typed', () => {
-    const items = [
-      item({ id: 1, owner: 'Kari took the lead' }),
-      item({ id: 2, owner: 'Kari, with Ola' }),
-      item({ id: 3, owner: 'the chair' }),
-      item({ id: 4, owner: 'Speaker 2' }),
-      item({ id: 5, owner: 'Kari Nordmann' }),
-      item({ id: 6, owner: 'the team', edited: true }),
-    ]
-    expect(ownersOf(items)).toEqual(['Kari Nordmann', 'the team'])
-    expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([1, 2, 3])
+describe('several owners', () => {
+  const shared = item({ id: 1, owner: 'Ola og Kari', owners: ['Ola', 'Kari'] })
+
+  it('counts an item for each of the people who share it', () => {
+    const items = [shared, item({ id: 2, owner: 'Kari' }), item({ id: 3 })]
+    expect(ownersOf(items)).toEqual(['Kari', 'Ola'])
+    expect(filterItems(items, 'all', 'kari').map((i) => i.id)).toEqual([1, 2])
+    expect(filterItems(items, 'all', 'Ola').map((i) => i.id)).toEqual([1])
+    expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([3])
   })
 
-  it('counts a guess as no owner in every language of the summaries', () => {
-    const guesses = ['Probably Ola', 'Kanskje Ola', 'Kanske Lena', 'Möjligen Lena', 'Måske Lene', 'Vielleicht Lena', 'Unklar']
-    expect(ownersOf(guesses.map((owner, id) => item({ id, owner })))).toEqual([])
-    const names = ['Åsa Öberg', 'Inga', 'Till Oderberg', 'Unn']
-    expect(ownersOf(names.map((owner, id) => item({ id, owner })))).toHaveLength(names.length)
+  it('keeps the others when one is renamed or taken off', () => {
+    expect(ownerWithout(shared, 'ola', 'Nora')).toBe('Nora, Kari')
+    expect(ownerWithout(shared, 'Ola', 'Kari')).toBe('Kari')
+    expect(ownerWithout(shared, 'Ola', null)).toBe('Kari')
+    expect(ownerWithout(item({ id: 2, owner: 'Kari' }), 'Kari', null)).toBeNull()
   })
 
   it('knows the person who recorded and unnamed voices in every language of the summaries', () => {
@@ -166,7 +157,15 @@ describe('due date', () => {
     expect(dueHint(chosen)).toBeNull()
     expect(dueHint(item({ id: 3, due_text: 'after the release' }))).toBe('after the release')
     expect(dueHint(item({ id: 4 }))).toBeNull()
-    expect(formatDay('2026-12-04', 'en-GB')).toBe('Fri 4 Dec')
+  })
+
+  it('says the year of a day that is far away', () => {
+    const today = new Date(2026, 11, 20)
+    expect(formatDay('2026-12-04', today, 'en-GB')).toBe('Fri 4 Dec')
+    expect(formatDay('2027-01-08', today, 'en-GB')).toBe('Fri 8 Jan')
+    // Someone wrote the wrong year in January, and someone means the year after next.
+    expect(formatDay('2026-01-08', today, 'en-GB')).toBe('8 Jan 2026')
+    expect(formatDay('2028-03-01', today, 'en-GB')).toBe('1 Mar 2028')
   })
 })
 

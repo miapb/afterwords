@@ -566,7 +566,7 @@ def test_migration_9_keeps_jobs_and_templates_and_allows_questions(tmp_path, mon
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     row = dict(conn.execute("SELECT * FROM jobs WHERE id = 7").fetchone())
     assert row == {

@@ -397,6 +397,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       ...item,
       task: named(m, item.task),
       owner,
+      owners: owner ? owner.split(/\s*,\s*|\s+(?:and|og)\s+/) : [],
       owner_is_participant: m.speakers.some((s) => (s.is_me ? me : s.display_name) != null && (s.is_me ? me : s.display_name) === owner),
       meeting_title: m.title,
       meeting_started_at: m.started_at,

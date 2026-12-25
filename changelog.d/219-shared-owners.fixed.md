@@ -1,0 +1,1 @@
+Action items keep shared owners and teams, such as Ola og Kari or the design team, and the owner can come last on the line. A deadline without a set day, such as Friday or week 2, shows in the words of the meeting. When a line says more than the list can hold, the summary shows it as it was written.
