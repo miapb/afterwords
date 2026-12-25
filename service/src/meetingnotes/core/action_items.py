@@ -436,9 +436,9 @@ def _is_first_name(name: str, whole: str) -> bool:
 
 def may_be_same(owner: str, other: str) -> bool:
     """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
-    "probably Kari", or "Ola" and "Kari og Ola"."""
+    "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
     names, others = (
-        [set(match_key(name).split()) for name in _AND.split(who)] for who in (owner, other)
+        [set(re.findall(r"[\w'’-]+", name.casefold())) for name in _AND.split(who)] for who in (owner, other)
     )
     return any(one <= two or two <= one for one in names if one for two in others if two)
 
@@ -637,7 +637,7 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
             line = _in_order(before_last, "", last, people) if closed else None
-            return replace(line, in_task=middle) if line else None
+            return replace(line, in_task=middle) if line and _may_be_name(middle) else line
         return _in_order(*parts, people)
     if (
         is_known(middle, people)
@@ -817,6 +817,14 @@ def _is_name(value: str) -> bool:
     return 0 < len(words) <= 3 and all(
         w[0].isupper() and re.sub(r"[.'’-]", "", w).isalpha() for w in words
     )
+
+
+def _may_be_name(value: str) -> bool:
+    """ "de Vries": a name after words that names can start with, but not "marketing"."""
+    words = value.split()
+    while words and words[0] in _NAME_PARTICLES:
+        del words[0]
+    return bool(words) and _is_name(" ".join(words))
 
 
 def _present(value: str) -> str | None:

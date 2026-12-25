@@ -165,6 +165,16 @@ CASES = {
         "- Send the offer - Ida - Friday [x]\n- Send the offer - Lars - Friday",
         0,
     ),
+    "two people who changed days and places": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Ola - Monday",
+        "- Send the offer - Ola Nordmann - Friday\n- Send the offer - Kari Berg - Monday [x]",
+        0,
+    ),
+    "a first name that starts another one": (
+        "- Send the offer - Anne - Friday [x]",
+        "- Send the offer - Anne-Marie - Friday\n- Send the offer - Anne - Monday [x]",
+        0,
+    ),
     "one owner more": (
         "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
         "- Send the offer - Lars - Friday\n- Send the offer - Ida og Kari - Friday [x]",
@@ -204,6 +214,12 @@ CASES = {
         "- Jonas - Send the offer - Friday [x]\n- Jonas - Book the room - Friday",
         "- Jonas - Book the room - Friday\n- Jonas - Call Berg - Friday",
         1,
+    ),
+    "a task that starts with the word of another one": (
+        "- Website - Lars - Friday [x]", "- Website - update the front page - Monday", 1
+    ),
+    "a task that is only the first word of another one": (
+        "- Website - update the front page - Monday [x]", "- Website - Lars - Friday", 1
     ),
     "a row whose task has a dash": (
         f"{TABLE}\n| Website - update the front page | Kari | Friday | [x]",
@@ -354,6 +370,25 @@ def test_an_item_that_the_person_changed_goes_to_no_other_task(conn, owner, afte
     store.update_action_item(conn, meeting.id, items(conn, meeting.id)[0].id, owner="Kari")
     write(conn, meeting.id, after)
     assert [(i.owner, i.due_text, i.in_summary) for i in items(conn, meeting.id)] == wanted
+
+
+def test_an_item_that_was_gone_does_not_make_another_one_of_several(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, "- Send the offer - Ola - Monday\n- Send the offer - Kari - Friday")
+    tick(conn, meeting.id, [True, True])
+    write(conn, meeting.id, "- Send the offer - Kari - Friday")
+    write(conn, meeting.id, "- Send the offer - Ida - Friday\n- Send the offer - Lars - Monday")
+    assert ticks(conn, meeting.id) == [True, False]
+    assert ticks(conn, meeting.id, in_summary=0) == [True]
+
+
+def test_a_task_under_someones_name_is_for_the_owner_on_its_line(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    write(conn, meeting.id, "### Kari\n- Send the offer - Ola - Friday\n- Send the offer - Lars - Friday")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, "### Kari\n- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday")
+    assert ticks(conn, meeting.id) == [False, False]
 
 
 def test_a_label_tells_whose_a_task_is_when_the_app_knows_the_name(conn):
