@@ -1,0 +1,53 @@
+name: Temporary, the small recording window
+
+on:
+  push:
+    branches: [test/widget-background]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tauri: [before, after]
+    name: look (${{ matrix.tauri }})
+    env:
+      LOOK_NAME: Tauri ${{ matrix.tauri }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: e2e
+      # Before: 0.3.1 has Tauri 2.13.0. After: the installer that pull request 59 made.
+      - if: matrix.tauri == 'before'
+        run: gh release download v0.3.1 --dir installer --pattern '*-setup.exe'
+      - if: matrix.tauri == 'after'
+        run: gh run download 51769653005 --name installer --dir installer
+      - shell: pwsh
+        run: e2e/windows/install.ps1 (Get-Item installer/*-setup.exe)
+      - shell: pwsh
+        run: e2e/windows/sound.ps1
+      - run: npx playwright test --workers=1 --no-deps --project=installed tmp-widget
+        working-directory: e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: widget-${{ matrix.tauri }}
+          path: e2e/out/widget
+          retention-days: 7
