@@ -42,6 +42,9 @@ def test_what_is_right_under_someone_is_theirs(inner):
 def test_a_line_without_a_level_after_someones_tasks_can_be_about_everyone(inner, owner):
     body = f"## Action items\n### Ola\n- Call Berg\n{inner}\n- Read the draft"
     assert tasks(body) == [("Call Berg", "Ola"), ("Read the draft", owner)]
+    for nothing in ("- None", "Ola is on holiday."):
+        body = f"## Action items\n### Ola\n{nothing}\n{inner}\n- Read the draft"
+        assert tasks(body) == [("Read the draft", owner)]
 
 
 def test_a_name_that_nobody_knows_stays_with_the_tasks_before_the_inner_heading():
@@ -87,6 +90,8 @@ def test_the_list_ends_where_it_did(body):
     ("### Follow-up (after the holidays)\n- Send it", False),
     ("### Kari\n### Follow-up\n- Send it", False),
     ("### Kari\n- Send it\n**Follow-up**\n- Call Berg", False),
+    ("### Kari\n- None\n**Follow-up**\n- Send it", False),
+    ("- Send it\n### Kari\n- None\nTo-dos:\n- Call Berg", False),
     ("### Budget\nTo-dos:\n- Send it - Kari - Friday\n- Call Berg", False),
 ])
 def test_the_section_is_left_out_when_the_list_says_it_all(tmp_path, monkeypatch, lines, is_hidden):

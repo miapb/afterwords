@@ -252,10 +252,10 @@ def _ends_section(line, level: int, version: int) -> bool:
     return line.level <= level or is_known_section(line.heading, version)
 
 
-def _is_about_the_group(line: SummaryLine, level: int, has_items: bool) -> bool:
+def _is_about_the_group(line: SummaryLine, level: int, has_text: bool) -> bool:
     """Whether "To-dos" under the label "Kari" is still about Kari. A bold line or "To-dos:" has no level of
-    its own, so after a task of Kari's it can just as well be about everyone."""
-    return line.level > level and not (has_items and line.level == PSEUDO_LEVEL)
+    its own, so after a task of Kari's, or "None", it can just as well be about everyone."""
+    return line.level > level and not (has_text and line.level == PSEUDO_LEVEL)
 
 
 def _section_items(
@@ -273,6 +273,8 @@ def _section_items(
     group_start = 0
     # The first item since the last heading: under "Kari" and then "To-dos", it is not the group's first.
     part_start = 0
+    # Whether anything but headings stands under the label yet.
+    has_text = False
     # The lines whose owner is only the first word of their sentence.
     said: set[int] = set()
 
@@ -301,7 +303,7 @@ def _section_items(
             part_start = len(items)
             if is_action_heading(line.heading, version):
                 indent = None
-                if label and _is_about_the_group(line, level, has_items=group_start < part_start):
+                if label and _is_about_the_group(line, level, has_text):
                     continue
                 # "Follow-up" is no one's name.
                 label = None
@@ -309,9 +311,11 @@ def _section_items(
                 label = _label_text(raw)
             level = line.level
             group_start = part_start
+            has_text = False
             continue
         row = _TABLE_ROW.match(raw)
         was_table, in_table = in_table, bool(row)
+        has_text = has_text or bool(raw.strip())
         if not raw.strip() or line.fenced:
             continue
         if row:
@@ -408,6 +412,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     # The words of the group label above, until an item under it has them.
     waiting = label = Counter()
     level = 0
+    has_text = False
     columns: list[str] | None = None
     # The number that the last label, line and table row had.
     last_label = last_line = last_row = 0
@@ -420,7 +425,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
             columns = None
             is_inner = is_action_heading(line.heading) and _is_bare_heading(line)
             if is_inner and label:
-                if _is_about_the_group(line, level, has_items=not waiting):
+                if _is_about_the_group(line, level, has_text):
                     continue
                 if line.level > level:
                     # The list does not say that these stand under someone.
@@ -430,7 +435,9 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
             level = line.level
             label = Counter() if is_inner else _words_said(text)
             waiting = label
+            has_text = False
             continue
+        has_text = has_text or bool(line.text.strip())
         text, last_line = _without_place(_LIST_NUMBER, text, last_line)
         row = _TABLE_ROW.match(text)
         if not row:
