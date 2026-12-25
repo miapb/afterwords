@@ -2594,6 +2594,7 @@ def reread_action_items(
         # What was read then and its row, by the number of the line.
         then: dict[int, action_items.ExtractedItem] = {}
         row_at: dict[int, sqlite3.Row] = {}
+        by_line: dict[str, list[action_items.ExtractedItem]] = {}
         earlier: dict[str, list[action_items.ExtractedItem]] = {}
         found_then = action_items.extract(body_markdown, day, version=run["words"]).items
         if run["words"] >= _READ_WITH_PEOPLE:
@@ -2603,12 +2604,14 @@ def reread_action_items(
             found_then = list({item.line: item for item in (*found_then, *theirs)}.values())
         for item in found_then:
             then[item.line] = item
-            if same := of_line.get(plain_hyphens(item.read_from)):
-                row_at[item.line] = same.pop(0)
+            if (line := plain_hyphens(item.read_from)) in of_line:
+                by_line.setdefault(line, []).append(item)
             else:
                 earlier.setdefault(key_of(item.task), []).append(item)
-        for key, found in earlier.items():
-            pairs = _rows_of_lines(stored.pop(key, []), found, now_read)
+        rows_of = [(of_line[line], found) for line, found in by_line.items()]
+        rows_of += [(stored.get(key, []), found) for key, found in earlier.items()]
+        for same, found in rows_of:
+            pairs = _rows_of_lines(same, found, now_read)
             if pairs is None:
                 return False
             row_at |= {line: row for row, line in pairs}

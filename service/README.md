@@ -693,13 +693,13 @@ does not). A line of any other shape is all task: nothing is guessed. An owner i
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
-heading that says action items once more (`### Follow-up`) is a part of the section too: its items
-have no owner from it, or the one of the group that it stands under. Any other label becomes the
-owner of the items under it when it is an owner as above, not a generic word (`Other`, `Annet`) or a
-time (`Next week`), and none of the items is someone else's. When the app knows the person on the
-label, the items that name nobody are theirs in any case. `Kari gets the list` under `Ola` is Ola's
-when the app knows an Ola; under a topic such as `Budget` it is Kari's. A label is never made a
-task.
+heading that says action items once more (`### Follow-up`) is a part of the section too, and no
+one's label: its items have no owner from it. Right under a label (`### Kari`, `To-dos:`), or as a
+lower `#` heading after its items, it is still about that person. Any other label becomes the owner
+of the items under it when it is an owner as above, not a generic word (`Other`, `Annet`) or a time
+(`Next week`), and none of the items is someone else's. When the app knows the person on the label,
+the items that name nobody are theirs in any case. `Kari gets the list` under `Ola` is Ola's when
+the app knows an Ola; under a topic such as `Budget` it is Kari's. A label is never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,

@@ -29,11 +29,32 @@ def test_a_group_after_an_inner_heading_is_read(inner, group):
 
 
 @pytest.mark.parametrize("inner", ["#### Follow-up", "**Next steps**", "To-dos:"])
-def test_what_is_under_someone_stays_theirs(inner):
-    group = f"### Kari\n- Book the room\n{inner}\n- Send it\n- Call Berg - Ola"
+def test_what_is_right_under_someone_is_theirs(inner):
+    group = f"### Kari\n{inner}\n- Send it\n- Call Berg - Ola"
     assert tasks(f"## Action items\n{group}\n### Ola\n- Check it") == [
-        ("Book the room", "Kari"), ("Send it", "Kari"), ("Call Berg", "Ola"), ("Check it", "Ola")
+        ("Send it", "Kari"), ("Call Berg", "Ola"), ("Check it", "Ola")
     ]
+
+
+@pytest.mark.parametrize("inner, owner", [
+    ("#### Follow-up", "Ola"), ("**Next steps**", None), ("To-dos:", None),
+])
+def test_a_line_without_a_level_after_someones_tasks_can_be_about_everyone(inner, owner):
+    body = f"## Action items\n### Ola\n- Call Berg\n{inner}\n- Read the draft"
+    assert tasks(body) == [("Call Berg", "Ola"), ("Read the draft", owner)]
+
+
+def test_a_name_that_nobody_knows_stays_with_the_tasks_before_the_inner_heading():
+    body = "## Action items\n### Berit\n- Send it\n#### Follow-up\n- Call Berg - Ola - Friday\n- Check it"
+    assert tasks(body) == [("Send it", "Berit"), ("Call Berg", "Ola"), ("Check it", None)]
+    body = "## Action items\n### Budget\n- Call Berg - Ola - Friday\n#### Follow-up\n- Check it"
+    assert tasks(body) == [("Call Berg", "Ola"), ("Check it", None)]
+
+
+@pytest.mark.parametrize("before", ["- Send the offer\n", "### Kari\n- Send the offer\n"])
+def test_points_that_are_indented_under_an_inner_heading_are_tasks(before):
+    body = f"## Action items\n{before}**Next steps:**\n  - Book the room\n    - with a screen\n  - Call Berg"
+    assert [task for task, _ in tasks(body)] == ["Send the offer", "Book the room", "Call Berg"]
 
 
 def test_a_table_after_an_inner_heading_has_its_own_columns():
@@ -48,6 +69,8 @@ def test_a_table_after_an_inner_heading_has_its_own_columns():
     "## Action items\n- Send it\n## Follow-up\n- Call Berg\n## Attendees\n- Kari",
     "## Action items\n- Send it\n### Follow-up\n- Call Berg\n### Decisions\n- We go\n### Attendees\n- Kari",
     "**Action items**\n- Send it\n**Follow-up**\n- Call Berg\n**Attendees**\n- Kari",
+    # The first one is the title.
+    "# Follow-up\n## Action items\n- Send it\n- Call Berg\n## Dates ahead\n- 12 January",
 ])
 def test_the_list_ends_where_it_did(body):
     assert tasks(body) == [("Send it", None), ("Call Berg", None)]
@@ -58,9 +81,12 @@ def test_the_list_ends_where_it_did(body):
     ("### Follow-up\n- Send it\n### Kari\n- Call Berg", True),
     ("### Kari\nTo-dos:\n- Send it\n### Follow-up\n- Call Berg", True),
     ("### Follow-up\nNone", True),
+    ("### 1. Follow-up\n- Send it\n### 2. Kari\n- Call Berg", True),
+    ("### Kari\n- Send it\n#### Follow-up\n- Call Berg", True),
     # The list does not say these: the note, that Kari has nothing, and what the task is about.
     ("### Follow-up (after the holidays)\n- Send it", False),
     ("### Kari\n### Follow-up\n- Send it", False),
+    ("### Kari\n- Send it\n**Follow-up**\n- Call Berg", False),
     ("### Budget\nTo-dos:\n- Send it - Kari - Friday\n- Call Berg", False),
 ])
 def test_the_section_is_left_out_when_the_list_says_it_all(tmp_path, monkeypatch, lines, is_hidden):
@@ -91,4 +117,45 @@ def test_meetings_people_already_have_get_the_tasks_of_the_group(tmp_path, monke
     assert {(i.task, i.owner, i.done) for i in items(conn, meeting.id)} == {
         ("Send it", None, True), ("Check it", "Kari", True), ("Call Berg", "Kari", False)
     }
+    conn.close()
+
+
+def older_meeting(tmp_path, monkeypatch, body, *rows):
+    """A meeting whose summary has this body, with the items that 0.4.0 made of it."""
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    store.add_speaker(conn, meeting.id, "Ola")
+    read_by_0_3_1(conn, meeting.id, body, *rows)
+    conn.execute("UPDATE action_item_runs SET words = 3")
+    conn.execute("UPDATE action_items SET read_from = char(10) || task")
+    return conn, meeting.id
+
+
+def test_an_edit_after_the_update_keeps_the_indented_points(tmp_path, monkeypatch):
+    body = "## Action items\n- Send the offer\n**Next steps:**\n  - Book the room\n  - Call Berg"
+    rows = [("Send the offer", None, None, 0), ("Book the room", None, None, 0), ("Call Berg", None, None, 1)]
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, body, *rows)
+    assert store.backfill_action_items(conn) == 1
+    store.rewrite_summary(conn, store.latest_summary(conn, meeting_id), f"{body}\n\n## Notes\nThanks")
+    assert [(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting_id) if i.in_summary] == rows
+    conn.close()
+
+
+BOTH = "## Action items\n### Kari\nTo-dos:\n- Read the draft\n### Ola\nTo-dos:\n- Read the draft"
+
+
+def test_the_same_line_under_two_people_is_left_when_one_was_deleted(tmp_path, monkeypatch):
+    # 0.4.0 read both without an owner, so it can't be told whose is left.
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, BOTH, ("Read the draft", None, None, 1))
+    store.backfill_action_items(conn)
+    assert [(i.task, i.owner, i.done) for i in items(conn, meeting_id)] == [("Read the draft", None, True)]
+    conn.close()
+
+
+def test_the_same_line_under_two_people_gets_both_of_them(tmp_path, monkeypatch):
+    rows = ("Read the draft", None, None, 1), ("Read the draft", None, None, 0)
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, BOTH, *rows)
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.owner, i.done) for i in items(conn, meeting_id)} == {("Kari", True), ("Ola", False)}
     conn.close()

@@ -13,6 +13,7 @@ from functools import lru_cache
 
 from meetingnotes.core.code_match import (
     BULLET,
+    PSEUDO_LEVEL,
     SummaryLine,
     as_read,
     is_known_section,
@@ -246,8 +247,15 @@ def _ends_section(line, level: int, version: int) -> bool:
     if line.heading is None or line.level is None:
         return False
     if is_action_heading(line.heading, version):
-        return line.level <= level or version < _INNER_HEADINGS
+        # "# Follow-up" can be the title of the whole summary, with "## Action items" as one part of it.
+        return line.level <= level or level == 1 or version < _INNER_HEADINGS
     return line.level <= level or is_known_section(line.heading, version)
+
+
+def _is_about_the_group(line: SummaryLine, level: int, has_items: bool) -> bool:
+    """Whether "To-dos" under the label "Kari" is still about Kari. A bold line or "To-dos:" has no level of
+    its own, so after a task of Kari's it can just as well be about everyone."""
+    return line.level > level and not (has_items and line.level == PSEUDO_LEVEL)
 
 
 def _section_items(
@@ -263,6 +271,8 @@ def _section_items(
     label: str | None = None
     level = 0
     group_start = 0
+    # The first item since the last heading: under "Kari" and then "To-dos", it is not the group's first.
+    part_start = 0
     # The lines whose owner is only the first word of their sentence.
     said: set[int] = set()
 
@@ -279,20 +289,26 @@ def _section_items(
         if others - said and not known:
             return
         kept = others - said if known else others
-        items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
+        items[part_start:] = [
+            item if item.line in kept else replace(item, owner=owner) for item in items[part_start:]
+        ]
 
     for line in lines:
         raw = as_read(line.text, version)
         if line.heading is not None and not line.fenced:
-            # "Follow-up" is no one's name. Under "Kari", it is still about Kari.
-            is_inner = is_action_heading(line.heading, version)
-            if is_inner and label and line.level > level:
-                in_table = False
-                continue
             close_group()
-            label, level = None if is_inner else _label_text(raw), line.level
-            group_start = len(items)
             in_table = False
+            part_start = len(items)
+            if is_action_heading(line.heading, version):
+                indent = None
+                if label and _is_about_the_group(line, level, has_items=group_start < part_start):
+                    continue
+                # "Follow-up" is no one's name.
+                label = None
+            else:
+                label = _label_text(raw)
+            level = line.level
+            group_start = part_start
             continue
         row = _TABLE_ROW.match(raw)
         was_table, in_table = in_table, bool(row)
@@ -400,18 +416,20 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     for line in lines:
         text = _LIST_MARK.sub("", plain_hyphens(line.text))
         if line.heading is not None and not line.fenced:
-            is_inner = is_action_heading(line.heading) and _is_bare_heading(line)
+            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
             columns = None
-            if is_inner and label and line.level > level:
-                continue
+            is_inner = is_action_heading(line.heading) and _is_bare_heading(line)
+            if is_inner and label:
+                if _is_about_the_group(line, level, has_items=not waiting):
+                    continue
+                if line.level > level:
+                    # The list does not say that these stand under someone.
+                    return False
             if waiting:
                 return False
             level = line.level
-            if is_inner:
-                label = Counter()
-                continue
-            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
-            waiting = label = _words_said(text)
+            label = Counter() if is_inner else _words_said(text)
+            waiting = label
             continue
         text, last_line = _without_place(_LIST_NUMBER, text, last_line)
         row = _TABLE_ROW.match(text)
