@@ -6,7 +6,6 @@ import logging
 import re
 import sqlite3
 import threading
-from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -2435,16 +2434,11 @@ def _paired_with(
     names: SpeakerNames,
 ) -> list[tuple[action_items.ExtractedItem, sqlite3.Row | None]]:
     """The items of a summary, each with the row that has it already, if any. A line under a topic called
-    "Follow-up" is among them only when there is a row of that very line, mostly from an earlier version of
-    the app. So that row stays, and does not go to a task of the list with the same words."""
-    left = Counter(_line_of(row) for row in rows)
-    left.subtract(item.read_from for item in read.items)
-    remarks = []
-    for item in read.remarks:
-        # The first versions kept no line, so a row without one can be any of them.
-        if left[item.read_from] > 0 or left[None]:
-            left[item.read_from] -= 1
-            remarks.append(item)
+    "Follow-up" is among them only when it is on the list already, mostly from an earlier version of the app.
+    So its row stays, and does not go to a task of the list with the same words."""
+    # The first versions kept no line, so such a row can be of any of them.
+    lines = {_line_of(row) for row in rows if row["read_from"] or row["in_summary"]}
+    remarks = [item for item in read.remarks if item.read_from in lines or None in lines]
     items = sorted((*read.items, *remarks), key=lambda item: item.line)
     pairs = zip(items, _paired(items, rows, day, people, names), strict=True)
     listed = {item.line for item in read.items}
@@ -2472,7 +2466,7 @@ def _paired(
     def of_item(
         item: action_items.ExtractedItem, read_from: str, by_hand: str | None = None, **state: bool
     ) -> Said:
-        label, _, line = read_from.partition("\n")
+        label, line = action_items.label_and_line(read_from)
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
@@ -2617,8 +2611,10 @@ def reread_action_items(
                     key = names.key(row["match_key"] or action_items.match_key(row["task"]))
                     stored.setdefault(key, []).append(row)
         read = action_items.extract(body_markdown, day, people)
-        # Also the lines under a topic called "Follow-up": they give no new items, but the ones there stay.
-        now_read = {item.line: item for item in (*read.items, *read.remarks)}
+        # The lines under a topic called "Follow-up" give no new items, but those that are there stay.
+        remarks = {item.line for item in read.remarks}
+        lines_now = sorted((*read.items, *read.remarks), key=lambda item: item.line)
+        now_read = {item.line: item for item in lines_now}
         # What was read then and its row, by the number of the line.
         then: dict[int, action_items.ExtractedItem] = {}
         row_at: dict[int, sqlite3.Row] = {}
@@ -2639,7 +2635,7 @@ def reread_action_items(
         rows_of = [(of_line[line], found) for line, found in by_line.items()]
         rows_of += [(stored.get(key, []), found) for key, found in earlier.items()]
         for same, found in rows_of:
-            pairs = _rows_of_lines(same, found, now_read)
+            pairs = _rows_of_lines(same, found, now_read, remarks)
             if pairs is None:
                 return False
             row_at |= {line: row for row, line in pairs}
@@ -2663,8 +2659,8 @@ def reread_action_items(
         used = {row["id"] for row in row_at.values()}
         # All of them are compared, as after a redo: whether two are the same depends on the others too.
         found = [row for row in rows if row["source"] == "summary"]
-        for item, row in _paired_with(read, found, day, people, names):
-            if item.line in then:
+        for item, row in zip(lines_now, _paired(lines_now, found, day, people, names), strict=True):
+            if item.line in then or item.line in remarks:
                 continue
             is_known = key_of(item.task) in known
             if row and row["id"] not in used and (not is_known or _line_of(row) == item.read_from):
@@ -2691,6 +2687,7 @@ def _rows_of_lines(
     rows: list[sqlite3.Row],
     found: list[action_items.ExtractedItem],
     now_read: dict[int, action_items.ExtractedItem],
+    remarks: set[int],
 ) -> list[tuple[sqlite3.Row, int]] | None:
     """Which line each of the rows with the same task was read from. The first versions kept only "Kari" of
     "Kari - Call Berg - Friday", so several lines can have given the same task. None when some of those are
@@ -2700,7 +2697,8 @@ def _rows_of_lines(
         return list(zip(rows, lines, strict=False))
     said = {(item.task, item.owner, item.due_text) for line in lines if (item := now_read.get(line))}
     if len(said) <= 1:
-        return list(zip(rows, lines, strict=False))
+        # The task of the list first, and then what is said under a topic called "Follow-up".
+        return list(zip(rows, sorted(lines, key=remarks.__contains__), strict=False))
     by_due = {row["due_text"]: row for row in rows if not row["edited"]}
     pairs = [(by_due[item.due_text], item.line) for item in found if item.due_text in by_due]
     return pairs if len(by_due) == len(rows) == len(pairs) else None

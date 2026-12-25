@@ -692,11 +692,13 @@ does not). A line of any other shape is all task: nothing is guessed. An owner i
 (`Kari?`, `Ola or Kari`) or anything else is left out.
 
 A topic can be called `Follow-up` too, with remarks such as when the next meeting is. A sub-heading
-with that name (`follow_up` in the words) right under `Topics` is a topic and no list, when it is the
-only one there among other sub-headings, nothing under it is written as a task (an owner or deadline
-after a dash, a box to tick, a table), and the summary has tasks written so in another place. In every
-other case it is a list, since a remark too many is better than a task that is lost. What an earlier
-version took from such a topic stays on the list as long as the line is in the summary.
+with that name (`follow_up` in the words) right under `Topics` is a topic and no list when all of
+these are true: it is the only one there and stands beside another topic, it has no headings under
+it, none of its lines is written as a task (something after a dash, `Owner:` or `Deadline:`, a day in
+brackets at the end, a box to tick, a table), and the summary has tasks written so, or with an owner
+over them, in another place. In every other case it is a list, since a remark too many is better than
+a task that is lost. What is on the list already stays there as long as its line stands under that
+topic; its `read_from` says that it does, so it is not taken for a task of the list in the same words.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower

@@ -72,7 +72,7 @@ _DASH = re.compile(r"(?<!\S)[-–—|](?!\S)")
 _TABLE_ROW = re.compile(r"^\s*\|(.*)\|\s*$")
 _TABLE_RULE = re.compile(r"^[\s|:-]+$")
 _OTHER_BREAKS = re.compile(r"\r(?!\n)|[\v\f\x1c-\x1e\x85\u2028\u2029]")
-_BOX = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+\[[ xX]\]")
+_BOX = re.compile(r"^\s*(?:(?:[-*+•]|\d+[.)])\s+)?(?:\[[ xX]\]|[☐☑☒])")
 _LIST_MARK = re.compile(r"^\s*(?:[-*+•]\s+|#+\s+)?")
 _ROW_NUMBER = re.compile(r"^#?(\d{1,3})[.)]?$")
 _LAST_BRACKET = re.compile(r"\(([^()]*)\)\.?$")
@@ -119,6 +119,9 @@ _INNER_HEADINGS = 4
 # And the first from which "### Follow-up" under the topics can be one of them.
 _TOPIC_NAMES = 4
 _FOLLOW_UP = frozenset(every("follow_up"))
+# Stands in the place of the label in read_from for what is right under a topic of that name, in any language,
+# so that it is not taken for a task of the list in the same words. No label starts with a "#".
+_FOLLOW_UP_MARK = "#follow-up"
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -164,8 +167,8 @@ class Extraction:
     # The lines of each action items section, its heading first. None when the text breaks lines anywhere but
     # at LF or CRLF: the interface counts lines only at those, and must leave out the same ones.
     sections: list[list[SummaryLine]]
-    # What the lines under a topic called "Follow-up" would be as items. They are none, but an earlier version
-    # of the words may have made some, and those are no other task.
+    # What the lines under a topic called "Follow-up" would be as items. They are none, but some may be on the
+    # list already, and those are no other task.
     remarks: list[ExtractedItem] = field(default_factory=list)
 
     def listed(
@@ -216,52 +219,51 @@ def extract(
     gives them) is theirs. With an earlier version, the lines and tasks are those that a run which went by
     that version of the words found; their owners and deadlines are not."""
     lines = summary_lines(summary_markdown, version)
-    topics = _topics_called_follow_up(lines, day) if version >= _TOPIC_NAMES else frozenset()
-    found = _read_sections(lines, day, people, version, topics)
-    items = [item for _, items in found for item in items]
+    if version >= _TOPIC_NAMES and any(line.heading in _FOLLOW_UP for line in lines):
+        follow_ups, topics = _follow_ups_under_topics(lines, day)
+    else:
+        follow_ups = topics = frozenset()
+    found = _read_sections(lines, day, people, version, follow_ups)
+    items: list[ExtractedItem] = []
     remarks: list[ExtractedItem] = []
-    if topics:
-        taken = {item.line for item in items}
-        with_topics = _read_sections(lines, day, people, version)
-        remarks = [item for _, items in with_topics for item in items if item.line not in taken]
-    sections = [] if _OTHER_BREAKS.search(summary_markdown) else [section for section, _ in found]
-    return Extraction(items, sections, remarks)
+    for section, read in found:
+        (remarks if section[0].index in topics else items).extend(read)
+    sections = [section for section, _ in found if section[0].index not in topics]
+    return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections, remarks)
 
 
 def _read_sections(
     lines: list[SummaryLine], day: date, people: frozenset[str], version: int,
-    topics: frozenset[int] = frozenset(),
+    follow_ups: frozenset[int] = frozenset(),
 ) -> list[tuple[list[SummaryLine], list[ExtractedItem]]]:
-    """The action items sections with what they hold. The headings in topics, by their number, start none."""
+    """The action items sections with what they hold. Those in follow_ups, by the number of their heading,
+    are under a topic called so."""
     found = []
     i = 0
     while i < len(lines):
         line = lines[i]
-        if (
-            line.heading is None or line.level is None or not is_action_heading(line.heading, version)
-            or line.index in topics
-        ):
+        if line.heading is None or line.level is None or not is_action_heading(line.heading, version):
             i += 1
             continue
         end = i + 1
         while end < len(lines) and not _ends_section(lines[end], line.level, version):
             end += 1
-        found.append((lines[i:end], _section_items(lines[i + 1 : end], day, people, version)))
+        place = _FOLLOW_UP_MARK if line.index in follow_ups else ""
+        found.append((lines[i:end], _section_items(lines[i + 1 : end], day, people, version, place)))
         i = end
     return found
 
 
-def _topics_called_follow_up(lines: list[SummaryLine], day: date) -> frozenset[int]:
-    """The headings "### Follow-up" that are one of the topics, with remarks under them: the only one of that
-    name among other topics right under "Topics", without anything written as a task under it, in a summary
-    that has tasks written so in another place. When in doubt it is a list, since a remark too many is better
-    than a task that is lost. Who the app knows makes no difference."""
+def _follow_ups_under_topics(lines: list[SummaryLine], day: date) -> tuple[frozenset[int], frozenset[int]]:
+    """The sub-headings "Follow-up" right under "Topics", and those of them that are a topic with remarks: the
+    only one among other topics, with nothing but points or text under it and none of it written as a task, in
+    a summary that has tasks written so in another place. When in doubt it is a list, since a remark too many
+    is better than a task that is lost. Who the app knows makes no difference."""
     # The headings that each heading is under, the nearest last.
     over: dict[int, list[SummaryLine]] = {}
     way: list[SummaryLine] = []
-    found: list[tuple[int, tuple[int, int]]] = []
-    others: Counter[tuple[int, int]] = Counter()
-    called_so: Counter[tuple[int, int]] = Counter()
+    follow_ups: dict[int, tuple[int, int]] = {}
+    other_topics: set[tuple[int, int]] = set()
     for line in lines:
         if line.heading is None or line.level is None:
             continue
@@ -270,60 +272,73 @@ def _topics_called_follow_up(lines: list[SummaryLine], day: date) -> frozenset[i
         over[line.index] = way[:]
         if way:
             place = (way[-1].index, line.level)
-            if not is_action_heading(line.heading):
-                others[place] += 1
+            if not is_known_section(line.heading) and not is_action_heading(line.heading):
+                other_topics.add(place)
             elif (
                 # A bold line or "Follow-up:" can be about the topic that it stands in.
-                line.level < PSEUDO_LEVEL and without_note(line.heading).strip() in _FOLLOW_UP
+                line.heading in _FOLLOW_UP and line.level < PSEUDO_LEVEL
                 and is_known_section(way[-1].heading) and section_kind(way[-1].heading) == "topic"
             ):
-                found.append((line.index, place))
-                called_so[place] += 1
+                follow_ups[line.index] = place
         way.append(line)
-    found = [(index, place) for index, place in found if others[place] and called_so[place] == 1]
-    if not found:
-        return frozenset()
-    with_tasks = {
-        section[0].index for section, items in _read_sections(lines, day, frozenset(), VERSION)
-        if _has_line_written_as_task(section, items)
-    }
-    lists = with_tasks - {index for index, _ in found}
-    # How many lists each heading has under it, and the headings with one right under them.
-    under = Counter(heading.index for index in lists for heading in over[index])
-    with_list = {over[index][-1].index for index in lists if over[index]}
+    called_so = Counter(follow_ups.values())
+    topics = {index for index, place in follow_ups.items() if place in other_topics and called_so[place] == 1}
+    if topics:
+        sections = _read_sections(lines, day, frozenset(), VERSION)
+        lists = {section[0].index for section, items in sections if _has_task(section, items)}
+        # How many lists each heading has under it, and the headings with one right under them.
+        under = Counter(heading.index for index in lists for heading in over[index])
+        with_list = {over[index][-1].index for index in lists if over[index]}
+        for (heading, *section), _ in sections:
+            if heading.index not in topics:
+                continue
+            place = follow_ups[heading.index][0]
+            # "# Follow-up" can be the title of the summary, and is then no other list. A list right beside it
+            # makes "Discussion" the title.
+            above = sum(line.index in lists for line in over[heading.index])
+            has_list_elsewhere = place not in with_list and len(lists) > under[place] + above
+            if not has_list_elsewhere or any(
+                line.heading is not None or not line.fenced and _is_written_as_task(line) for line in section
+            ):
+                topics.remove(heading.index)
+    return frozenset(follow_ups), frozenset(topics)
 
-    def has_a_list_elsewhere(index: int, topics: int) -> bool:
-        # A list right beside it makes "Discussion" the title of the summary. "# Follow-up" can be the title
-        # too, and is then no other list.
-        above = sum(heading.index in lists for heading in over[index])
-        return topics not in with_list and len(lists) > under[topics] + above
 
-    return frozenset(
-        index for index, (topics, _) in found
-        if index not in with_tasks and has_a_list_elsewhere(index, topics)
-    )
+def _has_task(lines: list[SummaryLine], items: list[ExtractedItem]) -> bool:
+    """Whether one of the items is written as a task, or its group has an owner."""
+    line_of = {line.index: line for line in lines}
+    return any(item.owner or _is_written_as_task(line_of[item.line]) for item in items)
 
 
-def _has_line_written_as_task(lines: list[SummaryLine], items: list[ExtractedItem]) -> bool:
-    """Whether one of the lines has an owner or a deadline, a dash as before these, a box to tick, or is the
-    row of a table."""
-    text = {line.index: line.text for line in lines}
-    return any(
-        item.owner or item.named or item.due_text or _SEPARATOR.search(item.task)
-        or _TABLE_ROW.match(text[item.line]) or _BOX.match(text[item.line])
-        for item in items
-    )
+def _is_written_as_task(line: SummaryLine) -> bool:
+    """Whether a line has a box to tick, is the row of a table, or has anything as an owner or a deadline
+    stands there, also "not stated": after a dash, after its name or in brackets."""
+    raw = as_read(line.text, VERSION)
+    text = plain_text(bullet.group(1) if (bullet := BULLET.match(raw)) else raw).strip()
+    if _BOX.match(raw) or _TABLE_ROW.match(raw) or _DASH.search(text) or _labelled(VERSION).match(text):
+        return True
+    if _OWNER_LABEL.match(text) or _DUE_LABEL.match(text):
+        return True
+    inside = _LAST_BRACKET.search(text)
+    parts = _BRACKET_SEPARATOR.split(inside[1]) if inside else []
+    return any(parse_due(part, _ANY_DAY).date for part in parts)
 
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
     """How the line of an item is read now, without the other lines of its group: a label that is no owner
     because another line names someone is one here."""
-    label, _, text = read_from.partition("\n")
+    label, text = label_and_line(read_from)
     heading = f"### {label}\n" if label else ""
     # A table's head and one row of it, or a line.
     lines = text if "\n" in text else f"- {text}"
     items = extract(f"## Action items\n{heading}{lines}", day, people).items
     return items[0] if len(items) == 1 else None
+
+
+def label_and_line(read_from: str) -> tuple[str, str]:
+    """The group label over the line that an item was read from, if any, and the line."""
+    label, _, line = read_from.partition("\n")
+    return "" if label == _FOLLOW_UP_MARK else label, line
 
 
 def is_action_heading(name: str, version: int = VERSION) -> bool:
@@ -348,8 +363,9 @@ def _is_about_the_group(line: SummaryLine, level: int, has_text: bool) -> bool:
 
 
 def _section_items(
-    lines: list[SummaryLine], day: date, people: frozenset[str], version: int
+    lines: list[SummaryLine], day: date, people: frozenset[str], version: int, place: str = ""
 ) -> list[ExtractedItem]:
+    """The items of a section. `place` stands as the label in read_from when there is no other."""
     items: list[ExtractedItem] = []
     # The open table's columns; empty for a table without a task column, which holds no items.
     columns: list[str] = []
@@ -414,7 +430,7 @@ def _section_items(
             if not was_table:
                 columns, head = _columns(cells, version), raw.strip()
             elif columns and (item := _table_item(cells, columns, day, people, version)):
-                read_from = f"{label or ''}\n{head}\n{raw.strip()}"
+                read_from = f"{label or place}\n{head}\n{raw.strip()}"
                 items.append(replace(item, line=line.index, read_from=read_from))
             continue
         bullet = BULLET.match(raw)
@@ -434,7 +450,7 @@ def _section_items(
         # A plain sentence such as "These were agreed:" is not an item.
         if read.task and (bullet or not read.sentence):
             due = parse_due(read.due, day)
-            read_from = f"{label or ''}\n{text}"
+            read_from = f"{label or place}\n{text}"
             items.append(
                 ExtractedItem(
                     read.task, read.owner, read.due, due, line.index, read_from,
