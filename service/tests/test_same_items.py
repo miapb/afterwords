@@ -271,6 +271,12 @@ def tick(conn, meeting_id: int, wanted: list[bool]) -> None:
         store.update_action_item(conn, meeting_id, item.id, done=is_done)
 
 
+def meeting_on_thursday(conn):
+    return store.create_notes_meeting(
+        conn, title="Sync", space="work", engine="claude_api", started_at="2026-12-17T12:00:00+00:00"
+    )
+
+
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
@@ -289,6 +295,90 @@ def test_a_tick_goes_to_no_other_task(conn, before, after, gone, again):
     write(conn, meeting.id, text, again)
     assert ticks(conn, meeting.id) == wanted
     assert ticks(conn, meeting.id, in_summary=0) == [True] * gone
+
+
+@pytest.mark.parametrize("before, after", [
+    ("Send the report - Kari - Friday", "Send report - Kari - Friday"),
+    ("The room is booked - Kari - Friday", "A room is booked - Kari - Friday"),
+    ("Book a room for the workshop - Kari - Friday", "Book the room for a workshop - Kari - Friday"),
+    ("Sende den nye planen - Kari - fredag", "Sende en nye planen - Kari - fredag"),
+    ("Skicka den nya planen - Kari - fredag", "Skicka en nya planen - Kari - fredag"),
+    ("Bestille et rum - Kari - fredag", "Bestille rum - Kari - fredag"),
+    ("Bericht an die Kunden schicken - Kari - Freitag", "Bericht an Kunden schicken - Kari - Freitag"),
+    ("Send the report - Kari - Friday", "Send a report - Kari Berg - Friday"),
+    ("Send the report", "Send a report"),
+    ("Send the report - Kari - week 3", "Send report - Kari - week 3"),
+    ("Send the report - Kari - Friday", "Send report - Kari - 2026-12-18"),
+])
+def test_a_tick_stays_when_only_an_article_differs(conn, before, after):
+    meeting = meeting_on_thursday(conn)
+    others = "- Call the supplier - Ola - Monday\n- Water the plants - me - Friday"
+    write(conn, meeting.id, f"- {before}\n{others}")
+    tick(conn, meeting.id, [True, False, False])
+    write(conn, meeting.id, f"{others}\n- {after}")
+    assert ticks(conn, meeting.id) == [False, False, True]
+
+
+@pytest.mark.parametrize("before, after", [
+    # Someone else's, or for another day, or it is not said.
+    (["Fill in the form - Kari - Friday"], ["Fill in a form - Ola - Friday"]),
+    (["Fill in the form - Kari - Friday"], ["Fill in a form - not stated - Friday"]),
+    (["Send the report - Kari - Friday"], ["Send a report - Kari - Monday"]),
+    (["Send the report - Kari - week 3"], ["Send a report - Kari - week 4"]),
+    (["Send the invoice - Kari - January"], ["Send an invoice - Kari - February"]),
+    # It could be two of them.
+    (["Send the report - Kari - Friday", "Send a report - Kari - Friday"], ["Send report - Kari - Friday"]),
+    (["Send the report - Kari - Friday"], ["Send report - Kari - Friday", "Send a report - Kari - Friday"]),
+    # Nearly the same words, and another task.
+    (["Book room A - Kari - Friday"], ["Book a room - Kari - Friday"]),
+    (["Book room A - Kari - Friday"], ["Book room B - Kari - Friday"]),
+    (["Send the offer - Kari - Friday"], ["Do not send the offer - Kari - Friday"]),
+    (["Move the desk from Oslo to Bergen - Kari - Friday"],
+     ["Move the desk from Bergen to Oslo - Kari - Friday"]),
+    (["Rechnung an den Lieferanten schicken - Kari - Freitag"],
+     ["Rechnung des Lieferanten schicken - Kari - Freitag"]),
+])
+def test_other_words_are_another_task(conn, before, after):
+    meeting = meeting_on_thursday(conn)
+    write(conn, meeting.id, "\n".join(f"- {line}" for line in before))
+    tick(conn, meeting.id, [True, False][:len(before)])
+    write(conn, meeting.id, "\n".join(f"- {line}" for line in after))
+    assert ticks(conn, meeting.id) == [False] * len(after)
+    assert ticks(conn, meeting.id, in_summary=0) == [True]
+
+
+def test_another_article_is_found_for_each_of_two_people(conn):
+    meeting = meeting_on_thursday(conn)
+    write(conn, meeting.id, "- Send the report - Kari - Friday\n- Send the report - Ola - Friday")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, "- Send the report - Ola - Friday\n- Send a report - Kari - Friday")
+    assert ticks(conn, meeting.id) == [False, True]
+
+
+def test_another_article_goes_before_the_words_of_someone_else(conn):
+    meeting = meeting_on_thursday(conn)
+    write(conn, meeting.id, "- Send the report - Kari - Friday\n- Send a report - Ola - Monday")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, "- Send a report - Kari - Friday")
+    assert ticks(conn, meeting.id) == [True]
+
+
+def test_the_same_day_in_other_words_tells_two_tasks_apart(conn):
+    meeting = meeting_on_thursday(conn)
+    write(conn, meeting.id, "- Send the report - Kari - Friday\n- Send the report - Kari - 2027-01-08")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, "- Send the report - Kari - 8 January\n- Send the report - Kari - 2026-12-18")
+    assert ticks(conn, meeting.id) == [False, True]
+
+
+def test_an_edited_item_is_found_again_with_other_articles(conn):
+    meeting = meeting_on_thursday(conn)
+    write(conn, meeting.id, "- Send the report - Kari - Friday")
+    (report,) = items(conn, meeting.id)
+    store.update_action_item(conn, meeting.id, report.id, task="Mail it", owner="Ola", due_text="2027-01-15")
+    for line in ("Send a report - Kari - Friday", "Send report - Kari - Friday"):
+        write(conn, meeting.id, f"- {line}")
+        assert [(i.id, i.task, i.owner) for i in items(conn, meeting.id)] == [(report.id, "Mail it", "Ola")]
 
 
 def test_an_item_that_was_gone_comes_back_only_as_itself(conn):

@@ -1,1 +1,1 @@
-After **Redo summary**, a ticked action item keeps its tick also when the new summary says it with or without a small word such as "the". And when several people have the same task, each keeps their own tick. Before, a tick could move to someone else's.
+After **Redo summary**, a ticked action item keeps its tick also when the new summary says the task with or without a small word such as "the", or writes the same day in another way.

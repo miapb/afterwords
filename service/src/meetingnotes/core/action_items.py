@@ -88,6 +88,7 @@ _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", 
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
+_ARTICLES = frozenset(every("articles"))
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
@@ -163,6 +164,20 @@ def match_key(task: str) -> str:
     """The task as it is compared across summary versions: case, marks, spacing and punctuation dropped."""
     text = unicodedata.normalize("NFKC", task).casefold()
     return " ".join(re.findall(r"\w+", text))
+
+
+def without_articles(task: str) -> str:
+    """The match_key without "the" and "a". Inside the task a capital makes it a name: "Book room A" is not
+    "Book a room"."""
+    words = re.findall(r"\w+", unicodedata.normalize("NFKC", task))
+    if words and words[0].istitle():
+        words[0] = words[0].casefold()
+    kept = [
+        word for word, after in zip(words, [*words[1:], ""], strict=True)
+        # German "an den Kunden" is "to the customer".
+        if word not in _ARTICLES or (word == "an" and not re.match("[aeiouh]", after.casefold()))
+    ]
+    return " ".join(kept).casefold() or match_key(task)
 
 
 def extract(

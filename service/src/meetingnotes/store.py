@@ -2432,6 +2432,10 @@ def _paired(
     app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
     lines are read now."""
 
+    def day_of(due_date: date | str | None, due_text: str | None) -> str:
+        """The day, or else the words for it: "Friday" and "18 December" can be the same."""
+        return str(due_date) if due_date else names.in_text(due_text or "").casefold()
+
     def of_item(
         item: action_items.ExtractedItem, read_from: str, by_hand: str | None = None, **state: bool
     ) -> Said:
@@ -2439,23 +2443,24 @@ def _paired(
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, item.due_text, by_hand, item.maybe_owner, **state,
+            item.named, label, day_of(item.due.date, item.due_text), by_hand, item.maybe_owner,
+            action_items.without_articles(item.task), **state,
         )
 
     def said(
         read_from: str | None, line: str, task: str, first_part: str,
-        owner: str | None, label: str, due_text: str | None, by_hand: str | None = None,
-        maybe_owner: str | None = None, **state: bool,
+        owner: str | None, label: str, due: str, by_hand: str | None = None,
+        maybe_owner: str | None = None, bare: str = "", **state: bool,
     ) -> Said:
         # A label can be a topic too.
         known = label if action_items.is_known(label, people) else None
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
             names.person(owner or "").casefold(), names.person(label).casefold(),
-            names.in_text(due_text or "").casefold(),
+            due,
             frozenset(names.person(who).casefold() for who in (owner, known, by_hand, maybe_owner) if who),
             names.key(task if maybe_owner is None else first_part),
-            names.person(maybe_owner or "").casefold(), **state,
+            names.person(maybe_owner or "").casefold(), names.key(bare), **state,
         )
 
     before = []
@@ -2469,7 +2474,8 @@ def _paired(
             # The earlier versions of the app kept no line, but one without a deadline was often all task.
             key, due_text = row["match_key"], row["due_text"]
             line = "" if due_text else key
-            before.append(said(None, line, key, key, row["owner"], "", due_text, by_hand, **state))
+            due = day_of(row["due_date"], due_text)
+            before.append(said(None, line, key, key, row["owner"], "", due, by_hand, **state))
     found = same_items.pairs(before, [of_item(item, item.read_from) for item in items])
     return [None if i is None else rows[i] for i in found]
 

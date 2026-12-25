@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { expect, test } from '../../rig/app.ts'
 
 const row = (page: Page, task: string) =>
@@ -81,11 +81,16 @@ test('a finished item moves to Done, is still done after a new start, and can be
 test('a new summary keeps the ticks, each on its own task', async ({ app }) => {
   const { page } = app
   const rows = page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('combobox') })
-  const said = async (one: Locator) => {
-    const state = (await one.getByRole('checkbox').isChecked()) ? 'done' : 'open'
-    return `${state}: ${await one.locator('label').innerText()}, ${await one.getByRole('combobox').inputValue()}`
-  }
-  const list = async () => (await Promise.all((await rows.all()).map(said))).sort()
+  // Read in one go, since the list changes while it is read.
+  const list = async () =>
+    (
+      await rows.evaluateAll((found) =>
+        found.map((one) => {
+          const [box, owner] = ['input[type=checkbox]', '[role=combobox]'].map((part) => one.querySelector<HTMLInputElement>(part))
+          return `${box?.checked ? 'done' : 'open'}: ${one.querySelector('label')?.textContent}, ${owner?.value}`
+        }),
+      )
+    ).sort()
   const redo = async (...tasks: string[]) => {
     app.summaries.summary = ['## Summary', 'The team packs.', '', '## Action items', ...tasks.map((task) => `- ${task} - 2027-01-04`)].join('\n')
     await page.getByRole('button', { name: 'More actions', exact: true }).click()
