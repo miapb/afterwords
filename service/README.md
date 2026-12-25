@@ -697,10 +697,11 @@ label is made a task only when it has its owner or deadline under it.
 
 The owner and the deadline can also stand on lines of their own under the task, as `Owner: Kari` and
 `Deadline: Friday`, on one line or two. The task is then a point, or a line in bold or a heading
-(`1. **Book the room**`) with these before any other kind of point. Such a line in bold is no label,
-so one under `### Kari` is Kari's when it has no owner itself. `Description: the big one` between
-them is neither a task nor a part of one, so it keeps the section shown. When a topic has only an
-owner and then points without a label, it is a group and no task.
+(`1. **Book the room**`) with these before any other point. Such a line in bold is no label, so one
+under `### Kari` is Kari's when it has no owner itself. `Description: the big one` beside them (a
+word of `detail_label`) is no task, and as it is not in the list, the section stays shown. When
+there is only an owner or a deadline and then other points, it is of the whole group, and so is one
+above its tasks; such a line is read as any other.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
@@ -752,9 +753,9 @@ deadline that the app reads now, unless the person changed it or it would then s
 when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
 that the line itself names. Ticks stay, and nothing is removed but this: what the earlier reading
 made of a line such as `Owner: Kari` gives way to the task that the line is under, if the person
-changed, ticked or deleted none of that task's lines. When several lines gave the same task and it
-can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
-showing its own lines.
+changed or deleted none of that task's lines and ticked none of those under it. When several lines
+gave the same task and it can't be told which of them was deleted, the meeting is left as it is, and
+its summary goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in

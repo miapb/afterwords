@@ -1,4 +1,5 @@
 """Action items that have their owner and deadline on lines under the task."""
+import time
 from datetime import date
 
 import pytest
@@ -79,9 +80,23 @@ def test_a_missing_owner_or_deadline_is_none():
     assert left_out(read(body))
 
 
-def test_what_more_is_said_of_the_task_is_no_item_and_stays_on_the_page():
-    body = "1. **Book the room**\n   - Description: the big one\n   - Owner: Kari\n   - Deadline: Friday"
+@pytest.mark.parametrize("body", [
+    "1. **Book the room**\n   - Description: the big one\n   - Owner: Kari\n   - Deadline: Friday",
+    "### Book the room\n- Owner: Kari\n- Deadline: Friday\n- **Priority:** high",
+    "- Book the room\n- Owner: Kari\n- Status: not started\n- Deadline: Friday",
+    "- Book the room\n  - ask for the big one\n  - Owner: Kari\n  - Deadline: Friday",
+])
+def test_what_more_is_said_of_the_task_is_no_item_and_stays_on_the_page(body):
     assert found(body) == BOTH[:1]
+    assert not left_out(read(body))
+
+
+def test_an_owner_stays_beside_a_deadline_that_is_a_sentence():
+    body = (
+        "1. **Book the room**\n   - Owner: Kari\n"
+        "   - Deadline: before the next meeting with the customer in January"
+    )
+    assert found(body) == [("Book the room", "Kari", None)]
     assert not left_out(read(body))
 
 
@@ -107,11 +122,42 @@ def test_a_label_over_a_group_is_no_task(body, wanted):
     assert found(body) == wanted
 
 
-def test_no_task_is_lost_under_a_topic_with_an_owner():
-    body = "**Marketing**\n- Owner: Kari\n- Book the room\n- Send the offer"
-    assert {"Book the room", "Send the offer"} <= {task for task, _, _ in found(body)}
-    body = "1. **Marketing**\n   - Owner: Kari\n   - Book the room\n   - Send the offer"
-    assert {"Book the room", "Send the offer"} <= {task for task, _, _ in found(body)}
+def test_other_points_under_a_task_are_still_tasks():
+    body = (
+        "1. **Release 2.0**\n   - Owner: Ola\n   - Deadline: Friday\n"
+        "   - Kari: write the notes\n   - Website: update the front page"
+    )
+    read = extract(f"## Action items\n{body}", DAY, frozenset({"Kari"}))
+    assert [(i.task, i.owner, i.due_text) for i in read.items] == [
+        ("Release 2.0", "Ola", "Friday"), ("write the notes", "Kari", None),
+        ("Website: update the front page", None, None),
+    ]
+
+
+@pytest.mark.parametrize("body", [
+    # The owner or the deadline is over its tasks.
+    "**Owner:** Kari\n- Book the room\n- Send the offer\n\n**Owner:** Lars\n- Call the venue",
+    "**Owner:** Kari\n- Book the room\n- Send the offer\n**Owner:** Lars\n- Call the venue",
+    "### Phase 1\n**Deadline:** Friday\n- Book the room\n\n**Deadline:** Monday\n- Call the venue",
+    "- Book the room\n- Send the offer\n\n**Owner:** Lars\n- Call the venue",
+    "- Owner: Kari\n- Task: Book the room\n- Deadline: Friday\n- Owner: Lars\n- Task: Send the offer",
+    # The owner is of the whole topic.
+    "**Marketing**\n- Owner: Kari\n- Book the room\n- Send the offer",
+    "1. **Marketing**\n   - Owner: Kari\n   - Book the room\n   - Send the offer",
+    # It is further out than the point before it.
+    "- Marketing\n  - Book the room\n- Owner: Kari",
+])
+def test_an_owner_that_is_not_surely_of_one_task_is_read_as_before(body):
+    summary = f"## Action items\n{body}"
+    now, before = (extract(summary, DAY, version=version) for version in (4, 3))
+    assert now.items == before.items
+    assert not any(item.lines_under for item in now.items)
+
+
+def test_a_long_list_of_details_is_read_at_once():
+    start = time.monotonic()
+    assert not found("**Kari**\n" + "- Goal: more visitors\n" * 10_000)[10_000:]
+    assert time.monotonic() - start < 10
 
 
 @pytest.mark.parametrize("body", SHAPES.values(), ids=SHAPES)
@@ -192,6 +238,31 @@ def test_an_update_leaves_what_the_person_did_with_such_a_line(conn, change):
     after = items(conn, meeting.id)
     assert [item for item in after if item.position < 2] == before
     assert [(i.task, i.owner, i.due_text) for i in after if i.position >= 2] == BOTH[1:]
+
+
+def test_an_update_leaves_a_meeting_when_it_cant_tell_which_line_was_deleted(conn):
+    # Kari has both tasks, and one of the two "Owner: Kari" is gone.
+    meeting = read_by_0_4_0(conn, SHAPES["numbered, in bold"].replace("Lars", "Kari"))
+    store.delete_action_item(conn, meeting.id, items(conn, meeting.id)[0].id)
+    before = items(conn, meeting.id)
+    store.backfill_action_items(conn)
+    assert items(conn, meeting.id) == before
+    assert not listed(conn, meeting.id)
+
+
+@pytest.mark.parametrize("change", ["edit", "delete"])
+def test_an_update_leaves_the_lines_under_a_task_that_the_person_changed(conn, change):
+    meeting = read_by_0_4_0(conn, SHAPES["points in one row"])
+    task = items(conn, meeting.id)[0]
+    if change == "delete":
+        store.delete_action_item(conn, meeting.id, task.id)
+    else:
+        store.update_action_item(conn, meeting.id, task.id, task="Book the big room")
+    before = [item for item in items(conn, meeting.id) if item.position < 3]
+    store.backfill_action_items(conn)
+    after = items(conn, meeting.id)
+    assert [item for item in after if item.position < 3] == before
+    assert [(i.task, i.owner, i.due_text) for i in after if i.position >= 3] == BOTH[1:]
 
 
 def test_a_tick_stays_when_the_next_summary_has_the_task_on_one_line(conn):

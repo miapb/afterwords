@@ -68,8 +68,7 @@ _TASK_LABEL = _label("task_column", VERSION)
 _BETWEEN_LABELS = re.compile(
     rf"(?:\s+[-–—|]\s+|\s*[,;]\s*)(?=(?:{_any('owner_label')}|{_any('due_label')})\s*:)", re.IGNORECASE
 )
-# "Description: the big one".
-_DETAIL = re.compile(r"[^\W\d_][\w /-]{0,30}:\s+\S")
+_DETAIL_LABEL = _label("detail_label", VERSION)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 # Also of two after each other, as around an empty cell.
 _DASH = re.compile(r"(?<!\S)[-–—|](?!\S)")
@@ -374,18 +373,26 @@ class _Under:
     def added_to(self, read: "_Line", people: frozenset[str]) -> "_Line":
         task = _TASK_LABEL.sub("", read.task)
         owner = self.owner or read.owner or read.unsure or ""
-        return _in_order(task, owner, self.due or read.due or "", people) or read
+        line = _in_order(task, owner, self.due or read.due or "", people)
+        # Without a deadline that is a sentence.
+        line = line or _in_order(task, owner, "", people) or read
+        return replace(line, said=read.said and not self.owner)
 
 
 def _depth(raw: str) -> int:
     return len(raw) - len(raw.lstrip())
 
 
+def _without_marks(raw: str) -> str:
+    """A line without its bullet and what lays it out."""
+    bullet = BULLET.match(raw)
+    return plain_text(bullet.group(1) if bullet else raw).strip()
+
+
 def _labelled_parts(raw: str) -> dict[str, str]:
     """The owner and the deadline of a line that has nothing else: "Owner: Kari, Deadline: Friday"."""
-    bullet = BULLET.match(raw)
     found: dict[str, str] = {}
-    for part in _BETWEEN_LABELS.split(plain_text(bullet.group(1) if bullet else raw).strip()):
+    for part in _BETWEEN_LABELS.split(_without_marks(raw)):
         for name, label in (("owner", _OWNER_LABEL), ("due", _DUE_LABEL)):
             if (match := label.match(part)) and name not in found:
                 found[name] = part[match.end() :].strip()
@@ -399,19 +406,34 @@ def _lines_under(lines: list[SummaryLine], people: frozenset[str]) -> dict[int, 
     """The tasks of a section that have their owner or deadline on lines under them, by their place in it."""
     found: dict[int, _Under] = {}
     last = -1
-    for place in range(len(lines)):
-        if place > last and (under := _under(lines, place, people)):
+    # Whether the owner stands above its tasks here, so that one after a task is of the next ones.
+    is_above = False
+    is_first = True
+    for place, line in enumerate(lines):
+        if place <= last or not line.text.strip():
+            continue
+        if line.heading is not None:
+            is_first = True
+        elif is_first:
+            is_above, is_first = bool(_labelled_parts(line.text)), False
+        if under := _under(lines, place, people, is_above):
             found[place] = under
             last = under.places[-1]
+            is_above = is_first = False
     return found
 
 
-def _under(lines: list[SummaryLine], place: int, people: frozenset[str]) -> _Under | None:
+def _under(
+    lines: list[SummaryLine], place: int, people: frozenset[str], is_above: bool
+) -> _Under | None:
     """What stands under a point, or under a line in bold or a heading that is a task and no label of a group:
-    it has its owner or deadline before any point of another kind."""
+    it has its owner or deadline before any other point. Under a point, lines that are not further in than it
+    are of it only when they come right after it."""
     task = lines[place]
     is_heading = task.heading is not None
-    if task.fenced or not (is_heading or BULLET.match(task.text)) or _labelled_parts(task.text):
+    if task.fenced or not (is_heading or BULLET.match(task.text)):
+        return None
+    if _labelled_parts(task.text) or _DETAIL_LABEL.match(_without_marks(task.text)):
         return None
     name = _label_text(task.text)
     if is_heading and (not name or name in people or _simple(name) in _GENERIC_LABELS):
@@ -421,35 +443,40 @@ def _under(lines: list[SummaryLine], place: int, people: frozenset[str]) -> _Und
     of_parts: list[SummaryLine] = []
     places: list[int] = []
     # How far in the last line is that has neither, since the ones further in are about that line.
-    detail: int | None = None
+    other: int | None = None
+    is_right_after = not is_above
     is_group = False
     for at, line in enumerate(lines[place + 1 :], start=place + 1):
         if not line.text.strip():
+            is_right_after = False
             continue
         if line.heading is not None or line.fenced or _TABLE_ROW.match(line.text):
             break
         here = _depth(line.text)
-        is_of_detail = detail is not None and here > detail + 1
-        if not is_of_detail and (said := _labelled_parts(line.text)):
-            if said.keys() & parts.keys():
-                return None
+        is_further_in = here > depth + 1
+        if not is_heading and not is_further_in and (not is_right_after or here < depth):
+            break
+        is_of_other = other is not None and here > other + 1
+        said = {} if is_of_other else _labelled_parts(line.text)
+        if said.keys() & parts.keys():
+            return None
+        if said:
             parts |= said
             of_parts.append(line)
             places.append(at)
-        elif is_of_detail or here > depth + 1 or is_heading:
-            text = plain_text(re.sub(BULLET, r"\1", line.text)).strip()
-            if is_heading and not is_of_detail and (not _DETAIL.match(text) or _TASK_LABEL.match(text)):
-                is_group = True
-                break
-            detail = detail if is_of_detail else here
-            if here > depth + 1:
-                places.append(at)
+        elif is_of_other or _DETAIL_LABEL.match(_without_marks(line.text)):
+            places.append(at)
+            other = other if is_of_other else here
+        elif is_further_in and not is_heading:
+            # A point under a point is no item.
+            other, is_right_after = here, False
         else:
+            is_group = is_heading
             break
-    if not parts or (is_group and len(parts) == 1 and not _LIST_NUMBER.match(task.text)):
+    if not parts or (is_group and len(parts) == 1):
         # "Owner: Kari" can also be of the group: all points after it.
         return None
-    texts = tuple("- " + re.sub(BULLET, r"\1", line.text).strip() for line in of_parts)
+    texts = tuple(f"- {_without_marks(line.text)}" for line in of_parts)
     return _Under(
         parts.get("owner", ""), parts.get("due", ""), texts, tuple(line.index for line in of_parts),
         tuple(places),

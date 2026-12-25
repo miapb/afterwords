@@ -2578,13 +2578,15 @@ def reread_action_items(
                 (stored if row["in_summary"] else kept).setdefault(key, []).append(row)
         read = action_items.extract(body_markdown, day, people)
         now_read = {item.line: item for item in read.items}
+        # Also the lines under a task.
+        task_of = now_read | {line: item for item in read.items for line in item.lines_under}
         earlier: dict[str, list[action_items.ExtractedItem]] = {}
         for item in action_items.extract(body_markdown, day, version=run["words"]).items:
             earlier.setdefault(key_of(item.task), []).append(item)
         updates: list[tuple[sqlite3.Row, action_items.ExtractedItem]] = []
         row_at: dict[int, sqlite3.Row] = {}
         for key, found in earlier.items():
-            pairs = _rows_of_lines(stored.pop(key, []), found, now_read)
+            pairs = _rows_of_lines(stored.pop(key, []), found, task_of)
             if pairs is None:
                 return False
             row_at |= {line: row for row, line in pairs}
@@ -2599,7 +2601,10 @@ def reread_action_items(
             # The lines under a task that were read as items of their own, such as "Owner: Kari".
             parts = [row_at.get(line) for line in item.lines_under if line in before]
             is_left = all(row and not row["done"] and not row["edited"] for row in parts)
-            if item.line not in before:
+            if item.line in before:
+                task = row_at.get(item.line)
+                is_left = is_left and task is not None and not task["edited"]
+            else:
                 if key_of(item.task) in known or not is_left:
                     continue
                 if same := stored.get(key_of(item.task)) or kept.get(key_of(item.task)):

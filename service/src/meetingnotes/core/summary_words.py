@@ -31,6 +31,8 @@ class Words:
     # "(Owner: Kari, Deadline: Friday)" and the columns of a table.
     owner_label: str = ""
     due_label: str = ""
+    # Before what more can be said of a task, on a line under it.
+    detail_label: str = ""
     task_column: str = ""
     owner_column: str = ""
     due_column: str = ""
@@ -105,6 +107,8 @@ ENGLISH = Words(
     other="summary | overview | participants",
     owner_label="owner | responsible",
     due_label="deadline | due | due date",
+    detail_label="""description | detail | details | context | background | note | notes | comment |
+        comments | priority | status | goal | purpose | reason""",
     task_column="task | action | action item | item | what",
     owner_column="owner | responsible | who",
     due_column="deadline | due | due date | when",
@@ -169,6 +173,8 @@ NORWEGIAN = Words(
     other="sammendrag | oppsummering | overblikk | deltakere",
     owner_label="ansvarlig | eier",
     due_label="frist | tidsfrist",
+    detail_label="""beskrivelse | detaljer | kontekst | bakgrunn | notat | notater | merknad | kommentar |
+        prioritet | status | mål | formål | begrunnelse""",
     task_column="oppgave | tiltak | aksjonspunkt | hva",
     owner_column="ansvarlig | eier | hvem",
     due_column="frist | tidsfrist | når",
@@ -235,6 +241,7 @@ NYNORSK = Words(
     topic="emne | diskusjonspunkt | hovudpunkt | hovudtema | diskuterte tema | drøfting",
     other="samandrag | oversyn | deltakarar",
     owner_label="ansvarleg | ansvarlege | eigar | eigarar",
+    detail_label="skildring | detaljar | føremål | grunngjeving",
     task_column="oppgåve | kva",
     owner_column="ansvarleg | eigar | kven",
     missing="""ikkje oppgitt | ikkje oppgjeve | ikkje gitt opp | ikkje nemnt | ikkje nemnd |
@@ -285,6 +292,8 @@ SWEDISH = Words(
     other="sammanfattning | översikt | deltagare",
     owner_label="ansvarig | ägare",
     due_label="deadline | tidsfrist | slutdatum | förfallodatum | senast",
+    detail_label="""beskrivning | detaljer | sammanhang | bakgrund | anteckning | anteckningar | kommentar |
+        prioritet | status | mål | syfte""",
     task_column="uppgift | åtgärd | åtgärdspunkt | handlingspunkt | aktivitet | att göra | vad",
     owner_column="ansvarig | ägare | vem",
     due_column="deadline | tidsfrist | slutdatum | förfallodatum | senast | när",
@@ -363,6 +372,8 @@ DANISH = Words(
     other="resumé | opsummering | sammenfatning | sammendrag | overblik | deltagere | deltakere",
     owner_label="ansvarlig | ejer",
     due_label="deadline | frist | tidsfrist | forfaldsdato | senest",
+    detail_label="""beskrivelse | detaljer | kontekst | baggrund | note | noter | bemærkning | kommentar |
+        prioritet | status | mål | formål""",
     task_column="opgave | handlingspunkt | aktionspunkt | hvad",
     owner_column="ansvarlig | ejer | hvem",
     due_column="deadline | frist | tidsfrist | forfaldsdato | senest | hvornår",
@@ -439,6 +450,8 @@ GERMAN = Words(
     owner_label="""verantwortlich | verantwortliche | verantwortlicher | verantwortliche person |
         zuständig | zuständige person""",
     due_label="deadline | frist | termin | fällig | fällig am | fällig bis | bis",
+    detail_label="""beschreibung | details | kontext | hintergrund | notiz | notizen | anmerkung | kommentar |
+        priorität | status | ziel | zweck | begründung""",
     task_column="aufgabe | maßnahme | massnahme | aktion | aktionspunkt | was",
     owner_column="""verantwortlich | verantwortliche | verantwortlicher | verantwortliche person |
         zuständig | zuständige person | wer""",
