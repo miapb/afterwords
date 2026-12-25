@@ -20,7 +20,7 @@ from meetingnotes.core.code_match import (
     summary_lines,
     without_note,
 )
-from meetingnotes.core.summary_words import LANGUAGES, VERSION, Words, every, numbered, pattern
+from meetingnotes.core.summary_words import LANGUAGES, NONE_SENTENCES, VERSION, every, numbered, pattern
 
 MAX_TASK_CHARS = 500
 MAX_FIELD_CHARS = 100
@@ -107,8 +107,9 @@ _MORE_SHAPES = 3
 # week 53.
 _ANY_DAY = date(2020, 1, 6)
 _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
+_NONE_SENTENCE = re.compile("|".join(words.pattern for words in NONE_SENTENCES))
 # The first version of the words that knows whole sentences that say so.
-_NONE_SENTENCES = 4
+_WHOLE_SENTENCES = 4
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -385,6 +386,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     # The number that the last label, line and table row had.
     last_label = last_line = last_row = 0
     stands_in = False
+    is_empty = not any(line.index in pages for line in lines)
     for line in lines:
         text = _LIST_MARK.sub("", line.text)
         if line.heading is not None and not line.fenced:
@@ -416,7 +418,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
             waiting = Counter()
             stands_in = True
         elif _words(text) and not _is_sample(text):
-            if _words_said(text):
+            if _words_said(text) and not (is_empty and is_none_line(text)):
                 return False
             # "None" is what the empty list says too.
             stands_in = True
@@ -448,7 +450,8 @@ def _words_said(text: str) -> Counter[str]:
     said = Counter()
     for part in _DASH.split(text):
         part = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))
-        if not is_none_line(part):
+        # "No decisions yet" on the line of a task, under it or over it is about that task.
+        if not is_none_line(part, _WHOLE_SENTENCES - 1):
             said += _words(part)
     return said
 
@@ -532,28 +535,16 @@ def _table_item(
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
 
 
-def _none_sentence(words: Words) -> str:
-    """The pattern of a whole sentence that says there are none, in one language."""
-    start, no, no_more, nothing, what, other = (
-        "|".join(re.escape(word) for word in words.listed(field))
-        for field in ("none_start", "none_no", "none_not", "nothing", "none_what", "none_words")
-    )
-    more = f"(?:,? (?:{other}))*"
-    return (
-        f"(?:(?:{start}){more},? (?:{no}|{no_more})|{no}){more} (?:{what})(?:,? (?:{other}|{what}|{no}))*|"
-        f"(?:(?:{start}){more} )?(?:{nothing}){more}"
-    )
-
-
-_NONE_SENTENCE = re.compile("|".join(_none_sentence(words) for words in LANGUAGES if words.none_what))
-
-
 def is_none_line(text: str, version: int = VERSION) -> bool:
     """Whether it says that there are none, as an earlier version of the words would tell."""
     simple = _simple(text)
     if simple in MISSING or _NONE_LINE.match(simple):
         return True
-    return version >= _NONE_SENTENCES and bool(_NONE_SENTENCE.fullmatch(simple))
+    if version < _WHOLE_SENTENCES:
+        return False
+    # Also "No tasks were assigned - not stated - not stated".
+    said = [part for part in map(_simple, _SEPARATOR.split(text)) if part not in MISSING]
+    return len(said) == 1 and bool(_NONE_LINE.match(said[0]) or _NONE_SENTENCE.fullmatch(said[0]))
 
 
 @dataclass(frozen=True)

@@ -673,8 +673,9 @@ the name). All words that action items and decisions are recognised by are in
 language is. Each bullet, numbered line or table row with a task column is one item; a line such as
 `None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
 out. A whole sentence such as `No action items were assigned during the meeting` means it too, but
-only with the words that `NONE_SENTENCES` has for it. One other word makes it an item, as in `No
-release without a test`. Decisions go by the same.
+only with the words that `NONE_SENTENCES` has for it, in their order. Anything more makes it an
+item, as in `No release without a test` and `No new tasks`, and so does a single one (`No decision
+yet`). Decisions go by the same. Beside other items, such a sentence keeps the section shown.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty

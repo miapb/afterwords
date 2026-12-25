@@ -6,7 +6,7 @@ from fakes import make_deps
 from meetingnotes import store
 from meetingnotes.core.action_items import extract, is_none_line
 from meetingnotes.core.decisions import extract as decisions
-from meetingnotes.core.summary_words import CODES, LANGUAGES
+from meetingnotes.core.summary_words import CODES, NONE_SENTENCES
 from meetingnotes.db.connection import connect
 from test_action_items import items, left_out
 from test_summary_words import DAY, listed, read_by_0_3_1
@@ -22,6 +22,8 @@ NONE = {
         No action items, tasks or follow-ups were identified.
         No further action items were identified.
         No clear action items have been agreed yet.
+        No action items were explicitly assigned - not stated - not stated
+        No action items, no decisions.
         In this meeting, no tasks were assigned to anyone.
         The meeting did not include any action items.
         *No action items were discussed.*
@@ -36,7 +38,8 @@ NONE = {
         Møtet inneholdt ingen tiltak eller beslutninger.
         Det ble ikke avtalt noe.
         Det vart ikkje avtalt nokon tiltak.
-        Ingen oppgåver vart fordelte i møtet.""",
+        Ingen oppgåver vart fordelte i møtet.
+        Det ble ikke tatt noen avgjørelser.""",
     "sv": """Inga konkreta åtgärder beslutades under mötet.
         Det beslutades inga åtgärder.
         Under mötet fattades inga beslut.
@@ -52,7 +55,8 @@ NONE = {
         Im Meeting wurden keine Aufgaben explizit zugewiesen.
         Es gibt keine offenen Aufgaben.
         Es wurden in diesem Meeting keine Entscheidungen getroffen.
-        Es wurde nichts beschlossen.""",
+        Es wurde nichts beschlossen.
+        Es wurden keine neuen Aufgaben vergeben.""",
 }
 KEPT = """No release without a test
     No follow-up meeting in January
@@ -61,6 +65,16 @@ KEPT = """No release without a test
     No tasks are to be closed without a test
     No decision without Kari
     No decision yet on the venue
+    No decision yet
+    No decision yet, follow-up planned
+    No decision was made, and further follow-up is planned
+    No decisions and follow-ups planned
+    No decisions are made in the call
+    No new tasks
+    No, other tasks were assigned
+    Nothing is recorded
+    Nothing from the meeting is mentioned to anyone
+    The meeting was not recorded and decisions were made
     No new tasks this week
     No one assigned the venue: ask Ola
     Nothing was decided about the venue
@@ -76,14 +90,28 @@ KEPT = """No release without a test
     Ingen nye oppgaver til Kari før jul
     Det ble ikke avtalt hvem som bestiller rommet
     Det ble avtalt nye tiltak
+    Ingen beslutninger ble tatt, det er flere oppgaver
+    Ingen nye tiltak foreløpig
+    Ingen ytterligere tiltak
+    Inga er tildelt nye oppgaver
     Møtet ble ikke notert
     Ikke del referatet
     Inga nya uppgifter till Kari före jul
     Det är inte bestämt
+    Inget beslut fattades, nästa steg bestämdes
+    Inga ytterligare åtgärder
+    Inga har nästa steg
+    Inga tilldelades nya uppgifter
     Ingen møder om fredagen
     Der er opgaver, der ikke er fordelt
+    Ingen beslutninger endnu, næste skridt aftalt
+    Ingen nye opgaver indtil videre
     Keine neuen Aufgaben für Kari vor Weihnachten
     Keine Entscheidung ohne Kari
+    Keine Entscheidungen getroffen, es gibt noch offene Aufgaben
+    Keine Aufgaben vergeben
+    Keine neuen Aufgaben vergeben
+    Keine weiteren Maßnahmen
     Nicht alle Aufgaben wurden verteilt"""
 
 
@@ -108,15 +136,30 @@ def test_a_line_that_says_more_is_kept(line):
     assert [found.text for found in decisions(f"## Decisions\n- {line}")] == [line]
 
 
+@pytest.mark.parametrize("body, tasks", [
+    ("- Order new chairs\n  - No decisions yet", [("Order new chairs", None)]),
+    ("- Order new chairs\n  No decisions yet", [("Order new chairs", None)]),
+    ("### No decisions yet\n- Order new chairs", [("Order new chairs", None)]),
+    ("### Nothing was decided\n- Order new chairs", [("Order new chairs", None)]),
+    ("- Send the contract - no decisions yet - Friday", [("Send the contract", None)]),
+    ("- Order new chairs\n- No decisions yet", [("Order new chairs", None)]),
+    ("- Order new chairs\n\nNo further tasks were identified.", [("Order new chairs", None)]),
+])
+def test_such_words_beside_a_task_keep_the_section_shown(body, tasks):
+    found = extract(f"## Action items\n{body}", DAY)
+    assert [(item.task, item.owner) for item in found.items] == tasks
+    assert left_out(found) == []
+
+
 def test_every_language_has_such_sentences():
-    assert set(NONE) == CODES and sum(bool(words.none_what) for words in LANGUAGES) == len(CODES)
+    assert {words.language for words in NONE_SENTENCES} == CODES == set(NONE)
 
 
-def test_a_table_and_a_section_with_tasks_leave_the_sentence_out():
-    table = "## Action items\n| Task | Owner |\n|---|---|\n| No action items were assigned | - |"
-    assert extract(table, DAY).items == []
-    found = extract("## Action items\n- Call Berg - Kari - Friday\n\nNo further tasks were identified.", DAY)
-    assert [item.task for item in found.items] == ["Call Berg"] and left_out(found) == [(0, 4)]
+def test_a_table_that_says_there_are_none():
+    table = extract(
+        "## Action items\n| Task | Owner |\n|---|---|\n| No action items were assigned | - |", DAY
+    )
+    assert table.items == [] and left_out(table) == [(0, 4)]
 
 
 def test_a_long_line_is_read_at_once():
@@ -141,5 +184,6 @@ def test_an_older_meeting_loses_the_sentence_when_the_person_left_it(tmp_path, m
     assert store.backfill_action_items(conn) == 1
     left = {"tick": [sentence], "edit": ["Ask why no tasks were assigned"]}.get(change, [])
     assert {item.task for item in items(conn, meeting.id)} == {*left, "Call Berg"}
-    assert listed(conn, meeting.id) == body.split("\n")
+    # The list doesn't say so any more, and the summary does.
+    assert listed(conn, meeting.id) == []
     conn.close()

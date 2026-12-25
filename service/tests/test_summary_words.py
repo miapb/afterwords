@@ -16,7 +16,6 @@ from meetingnotes.core.summary_words import (
     GERMAN,
     LANGUAGES,
     LATER_WORDS,
-    NONE_SENTENCES,
     NYNORSK,
     SWEDISH,
     VERSION,
@@ -127,11 +126,7 @@ def test_the_person_who_recorded_says_what_they_do(line):
     assert (item.task, item.owner, item.due_text) == (line, line.split()[0], "fredag")
 
 
-@pytest.mark.parametrize(
-    "words",
-    [words for words in LANGUAGES if words not in NONE_SENTENCES],
-    ids=("en", "no", "sv", "da", "de", "nn", "later"),
-)
+@pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later"))
 def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
         for name in words.listed(kind):
@@ -140,9 +135,7 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
         # English has no article that can be "it".
-        # The sentences that say there are none came later, and are in NONE_SENTENCES.
-        sentence = {"none_start", "none_no", "none_not", "nothing", "none_what", "none_words"}
-        assert empty <= {"it", "ordinal_pattern", "part_of_today", "period_pattern", *sentence}
+        assert empty <= {"it", "ordinal_pattern", "part_of_today", "period_pattern"}
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():
