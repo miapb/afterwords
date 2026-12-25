@@ -2550,10 +2550,11 @@ def reread_action_items(
     conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
 ) -> bool:
     """Go through a summary that was read by an earlier version of the app once more: take the items it did
-    not find, and the owners and deadlines it could not keep. An item that it did find and that is gone was
-    deleted by the person, so it stays away; nothing they wrote, changed or ticked is touched. False when it
-    is done already, when a newer summary was read meanwhile, or when it can't be told which of two items the
-    person deleted."""
+    not find, and the owners and deadlines it could not keep. Items that it made of a line such as "Owner:
+    Kari" give way to the task that the line is under. An item that it did find and that is gone was deleted
+    by the person, so it stays away; nothing they wrote, changed or ticked is touched. False when it is done
+    already, when a newer summary was read meanwhile, or when it can't be told which of two items the person
+    deleted."""
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
     people = _line_starts(conn)
     now = now_iso()
@@ -2581,11 +2582,13 @@ def reread_action_items(
         for item in action_items.extract(body_markdown, day, version=run["words"]).items:
             earlier.setdefault(key_of(item.task), []).append(item)
         updates: list[tuple[sqlite3.Row, action_items.ExtractedItem]] = []
+        row_at: dict[int, sqlite3.Row] = {}
         for key, found in earlier.items():
             pairs = _rows_of_lines(stored.pop(key, []), found, now_read)
             if pairs is None:
                 return False
-            updates += [(row, now_read[line]) for row, line in pairs if line in now_read]
+            row_at |= {line: row for row, line in pairs}
+        updates += [(row, now_read[line]) for line, row in row_at.items() if line in now_read]
         # The same task on a line that was read and on one that was not is one task, and so is one that the
         # person typed in.
         before = {item.line for found in earlier.values() for item in found}
@@ -2593,13 +2596,20 @@ def reread_action_items(
         known |= {key_of(row["task"]) for row in rows if row["source"] == "manual" or row["edited"]}
         position = max((row["position"] for row in rows), default=-1) + 1
         for item in read.items:
-            if item.line in before or key_of(item.task) in known:
-                continue
-            if same := stored.get(key_of(item.task)) or kept.get(key_of(item.task)):
-                updates.append((same.pop(0), item))
-                continue
-            _insert_found(conn, meeting_id, summary_id, position, item, now)
-            position += 1
+            # The lines under a task that were read as items of their own, such as "Owner: Kari".
+            parts = [row_at.get(line) for line in item.lines_under if line in before]
+            is_left = all(row and not row["done"] and not row["edited"] for row in parts)
+            if item.line not in before:
+                if key_of(item.task) in known or not is_left:
+                    continue
+                if same := stored.get(key_of(item.task)) or kept.get(key_of(item.task)):
+                    updates.append((same.pop(0), item))
+                else:
+                    at = parts[0]["position"] if parts else position
+                    _insert_found(conn, meeting_id, summary_id, at, item, now)
+                    position += not parts
+            if is_left:
+                conn.executemany("DELETE FROM action_items WHERE id = ?", [(row["id"],) for row in parts])
         for row, item in updates:
             _update_found(conn, row, summary_id, item, people, now, is_same_line=True)
         conn.execute(

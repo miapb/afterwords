@@ -512,7 +512,8 @@ LATER_WORDS = Words(
 
 LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS)
 CODES = frozenset({"en", "no", "sv", "da", "de"})
-VERSION = max(words.version for words in LANGUAGES)
+# Version 4 has no new words: from it on, a task can have its owner and deadline on lines under it.
+VERSION = max(4, *(words.version for words in LANGUAGES))
 
 
 def every(field: str, version: int = VERSION) -> tuple[str, ...]:
