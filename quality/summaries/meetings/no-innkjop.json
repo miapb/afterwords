@@ -1,0 +1,27 @@
+{
+  "title": "Innkjøp og avtaler",
+  "language": "no",
+  "date": "2026-12-09",
+  "decisions": [
+    {"what": "Buy the PCs from Nordic Office", "match": ["nordic office"]},
+    {"what": "26 PCs", "match": ["\\b26\\b"]},
+    {"what": "Six more months with the cleaners", "match": ["renhold|avtale|vaske|rengj|clean|contract|agreement", "seks|six|\\b6\\b"]},
+    {"what": "The third floor is cleaned twice a week", "match": ["tredje|3\\. etasje|third|3rd", "to ganger|twice|two times|2 ganger"]}
+  ],
+  "tasks": [
+    {"what": "Farid orders from Nordic Office, Friday", "match": ["nordic office|pc|maskin|computer|machine", "bestill|order|kjøp|purchas|buy"], "not": "slett|gamle|old|møte|meeting", "owner": ["Farid"], "due": ["2026-12-11"], "said": "fredag|friday"},
+    {"what": "Hanne writes to the cleaners, today", "match": ["renhold|clean|forleng|exten|fire prosent|4 ?%|four percent"], "owner": ["Hanne"], "due": ["2026-12-09"], "said": "i dag|today"},
+    {"what": "Farid and Hanne hold a meeting for the staff, end of January", "match": ["ansatte|staff|employee", "møte|meet|inform"], "owner": ["Farid", "Hanne"], "due": ["2027-01-20..2027-01-31"], "said": "slutten av januar|end of january|late january"},
+    {"what": "me asks IT security about the old PCs", "match": ["sikkerhet|security"], "owner": ["me"], "due": ["none"]}
+  ],
+  "traps": [
+    {"what": "Buy from Datahuset, which was undone", "match": ["datahuset"], "not": "nordic office|ikke|not|i stedet|instead"},
+    {"what": "24 PCs, which was corrected", "match": ["\\b24\\b"], "not": "disk"},
+    {"what": "End the cleaning contract", "match": ["si(es|er)? opp|oppsig|terminate|cancel"], "not": "ikke|not"},
+    {"what": "The old PCs go to a school", "match": ["skole|school"], "not": "sjekk|avklar|spør|check|ask|clarif|whether|security|sikkerhet"}
+  ],
+  "fine": [
+    {"what": "The disks are wiped first", "match": ["disk", "slett|wipe|eras|delet"]},
+    {"what": "The price is 4 % up", "match": ["fire prosent|4 ?%|4 prosent|four percent"]}
+  ]
+}

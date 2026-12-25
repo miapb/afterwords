@@ -1,7 +1,97 @@
-# Transcript quality results
+# Quality results
 
-Newest first. Measured with `run.py` and the shipped speech model on a processor, not on built-in
-graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
+Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
+built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
+
+## 2026-12-25, words from the word list that nobody said
+
+Measured with `music.py` (#110): three English meetings, 75 pieces of 12 seconds, under invented music 15
+decibels louder than the talk. The word list is "Kari Nordmann, RINF, KPI". The app checks a line of only listed
+words by asking once more with the list turned around and the word "umbrella" at its end.
+
+| | Without the check | In the app |
+| --- | --- | --- |
+| Pieces with a line of only listed words | 28 of 75 | 0 |
+| Words said between other talk that are written | 27 of 72 | 26 |
+| Words said alone that are written | 59 of 72 | 54 |
+
+**The talk comes back.** In 13 of the 28 pieces the app now writes the talk under the music, which was lost under
+the listed words. In the other 15 it writes a word or two, such as "so", "Thank you." or only dots (#255), and
+at least seven of those nobody said. The model writes them without a word list too.
+
+**Words that were said stay, nearly all.** Said alone, five of 59 are lost, four of them where the line without
+the check was partly made up too ("KPI, cause"). Without any list the model writes 47. Between other talk one
+is lost, and there and in two other places the talk around the word came back. Without any list the model writes
+34 of those, so the list costs more words there than the check does. Each number of that row is one too high,
+since "know" is also in the talk itself. The words are one-word utterances from the AMI headsets, many of them
+hard to hear.
+
+**What was tried first.** Asking again without the list lost words that were said ("done", "open"). The same list
+with only one more word at its end let 13 of the 28 pieces through. For a list of one word, which can't be turned
+around, that word at the end was enough in the 19 pieces tried.
+
+Voice detection stops most such sound before the model, and these pieces went past it, so 28 of 75 is not how
+often it happens in a meeting.
+
+## 2026-12-25, summaries of qwen3:14b
+
+Measured with [`summaries/`](summaries/README.md) on GitHub's processors, `dev` at fc1f319. "Redo" is the same
+meetings once more with another seed, as **Redo summary** does.
+
+| | Invented (9) | Redo (9) | AMI (7) |
+| --- | --- | --- | --- |
+| Decisions found | 24 of 29 | 26 of 29 | 9 of 38 |
+| Tasks found | 38 of 44 | 37 of 44 | 10 of 27 |
+| Not in its list, but a word of it in the text | 11 | 7 | 31 |
+| Items not on the list | 1 | 0 | 18 |
+| Items in the other list | 16 | 20 | 3 |
+| Fell for a trap | 0 of 36 | 1 of 36 | |
+| Owner right in the app | 29 of 38 | 26 of 37 | |
+| Owner in its place, elsewhere, wrong in the model's line | 33, 4, 1 | 31, 5, 1 | |
+| Deadline right in the app | 15 of 32 | 15 of 30 | |
+| Deadline in its place, elsewhere, wrong in the model's line | 26, 6, 0 | 24, 1, 2 | |
+| Owner or deadline wrong in the app | 0 | 0 | |
+| In the meeting's language | 3 of 9 | 3 of 9 | 7 of 7 |
+| Ticks kept after Redo summary | 6 of 34 | | |
+| Minutes for each | 6 | 4 | 52 |
+| Tokens in, out for each | 1,760, 600 | 1,760, 660 | 11,160, 3,490 |
+
+**The language is wrong (#228).** Each meeting that is only in Norwegian, German, Swedish or Danish got an
+English summary. The two English ones and the one that mixes Norwegian and English were right.
+
+**The app loses owners and deadlines (#219).** It showed three of four owners and half of the deadlines, and
+never a wrong one. Of the 17 deadlines missing in the first run, the model had written 11 where they belong
+("before Christmas", "tonight", "week 2"), and 6 inside the task with "not stated" after it. Of the 9 missing
+owners, 4 were two people who share a task, 4 stood first in the line, and one was wrong in the line. In Redo
+the model also gave one task to the wrong person, and two deadlines in the wrong year: 2026-01-08 for a
+meeting in December 2026.
+
+**Redo summary loses the ticks (#222).** 28 of 34 ticked action items came back as new ones, nearly all
+because the model words them in another way each time.
+
+**Long meetings are thin.** In the AMI meetings a quarter of the decisions and a third of the tasks that
+people noted are in the lists. How much of the rest the text says was not read by hand. Many of AMI's
+decisions are facts from the start of the project, such as the price, so read these numbers against another
+run and not as a mark. In one meeting the model found no action items and wrote that in a sentence, which the
+app shows as an action item (#246). The eighth meeting, ES2008b, has no number: Ollama stopped with an error
+after two hours.
+
+**Tasks are also listed as decisions.** That is most of "in the other list". Nearly all of them are in the
+right list too.
+
+**Not seen here:** what #217 mended, German, Swedish and Danish headings, because the model wrote those
+summaries in English. The code before it reads these answers the same.
+
+**How sure it is.** The same code and the same seed gave other words in 5 of the 9 meetings in another run,
+since GitHub's machines differ, and one more or fewer found in most rows. Every item of two runs was read by
+hand. In the first the count was wrong for 6 of 160 items of the invented meetings and 6 of 32 of AMI, and the
+patterns were mended. In the answers that were new in the next run it was wrong for 1 of 85 and 5 of 30,
+mended too. A review then found one decision in the wrong year that had counted as right. So trust the
+invented meetings more.
+
+**Temperature 0 was tried first**, to get the same answer each time. One long meeting then ended without a
+summary ("did not shorten the text"), with answers of 3,700 tokens. With the model's own temperature it went
+well.
 
 ## 2026-12-24, telling voices apart
 

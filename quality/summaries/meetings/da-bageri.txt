@@ -1,0 +1,23 @@
+me: Godmorgen. I dag skal vi tale om åbningen af bageriet, og hvad der stadig mangler.
+Freja: Den anden ovn kommer først den 12. januar. Leverandøren ringede i går.
+me: Så når vi det ikke til den 9. januar.
+Mikkel: Nej. Jeg foreslår, at vi åbner den 23. januar.
+Freja: Det lyder godt.
+me: Godt, så åbner vi den 23. januar.
+Mikkel: Hvem giver avisen besked? Annoncen har stadig den gamle dato.
+Freja: Det gør jeg, allerede i morgen.
+me: Tak. Har vi brug for nogen ved kassen i den første uge?
+Mikkel: Min søster kunne måske hjælpe.
+me: Har hun tid?
+Mikkel: Nå nej, hun er ude at rejse i januar. Det går ikke.
+Freja: Så tager Mikkel og jeg kassen sammen.
+Mikkel: Ja, det er fint.
+me: Dejligt. Hvad med priserne? Brødet koster 32 kroner nu.
+Freja: Jeg ville sætte det op til 35. Melet er blevet dyrere.
+Mikkel: Det synes jeg også.
+me: Så siger vi 35 kroner for brødet.
+Mikkel: Jeg printer de nye prisskilte inden fredag.
+me: Og jeg ringer til elektrikeren om lamperne over disken. Det skal ske før jul.
+Freja: Skal vi også sælge kaffe?
+me: Det ved jeg ikke endnu. Det taler vi om næste gang.
+Mikkel: Fint. Vi ses i næste uge.

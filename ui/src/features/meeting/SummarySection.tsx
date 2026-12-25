@@ -102,10 +102,11 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const { meeting } = detail
   const versions = useSummaries(meeting.id, detail.summary != null)
   const engines = useEngines().data
+  // null is the latest one, also when a newer one comes, as after an edit.
   const [versionId, setVersionId] = useState<number | null>(null)
   const latestId = detail.summary?.id ?? null
-  const older = useSummary(meeting.id, versionId != null && versionId !== latestId ? versionId : null)
-  const latest = versionId == null || versionId === latestId
+  const older = useSummary(meeting.id, versionId)
+  const latest = versionId == null
   const shown = latest ? detail.summary : older.data
   const items = useActionItems({ meeting_id: meeting.id }, detail.summary != null)
   // The latest version's action items are listed with their ticks below, so its own section can go:
@@ -169,7 +170,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
                   key: String(v.id),
                   label: versionLabel(v, i === 0, engines),
                   checked: v.id === (versionId ?? latestId),
-                  onSelect: () => setVersionId(v.id),
+                  onSelect: () => setVersionId(i === 0 ? null : v.id),
                 }))}
               />
             )}
@@ -182,8 +183,8 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
           </>
         )}
       </SectionHead>
-      {versionId != null && versionId !== latestId && older.isPending && <Loading label="Loading the version" />}
-      {versionId != null && versionId !== latestId && older.isError && <ErrorState error={older.error} />}
+      {!latest && older.isPending && <Loading label="Loading the version" />}
+      {!latest && older.isError && <ErrorState error={older.error} />}
       {editing ? (
         <SummaryEditor meetingId={meeting.id} summary={detail.summary} autoFocus={opened} onFocus={() => setOpened(true)} onDone={endEdit} />
       ) : (

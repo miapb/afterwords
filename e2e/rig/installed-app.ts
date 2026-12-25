@@ -33,6 +33,10 @@ export function powershell(command: string) {
 export const appProcesses = () =>
   powershell(`(Get-Process afterwords -ErrorAction SilentlyContinue).Id -join ' '`).split(' ').filter(Boolean).map(Number)
 
+/** When each process of the app began: Windows can give a new process the number of one that ended. */
+export const appStarts = () =>
+  powershell(`(Get-CimInstance Win32_Process | Where-Object Name -eq 'afterwords.exe').CreationDate.Ticks -join ' '`).split(' ').filter(Boolean)
+
 /** The version that Windows shows in its list of apps. */
 export const installedVersion = () =>
   powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AfterWords').DisplayVersion`)

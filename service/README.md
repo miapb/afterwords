@@ -54,8 +54,11 @@ The model is downloaded from Hugging Face on first use, the language is detected
 and the custom word list (`meetingnotes words`) helps with names and terms. Keep that list short: it shares
 the model's 448-token window with the text. The first 150 tokens are kept: about 75 ordinary English words,
 40 to 50 product names or acronyms, 25 Norwegian compound words or ids. A word list can make the model
-repeat a listed word in a loop; such a part is transcribed again without the list, and a list the model
-refuses is left out for the rest of that track. Both are logged.
+repeat a listed word in a loop, or answer with listed words that nobody said when the speech is drowned by
+music. So a line of only listed words is checked with the list turned around and one more word in it: words
+that were said stay, the others change. The sound up to the lines around it is then transcribed again without
+the list, and for a loop the whole part. A list the model refuses is left out for the rest of that track. All
+of this is logged.
 
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
@@ -339,7 +342,8 @@ API keys are checked at the first summary or by `POST /engines/{name}/test`. A
 queued job keeps the address its engine had when it was queued and fails rather than send elsewhere;
 `POST /meetings/{id}/retry` is the person's own choice, so it takes the address the engine has now
 and the job it returns names it (`destination`). An API key belongs to one address (scheme, host and
-port) and is never sent to a server on this PC just to see whether it answers.
+port) and is never sent to a server on this PC just to see whether it answers. `PUT /engines/openai/key`
+takes that address as `base_url` and answers 409 when it is not the one in use.
 A summary or comparison keeps the engine's name and destination as they were when it was written
 (`engine_display_name`, `destination`; null on older ones). An engine's `reason` is a plain sentence;
 a command that fixes it, if any, is in `hint`.
@@ -550,10 +554,15 @@ needs `after_edit: true` (`--new-version`), so an edit is never replaced silentl
 version stays as an earlier one. A draft changed after a run was queued (or during it) fails that
 run, and a failed run cannot be retried over such an edit (409): start a new comparison. A version
 says `notes_changed` when my note or an added note was added, changed or deleted since it was made. `compare-info` and `compare` say which engine runs and whether
-it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is fixed
-when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
-so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
-cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
+it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is
+fixed when the run is queued. The run keeps room for the answer in the engine's context size: half a
+token for each character of the notes, and at least 4,096 tokens. When that leaves no place for the
+transcript, the notes are compared without it, and when they don't fit then either, they are tried
+with less room, at most 4,096 tokens and at least 2,048. The answer may use what is left of the
+context (for an OpenAI-compatible service at most 32,768 tokens, or the room when that is more),
+since a model that thinks first spends the same tokens on it. When a service refuses that many it is
+asked for the room alone, and then for 4,096. `compare-info` says when the notes are too long. Added
+notes cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
 
 ### Choices on disagreements
 
@@ -615,16 +624,32 @@ decisions, numbered per series (D-1, D-2), and each decision has versions: agree
 with the text, the day of the meeting it came from and optionally the person
 (`GET /series/{id}/decisions`). A decision's status is the kind of its newest version.
 
-Nothing enters the log on its own. `GET /meetings/{id}/decisions` lists the lines under a Decisions
+New decisions enter the log on their own after a summary, while changes to earlier decisions wait for
+the person. `GET /meetings/{id}/decisions` lists the lines under a Decisions
 heading in the meeting's latest summary (the combined notes for a meeting without one), each with what
 the person said about it so far and the standing decision it most likely repeats, changes or drops.
 The suggestion only pre-selects a choice. It comes from the summary's engine: right after a summary is
 written, the same engine is asked once what each found line is against the decisions that stood, so a
-rewording or another language is still recognised (migration 021 keeps the answers). An engine outside
-this PC only sees decisions whose every version came from a meeting that an engine outside this PC
-already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
-words decide as before. A meeting put in a series after its summary gets the word matching until its
-summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
+rewording or another language is still recognised (migration 021 keeps the answers). A service outside
+this PC only sees decisions whose every version came from a meeting that the same service already got:
+for a summary, or for a comparison that had room for the transcript or a meeting without one. Services
+are told apart by the host in `destination` of those summaries and comparisons; without one it is not
+known who read the meeting, and the decision is not sent. With more than 60 standing decisions the
+engine sees 60: the ones that share the rarest words with the lines, each line in turn, and then the
+newest.
+
+What the engine is not shown is compared on this PC, by shared words, with all its versions. Filler words
+don't count, and a word with most other endings is the same word. A line that shares a word with such a
+decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
+so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
+languages: when the engine may not see a decision from a meeting that is known to be in another language,
+no line is taken as new. The same goes for a line or a decision in a script whose words can't be compared
+this way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
+suggestion, and `unchecked` is true for a line without one that the engine has not compared with every
+earlier decision. A meeting put in a series after its summary gets the word matching until its summary is
+redone.
+Lines of a meeting without a series are listed too,
+and `GET /decisions/pending`
 lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
 before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
@@ -653,8 +678,10 @@ wrote, stops the export with 409.
 ## Action items
 
 Action items come from the latest summary's own section, with no engine call. Any heading level and
-numbering counts, in English or Norwegian (`Action items`, `Next steps`, `Oppgaver`,
-`Aksjonspunkter` and the like, also with a note in brackets after the name). Each bullet, numbered
+numbering counts, in English, Norwegian, Swedish, Danish or German (`Action items`, `Next steps`,
+`Oppgaver`, `Åtgärder`, `Aufgaben` and the like, also with a note in brackets after the name). All
+words that action items and decisions are recognised by are in `core/summary_words.py`, language by
+language, and count in every summary, whatever the meeting's language is. Each bullet, numbered
 line or table row with a task column is one item; a line such as `None` or `Ingen` means there are
 none. A line is split as `task - owner - deadline` (also with `–`, `—` or `|`, or as
 `task (Owner: x, Deadline: y)`); `not stated`, `ikke oppgitt` and empty count as missing. A line that
@@ -665,7 +692,7 @@ owner of the items under it when none of them names one and the label is short a
 word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left out, and never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
-month in either language (a day already a month past at the meeting is next year's), `31.12`,
+month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
 `today` or `i morgen`. A note in brackets is left aside (`Friday (tentative)` is Friday). A weekday
 is the first one after the meeting's day; `next Friday` or `neste fredag` could mean either Friday,
 so it gets no date. `next week` is the Friday
@@ -684,11 +711,14 @@ Items are filled in when a summary is stored. Meetings summarized before this ex
 filling-in failed, are filled in by a background thread the service starts, one short transaction
 per meeting, so the start does not wait for it and the lists fill in through the revision
 (`action_item_runs` records which summary each meeting was read from, so this happens once, and a
-newer summary is never overwritten by an older one). A summary's `action_item_lines` names the lines
-(0-based, end exclusive, lines split on LF or CRLF) of each action item section that became items in
-full, so the interface can show the items in place of that section. It is empty when any line of the
-section did not become an item, and when the meeting's items were not taken from this summary (not
-yet, or the run failed). Action items are not searched or exported on their own;
+newer summary is never overwritten by an older one). The run also says which version of the words it
+went by. When the app knows more languages than that, the summary is looked through once more at the
+next start. Only what that version did not find is added, and nothing else changes, so
+what the person deleted stays away. A summary's `action_item_lines` names the lines (0-based, end
+exclusive, lines split on LF or CRLF) of each action item section that became items in full, so the
+interface can show the items in place of that section. It is empty when any line of the section did
+not become an item, and when the meeting's items were not taken from this summary (not yet,
+or the run failed). Action items are not searched or exported on their own;
 the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
 and counts only.
 
@@ -719,9 +749,9 @@ a missing folder is `missing` (the last index is kept), other trouble `failed` w
 from another process is left alone; one that stopped without finishing is taken over after 5 minutes.
 
 **Matching** needs no engine. Topics come from the latest summary: the bullets under action items,
-decisions, open questions and topics (English and Norwegian headings; owner and deadline cut off),
+decisions, open questions and topics (the headings of `core/summary_words.py`; owner and deadline cut off),
 plus identifiers, file names and quoted terms anywhere. Each topic's words (without filler words in
-both languages) are looked up in the index, and a hit is scored by how much of the topic's weight it
+English and Norwegian) are looked up in the index, and a hit is scored by how much of the topic's weight it
 covers, rarer words weighing more: a word in a symbol name counts 1.0, in the path 0.8, in the text
 0.35. A match needs 0.6, so text hits alone never make one, and one of its name hits must be a word
 found in at most 15% of the chunks. An identifier or file name written in the summary matches its

@@ -345,3 +345,13 @@ def test_summarize_asks_the_engine_about_the_decisions_and_survives_its_failure(
         assert [f.suggestion for f in found] == (
             [None] if fail else [decisions.text.Suggestion(standing.decision_id, "changed")]
         )
+
+
+def test_the_summary_is_asked_for_in_the_language_that_was_spoken(conn, tmp_path):
+    for spoken, name in (("nb", "Norwegian"), ("en", "English")):
+        engine = FakeEngine()
+        ctx = make_ctx(conn, FakeTranscriber(language=spoken), engine)
+        meeting = make_meeting(conn, tmp_path / spoken)
+        run_until_summary(conn, meeting.id, ctx)
+        pipeline.summarize(ctx, meeting.id, lambda p: None)
+        assert f"The meeting was held in {name}. Write everything in {name}," in engine.calls[0][1]

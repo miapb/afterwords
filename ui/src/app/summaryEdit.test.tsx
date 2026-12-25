@@ -156,6 +156,24 @@ describe('editing the summary', () => {
     expect(versions.at(-1)?.engine).toBe('edited')
   })
 
+  it('shows the edited text also when the latest version was chosen from the menu before', async () => {
+    const { db, user } = renderApp('#/meetings/1')
+    // A second one, as after Redo summary.
+    const first = db.summaries.find((s) => s.meeting_id === 1)
+    if (!first) throw new Error('no summary')
+    db.summaries.push({ ...first, id: Math.max(...db.summaries.map((s) => s.id)) + 1 })
+    const summary = await screen.findByRole('region', { name: 'Summary' })
+    await user.click(await within(summary).findByRole('button', { name: 'Summary version' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: /latest/ }))
+    await user.click(within(summary).getByRole('button', { name: 'Edit the summary' }))
+    const editor = within(summary).getByRole('textbox', { name: 'Summary text' })
+    await user.clear(editor)
+    await user.type(editor, 'My own words.{Escape}')
+    // Only the latest version can be edited, and only when the field is closed.
+    expect(await within(summary).findByRole('button', { name: 'Edit the summary' })).toBeInTheDocument()
+    expect(within(summary).getByText('My own words.')).toBeInTheDocument()
+  })
+
   it('opens from the pencil too, and stores nothing when nothing was changed', async () => {
     const { db, user } = renderApp('#/meetings/1')
     const summary = await screen.findByRole('region', { name: 'Summary' })

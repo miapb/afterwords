@@ -7,7 +7,7 @@ import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
-import { OTHER_MODEL, SPEECH_MODELS, speechModelId } from '../../lib/speechModels'
+import { OTHER_MODEL, revisionFor, SPEECH_MODELS, speechModelId } from '../../lib/speechModels'
 import type { ThemePreference } from '../../lib/theme'
 import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -205,7 +205,15 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
                 label="Model name"
                 hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
                 value={d.get('openvino_model')}
-                onChange={(v) => d.set('openvino_model', v)}
+                onChange={(v) =>
+                  d.setAll({
+                    openvino_model: v,
+                    openvino_model_revision: revisionFor(v, {
+                      model: settings.openvino_model,
+                      revision: settings.openvino_model_revision,
+                    }),
+                  })
+                }
                 onBlur={d.commit}
               />
               <SelectField

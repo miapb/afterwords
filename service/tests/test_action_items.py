@@ -515,7 +515,7 @@ Nothing to do.', 't');
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 33
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     legacy = store.get_action_item(conn, 2, 5)
     assert (legacy.task, legacy.owner, legacy.done, legacy.source) == ("Legacy TASK-T", "me", True, "manual")

@@ -98,9 +98,20 @@ export function filterItems(
   })
 }
 
-const UNCLEAR = /[(?/]|\b(?:trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|ikke|not|eller|or)\b/i
+// The service has the same words, and those that start a transcript line, in summary_words.py.
+const UNCLEAR = new RegExp(
+  `[(?/]|\\b(?:${[
+    'probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or',
+    'trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\\S*|ikke|eller',
+    'kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart?|osäkert?|föresl\\S*|inte',
+    'måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|usikkert',
+    'vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|nicht|oder',
+  ].join('|')})\\b`,
+  'i',
+)
 
-const LABEL = /^(?:me|meg|jeg|i|others|andre|speaker \d+)$/i
+// Who a transcript line starts with, as a summary writes it.
+const LABEL = /^(?:me|meg|mig|mich|jeg|jag|ich|i|others|andre|andra|övriga|andere|(?:speaker|talare|taler|sprecher) \d+)$/i
 const NAME = /^\p{Lu}[\p{L}.-]*(?: \p{Lu}[\p{L}.-]*){0,2}$/u
 
 /**
@@ -125,10 +136,10 @@ export function ownersOf(items: readonly ActionItem[]): string[] {
   return [...found.values()].sort((a, b) => a.localeCompare(b))
 }
 
-const UNNAMED = /^(?:speaker \d+(?!\w)|(?:others|andre)$)/i
+const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher) \d+(?!\w)|(?:others|andre|övriga|andere)$)/i
 
-/** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. */
-export const isUnnamedVoice = (owner: string) => UNNAMED.test(owner.trim())
+/** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. Andra is also a first name. */
+export const isUnnamedVoice = (owner: string) => UNNAMED.test(owner.trim()) || owner.trim() === 'andra'
 
 export interface PersonChoice {
   name: string

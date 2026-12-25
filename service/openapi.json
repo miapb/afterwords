@@ -7029,7 +7029,7 @@
           "settings"
         ],
         "summary": "Set Engine Key",
-        "description": "Store the engine's API key in the credential store. It is never returned. The\nOpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address\nfirst (409 otherwise).",
+        "description": "Store the engine's API key in the credential store. It is never returned. The\nOpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address\nfirst, and send the same one with the key (409 when it is not the one in use).",
         "operationId": "setEngineKey",
         "parameters": [
           {
@@ -13009,6 +13009,12 @@
             "minLength": 1,
             "title": "Key",
             "description": "Write-only: kept in the credential store, never returned"
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Base Url",
+            "description": "openai only, and required there: the address the key was given for"
           }
         },
         "additionalProperties": false,
@@ -13602,6 +13608,11 @@
             ],
             "title": "Outcome",
             "description": "null until the person says"
+          },
+          "unchecked": {
+            "type": "boolean",
+            "title": "Unchecked",
+            "description": "A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new"
           }
         },
         "type": "object",
@@ -13609,7 +13620,8 @@
           "key",
           "text",
           "suggestion",
-          "outcome"
+          "outcome",
+          "unchecked"
         ],
         "title": "FoundDecision"
       },

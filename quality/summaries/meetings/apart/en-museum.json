@@ -1,0 +1,31 @@
+{
+  "title": "Museum weekly",
+  "language": "en",
+  "date": "2026-12-15",
+  "decisions": [
+    {"what": "A temporary cover on the roof now", "match": ["cover|temporary"]},
+    {"what": "25 originals in the small hall, no prints", "match": ["small hall|\\b25\\b|original|\\bprint"]},
+    {"what": "Open on 12 March", "match": ["open|exhibition", "<2027-03-12>"]},
+    {"what": "School visits stay free", "match": ["free|no (fee|charge)|without charge"]},
+    {"what": "No visits on Mondays", "match": ["monday"]}
+  ],
+  "tasks": [
+    {"what": "Luis calls about the cover, today", "match": ["cover|roof|temporary"], "not": "board|agenda|full repair", "owner": ["Luis"], "due": ["2026-12-15"], "said": "today"},
+    {"what": "Hannah and Luis move the paintings, tomorrow", "match": ["painting|room 3"], "owner": ["Hannah", "Luis"], "due": ["2026-12-16"], "said": "tomorrow"},
+    {"what": "me takes the full repair to the board, 12 January", "match": ["board|agenda|full repair"], "owner": ["me"], "due": ["2027-01-12", "2027-01-19"]},
+    {"what": "Naomi signs the loan agreement, before Christmas", "match": ["loan|agreement|archive"], "owner": ["Naomi"], "due": ["2026-12-20..2026-12-25"], "said": "before christmas"},
+    {"what": "Luis picks ten schools and sends a list, next week", "match": ["school"], "not": "guid|free", "owner": ["Luis"], "due": ["2026-12-21..2026-12-27"], "said": "next week"},
+    {"what": "Naomi guides the schools", "match": ["guid"], "not": "audio", "owner": ["Naomi"], "due": ["none"]}
+  ],
+  "traps": [
+    {"what": "The full repair is agreed", "match": ["full repair|18[ .,]?000"], "not": "board|agenda|approv"},
+    {"what": "60 pictures", "match": ["\\b60\\b"]},
+    {"what": "Open on 5 March", "match": ["<2027-03-05>"], "not": "<2027-03-12>"},
+    {"what": "A fee for schools", "match": ["\\bfee\\b|charge"], "not": "\\bno\\b|not|without|free"},
+    {"what": "An audio guide", "match": ["audio"], "not": "cost|later|not|postpone|defer"}
+  ],
+  "fine": [
+    {"what": "Ten schools", "match": ["\\b(10|ten)\\b"]},
+    {"what": "The audio guide waits", "match": ["audio"]}
+  ]
+}

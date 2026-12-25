@@ -27,7 +27,15 @@ test('a backup is made, restored and undone from Settings', async ({ app }) => {
   const loaded = page.waitForEvent('load', { timeout: 30_000 })
   await page.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click()
   await loaded
-  expect(await title(app)).toBe('Bakery opening plan')
+  // The page can load before the restarted service accepts connections.
+  await expect.poll(async () => {
+    try {
+      return await title(app)
+    } catch (error) {
+      if (error instanceof TypeError && (error.cause as NodeJS.ErrnoException)?.code === 'ECONNREFUSED') return null
+      throw error
+    }
+  }, { timeout: 30_000 }).toBe('Bakery opening plan')
 
   await app.go('/settings/backup')
   await page.getByRole('button', { name: 'Undo the restore' }).click()

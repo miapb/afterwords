@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 
-from meetingnotes.core import action_items, compare
+from meetingnotes.core import action_items, compare, summary_words
 from meetingnotes.core.code_index import Symbol
 from meetingnotes.core.prompts import (
     DEFAULT_SUMMARY_TEMPLATE,
@@ -2374,13 +2374,7 @@ def sync_action_items(
             row = same.pop(0) if same else None
             due_date = item.due.date.isoformat() if item.due.date else None
             if row is None:
-                conn.execute(
-                    "INSERT INTO action_items (meeting_id, position, task, owner, due_text, due_date,"
-                    " due_approximate, source, summary_id, match_key, in_summary, created_at, updated_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'summary', ?, ?, 1, ?, ?)",
-                    (meeting_id, position, item.task, item.owner, item.due_text, due_date,
-                     int(item.due.approximate), summary_id, key, now, now),
-                )
+                _insert_found(conn, meeting_id, summary_id, position, item, now)
                 continue
             kept.add(row["id"])
             if row["edited"]:
@@ -2411,38 +2405,106 @@ def sync_action_items(
             [(len(found) + i, r["id"], len(found) + i) for i, r in enumerate(rest)],
         )
         conn.execute(
-            "INSERT INTO action_item_runs (meeting_id, summary_id, extracted_at) VALUES (?, ?, ?)"
+            "INSERT INTO action_item_runs (meeting_id, summary_id, extracted_at, words) VALUES (?, ?, ?, ?)"
             " ON CONFLICT (meeting_id) DO UPDATE SET summary_id = excluded.summary_id,"
-            " extracted_at = excluded.extracted_at",
-            (meeting_id, summary_id, now),
+            " extracted_at = excluded.extracted_at, words = excluded.words",
+            (meeting_id, summary_id, now, summary_words.VERSION),
         )
     return True
 
 
+def _insert_found(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    summary_id: int,
+    position: int,
+    item: action_items.ExtractedItem,
+    now: str,
+) -> None:
+    conn.execute(
+        "INSERT INTO action_items (meeting_id, position, task, owner, due_text, due_date,"
+        " due_approximate, source, summary_id, match_key, in_summary, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, 'summary', ?, ?, 1, ?, ?)",
+        (meeting_id, position, item.task, item.owner, item.due_text,
+         item.due.date.isoformat() if item.due.date else None, int(item.due.approximate), summary_id,
+         action_items.match_key(item.task), now, now),
+    )
+
+
+def add_unread_action_items(
+    conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
+) -> bool:
+    """Take the items that an earlier version of the words did not find, from a summary that was read with
+    it. Nothing else changes: an item it did find and that is gone was deleted by the person, and a task
+    they wrote themselves is not added again. False when it is done already, or when a newer summary was
+    read meanwhile."""
+    day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
+    now = now_iso()
+    with transaction(conn):
+        run = conn.execute(
+            "SELECT summary_id, words FROM action_item_runs WHERE meeting_id = ?", (meeting_id,)
+        ).fetchone()
+        if run is None or run["summary_id"] != summary_id or run["words"] >= summary_words.VERSION:
+            return False
+        names = speaker_names(conn, meeting_id)
+        rows = conn.execute(
+            "SELECT id, position, task, match_key, source FROM action_items WHERE meeting_id = ?",
+            (meeting_id,),
+        ).fetchall()
+        known = {names.key(row["match_key"] or action_items.match_key(row["task"])): row for row in rows}
+        position = max((row["position"] for row in rows), default=-1) + 1
+        for item in action_items.extract(body_markdown, day, read_with=run["words"]).items:
+            row = known.get(names.key(action_items.match_key(item.task)))
+            if row is None:
+                _insert_found(conn, meeting_id, summary_id, position, item, now)
+                position += 1
+            elif row["source"] == "summary":
+                # Kept from an earlier summary, and in this one after all.
+                conn.execute(
+                    "UPDATE action_items SET summary_id = ?, in_summary = 1 WHERE id = ?",
+                    (summary_id, row["id"]),
+                )
+        conn.execute(
+            "UPDATE action_item_runs SET words = ? WHERE meeting_id = ?", (summary_words.VERSION, meeting_id)
+        )
+        # What the summary shows depends on it, also when no item was added.
+        conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
+    return True
+
+
 def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | None:
-    """The summary the meeting's items were last taken from, if any; a failed run leaves it as it was."""
+    """The summary the meeting's items were last taken from, if any, with the words the app has now; a
+    failed run leaves it as it was."""
     row = conn.execute(
-        "SELECT summary_id FROM action_item_runs WHERE meeting_id = ?", (meeting_id,)
+        "SELECT summary_id FROM action_item_runs WHERE meeting_id = ? AND words = ?",
+        (meeting_id, summary_words.VERSION),
     ).fetchone()
     return row["summary_id"] if row else None
 
 
 def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None = None) -> int:
     """Take the items of every latest summary not taken yet, as after the upgrade that added them, one
-    short transaction per meeting. Returns the number of meetings done."""
+    short transaction per meeting, and look again through those read before the app knew more words.
+    Returns the number of meetings done."""
     rows = conn.execute(
-        "SELECT s.meeting_id, s.id, s.body_markdown FROM summaries s"
+        "SELECT s.meeting_id, s.id, s.body_markdown, r.summary_id IS s.id AS read FROM summaries s"
         " LEFT JOIN action_item_runs r ON r.meeting_id = s.meeting_id"
         " WHERE s.id = (SELECT MAX(l.id) FROM summaries l WHERE l.meeting_id = s.meeting_id)"
-        "   AND (r.meeting_id IS NULL OR r.summary_id IS NOT s.id)"
-        " ORDER BY s.meeting_id"
+        "   AND (r.meeting_id IS NULL OR r.summary_id IS NOT s.id OR r.words < ?)"
+        " ORDER BY s.meeting_id",
+        (summary_words.VERSION,),
     ).fetchall()
     done = 0
     for row in rows:
         if stop is not None and stop.is_set():
             break
+        summary = row["meeting_id"], row["id"], row["body_markdown"]
         try:
-            if sync_action_items(conn, row["meeting_id"], row["id"], row["body_markdown"], True) is not False:
+            if row["read"]:
+                taken = add_unread_action_items(conn, *summary)
+            else:
+                taken = sync_action_items(conn, *summary, True)
+            if taken is not False:
                 done += 1
         except Exception as exc:
             # One summary must not stop the others, nor the service's start.

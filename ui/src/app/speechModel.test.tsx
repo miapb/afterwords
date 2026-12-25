@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { SPEECH_DOWNLOAD_MS, type Scenario } from '../mocks/data'
@@ -80,5 +80,36 @@ describe('the speech model download', () => {
     db.speechDownloadError = null
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText(/^Downloading, /)).toBeInTheDocument()
+  })
+})
+
+describe('the speech model in the settings', () => {
+  it('starts another model typed under Advanced at its latest version', async () => {
+    const { db, user } = renderApp('default', '#/settings/transcription')
+    const best = { ...db.settings }
+    expect(best.openvino_model_revision).not.toBe('')
+    await user.click(await screen.findByText('Advanced'))
+    const name = screen.getByRole('textbox', { name: 'Model name' })
+    const revision = screen.getByRole('textbox', { name: 'Model revision' })
+
+    await user.clear(name)
+    await user.type(name, 'OpenVINO/whisper-base-int8-ov')
+    expect(revision).toHaveValue('')
+    await user.tab()
+    await waitFor(() => expect(db.settings.openvino_model).toBe('OpenVINO/whisper-base-int8-ov'))
+    expect(db.settings.openvino_model_revision).toBe('')
+
+    // A version typed for it stays with it.
+    await user.type(revision, 'abc123')
+    await user.tab()
+    await waitFor(() => expect(db.settings.openvino_model_revision).toBe('abc123'))
+    expect(db.settings.openvino_model).toBe('OpenVINO/whisper-base-int8-ov')
+
+    // A model from the list gets the version it is offered with.
+    await user.clear(name)
+    await user.type(name, best.openvino_model)
+    await user.tab()
+    await waitFor(() => expect(db.settings.openvino_model_revision).toBe(best.openvino_model_revision))
+    expect(screen.getByRole('combobox', { name: 'Speech model' })).toHaveDisplayValue('Best quality')
   })
 })

@@ -156,6 +156,8 @@ jobs:
       - run: pip install --quiet uv==0.12.7
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen pytest -q -p no:cacheprovider
+      # Saved summaries, to see that the app still reads as much from them (quality/summaries/README.md).
+      - run: uv run --frozen pytest -q -p no:cacheprovider ../quality/summaries
 
   # The built interface with the real service, used as a person uses it. e2e/README.md says what it covers.
   app:

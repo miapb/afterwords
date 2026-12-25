@@ -1,0 +1,132 @@
+{
+  "ES2008a": {
+    "decisions": {
+      "12": ["25|twenty.?five"],
+      "13": ["(fifteen|fifty|15|50) ?(million|m\\b)"],
+      "14": ["international|global|worldwide"],
+      "15": ["12[.,]5|twelve"],
+      "16": ["main|basic|simple|essential|master", "function|button|remote|channel|volume"],
+      "17": ["\\bspecial|additional|separate|second|two remotes|extra|complex"]
+    },
+    "tasks": {
+      "7": ["television|\\btvs?\\b|only|solely|scope|universal|combin|clarif|find out"],
+      "8": ["working design|industrial design"],
+      "9": ["technical function|functions? design"],
+      "10": ["minutes"],
+      "11": ["slide|presentation|powerpoint"]
+    }
+  },
+  "TS3008a": {
+    "decisions": {
+      "13": ["trendy.*(original|friendly)|original.*(trendy|friendly)|friendly.*(trendy|original)"],
+      "14": ["25|twenty.?five"],
+      "15": ["12[.,]5|twelve"],
+      "16": ["(fifteen|fifty|15|50) ?(million|m\\b)"],
+      "17": ["international|global|worldwide"]
+    },
+    "tasks": {
+      "9": ["working design|industrial design"],
+      "10": ["technical function|functions? design|functional design"],
+      "11": ["user.{0,3} requirement|requirement"],
+      "12": ["minutes|project folder|notes"]
+    }
+  },
+  "IS1009a": {
+    "decisions": {
+      "14": ["25|twenty.?five"],
+      "15": ["(fifteen|fifty|15|50) ?(million|m\\b)"],
+      "16": ["compact|multi|shape|colou?r|material|small"],
+      "17": ["locat|find|lost|beep|signal"]
+    },
+    "tasks": {
+      "11": ["working design|industrial design"],
+      "12": ["technical function|functions? design|functional design|user interface"],
+      "13": ["requirement|friendliness"]
+    }
+  },
+  "ES2015a": {
+    "decisions": {
+      "11": ["television|\\btvs?\\b"],
+      "12": ["25|twenty.?five"],
+      "13": ["(fifteen|fifty|15|50) ?(million|m\\b)"],
+      "14": ["international|global|worldwide"],
+      "15": ["12[.,]5|twelve"]
+    },
+    "tasks": {
+      "7": ["working design|industrial design"],
+      "8": ["technical function|functions? design|functional design"],
+      "9": ["requirement"]
+    }
+  },
+  "IS1000a": {
+    "decisions": {
+      "14": ["25|twenty.?five"],
+      "15": ["12[.,]5|twelve"],
+      "16": ["(fifteen|fifty|15|50) ?(million|m\\b)|international|global|worldwide"],
+      "17": ["television|\\btvs?\\b"],
+      "18": ["on.?/?.?off|channel|volume|record"]
+    },
+    "tasks": {
+      "11": ["general design|overall design|interface|working design"],
+      "12": ["technical|functions? design|functional design"],
+      "13": ["requirement"]
+    }
+  },
+  "ES2008b": {
+    "decisions": {
+      "14": ["teletext"],
+      "15": ["television|\\btvs?\\b"],
+      "16": ["corporate|logo|slogan|brand|company"],
+      "17": ["fashion|simpl"],
+      "18": ["target|age\\b|demographic|audience"],
+      "19": ["lost|find|locat|recover|beep"],
+      "20": ["large|big"],
+      "21": ["extra|additional|advanced|more functions"],
+      "22": ["hid(e|den)|cover|flip|slide|compartment|menu|panel|behind"],
+      "23": ["charg|dock|station|base\\b"]
+    },
+    "tasks": {
+      "7": ["questionnaire"],
+      "8": ["individual work|own work|individual task"],
+      "9": ["minutes|documentation"],
+      "10": ["documentation|shared folder|project folder|upload"],
+      "11": ["component"],
+      "12": ["interface"],
+      "13": ["trend"]
+    }
+  },
+  "ES2015c": {
+    "decisions": {
+      "14": ["command"],
+      "15": ["light|glow|illuminat|backlit"],
+      "16": ["face.?plate|personali|interchangeable|custom|cover"],
+      "17": ["kinetic"],
+      "18": ["push.?button|\\bpush\\b"],
+      "19": ["chip"],
+      "20": ["rubber|plastic|\\bcas(e|ing)\\b"],
+      "21": ["basic|simple|power|channel|volume"]
+    },
+    "tasks": {
+      "9": ["look.?and.?feel"],
+      "10": ["^(?!.*(fruit|theme)).*interface"],
+      "11": ["clay|model"],
+      "12": ["evaluat"],
+      "13": ["coach|instruction"]
+    }
+  },
+  "IS1008d": {
+    "decisions": {
+      "13": ["\\blcd\\b|display|microphone|screen"],
+      "14": ["negotiat"],
+      "15": ["event|sport|world cup|dvd|film|movie|sony|compan(y|ies)|partner"],
+      "16": ["no (more|further|additional) (change|modif)|not .*chang|final|proceed with|basic design"],
+      "17": ["evaluat|feedback|test"]
+    },
+    "tasks": {
+      "9": ["negotiat|reduc|lower|decreas|cost"],
+      "10": ["management|convince|promotion"],
+      "11": ["marketing"],
+      "12": ["evaluat|feedback|test"]
+    }
+  }
+}

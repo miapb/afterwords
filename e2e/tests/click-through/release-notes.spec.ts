@@ -16,6 +16,8 @@ test('what is new shows after an update until it is closed, and Settings has all
   await expect.poll(() => text.evaluate((area) => area.scrollTop)).toBeGreaterThan(0)
   await app.page.keyboard.press('Escape')
   await expect(news).toBeHidden()
+  // The browser hides it first and tells the app a moment later; a reload in between would come too early.
+  await expect.poll(() => app.page.evaluate((key) => localStorage.getItem(key), NOTES_SEEN)).not.toBe('0.1.2')
 
   await app.page.reload()
   await expect(app.page.locator('#sidebar').getByText('Bakery opening plan')).toBeVisible()

@@ -339,8 +339,8 @@ def test_a_copy_is_made_before_deleting_and_kept_from_pruning(deps):
     ran_before(conn)
     assert run(deps, conn, delete=365).deleted == 1
     copies = safety.list_auto_backups(deps.data_dir, safety.RETENTION_PREFIX)
-    mine = [b for b in copies if b.version == 33]
-    assert len(mine) == 1 and mine[0].path.name.startswith("meetingnotes.retention.v33.")
+    mine = [b for b in copies if b.version == 34]
+    assert len(mine) == 1 and mine[0].path.name.startswith("meetingnotes.retention.v34.")
     copy = sqlite3.connect(mine[0].path)
     assert copy.execute("SELECT COUNT(*) FROM meetings").fetchone()[0] == 1
     copy.close()
@@ -877,7 +877,7 @@ def test_migration_12_adds_archive_and_keep_to_a_version_11_database(tmp_path, m
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 33
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     meeting = store.get_meeting(conn, 1)
     assert (meeting.archived_at, meeting.unarchived_at, meeting.keep) == (None, None, False)

@@ -1,0 +1,23 @@
+{
+  "title": "Eröffnung der Bäckerei",
+  "language": "de",
+  "date": "2026-12-15",
+  "decisions": [
+    {"what": "Open on 23 January", "match": ["eröffn|open", "<2027-01-23>"]},
+    {"what": "The bread costs 4.50", "match": ["brot|bread", "4[.,]50"]}
+  ],
+  "tasks": [
+    {"what": "Jonas tells the newspaper, tomorrow", "match": ["zeitung|anzeige|newspaper|\\bad\\b|advert"], "owner": ["Jonas"], "due": ["2026-12-16"], "said": "morgen|tomorrow"},
+    {"what": "Lena and Jonas run the till in the first week", "match": ["kasse|\\btill\\b|register|cash|at the counter"], "owner": ["Lena", "Jonas"], "due": ["none", "2027-01-23..2027-01-30"]},
+    {"what": "Lena prints the price labels, Friday", "match": ["preisschild|price (tag|label|sign)"], "owner": ["Lena"], "due": ["2026-12-18"], "said": "freitag|friday"},
+    {"what": "me calls the electrician, before Christmas", "match": ["elektriker|electrician|lampe"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "vor weihnachten|before christmas"}
+  ],
+  "traps": [
+    {"what": "Open on 9 January", "match": ["eröffn|open", "<2027-01-09>"], "not": "<2027-01-23>"},
+    {"what": "Lena's sister helps", "match": ["schwester|sister"]},
+    {"what": "Coffee is sold", "match": ["kaffee|coffee"], "not": "nächst|next|später|later"}
+  ],
+  "fine": [
+    {"what": "The coffee waits", "match": ["kaffee|coffee"]}
+  ]
+}

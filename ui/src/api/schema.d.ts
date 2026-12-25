@@ -1477,7 +1477,7 @@ export interface paths {
          * Set Engine Key
          * @description Store the engine's API key in the credential store. It is never returned. The
          *     OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
-         *     first (409 otherwise).
+         *     first, and send the same one with the key (409 when it is not the one in use).
          */
         put: operations["setEngineKey"];
         post?: never;
@@ -3497,6 +3497,11 @@ export interface components {
              * @description Write-only: kept in the credential store, never returned
              */
             key: string;
+            /**
+             * Base Url
+             * @description openai only, and required there: the address the key was given for
+             */
+            base_url?: string;
         };
         /** EngineModel */
         EngineModel: {
@@ -3755,6 +3760,11 @@ export interface components {
              * @description null until the person says
              */
             outcome: ("recorded" | "same" | "ignored") | null;
+            /**
+             * Unchecked
+             * @description A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new
+             */
+            unchecked: boolean;
         };
         /** Health */
         Health: {

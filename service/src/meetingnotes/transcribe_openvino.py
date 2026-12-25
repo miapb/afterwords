@@ -6,9 +6,10 @@ import re
 import threading
 import zlib
 from collections.abc import Callable, Iterator
-from itertools import zip_longest
+from itertools import groupby, zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
+from unicodedata import normalize
 
 import numpy as np
 
@@ -61,6 +62,16 @@ HOTWORD_TOKENS = 150
 WORD_TIME_REFUSALS = 3
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
+# An ordinary word that joins the word list to see whether listed words were really said.
+EXTRA_WORD = "umbrella"
+# How far the times of a line can be off: the model often rounds them to whole seconds and more.
+LINE_TIME_OFF_S = 5.0
+# Shorter sound is not looked at: a made-up line stands for seconds of talk, and for next to nothing the
+# model makes up a line without the list too.
+SHORTEST_STRETCH_S = 0.5
+# Each check has the model hear lines that stand together once or twice more, and Stop waits for that. After
+# so many in one window the lines stay as they are.
+MAX_CHECKS = 5
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
 PASS_ADVANCE_S = 25.0
@@ -78,6 +89,8 @@ MODEL_FILES = (
     "preprocessor_config.json",
 )
 _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
+# The words of a line, without its signs.
+_WORDS = re.compile(r"[^\W_]+")
 
 # Size of the default model at its pinned revision (openvino_model_revision), all files: said before
 # the first download, which only then lists the files with their sizes.
@@ -324,31 +337,76 @@ class OpenVinoTranscriber:
             # The pipeline refuses hotwords=None.
             kwargs["hotwords"] = hotwords
         for window in windows:
-            # A window of one pass is reported by its chunks; only longer ones need the streamer.
-            long = window[1] - window[0] > MAX_WINDOW_S
-            passes = PassCounter(window, at_position) if at_position and long else None
-            chunks, words = self._window_chunks(window_audio(audio, window), kwargs, passes)
-            spans = map_chunks([(c.start_ts, c.end_ts) for c in chunks], window)
-            times = map_chunks([(w.start_ts, w.end_ts) for w in words], window)
-            spoken = [(w.word, *time) for w, time in zip(words, times, strict=True)]
-            per_line = words_per_line([c.text for c in chunks], spoken)
-            for chunk, (start, end), said in zip(chunks, spans, per_line, strict=True):
-                yield RawSegment(start, end, chunk.text, said)
+            lines = self._lines(audio, window, kwargs, at_position)
+            if "hotwords" in kwargs and any(is_repetitive(line.text) for line in lines):
+                # The model can get stuck repeating a listed word until the token limit.
+                self._warn_once(
+                    "loop", "openvino text repeated in a loop with the word list, window redone without it"
+                )
+                lines = self._lines(audio, window, without_words(kwargs), at_position)
+            elif "hotwords" in kwargs:
+                lines = self._without_invented(lines, audio, window, kwargs, at_position)
+            yield from lines
 
-    def _window_chunks(
-        self, audio: np.ndarray, kwargs: dict[str, Any], passes: "PassCounter | None" = None
-    ) -> tuple[list[Any], list[Any]]:
-        answer = self._generate(audio, kwargs, passes)
-        chunks = answer.chunks or []
-        if "hotwords" in kwargs and any(is_repetitive(c.text) for c in chunks):
-            # The model can get stuck repeating a listed word until the token limit.
-            self._warn_once(
-                "loop", "openvino text repeated in a loop with the word list, window redone without it"
-            )
-            without = {k: v for k, v in kwargs.items() if k != "hotwords"}
-            answer = self._generate(audio, without, passes)
-            chunks = answer.chunks or []
-        return chunks, getattr(answer, "words", None) or []
+    def _lines(
+        self,
+        audio: np.ndarray,
+        window: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        # A window of one pass is reported by its chunks; only longer ones need the streamer.
+        long = window[1] - window[0] > MAX_WINDOW_S
+        passes = PassCounter(window, at_position) if at_position and long else None
+        answer = self._generate(window_audio(audio, window), kwargs, passes)
+        chunks, words = answer.chunks or [], getattr(answer, "words", None) or []
+        spans = map_chunks([(c.start_ts, c.end_ts) for c in chunks], window)
+        times = map_chunks([(w.start_ts, w.end_ts) for w in words], window)
+        spoken = [(w.word, *time) for w, time in zip(words, times, strict=True)]
+        per_line = words_per_line([c.text for c in chunks], spoken)
+        return [
+            RawSegment(start, end, chunk.text, said)
+            for chunk, (start, end), said in zip(chunks, spans, per_line, strict=True)
+        ]
+
+    def _without_invented(
+        self,
+        lines: list[RawSegment],
+        audio: np.ndarray,
+        window: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """The lines, with the talk itself instead of listed words that nobody said.
+
+        For sound the model cannot make out, such as talk under loud music, it answers with the word list or
+        a piece of it. With the list turned around and another word in it that answer changes, while words
+        that were said stay. When it changes, the stretch is written without the list."""
+        hotwords = kwargs["hotwords"]
+        turned = ", ".join([*hotwords.split(", ")[::-1], EXTRA_WORD])
+        runs = [list(run) for _, run in groupby(lines, lambda line: only_listed_words(line.text, hotwords))]
+        kept: list[RawSegment] = []
+        checks = 0
+        for at, run in enumerate(runs):
+            before = runs[at - 1][-1] if at else None
+            after = runs[at + 1][0] if at + 1 < len(runs) else None
+            # From the line before to the line after, since talk that was lost has no line.
+            start = min(before.end, run[0].start) if before else window[0]
+            end = after.start if after else window[1]
+            if (
+                only_listed_words(run[0].text, hotwords)
+                and end - start >= SHORTEST_STRETCH_S
+                and checks < MAX_CHECKS
+            ):
+                checks += 1
+                near = max(start - LINE_TIME_OFF_S, window[0]), min(end + LINE_TIME_OFF_S, window[1])
+                again = self._lines(audio, near, kwargs | {"hotwords": turned}, at_position)
+                around = before.text if before else "", after.text if after else ""
+                if not is_said_again(all_words(run), again, turned, *around):
+                    self._warn_once("listed", "openvino wrote listed words that nobody said, written again")
+                    run = self._lines(audio, (start, end), without_words(kwargs), at_position)
+            kept += run
+        return kept
 
     def _hotwords(self, words: list[str]) -> str | None:
         words = unique_words(words)
@@ -595,6 +653,40 @@ def token_count(tokenizer: Any, text: str) -> int:
 def is_repetitive(text: str) -> bool:
     data = text.encode("utf-8")
     return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
+
+
+def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in kwargs.items() if key != "hotwords"}
+
+
+def words_in(text: str) -> list[str]:
+    return _WORDS.findall(normalize("NFC", text).casefold())
+
+
+def all_words(lines: list[RawSegment]) -> list[str]:
+    return words_in(" ".join(line.text for line in lines))
+
+
+def only_listed_words(line: str, hotwords: str) -> bool:
+    said = words_in(line)
+    return bool(said) and set(said) <= set(words_in(hotwords))
+
+
+def is_said_again(
+    said: list[str], again: list[RawSegment], hotwords: str, before: str, after: str
+) -> bool:
+    """Whether the other answer has these words too: as lines of only listed words, or in one line with the
+    end of the line before them or the start of the line after them."""
+    last, first = words_in(before)[-1:], words_in(after)[:1]
+    joined = ([[*last, *said]] if last else []) + ([[*said, *first]] if first else [])
+    for listed, run in groupby(again, lambda line: only_listed_words(line.text, hotwords)):
+        words = all_words(list(run))
+        if words == said:
+            return True
+        made_up = listed or EXTRA_WORD in words
+        if not made_up and any(words[at : at + len(j)] == j for j in joined for at in range(len(words))):
+            return True
+    return False
 
 
 def silero_regions(audio: np.ndarray) -> list[Region]:

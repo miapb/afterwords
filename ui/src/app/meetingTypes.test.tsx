@@ -104,6 +104,11 @@ describe('meeting types', () => {
     await user.clear(text)
     await user.type(text, 'Only the decisions, please.')
     expect(screen.getByText(/There is no section called Action items here/)).toBeInTheDocument()
+    for (const sections of ['Beslutninger og oppgaver', 'Beslut, åtgärder', 'Beslutninger, opgaver', 'Beschlüsse, Aufgaben']) {
+      await user.clear(text)
+      await user.type(text, sections)
+      expect(screen.queryByText(/There is no section called/)).not.toBeInTheDocument()
+    }
 
     await user.click(await screen.findByRole('button', { name: 'Delete the type Board meeting' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete type' }))

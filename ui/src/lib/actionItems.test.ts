@@ -93,6 +93,25 @@ describe('owner as a name alone', () => {
     expect(ownersOf(items)).toEqual(['Kari Nordmann', 'the team'])
     expect(filterItems(items, 'all', NO_OWNER).map((i) => i.id)).toEqual([1, 2, 3])
   })
+
+  it('counts a guess as no owner in every language of the summaries', () => {
+    const guesses = ['Probably Ola', 'Kanskje Ola', 'Kanske Lena', 'Möjligen Lena', 'Måske Lene', 'Vielleicht Lena', 'Unklar']
+    expect(ownersOf(guesses.map((owner, id) => item({ id, owner })))).toEqual([])
+    const names = ['Åsa Öberg', 'Inga', 'Till Oderberg', 'Unn']
+    expect(ownersOf(names.map((owner, id) => item({ id, owner })))).toHaveLength(names.length)
+  })
+
+  it('knows the person who recorded and unnamed voices in every language of the summaries', () => {
+    const mine = ['me', 'jeg', 'jag', 'mig', 'ich', 'mich'].map((owner, id) => item({ id, owner }))
+    expect(ownersOf(mine)).toHaveLength(mine.length)
+    const voices = ['others', 'andre', 'andra', 'andere', 'övriga', 'Speaker 2', 'Sprecher 2', 'Talare 2', 'Taler 2'].map((owner, id) =>
+      item({ id, owner }),
+    )
+    expect(ownersOf(voices)).toEqual([])
+    expect(filterItems(voices, 'all', UNNAMED_VOICES)).toHaveLength(voices.length)
+    // Andra is a first name too.
+    expect(ownersOf([item({ id: 1, owner: 'Andra' })])).toEqual(['Andra'])
+  })
 })
 
 describe('people to pick', () => {

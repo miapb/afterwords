@@ -11,6 +11,8 @@ export interface Draft {
   get: <K extends SettingsKey>(key: K) => Settings[K]
   /** For typed values: saved after a pause in typing, or on blur. */
   set: <K extends SettingsKey>(key: K, value: Settings[K]) => void
+  /** Typed text that sets several keys, saved as set does. */
+  setAll: (values: Partial<Settings>) => void
   /** For choices: saved at once. */
   choose: <K extends SettingsKey>(key: K, value: Settings[K]) => void
   /** One choice that sets several keys, saved at once. */
@@ -78,12 +80,15 @@ export function SettingsSection({ id, title, description, settings, keys, childr
     save(next)
   }
 
+  const setAll = (values: Partial<Settings>) => {
+    setDraft({ ...draft, ...values })
+    typing.schedule()
+  }
+
   const api: Draft = {
     get: (key) => draft[key] ?? settings[key],
-    set: (key, value) => {
-      setDraft({ ...draft, [key]: value })
-      typing.schedule()
-    },
+    set: (key, value) => setAll({ [key]: value }),
+    setAll,
     choose: (key, value) => chooseAll({ [key]: value }),
     chooseAll,
     commit: typing.flush,

@@ -740,6 +740,32 @@ def test_two_downloads_at_once_both_end_with_the_good_file(tmp_path, monkeypatch
     assert (tmp_path / "voice.onnx").read_bytes() == data and leftovers(tmp_path) == ["voice.onnx"]
 
 
+def test_a_busy_model_can_be_verified_after_a_refused_replace(tmp_path, monkeypatch):
+    data = b"model"
+    final = tmp_path / "voice.onnx"
+    final.write_bytes(data)
+    part = tmp_path / "download.part"
+    part.write_bytes(data)
+    real_open = Path.open
+    busy = True
+
+    def refuse(source, target):
+        raise PermissionError(13, "in use")
+
+    def open_after_release(path, *args, **kwargs):
+        nonlocal busy
+        if path == final and busy:
+            busy = False
+            raise PermissionError(13, "in use")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(modelfiles.os, "replace", refuse)
+    monkeypatch.setattr(Path, "open", open_after_release)
+    modelfiles._place(part, final, len(data), model_file(data).sha256)
+    assert not busy
+    assert final.read_bytes() == data
+
+
 def test_a_refused_replace_with_a_bad_file_in_place_still_fails(tmp_path, monkeypatch):
     data = b"model"
     (tmp_path / "voice.onnx").write_bytes(b"other")

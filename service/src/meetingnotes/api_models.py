@@ -1292,6 +1292,11 @@ KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 class EngineKey(Request):
     key: KeyText = Field(description="Write-only: kept in the credential store, never returned")
+    base_url: str | MISSING = Field(
+        default=MISSING,
+        max_length=300,
+        description="openai only, and required there: the address the key was given for",
+    )
 
     @field_validator("key")
     @classmethod
@@ -2054,6 +2059,10 @@ class FoundDecision(BaseModel):
         description="The standing decision this line most likely repeats or changes, by shared words"
     )
     outcome: Literal["recorded", "same", "ignored"] | None = Field(description="null until the person says")
+    unchecked: bool = Field(
+        description="A waiting line that the engine has not compared with every earlier decision, without a"
+        " suggestion and not surely new"
+    )
 
 
 class MeetingDecisions(BaseModel):

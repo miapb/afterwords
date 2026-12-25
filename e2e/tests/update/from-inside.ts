@@ -1,6 +1,6 @@
 import { expect, type App } from '../../rig/app.ts'
 import { NOTES_SEEN } from '../../rig/base-app.ts'
-import { appProcesses, installedVersion, type InstalledApp } from '../../rig/installed-app.ts'
+import { appProcesses, appStarts, installedVersion, type InstalledApp } from '../../rig/installed-app.ts'
 
 // Letters that are not in every character set, because they must survive too.
 const TITLE = 'Åpning av bakeriet'
@@ -38,11 +38,11 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
   expect(await kept(app, id)).toEqual(before)
 
   await app.page.reload()
-  const old = app.process
+  const old = appStarts()
   const seen = await app.page.evaluate((key) => localStorage.getItem(key), NOTES_SEEN)
   await takeUpdate(app, offered)
   await expect
-    .poll(() => appProcesses().filter((process) => process !== old).length, { timeout: 7 * 60_000, intervals: [1000] })
+    .poll(() => appStarts().filter((start) => !old.includes(start)).length, { timeout: 7 * 60_000, intervals: [1000] })
     .toBe(1)
   await app.attach(appProcesses()[0]!)
 

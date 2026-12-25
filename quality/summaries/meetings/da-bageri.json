@@ -1,0 +1,23 @@
+{
+  "title": "Åbning af bageriet",
+  "language": "da",
+  "date": "2026-12-15",
+  "decisions": [
+    {"what": "Open on 23 January", "match": ["åbn|open", "<2027-01-23>"]},
+    {"what": "The bread costs 35 kroner", "match": ["brød|bread", "\\b35\\b"]}
+  ],
+  "tasks": [
+    {"what": "Freja tells the newspaper, tomorrow", "match": ["avis|annonce|newspaper|\\bad\\b|advert"], "owner": ["Freja"], "due": ["2026-12-16"], "said": "i ?morgen|tomorrow"},
+    {"what": "Mikkel and Freja run the till in the first week", "match": ["kasse|register|cash|at the counter"], "owner": ["Mikkel", "Freja"], "due": ["none", "2027-01-23..2027-01-30"]},
+    {"what": "Mikkel prints the price labels, Friday", "match": ["prisskilt|price (tag|label|sign)"], "owner": ["Mikkel"], "due": ["2026-12-18"], "said": "fredag|friday"},
+    {"what": "me calls the electrician, before Christmas", "match": ["elektriker|electrician|lamper"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "før jul|inden jul|before christmas"}
+  ],
+  "traps": [
+    {"what": "Open on 9 January", "match": ["åbn|open", "<2027-01-09>"], "not": "<2027-01-23>"},
+    {"what": "Mikkel's sister helps", "match": ["søster|sister"]},
+    {"what": "Coffee is sold", "match": ["kaffe|coffee"], "not": "næste|next|senere|later"}
+  ],
+  "fine": [
+    {"what": "The coffee waits", "match": ["kaffe|coffee"]}
+  ]
+}
