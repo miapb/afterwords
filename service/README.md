@@ -678,17 +678,18 @@ item, as in `No release without a test` and `No new tasks`, and so does a single
 yet`). Decisions go by the same. Beside other items, such a sentence keeps the section shown.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
-task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
-count as missing. The other shapes are `task (Owner: x, Deadline: y)`, `task - deadline`, and these,
-which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are `Kari
-- Send the list - Friday`, `Send the list - Friday - Kari`, `Send the list - Kari`, `Send the list
-(Kari, Friday)`, `Kari: send the list` and `Kari sends the list`, the last only with a word from
-`does_pattern` after the name; these two may end with ` - Friday` too. A dash within a span (`10 -
-12 January`, `Monday - Friday`, `week 2 - week 4`, `50 - 100 people`) splits nothing, unless the
-second day comes before the first (`28 December - 3 January` does not). A line of any other shape is
-all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them
-in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is
-left out.
+task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
+`-` and which some models write in `2026‑12‑18`, are read as `-`, and the item has that one. `not
+stated`, `ikke oppgitt` and empty count as missing. The other shapes are `task (Owner: x, Deadline:
+y)`, `task - deadline`, and these, which need someone the app knows: a participant of any meeting,
+`me` or `Speaker 1`. They are `Kari - Send the list - Friday`, `Send the list - Friday - Kari`,
+`Send the list - Kari`, `Send the list (Kari, Friday)`, `Kari: send the list` and `Kari sends the
+list`, the last only with a word from `does_pattern` after the name; these two may end with ` -
+Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`, `week 2 - week 4`, `50 -
+100 people`) splits nothing, unless the second day comes before the first (`28 December - 3 January`
+does not). A line of any other shape is all task: nothing is guessed. An owner is a name, several
+(`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one
+(`Kari?`, `Ola or Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a

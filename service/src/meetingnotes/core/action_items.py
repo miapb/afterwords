@@ -14,7 +14,9 @@ from functools import lru_cache
 from meetingnotes.core.code_match import (
     BULLET,
     SummaryLine,
+    as_read,
     is_known_section,
+    plain_hyphens,
     plain_text,
     section_kind,
     summary_lines,
@@ -73,7 +75,7 @@ _LIST_MARK = re.compile(r"^\s*(?:[-*+•]\s+|#+\s+)?")
 _ROW_NUMBER = re.compile(r"^#?(\d{1,3})[.)]?$")
 _LAST_BRACKET = re.compile(r"\(([^()]*)\)\.?$")
 # Signs that say nothing in a summary, as they stand inside [...] in a pattern.
-_LAYOUT = r"""*_`#\[\](){}|\-–—:;,.…!'"“”„«»‘’<>\\•"""
+_LAYOUT = r"""*_`#\[\](){}|\-‐‑–—:;,.…!'"“”„«»‘’<>\\•"""
 _LABEL_HASHES = re.compile(r"^\s*#+\s*|\s*#+\s*$")
 # A group label that names a time, a reason or a sentence is not an owner.
 _NOT_AN_OWNER = re.compile(rf"[.,;!?]|^(?:{pattern('not_owner_pattern')})\b", re.IGNORECASE)
@@ -279,7 +281,7 @@ def _section_items(
         items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
 
     for line in lines:
-        raw = line.text
+        raw = as_read(line.text, version)
         if line.heading is not None and not line.fenced:
             close_group()
             label = _label_text(raw)
@@ -365,6 +367,7 @@ def _is_day_alone(text: str, day: date) -> bool:
     if "~" in text:
         # Struck out.
         return False
+    text = plain_hyphens(text)
     value = _BY.sub("", _simple(text))
     if value in _WHOLE_DAYS or _simple(text) in _WHOLE_DAYS:
         return True
@@ -388,7 +391,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     stands_in = False
     is_empty = not any(line.index in pages for line in lines)
     for line in lines:
-        text = _LIST_MARK.sub("", line.text)
+        text = _LIST_MARK.sub("", plain_hyphens(line.text))
         if line.heading is not None and not line.fenced:
             if waiting:
                 return False
@@ -472,8 +475,7 @@ def may_be_same(owner: str, other: str) -> bool:
     """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
     "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
     names, others = (
-        # "‐" and "‑" are hyphens too, and some models write them.
-        [set(re.findall(r"[\w'-]+", re.sub("[‐‑]", "-", name.casefold().replace("’", "'"))))
+        [set(re.findall(r"[\w'-]+", plain_hyphens(name.casefold().replace("’", "'"))))
          for name in _AND.split(who)]
         for who in (owner, other)
     )
@@ -543,7 +545,8 @@ def is_none_line(text: str, version: int = VERSION) -> bool:
     if version < _WHOLE_SENTENCES:
         return False
     # Also "None - not stated - not stated" and "No tasks were assigned - not stated - not stated".
-    said = [part for part in map(_simple, _SEPARATOR.split(" ".join(text.split()))) if part not in MISSING]
+    parts = _SEPARATOR.split(" ".join(plain_hyphens(text).split()))
+    said = [part for part in map(_simple, parts) if part not in MISSING]
     if len(said) == 1:
         return bool(_NONE_LINE.match(said[0]) or _NONE_SENTENCE.fullmatch(said[0]))
     return not said
@@ -566,7 +569,7 @@ class _Line:
 
 def name_starts(names: Iterable[str]) -> frozenset[str]:
     """What a line about one of these people can start with: the whole name, and the first name."""
-    whole = {" ".join(name.split()) for name in names}
+    whole = {" ".join(plain_hyphens(name).split()) for name in names}
     first = {name.split()[0] for name in whole if name}
     # A whole name can be of any kind, such as "Kari (Sales)" and "de Vries".
     return frozenset(
@@ -988,6 +991,7 @@ def parse_due(text: str | None, day: date) -> Due:
     if not text:
         return Due(None)
     # "Friday (tentative)" is Friday.
+    text = plain_hyphens(text)
     value = whole = _simple(without_note(text) or text)
     while (stripped := _PREFIX.sub("", value)) != value:
         value = stripped
