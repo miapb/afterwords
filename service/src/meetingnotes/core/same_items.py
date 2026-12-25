@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from meetingnotes.core.action_items import may_be_same
 
 # What it says that two have the same person or label, names that can be the same person's, and the same day,
-# line or place.
-_SAME_NAME, _SHARED_NAME, _SAME_DETAIL = 4, 3, 2
+# line or place. A name says more than the day and the place together, so a tick stays with its person.
+_SAME_NAME, _SHARED_NAME, _SAME_DETAIL = 6, 5, 2
 # Of more tasks with the same words than this, only those that are quite the same are found again.
 MAX_COMPARED = 100
 
@@ -20,8 +20,8 @@ class Said:
     """What an item or a task says, as far as it is compared; what it does not say is empty. `first_part` is
     the task up to its first dash, and `owner` only what the line itself has: the label over it can be a
     person too. `maybe_owner` is the end of the task when it can be the owner instead, and `short` the task
-    without it. `people` are those it is for: the owner, the label when it is someone the app knows, the owner
-    that was set by hand, and `maybe_owner`. `bare` is the task without "the" and "a"."""
+    without it. `people` are those it is for: the owner, or else `maybe_owner`, or else the label when it is
+    someone the app knows, and the owner that was set by hand. `bare` is the task without "the" and "a"."""
 
     read_from: str | None
     line: str
@@ -78,7 +78,7 @@ class _Matching:
         # One that was gone from the summary counts as there when no other has its words.
         listed = {item.first_part for item in items if item.in_summary}
         self.listed = {i for i, item in enumerate(items) if item.in_summary or item.first_part not in listed}
-        self.with_words = Counter(item.short for item in items)
+        self.with_words = Counter(items[i].short for i in self.listed)
         self.stood = self._stayed()
 
     def pair_same(self, part: Callable[[Said], Hashable]) -> None:
@@ -140,28 +140,29 @@ class _Matching:
                 self._pair_any(of_mine, new, is_any)
 
     def pair_without_articles(self) -> None:
-        """Pair "Send the report" and "Send a report" when both are for the same person and day, and neither
-        summary has two that are."""
+        """Pair "Send the report" and "Send a report" when both are for the same person and day, and that
+        person has it only once in each summary, whatever the day."""
         with_words: defaultdict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
-        for side, said in enumerate((self.items, self.tasks)):
-            for place, one in enumerate(said):
-                if one.bare:
-                    with_words[one.bare][side].append(place)
-        for mine, new in with_words.values():
-            if max(len(mine), len(new)) > MAX_COMPARED:
+        for i in self.left & self.listed:
+            with_words[self.items[i].bare][0].append(i)
+        for t in self._free_tasks():
+            with_words[self.tasks[t].bare][1].append(t)
+        for words, (mine, new) in with_words.items():
+            if not words or max(len(mine), len(new)) > MAX_COMPARED:
                 continue
-            fits = [(i, t) for i in mine for t in new if _is_for_the_same(self.items[i], self.tasks[t])]
-            of_item, of_task = Counter(i for i, _ in fits), Counter(t for _, t in fits)
-            for i, t in fits:
-                is_free = i in self.left & self.listed and self.found[t] is None
-                if is_free and of_item[i] == of_task[t] == 1:
+            of_one = [(i, t) for i in mine for t in new if _is_same_person(self.items[i], self.tasks[t])]
+            of_item, of_task = Counter(i for i, _ in of_one), Counter(t for _, t in of_one)
+            for i, t in of_one:
+                if of_item[i] == of_task[t] == 1 and self.items[i].due == self.tasks[t].due:
                     self._pair([i], [t])
 
     def _is_someone_elses(self, i: int, t: int) -> bool:
         """Whether a touched item is one person's and the task another's. It can be the same task with a
-        corrected owner when no other item had its words, or when the task stands where the item stood."""
+        corrected owner when no other item in the summary had its words, or when the task stands where the
+        item stood."""
         item, task = self.items[i], self.tasks[t]
-        if not item.is_touched or self.with_words[item.short] == 1 or self.stood.get(t) == i:
+        is_only_one = i in self.listed and self.with_words[item.short] == 1
+        if not item.is_touched or is_only_one or self.stood.get(t) == i:
             return False
         both = [(name, other) for name in item.people for other in task.people]
         return bool(both) and not any(may_be_same(name, other) for name, other in both)
@@ -222,10 +223,10 @@ def _names_in_common(item: Said, task: Said) -> int:
     return of_owners + alike(item.label, task.label)
 
 
-def _is_for_the_same(item: Said, task: Said) -> bool:
-    """Whether both are for the same person, if any, and the same day."""
+def _is_same_person(item: Said, task: Said) -> bool:
+    """Whether the two are for the same person or topic, or neither says who it is for."""
     names = [(name, other) for name in item.people for other in task.people]
-    return item.due == task.due and (item.who == task.who or any(may_be_same(*both) for both in names))
+    return item.who == task.who or any(may_be_same(name, other) for name, other in names)
 
 
 def _groups(alike: list[tuple[int, int]]) -> Iterator[list[tuple[int, int]]]:

@@ -2453,12 +2453,12 @@ def _paired(
         maybe_owner: str | None = None, bare: str = "", **state: bool,
     ) -> Said:
         # A label can be a topic too.
-        known = label if action_items.is_known(label, people) else None
+        who = owner or maybe_owner or (label if action_items.is_known(label, people) else None)
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
             names.person(owner or "").casefold(), names.person(label).casefold(),
             due,
-            frozenset(names.person(who).casefold() for who in (owner, known, by_hand, maybe_owner) if who),
+            frozenset(names.person(name).casefold() for name in (who, by_hand) if name),
             names.key(task if maybe_owner is None else first_part),
             names.person(maybe_owner or "").casefold(), names.key(bare), **state,
         )

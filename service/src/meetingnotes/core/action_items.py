@@ -89,6 +89,9 @@ _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", 
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
 _ARTICLES = frozenset(every("articles"))
+# A space, and what a name can stand in: "the 'Spring' plan", but not "A-Team" or "part a, b and c".
+_TO_NEXT_WORD = re.compile(r"\s+[\"'“”„‘’«»(]*")
+_AFTER_AN = re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}")
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
@@ -168,16 +171,18 @@ def match_key(task: str) -> str:
 
 def without_articles(task: str) -> str:
     """The match_key without "the" and "a". Inside the task a capital makes it a name: "Book room A" is not
-    "Book a room"."""
-    words = re.findall(r"\w+", unicodedata.normalize("NFKC", task))
-    if words and words[0].istitle():
-        words[0] = words[0].casefold()
-    kept = [
-        word for word, after in zip(words, [*words[1:], ""], strict=True)
+    "Book a room". One that no other word follows is more than an article: "Send den" is "send it"."""
+    text = unicodedata.normalize("NFKC", task)
+    words = list(re.finditer(r"\w+", text))
+    kept: list[str] = []
+    for place, (word, after) in enumerate(zip(words, [*words[1:], None], strict=True)):
+        said = word[0].casefold() if place == 0 and word[0].istitle() else word[0]
+        is_article = said in _ARTICLES and after and _TO_NEXT_WORD.fullmatch(text[word.end() : after.start()])
         # German "an den Kunden" is "to the customer".
-        if word not in _ARTICLES or (word == "an" and not re.match("[aeiouh]", after.casefold()))
-    ]
-    return " ".join(kept).casefold() or match_key(task)
+        if is_article and (said != "an" or _AFTER_AN.match(after[0])):
+            continue
+        kept.append(said.casefold())
+    return " ".join(kept)
 
 
 def extract(
@@ -451,9 +456,9 @@ def _is_first_name(name: str, whole: str) -> bool:
 
 def may_be_same(owner: str, other: str) -> bool:
     """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
-    "probably Kari", or "Ola" and "Kari og Ola"."""
+    "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
     names, others = (
-        [set(match_key(name).split()) for name in _AND.split(who)] for who in (owner, other)
+        [set(re.findall(r"[\w'’-]+", name.casefold())) for name in _AND.split(who)] for who in (owner, other)
     )
     return any(one <= two or two <= one for one in names if one for two in others if two)
 
@@ -652,7 +657,7 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
             line = _in_order(before_last, "", last, people) if closed else None
-            return replace(line, in_task=middle) if line else None
+            return replace(line, in_task=middle) if line and _may_be_name(middle) else line
         return _in_order(*parts, people)
     if (
         is_known(middle, people)
@@ -832,6 +837,14 @@ def _is_name(value: str) -> bool:
     return 0 < len(words) <= 3 and all(
         w[0].isupper() and re.sub(r"[.'’-]", "", w).isalpha() for w in words
     )
+
+
+def _may_be_name(value: str) -> bool:
+    """ "de Vries": a name after words that names can start with, but not "marketing"."""
+    words = value.split()
+    while words and words[0] in _NAME_PARTICLES:
+        del words[0]
+    return bool(words) and _is_name(" ".join(words))
 
 
 def _present(value: str) -> str | None:

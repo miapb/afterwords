@@ -165,6 +165,16 @@ CASES = {
         "- Send the offer - Ida - Friday [x]\n- Send the offer - Lars - Friday",
         0,
     ),
+    "two people who changed days and places": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Ola - Monday",
+        "- Send the offer - Ola Nordmann - Friday\n- Send the offer - Kari Berg - Monday [x]",
+        0,
+    ),
+    "a first name that starts another one": (
+        "- Send the offer - Anne - Friday [x]",
+        "- Send the offer - Anne-Marie - Friday\n- Send the offer - Anne - Monday [x]",
+        0,
+    ),
     "one owner more": (
         "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
         "- Send the offer - Lars - Friday\n- Send the offer - Ida og Kari - Friday [x]",
@@ -204,6 +214,12 @@ CASES = {
         "- Jonas - Send the offer - Friday [x]\n- Jonas - Book the room - Friday",
         "- Jonas - Book the room - Friday\n- Jonas - Call Berg - Friday",
         1,
+    ),
+    "a task that starts with the word of another one": (
+        "- Website - Lars - Friday [x]", "- Website - update the front page - Monday", 1
+    ),
+    "a task that is only the first word of another one": (
+        "- Website - update the front page - Monday [x]", "- Website - Lars - Friday", 1
     ),
     "a row whose task has a dash": (
         f"{TABLE}\n| Website - update the front page | Kari | Friday | [x]",
@@ -307,6 +323,8 @@ def test_a_tick_goes_to_no_other_task(conn, before, after, gone, again):
     ("Bericht an die Kunden schicken - Kari - Freitag", "Bericht an Kunden schicken - Kari - Freitag"),
     ("Send the report - Kari - Friday", "Send a report - Kari Berg - Friday"),
     ("Send the report", "Send a report"),
+    ("Sign an NDA", "Sign the NDA"),
+    ('Send the "Spring" plan', 'Send "Spring" plan'),
     ("Send the report - Kari - week 3", "Send report - Kari - week 3"),
     ("Send the report - Kari - Friday", "Send report - Kari - 2026-12-18"),
 ])
@@ -335,6 +353,9 @@ def test_a_tick_stays_when_only_an_article_differs(conn, before, after):
     (["Send the offer - Kari - Friday"], ["Do not send the offer - Kari - Friday"]),
     (["Move the desk from Oslo to Bergen - Kari - Friday"],
      ["Move the desk from Bergen to Oslo - Kari - Friday"]),
+    (["Review section 2 a"], ["Review section 2"]),
+    (["Skicka den"], ["Skicka det"]),
+    (["A-kassan ska kontaktas"], ["Kassan ska kontaktas"]),
     (["Rechnung an den Lieferanten schicken - Kari - Freitag"],
      ["Rechnung des Lieferanten schicken - Kari - Freitag"]),
 ])
@@ -361,6 +382,27 @@ def test_another_article_goes_before_the_words_of_someone_else(conn):
     tick(conn, meeting.id, [True, False])
     write(conn, meeting.id, "- Send a report - Kari - Friday")
     assert ticks(conn, meeting.id) == [True]
+
+
+@pytest.mark.parametrize("before, after, wanted", [
+    # Each person's is still there, and only the days are others.
+    ("- Send the offer - Ola - Friday\n- Send the offer - Kari og Ola - Monday",
+     "- Send the offer - Ola - Wednesday\n- Send the offer - Kari og Ola - Friday", [True, False]),
+    ("### Budget\n- Send the offer - Kari - Friday\n### Hiring\n- Send the offer - Kari - Monday",
+     "### Budget\n- Send the offer - Kari - Wednesday\n### Hiring\n- Send the offer - Kari - Friday",
+     [True, False]),
+    # The same with another article, where only the day could tell.
+    ("- Send the offer - Kari - Friday\n- Send the offer - Kari - Monday",
+     "- Send an offer - Kari - Wednesday\n- Send an offer - Kari - Friday", [False, False]),
+    ("### Ida\n- Send the offer - Lars - Friday", "### Ida\n- Send an offer - Kari - Friday", [False]),
+])
+def test_the_day_alone_does_not_make_it_the_same(conn, before, after, wanted):
+    meeting = meeting_on_thursday(conn)
+    store.add_speaker(conn, meeting.id, "Ida")
+    write(conn, meeting.id, before)
+    tick(conn, meeting.id, [True, False][: before.count("- Send")])
+    write(conn, meeting.id, after)
+    assert ticks(conn, meeting.id) == wanted
 
 
 def test_the_same_day_in_other_words_tells_two_tasks_apart(conn):
@@ -444,6 +486,25 @@ def test_an_item_that_the_person_changed_goes_to_no_other_task(conn, owner, afte
     store.update_action_item(conn, meeting.id, items(conn, meeting.id)[0].id, owner="Kari")
     write(conn, meeting.id, after)
     assert [(i.owner, i.due_text, i.in_summary) for i in items(conn, meeting.id)] == wanted
+
+
+def test_an_item_that_was_gone_does_not_make_another_one_of_several(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, "- Send the offer - Ola - Monday\n- Send the offer - Kari - Friday")
+    tick(conn, meeting.id, [True, True])
+    write(conn, meeting.id, "- Send the offer - Kari - Friday")
+    write(conn, meeting.id, "- Send the offer - Ida - Friday\n- Send the offer - Lars - Monday")
+    assert ticks(conn, meeting.id) == [True, False]
+    assert ticks(conn, meeting.id, in_summary=0) == [True]
+
+
+def test_a_task_under_someones_name_is_for_the_owner_on_its_line(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    write(conn, meeting.id, "### Kari\n- Send the offer - Ola - Friday\n- Send the offer - Lars - Friday")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, "### Kari\n- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday")
+    assert ticks(conn, meeting.id) == [False, False]
 
 
 def test_a_label_tells_whose_a_task_is_when_the_app_knows_the_name(conn):
