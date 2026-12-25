@@ -697,11 +697,14 @@ label is made a task only when it has its owner or deadline under it.
 
 The owner and the deadline can also stand on lines of their own under the task, as `Owner: Kari` and
 `Deadline: Friday`, on one line or two. The task is then a point, or a line in bold or a heading
-(`1. **Book the room**`) with these before any other point. Such a line in bold is no label, so one
-under `### Kari` is Kari's when it has no owner itself. `Description: the big one` beside them (a
-word of `detail_label`) is no task, and as it is not in the list, the section stays shown. When
-there is only an owner or a deadline and then other points, it is of the whole group, and so is one
-above its tasks; such a line is read as any other.
+(`1. **Book the room**`) with these before any other point. What the task's own line says goes
+first. Such a line in bold is no label, so one under `### Kari` is Kari's when it has no owner
+itself. `Description: the big one` beside them (a word of `detail_label`) is no task, and as it is
+not in the list, the section stays shown. It also does when a task in bold has other tasks after it
+as points, which can be parts of it. Under a heading or a line in bold, an owner or a deadline alone
+with other points after it is of the whole group, and is read as any other line. So are lines beside
+the points, no further in than these, unless the first point of the group has its own right after
+it: else `**Owner:** Lars` can be over the next points, or of all of those before it.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
@@ -751,11 +754,11 @@ summary is read once more at the next start, both as that version did and as the
 item that the earlier reading did not have is added. One that it had gets the task, owner and
 deadline that the app reads now, unless the person changed it or it would then say less than before;
 when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
-that the line itself names. Ticks stay, and nothing is removed but this: what the earlier reading
-made of a line such as `Owner: Kari` gives way to the task that the line is under, if the person
-changed or deleted none of that task's lines and ticked none of those under it. When several lines
-gave the same task and it can't be told which of them was deleted, the meeting is left as it is, and
-its summary goes on showing its own lines.
+that the line itself or a line under it names. Ticks stay, and nothing is removed but this: what the
+earlier reading made of a line such as `Owner: Kari` gives way to the task that the line is under,
+if the person changed or deleted none of that task's lines and ticked none of those under it. When
+several lines gave the same task and it can't be told which of them was deleted, the meeting is left
+as it is, and its summary goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in

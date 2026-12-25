@@ -108,7 +108,8 @@ ENGLISH = Words(
     owner_label="owner | responsible",
     due_label="deadline | due | due date",
     detail_label="""description | detail | details | context | background | note | notes | comment |
-        comments | priority | status | goal | purpose | reason""",
+        comments | priority | status | goal | purpose | reason | location | objective | scope |
+        deliverable | deliverables | dependencies""",
     task_column="task | action | action item | item | what",
     owner_column="owner | responsible | who",
     due_column="deadline | due | due date | when",
@@ -174,7 +175,7 @@ NORWEGIAN = Words(
     owner_label="ansvarlig | eier",
     due_label="frist | tidsfrist",
     detail_label="""beskrivelse | detaljer | kontekst | bakgrunn | notat | notater | merknad | kommentar |
-        prioritet | status | mål | formål | begrunnelse""",
+        prioritet | status | mål | formål | begrunnelse | sted | omfang | leveranse | avhengigheter""",
     task_column="oppgave | tiltak | aksjonspunkt | hva",
     owner_column="ansvarlig | eier | hvem",
     due_column="frist | tidsfrist | når",
@@ -293,7 +294,7 @@ SWEDISH = Words(
     owner_label="ansvarig | ägare",
     due_label="deadline | tidsfrist | slutdatum | förfallodatum | senast",
     detail_label="""beskrivning | detaljer | sammanhang | bakgrund | anteckning | anteckningar | kommentar |
-        prioritet | status | mål | syfte""",
+        prioritet | status | mål | syfte | plats | omfattning | leverans | beroenden""",
     task_column="uppgift | åtgärd | åtgärdspunkt | handlingspunkt | aktivitet | att göra | vad",
     owner_column="ansvarig | ägare | vem",
     due_column="deadline | tidsfrist | slutdatum | förfallodatum | senast | när",
@@ -373,7 +374,7 @@ DANISH = Words(
     owner_label="ansvarlig | ejer",
     due_label="deadline | frist | tidsfrist | forfaldsdato | senest",
     detail_label="""beskrivelse | detaljer | kontekst | baggrund | note | noter | bemærkning | kommentar |
-        prioritet | status | mål | formål""",
+        prioritet | status | mål | formål | sted | omfang | leverance | afhængigheder""",
     task_column="opgave | handlingspunkt | aktionspunkt | hvad",
     owner_column="ansvarlig | ejer | hvem",
     due_column="deadline | frist | tidsfrist | forfaldsdato | senest | hvornår",
@@ -451,7 +452,7 @@ GERMAN = Words(
         zuständig | zuständige person""",
     due_label="deadline | frist | termin | fällig | fällig am | fällig bis | bis",
     detail_label="""beschreibung | details | kontext | hintergrund | notiz | notizen | anmerkung | kommentar |
-        priorität | status | ziel | zweck | begründung""",
+        priorität | status | ziel | zweck | begründung | ort | umfang | ergebnis | abhängigkeiten""",
     task_column="aufgabe | maßnahme | massnahme | aktion | aktionspunkt | was",
     owner_column="""verantwortlich | verantwortliche | verantwortlicher | verantwortliche person |
         zuständig | zuständige person | wer""",
@@ -525,7 +526,8 @@ LATER_WORDS = Words(
 
 LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS)
 CODES = frozenset({"en", "no", "sv", "da", "de"})
-# Version 4 has no new words: from it on, a task can have its owner and deadline on lines under it.
+# From version 4 on, a task can have its owner and deadline on lines under it. Only then are the words in
+# detail_label read, so they have no version of their own.
 VERSION = max(4, *(words.version for words in LANGUAGES))
 
 

@@ -69,6 +69,8 @@ _BETWEEN_LABELS = re.compile(
     rf"(?:\s+[-–—|]\s+|\s*[,;]\s*)(?=(?:{_any('owner_label')}|{_any('due_label')})\s*:)", re.IGNORECASE
 )
 _DETAIL_LABEL = _label("detail_label", VERSION)
+# "Action item 1", with the task itself in a line under it.
+_NUMBERED_TASK = re.compile(rf"(?:(?:{_any('task_column')})\s+)?#?\d+", re.IGNORECASE)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 # Also of two after each other, as around an empty cell.
 _DASH = re.compile(r"(?<!\S)[-–—|](?!\S)")
@@ -169,11 +171,11 @@ class Extraction:
         """The line ranges (start, end exclusive) of the sections that the list can stand in for: those that
         say nothing that the page does not say with the items. pages has the items that a line can be, by the
         line's number; shown gives a line as the page shows it."""
-        pages = {**pages, **{at: pages[item.line] for item in self.items for at in item.lines_under}}
+        under = {at: pages[item.line] for item in self.items for at in item.lines_under}
         return [
             (lines[0].index, lines[-1].index + 1)
             for lines in self.sections
-            if _is_on_page([replace(line, text=shown(line.text)) for line in lines], pages)
+            if _is_on_page([replace(line, text=shown(line.text)) for line in lines], pages, under)
         ]
 
 
@@ -371,12 +373,15 @@ class _Under:
     places: tuple[int, ...]
 
     def added_to(self, read: "_Line", people: frozenset[str]) -> "_Line":
+        """What the task's own line says goes before what is under it."""
         task = _TASK_LABEL.sub("", read.task)
-        owner = self.owner or read.owner or read.unsure or ""
-        line = _in_order(task, owner, self.due or read.due or "", people)
-        # Without a deadline that is a sentence.
-        line = line or _in_order(task, owner, "", people) or read
-        return replace(line, said=read.said and not self.owner)
+        named = "" if read.said else read.owner
+        owner, due = named or self.owner or read.owner or read.unsure or "", read.due or self.due
+        # Without the one of the two that is a sentence.
+        for parts in ((owner, due), (owner, ""), ("", due)):
+            if line := _in_order(task, *parts, people):
+                return replace(line, said=read.said and not self.owner)
+        return read
 
 
 def _depth(raw: str) -> int:
@@ -406,37 +411,54 @@ def _lines_under(lines: list[SummaryLine], people: frozenset[str]) -> dict[int, 
     """The tasks of a section that have their owner or deadline on lines under them, by their place in it."""
     found: dict[int, _Under] = {}
     last = -1
-    # Whether the owner stands above its tasks here, so that one after a task is of the next ones.
-    is_above = False
-    is_first = True
+    # Whether such lines can be no further in than their task. The first point of each group tells.
+    is_even: bool | None = None
     for place, line in enumerate(lines):
         if place <= last or not line.text.strip():
             continue
         if line.heading is not None:
-            is_first = True
-        elif is_first:
-            is_above, is_first = bool(_labelled_parts(line.text)), False
-        if under := _under(lines, place, people, is_above):
+            is_even = None
+        elif is_even is None and (BULLET.match(line.text) or _labelled_parts(line.text)):
+            is_even = _is_even(lines, place)
+        if under := _under(lines, place, people, bool(is_even)):
             found[place] = under
             last = under.places[-1]
-            is_above = is_first = False
     return found
 
 
+def _is_even(lines: list[SummaryLine], place: int) -> bool:
+    """Whether a point has its owner or deadline right after it, no further in than itself. When the first one
+    has not, such a line can be over the points after it, or of all points before it."""
+    if _is_part(lines[place]):
+        return False
+    depth = _depth(lines[place].text)
+    for line in lines[place + 1 :]:
+        if line.heading is not None or not line.text.strip() or abs(_depth(line.text) - depth) > 1:
+            return False
+        if not _DETAIL_LABEL.match(_without_marks(line.text)):
+            return bool(_labelled_parts(line.text))
+    return False
+
+
+def _is_part(line: SummaryLine) -> bool:
+    """An owner, a deadline or a word on a task, and no task itself."""
+    return bool(_labelled_parts(line.text) or _DETAIL_LABEL.match(_without_marks(line.text)))
+
+
 def _under(
-    lines: list[SummaryLine], place: int, people: frozenset[str], is_above: bool
+    lines: list[SummaryLine], place: int, people: frozenset[str], is_even: bool
 ) -> _Under | None:
     """What stands under a point, or under a line in bold or a heading that is a task and no label of a group:
-    it has its owner or deadline before any other point. Under a point, lines that are not further in than it
-    are of it only when they come right after it."""
+    it has its owner or deadline before any other point. Lines that are no further in than a point are of it
+    only with is_even, and only right after it."""
     task = lines[place]
     is_heading = task.heading is not None
-    if task.fenced or not (is_heading or BULLET.match(task.text)):
-        return None
-    if _labelled_parts(task.text) or _DETAIL_LABEL.match(_without_marks(task.text)):
+    if task.fenced or not (is_heading or BULLET.match(task.text)) or _is_part(task):
         return None
     name = _label_text(task.text)
-    if is_heading and (not name or name in people or _simple(name) in _GENERIC_LABELS):
+    if is_heading and (
+        not name or name in people or _simple(name) in _GENERIC_LABELS or _NUMBERED_TASK.fullmatch(name)
+    ):
         return None
     depth = _depth(task.text)
     parts: dict[str, str] = {}
@@ -444,13 +466,15 @@ def _under(
     places: list[int] = []
     # How far in the last line is that has neither, since the ones further in are about that line.
     other: int | None = None
-    is_right_after = not is_above
+    is_right_after = is_even
     is_group = False
     for at, line in enumerate(lines[place + 1 :], start=place + 1):
         if not line.text.strip():
             is_right_after = False
             continue
         if line.heading is not None or line.fenced or _TABLE_ROW.match(line.text):
+            # "### Marketing" with "**Book the room**" under it.
+            is_group = is_heading and (line.level or 0) > (task.level or 0)
             break
         here = _depth(line.text)
         is_further_in = here > depth + 1
@@ -528,8 +552,11 @@ def _is_day_alone(text: str, day: date) -> bool:
     return any(written.match(value) for written in (_ISO, _DAY_MONTH, _MONTH_DAY, _DOTTED, _SLASHED))
 
 
-def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -> bool:
-    """Whether the page says all that a section says, with the items of its lines."""
+def _is_on_page(
+    section: list[SummaryLine], pages: Mapping[int, list[OnPage]], under: Mapping[int, list[OnPage]]
+) -> bool:
+    """Whether the page says all that a section says, with the items of its lines, and in under of the lines
+    that say more of an item."""
     head, *lines = section
     if not _is_bare_heading(head):
         return False
@@ -539,6 +566,8 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     # The number that the last label, line and table row had.
     last_label = last_line = last_row = 0
     stands_in = False
+    # Whether the last heading or line in bold is a task itself.
+    is_task_over = False
     for line in lines:
         text = _LIST_MARK.sub("", line.text)
         if line.heading is not None and not line.fenced and line.index not in pages:
@@ -547,6 +576,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
             text, last_label = _without_place(_LIST_NUMBER, text, last_label)
             waiting = label = _words_said(text)
             columns = None
+            is_task_over = False
             continue
         text, last_line = _without_place(_LIST_NUMBER, text, last_line)
         row = _TABLE_ROW.match(text)
@@ -563,9 +593,15 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
                 if name in _NUMBER_HEADS:
                     cells[i], last_row = _without_place(_ROW_NUMBER, cells[i].strip(), last_row)
             text = " | ".join(cells)
-        if line.index in pages:
+        of_items = under if line.index in under else pages
+        if line.index in of_items:
             said = _words_said(text)
-            if not any(item.says(said, label) for item in pages[line.index]):
+            if not any(item.says(said, label) for item in of_items[line.index]):
+                return False
+            if line.heading is not None:
+                is_task_over = True
+            elif is_task_over and line.index not in under:
+                # The points after "**Release**, Owner: Kari, Deadline: Friday" can be parts of it, and hers.
                 return False
             waiting = Counter()
             stands_in = True

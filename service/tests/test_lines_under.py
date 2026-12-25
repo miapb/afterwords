@@ -91,12 +91,13 @@ def test_what_more_is_said_of_the_task_is_no_item_and_stays_on_the_page(body):
     assert not left_out(read(body))
 
 
-def test_an_owner_stays_beside_a_deadline_that_is_a_sentence():
-    body = (
-        "1. **Book the room**\n   - Owner: Kari\n"
-        "   - Deadline: before the next meeting with the customer in January"
-    )
-    assert found(body) == [("Book the room", "Kari", None)]
+@pytest.mark.parametrize("owner, due, wanted", [
+    ("Kari", "before the next meeting with the customer in January", ("Kari", None)),
+    ("Kari, with help from Lars and the design team", "Friday", (None, "Friday")),
+])
+def test_an_owner_or_a_deadline_stays_beside_one_that_is_a_sentence(owner, due, wanted):
+    body = f"1. **Book the room**\n   - Owner: {owner}\n   - Deadline: {due}"
+    assert found(body) == [("Book the room", *wanted)]
     assert not left_out(read(body))
 
 
@@ -141,7 +142,12 @@ def test_other_points_under_a_task_are_still_tasks():
     "### Phase 1\n**Deadline:** Friday\n- Book the room\n\n**Deadline:** Monday\n- Call the venue",
     "- Book the room\n- Send the offer\n\n**Owner:** Lars\n- Call the venue",
     "- Owner: Kari\n- Task: Book the room\n- Deadline: Friday\n- Owner: Lars\n- Task: Send the offer",
+    "These were agreed:\n- Owner: Kari\n- Task: Book the room\n- Deadline: Friday\n- Owner: Lars",
     # The owner is of the whole topic.
+    "1. **Release**\n   - Lars: write the notes\n   - Test the build\n   - Owner: Ola\n   - Deadline: Friday",
+    "- Write the notes\n- Test the build\n- Owner: Ola\n- Deadline: Friday",
+    # The task is on none of its lines that say so.
+    "**Action item 1**\n- Description: Book the room\n- Owner: Kari\n- Deadline: Friday",
     "**Marketing**\n- Owner: Kari\n- Book the room\n- Send the offer",
     "1. **Marketing**\n   - Owner: Kari\n   - Book the room\n   - Send the offer",
     # It is further out than the point before it.
@@ -238,6 +244,33 @@ def test_an_update_leaves_what_the_person_did_with_such_a_line(conn, change):
     after = items(conn, meeting.id)
     assert [item for item in after if item.position < 2] == before
     assert [(i.task, i.owner, i.due_text) for i in after if i.position >= 2] == BOTH[1:]
+
+
+def test_an_owner_over_the_next_tasks_is_not_of_the_task_before_it():
+    body = (
+        "**Owner:** Kari\n- Book the room\n  - Deadline: Friday\n- Send the offer\n  - Deadline: Monday\n"
+        "**Owner:** Lars\n- Call the venue"
+    )
+    assert found(body) == [
+        ("Book the room", None, "Friday"), ("Send the offer", None, "Monday"), ("Call the venue", None, None),
+    ]
+    assert not left_out(read(body))
+
+
+@pytest.mark.parametrize("over", ["1. **Release 2.0**", "### Release 2.0"])
+def test_the_points_after_a_task_in_bold_can_be_its_parts(over):
+    body = f"{over}\n- Owner: Ola\n- Deadline: Friday\n- Write the notes\n- Test the build - Lars - Monday"
+    assert found(body) == [
+        ("Release 2.0", "Ola", "Friday"), ("Write the notes", None, None),
+        ("Test the build", "Lars", "Monday"),
+    ]
+    assert not left_out(read(body))
+
+
+def test_a_task_keeps_the_owner_on_its_own_line():
+    body = "- Send the offer - Lars - Monday\n  - Owner: Ola\n  - Deadline: Friday"
+    assert found(body) == BOTH[1:]
+    assert not left_out(read(body))
 
 
 def test_an_update_leaves_a_meeting_when_it_cant_tell_which_line_was_deleted(conn):
