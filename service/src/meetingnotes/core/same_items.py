@@ -20,9 +20,9 @@ class Said:
     """What an item or a task says, as far as it is compared; what it does not say is empty. `first_part` is
     the task up to its first dash, and `owner` only what the line itself has: the label over it can be a
     person too. `maybe_owner` is the end of the task when it can be the owner instead, and `short` the task
-    without it. `people` are those it is for: the owner, or else `maybe_owner`, or else the label when it is
-    someone the app knows, and the owner that was set by hand. `bare` is the task without "the" and "a", and
-    `its` those left out that can also be "it"."""
+    without it. `people` are those it is for: a sure owner, or else `maybe_owner`, the label when it is
+    someone the app knows or an owner that is not sure, and the one that was set by hand. `bare` is the task
+    without "the" and "a", and `its` those left out that can also be "it"."""
 
     read_from: str | None
     line: str
