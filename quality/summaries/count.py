@@ -121,11 +121,12 @@ def from_action_items(body: str) -> str:
 
 
 def line_of(text: str, body: str, owner: str | None = None) -> str:
-    """The line with these words. When there are more, the one that names the owner."""
+    """The line with these words. When there are more, the one that has the owner after the task."""
     key = match_key(text.rstrip("…"))
     lines = [line for line in body.splitlines() if key in match_key(line)]
     who = people(owner or "")
-    return next((line for line in lines if who and named_in(line, who) == who), (lines or [text])[0])
+    theirs = (line for line in lines if any(people(part) == who for part in parts_of(line)[1:]))
+    return next(theirs, (lines or [text])[0])
 
 
 def judge_owner(entry: Known, items: list[Item]) -> str:

@@ -125,10 +125,10 @@ beside them, from the run further down, read with the same code. "Redo" is the s
 - **All three find nearly everything in the invented meetings.** One to three more or fewer means nothing. Both of
   OpenAI's models give every task that changes hands in the long meetings to the right person. In the AMI meetings
   Claude finds five tasks more than GPT-6 Luna and three more than GPT-6.2 Sol, but AMI's notes are not a mark.
-- **GPT-6 Luna finds as much as GPT-6.2 Sol for a tenth of the price or less, but writes worse.** Over most summaries
-  that are not in English it puts English headings (#308), also over the two long Norwegian ones, and in one it wrote
-  "ikke stated". It made "say no to Nordkart, but keep the door open" into "contact Nordkart and keep the door open",
-  which the count takes as found.
+- **GPT-6 Luna finds as much as GPT-6.2 Sol for about a tenth of the price or less, but writes worse.** Over most
+  summaries that are not in English it puts English headings (#308), also over the two long Norwegian ones, and in one
+  it wrote "ikke stated". In the first run it made "say no to Nordkart, but keep the door open" into "contact Nordkart
+  and keep the door open", which the count takes as found.
 - **The meetings are clean text**, and the longest AMI one is under 13,000 tokens, so this says little about long
   meetings with many misheard words.
 - **What they miss is mostly in another list.** The missing task is mostly the one where two people take the till
@@ -139,9 +139,10 @@ beside them, from the run further down, read with the same code. "Redo" is the s
 - Redo costs less, since OpenAI remembers the same text from the first run.
 - **Redo summary loses about half of the ticks** with these models too (#222).
 - Every action item stands on one line with its owner and deadline, in all 60 answers.
-- Every item was read by hand. The count called some right answers wrong, and that is mended: a shared task written once
-  for each person, which GPT-6.2 Sol does often, a no to Saturday opening, a question about a student for the summer,
-  and "rotated", taken for "rota". The numbers of the older runs stay the same.
+- Every item was read by hand, and the headings were counted by hand. The count called some right
+  answers wrong, and that is mended: a shared task written once for each person, which GPT-6.2 Sol does often, a no to
+  Saturday opening, a question about a student for the summer, and "rotated", taken for "rota". The numbers of the
+  older runs stay the same.
 
 **The meetings kept apart, before 0.4.0.** qwen3:14b at d7d1397, and the first time at 35919ed. Only the totals are
 looked at, so that nothing is made to fit these three.

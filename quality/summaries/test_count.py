@@ -179,9 +179,10 @@ def test_people_who_share_a_task_can_get_one_each():
     )
     both = by_name(count(BOOKING, GOOD.replace(shared, f"{amina}\n{tor}")), "Amina and Tor")
     assert (both.owner, both.owner_by_model) == (RIGHT, IN_PLACE)
-    same = "- Rette de to alvorlige feilene - Amina - uke 3\n- Rette de to alvorlige feilene - Tor - uke 3"
-    alike = by_name(count(BOOKING, GOOD.replace(shared, same)), "Amina and Tor")
-    assert (alike.owner, alike.owner_by_model) == (RIGHT, IN_PLACE)
+    for task in ("Rette de to alvorlige feilene", "Amina og Tor retter de to alvorlige feilene"):
+        same = f"- {task} - Amina - uke 3\n- {task} - Tor - uke 3"
+        alike = by_name(count(BOOKING, GOOD.replace(shared, same)), "Amina and Tor")
+        assert (alike.owner, alike.owner_by_model) == (RIGHT, IN_PLACE)
     one = by_name(count(BOOKING, GOOD.replace(shared, amina)), "Amina and Tor")
     assert (one.owner, one.owner_by_model) == (WRONG, WRONG)
     other = by_name(
@@ -192,10 +193,10 @@ def test_people_who_share_a_task_can_get_one_each():
 
 def test_the_one_who_recorded_can_share_a_task_too():
     run = read(LONG / "en-run.json")
-    raj, me = "Walk the route with me - Raj - 2027-04-10", "Walk the route with Raj - I - 2027-04-10"
-    body = f"# Action items\n- {raj}\n- {me}"
-    walk = by_name(count(run, body), "Raj and me walk")
-    assert (walk.owner, walk.owner_by_model) == (RIGHT, IN_PLACE)
+    for raj, me in (("Walk the route with me", "Walk the route with Raj"), ("Walk the route",) * 2):
+        body = f"# Action items\n- {raj} - Raj - 2027-04-10\n- {me} - I - 2027-04-10"
+        walk = by_name(count(run, body), "Raj and me walk")
+        assert (walk.owner, walk.owner_by_model) == (RIGHT, IN_PLACE)
 
 
 def test_ticks_are_kept_only_for_the_same_words():
