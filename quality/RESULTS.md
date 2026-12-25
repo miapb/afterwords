@@ -100,6 +100,7 @@ beside them, from the run further down, read with the same code. "Redo" is the s
 | Deadline right in the app | 33 of 33 | 32 of 32 | 33 of 33 | 32 of 33 | 33 of 33 | 32 of 32 |
 | Owner or deadline wrong in the app | 0 | 0 | 0 | 0 | 0 | 0 |
 | In the meeting's language | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 |
+| Headings in the language of the text | 3 of 9 | 3 of 9 | 9 of 9 | 9 of 9 | 9 of 9 | 9 of 9 |
 | Ticks kept after Redo summary | 18 of 42 | | 22 of 41 | | 25 of 43 | |
 | Seconds for each | 12 | 11 | 9 | 10 | 14 | 15 |
 | Cents for each | 0.1 | 0.1 | 1.2 | 0.8 | 2.7 | 2.7 |
@@ -121,15 +122,21 @@ beside them, from the run further down, read with the same code. "Redo" is the s
 | Items not on the list | 12 | 17 | 18 |
 | Cents for each | 0.2 | 3.4 | 8.0 |
 
-- **All three write good summaries, and these meetings can't tell them apart.** One to three more or fewer means
-  nothing. Both of OpenAI's models give every task that changes hands in the long meetings to the right person.
-- **The cheap one is as good here.** GPT-6 Luna costs about a tenth of GPT-6.2 Sol. The meetings are clean text, and
-  the longest AMI one is under 13,000 tokens, so this says little about long meetings with many misheard words.
-- **What they miss is mostly in another list.** The missing tasks are two people who take the till together, written as
-  a decision, and in one Redo a task that stands in one line with another. The two decisions that GPT-6 Luna misses in
-  the long meetings are both among its tasks.
-- **Every deadline that is missing was written where it belongs**, in words the app doesn't read, such as "next
-  Wednesday" and "first half of May" (#306).
+- **All three find nearly everything in the invented meetings.** One to three more or fewer means nothing. Both of
+  OpenAI's models give every task that changes hands in the long meetings to the right person. In the AMI meetings
+  Claude finds five tasks more than GPT-6 Luna and three more than GPT-6.2 Sol, but AMI's notes are not a mark.
+- **GPT-6 Luna finds as much as GPT-6.2 Sol for a tenth of the price or less, but writes worse.** Over most summaries
+  that are not in English it puts English headings (#308), also over the two long Norwegian ones, and in one it wrote
+  "ikke stated". It made "say no to Nordkart, but keep the door open" into "contact Nordkart and keep the door open",
+  which the count takes as found.
+- **The meetings are clean text**, and the longest AMI one is under 13,000 tokens, so this says little about long
+  meetings with many misheard words.
+- **What they miss is mostly in another list.** The missing task is mostly the one where two people take the till
+  together, written as a decision, and in one Redo a task stands in one line with another. The three decisions that
+  GPT-6 Luna misses, two in the long meetings and one in Redo, are all among its tasks.
+- **Every deadline that is missing was written where it belongs**, nearly all in words the app doesn't read, such as
+  "next Wednesday" and "first half of May" (#306).
+- Redo costs less, since OpenAI remembers the same text from the first run.
 - **Redo summary loses about half of the ticks** with these models too (#222).
 - Every action item stands on one line with its owner and deadline, in all 60 answers.
 - Every item was read by hand. The count called some right answers wrong, and that is mended: a shared task written once

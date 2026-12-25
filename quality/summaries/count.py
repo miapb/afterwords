@@ -107,7 +107,7 @@ def what_the_app_shows(meeting: Meeting, body: str) -> tuple[list[Item], list[It
         conn.close()
     return (
         [Item(text, line_of(text, body)) for text in found],
-        [Item(t.task, line_of(t.task, from_action_items(body)), t.owner, t.due_date) for t in tasks],
+        [Item(t.task, line_of(t.task, from_action_items(body), t.owner), t.owner, t.due_date) for t in tasks],
     )
 
 
@@ -120,9 +120,12 @@ def from_action_items(body: str) -> str:
     return "\n".join(lines[next(starts, 0) :])
 
 
-def line_of(text: str, body: str) -> str:
+def line_of(text: str, body: str, owner: str | None = None) -> str:
+    """The line with these words. When there are more, the one that names the owner."""
     key = match_key(text.rstrip("…"))
-    return next((line for line in body.splitlines() if key in match_key(line)), text)
+    lines = [line for line in body.splitlines() if key in match_key(line)]
+    who = people(owner or "")
+    return next((line for line in lines if who and named_in(line, who) == who), (lines or [text])[0])
 
 
 def judge_owner(entry: Known, items: list[Item]) -> str:
@@ -213,7 +216,7 @@ def judge(entry: Known, items: list[Item], body: str, day: date, people_there: f
         return Verdict(entry.what, IN_TEXT if there else GONE)
     # Each line is held against the owner it should have.
     apart = shared_out(entry, mine)
-    lines = [(replace(entry, owner=(item.owner,)) if apart else entry, item.line) for item in mine]
+    lines = [(replace(entry, owner=people(item.owner or "")) if apart else entry, item.line) for item in mine]
     return Verdict(
         entry.what,
         FOUND,
