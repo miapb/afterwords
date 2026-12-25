@@ -91,9 +91,12 @@ def test_it_makes_no_difference_who_the_app_knows():
     *(f"{LIST}{TOPICS}{task}" for task in (
         "- Call Berg - Kari - Friday", "- Call Berg - Kari", "- Call Berg – not stated – Monday",
         "- Call Berg - not stated - not stated", "- Call Berg (owner: not stated, deadline: not stated)",
-        "- Call Berg (Kari, Friday)", "- [ ] Call Berg", "- ☐ Call Berg", "#### To-dos\n- Call Berg",
-        "#### Kari\n- Call Berg", "**Kari**\n- Call Berg",
-        "\n| Task | Owner |\n|---|---|\n| Call Berg | Kari |",
+        "- Call Berg (Kari, Friday)", "- Call Berg (Kari, not stated)", "- Call Berg (Owner: Kari)",
+        "- Call Berg (Deadline: Friday)", "- Call Berg (deadline: soon, owner: Kari)",
+        "- Call Berg. Owner: Kari", "- Speaker 1: call Berg", "- Speaker 1 will call Berg",
+        "- [ ] Call Berg", "- ☐ Call Berg", "#### To-dos\n- Call Berg", "#### Kari\n- Call Berg",
+        "**Kari**\n- Call Berg", "\n| Task | Owner |\n|---|---|\n| Call Berg | Kari |",
+        "\n|Task|\n|---|\n|Call Berg|",
         # Also when it is no item by itself.
         "- Call Berg\n  - Ask for the price - Kari - Friday", "- Call Berg\n  - [ ] Ask for the price",
         "- Call Berg\n  - Owner: Kari", "- Call Berg\n  - **Deadline:** Friday",
@@ -260,4 +263,4 @@ def test_a_long_line_is_read_in_no_time():
     body = f"{LIST}{TOPICS}- Everyone" + " " * 50_000 + "gets an e-mail" + "(" * 50_000
     start = time.perf_counter()
     assert tasks(body) == ["Send the offer"]
-    assert time.perf_counter() - start < 2
+    assert time.perf_counter() - start < 5

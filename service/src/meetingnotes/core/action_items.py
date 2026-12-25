@@ -66,6 +66,10 @@ def _label(field: str, version: int) -> re.Pattern:
 
 _OWNER_LABEL = _label("owner_label", VERSION)
 _DUE_LABEL = _label("due_label", VERSION)
+# One of these names anywhere in a line, as in "Book the room (Owner: Kari)".
+_PART_NAME = re.compile(
+    rf"\b(?:{_any('owner_label', VERSION)}|{_any('due_label', VERSION)})\s*:", re.IGNORECASE
+)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 # Also of two after each other, as around an empty cell.
 _DASH = re.compile(r"(?<!\S)[-–—|](?!\S)")
@@ -120,7 +124,7 @@ _INNER_HEADINGS = 4
 _TOPIC_NAMES = 4
 _FOLLOW_UP = frozenset(every("follow_up"))
 # Stands in the place of the label in read_from for what is right under a topic of that name, in any language,
-# so that it is not taken for a task of the list in the same words. No label starts with a "#".
+# so that it is not taken for a task of the list in the same words. No heading gives a label like this.
 _FOLLOW_UP_MARK = "#follow-up"
 _TABLE_HEADERS = {
     name: column
@@ -294,7 +298,7 @@ def _follow_ups_under_topics(lines: list[SummaryLine], day: date) -> tuple[froze
                 continue
             place = follow_ups[heading.index][0]
             # "# Follow-up" can be the title of the summary, and is then no other list. A list right beside it
-            # makes "Discussion" the title.
+            # makes "Discussion" the title. One with a task of its own is such a list too.
             above = sum(line.index in lists for line in over[heading.index])
             has_list_elsewhere = place not in with_list and len(lists) > under[place] + above
             if not has_list_elsewhere or any(
@@ -312,16 +316,14 @@ def _has_task(lines: list[SummaryLine], items: list[ExtractedItem]) -> bool:
 
 def _is_written_as_task(line: SummaryLine) -> bool:
     """Whether a line has a box to tick, is the row of a table, or has anything as an owner or a deadline
-    stands there, also "not stated": after a dash, after its name or in brackets."""
+    stands there, also "not stated": after a dash, after its name or in brackets at the end."""
     raw = as_read(line.text, VERSION)
     text = plain_text(bullet.group(1) if (bullet := BULLET.match(raw)) else raw).strip()
-    if _BOX.match(raw) or _TABLE_ROW.match(raw) or _DASH.search(text) or _labelled(VERSION).match(text):
-        return True
-    if _OWNER_LABEL.match(text) or _DUE_LABEL.match(text):
+    if _BOX.match(raw) or _TABLE_ROW.match(raw) or _DASH.search(text) or _PART_NAME.search(text):
         return True
     inside = _LAST_BRACKET.search(text)
     parts = _BRACKET_SEPARATOR.split(inside[1]) if inside else []
-    return any(parse_due(part, _ANY_DAY).date for part in parts)
+    return any(_is_missing(part.strip()) or parse_due(part, _ANY_DAY).date for part in parts)
 
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
