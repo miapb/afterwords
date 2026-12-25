@@ -1,5 +1,8 @@
 """Sentences that say there are no action items or decisions, and tasks that begin like one."""
 
+from dataclasses import fields
+from time import monotonic
+
 import pytest
 
 from fakes import make_deps
@@ -24,6 +27,9 @@ NONE = {
         No clear action items have been agreed yet.
         No action items were explicitly assigned - not stated - not stated
         No action items, no decisions.
+        None - not stated - not stated
+        In this meeting, there were no action items.
+        There were no new tasks.
         In this meeting, no tasks were assigned to anyone.
         The meeting did not include any action items.
         *No action items were discussed.*
@@ -75,6 +81,11 @@ KEPT = """No release without a test
     Nothing is recorded
     Nothing from the meeting is mentioned to anyone
     The meeting was not recorded and decisions were made
+    The meeting was recorded, nothing was decided
+    The call was planned, no further actions
+    The meeting agreed on no further actions
+    During the meeting, no new tasks
+    No tasks to anyone
     No new tasks this week
     No one assigned the venue: ask Ola
     Nothing was decided about the venue
@@ -94,6 +105,10 @@ KEPT = """No release without a test
     Ingen nye tiltak foreløpig
     Ingen ytterligere tiltak
     Inga er tildelt nye oppgaver
+    I møtet fordelte Inga oppgaver
+    Møtet er avtalt, ingen nye oppgaver
+    Det er bestemt, ingen nye tiltak
+    Ingen beslutninger direkte i møtet
     Møtet ble ikke notert
     Ikke del referatet
     Inga nya uppgifter till Kari före jul
@@ -101,17 +116,22 @@ KEPT = """No release without a test
     Inget beslut fattades, nästa steg bestämdes
     Inga ytterligare åtgärder
     Inga har nästa steg
+    Inget beslut ännu
+    Det har beslutats, inga nya åtgärder
     Inga tilldelades nya uppgifter
     Ingen møder om fredagen
     Der er opgaver, der ikke er fordelt
     Ingen beslutninger endnu, næste skridt aftalt
     Ingen nye opgaver indtil videre
+    Mødet er aftalt, ingen nye opgaver
     Keine neuen Aufgaben für Kari vor Weihnachten
     Keine Entscheidung ohne Kari
     Keine Entscheidungen getroffen, es gibt noch offene Aufgaben
     Keine Aufgaben vergeben
     Keine neuen Aufgaben vergeben
     Keine weiteren Maßnahmen
+    Es wurde entschieden, keine weiteren Maßnahmen
+    In der Besprechung keine neuen Aufgaben
     Nicht alle Aufgaben wurden verteilt"""
 
 
@@ -162,9 +182,17 @@ def test_a_table_that_says_there_are_none():
     assert table.items == [] and left_out(table) == [(0, 4)]
 
 
-def test_a_long_line_is_read_at_once():
-    assert not is_none_line("no " + "tasks, " * 20_000 + "Kari")
-    assert not is_none_line("there " + "in the meeting " * 10_000 + "no Kari")
+@pytest.mark.parametrize("words", NONE_SENTENCES, ids=lambda words: words.language)
+def test_a_line_that_repeats_itself_is_read_at_once(words):
+    """A small model can write the same word over and over, and the app must not stand still."""
+    every = [w.strip() for f in fields(words)[2:] for w in getattr(words, f.name).split("|") if w.strip()]
+    what, start, no = (getattr(words, name).split("|")[0].strip() for name in ("what", "start", "no"))
+    began = monotonic()
+    for word in dict.fromkeys(every):
+        for before in (f"{start} ", f"{no} ", f"{no} {what} ", f"{start} {no} {what} "):
+            for between in (" ", ", "):
+                assert not is_none_line(before + between.join([word] * 300) + " x")
+    assert monotonic() - began < 30
 
 
 @pytest.mark.parametrize("change", ["none", "tick", "edit", "delete"])

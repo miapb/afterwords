@@ -522,7 +522,8 @@ class NoneSentence:
 
     language: str
     version: int
-    # What it can start with before "no", and before "not", which needs such a start.
+    # What it can start with before "no", and before "not", which needs such a start. One or two of them, as
+    # in "In this meeting, there were".
     start: str
     no: str
     not_any: str
@@ -540,6 +541,8 @@ class NoneSentence:
     # "were assigned". Without "are", as in "No decisions are made in the call".
     helping: str
     done: str
+    # How, and to whom, which needs a verb, and where and when, which does not.
+    how: str
     where: str
     # What without a helping word tells someone to do it: "Keine Aufgaben vergeben".
     done_if_helped: str = ""
@@ -548,27 +551,38 @@ class NoneSentence:
     def pattern(self) -> str:
         def one(*fields: str) -> str:
             words = [" ".join(w.split()) for f in fields for w in getattr(self, f).split("|") if w.strip()]
-            return f"(?:{'|'.join(re.escape(word) for word in words)})"
+            # Each only once: with two ways to read a word, a long line of it would take forever.
+            return f"(?:{'|'.join(re.escape(word) for word in dict.fromkeys(words))})"
+
+        def needs(words: str, others: str) -> str:
+            return rf"(?!(?!.*\b{others}\b).*\b{words}\b)"
 
         done = one("done", "done_if_helped")
-        around = one("helping", "where")
-        start = f"{one('start')}(?:,? {one('helping', 'have', 'done', 'where')})*,? "
+        # No comma after a verb: "The meeting is agreed, no tasks yet" says something first.
+        start = (
+            f"{one('start')}(?:,? {one('start')})?"
+            f"(?:(?:,? {one('helping', 'have', 'how', 'where')})*,?|"
+            f"(?: {one('helping', 'have', 'how', 'where', 'done')})*) "
+        )
+        # "The meeting agreed on no new tasks" is a decision, and "In the meeting, no new tasks" a rule.
+        start = needs(one("more"), one("helping", "have")) + start
+        not_any = f"{one('not_any')}(?: {one('have', 'done', 'done_if_helped', 'how', 'where')})*"
         which = f"(?:{one('which', 'more')} )*"
         names = f"{one('what')}(?:(?:, {which}{one('what')})*,? {one('either')} {which}{one('what')})?"
         list_of = f"{names}(?:, {one('no')} {which}{names})*"
-        tail = f"(?: {around})*(?: {done})?(?: {around})*"
-        with_done = f"(?: {around})* {done}(?: {around})*"
-        unhelped = f"(?!(?!.*\\b{one('helping')}\\b).*\\b{one('done_if_helped')}\\b)"
+        around = f"(?: {one('helping', 'how', 'where')})*"
+        with_done = f"{around} {done}{around}"
+        tail = f"(?:{with_done}|(?: {one('helping', 'where')})*)"
         sentences = (
             # "There were no", "The meeting did not include any" and "Det ble ikke avtalt noen".
-            f"{start}(?:{one('no')}|{one('not_any')}(?: {one('have', 'done', 'done_if_helped', 'where')})*) "
-            f"{which}{list_of}{tail}",
+            f"{start}(?:{one('no')}|{not_any}) {which}{list_of}{tail}",
             f"{one('no')} {which}{list_of}{with_done}",
             f"{one('no')} (?:{one('which')} )*{list_of}{tail}",
             f"{start}{one('nothing')}{tail}",
             f"{one('nothing')}{with_done}",
         )
-        return f"{unhelped if self.done_if_helped else ''}(?:{'|'.join(sentences)})"
+        helped = needs(one("done_if_helped"), one("helping")) if self.done_if_helped else ""
+        return f"{helped}(?:{'|'.join(sentences)})"
 
 
 NONE_SENTENCES = (
@@ -593,19 +607,19 @@ NONE_SENTENCES = (
             taken | reached | decided | discussed | stated | given | set | noted | listed | defined |
             specified | found | raised | captured | documented | planned | outlined | determined |
             provided""",
-        where="""explicitly | clearly | specifically | formally | directly | in the meeting |
-            in this meeting | during the meeting | during this meeting | at the meeting |
-            from the meeting | from this meeting | for this meeting | in this session |
+        how="explicitly | clearly | specifically | formally | directly | to anyone",
+        where="""in the meeting | in this meeting | during the meeting | during this meeting |
+            at the meeting | from the meeting | from this meeting | for this meeting | in this session |
             during this session | in the transcript | in this transcript | in the provided transcript |
             from the transcript | in the discussion | during the discussion | in the call |
-            during the call | in the conversation | during the conversation | yet | so far | to anyone""",
+            during the call | in the conversation | during the conversation | yet | so far""",
     ),
     NoneSentence(
         language="no",
         version=4,
         start="""det | møtet | samtalen | samtala | transkripsjonen | diskusjonen | i møtet | på møtet |
             under møtet | i dette møtet | i samtalen | i samtala | under samtalen""",
-        no="ingen | inga",
+        no="ingen",
         not_any="ikke | ikkje",
         nothing="ingenting | intet",
         have="""noen | nokon | nokre | inneholder | inneholdt | inneheld | nevner | finnes | finst |
@@ -623,17 +637,17 @@ NONE_SENTENCES = (
             vedtatt | vedtatte | identifisert | identifiserte | registrert | registrerte | notert |
             noterte | definert | definerte | diskutert | diskuterte | angitt | oppgitt | omtalt |
             planlagt | dokumentert | fastsatt | satt""",
-        where="""eksplisitt | uttrykkelig | tydelig | tydeleg | konkret | spesifikt | formelt | direkte |
-            i møtet | på møtet | under møtet | i dette møtet | fra møtet | frå møtet | i samtalen |
-            i samtala | under samtalen | i transkripsjonen | i diskusjonen | ennå | enno | enda |
-            så langt | til noen""",
+        how="""eksplisitt | uttrykkelig | tydelig | tydeleg | konkret | spesifikt | formelt | direkte |
+            til noen""",
+        where="""i møtet | på møtet | under møtet | i dette møtet | fra møtet | frå møtet | i samtalen |
+            i samtala | under samtalen | i transkripsjonen | i diskusjonen | ennå | enno | enda | så langt""",
     ),
     NoneSentence(
         language="sv",
         version=4,
         start="""det | mötet | samtalet | transkriptionen | diskussionen | under mötet | i mötet |
             på mötet | vid mötet | under samtalet | i samtalet""",
-        no="inga | inget | ingen",
+        no="inga",
         not_any="inte",
         nothing="ingenting | inget",
         have="några | något | fanns | finns | innehöll | innehåller",
@@ -648,9 +662,9 @@ NONE_SENTENCES = (
             fattades | fattats | fattade | togs | tagits | tagna | identifierades | identifierats |
             identifierade | noterades | noterats | noterade | diskuterades | diskuterats | planerades |
             planerats | dokumenterades | angavs | angetts""",
-        where="""uttryckligen | tydligt | specifikt | formellt | direkt | under mötet | i mötet |
-            på mötet | vid mötet | från mötet | under samtalet | i samtalet | i transkriptionen |
-            i diskussionen | ännu | än | hittills""",
+        how="uttryckligen | tydligt | specifikt | formellt | direkt",
+        where="""under mötet | i mötet | på mötet | vid mötet | från mötet | under samtalet | i samtalet |
+            i transkriptionen | i diskussionen | ännu | än | hittills""",
     ),
     NoneSentence(
         language="da",
@@ -670,9 +684,9 @@ NONE_SENTENCES = (
         done="""aftalt | nævnt | tildelt | uddelt | fordelt | truffet | taget | besluttet | bestemt |
             identificeret | registreret | noteret | defineret | diskuteret | planlagt | dokumenteret |
             angivet""",
-        where="""eksplicit | udtrykkeligt | tydeligt | konkret | specifikt | formelt | direkte | på mødet |
-            i mødet | under mødet | på dette møde | fra mødet | i samtalen | under samtalen |
-            i transskriptionen | i diskussionen | endnu | til nogen""",
+        how="eksplicit | udtrykkeligt | tydeligt | konkret | specifikt | formelt | direkte | til nogen",
+        where="""på mødet | i mødet | under mødet | på dette møde | fra mødet | i samtalen |
+            under samtalen | i transskriptionen | i diskussionen | endnu""",
     ),
     NoneSentence(
         language="de",
@@ -697,11 +711,11 @@ NONE_SENTENCES = (
             genannt | erwähnt | identifiziert | besprochen | definiert | beschlossen | entschieden |
             festgehalten | notiert | abgeleitet | geplant | dokumentiert | erfasst""",
         done_if_helped="vergeben",
-        where="""explizit | ausdrücklich | konkret | klar | eindeutig | formell | direkt | im meeting |
-            in diesem meeting | während des meetings | aus dem meeting | in der besprechung |
-            in dieser besprechung | während der besprechung | aus der besprechung | in der sitzung |
-            während der sitzung | im gespräch | während des gesprächs | im transkript | bisher | bislang |
-            noch""",
+        how="explizit | ausdrücklich | konkret | klar | eindeutig | formell | direkt",
+        where="""im meeting | in diesem meeting | während des meetings | aus dem meeting |
+            in der besprechung | in dieser besprechung | während der besprechung | aus der besprechung |
+            in der sitzung | während der sitzung | im gespräch | während des gesprächs | im transkript |
+            bisher | bislang | noch""",
     ),
 )
 
