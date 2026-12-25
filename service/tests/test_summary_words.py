@@ -134,8 +134,9 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     if words not in (NYNORSK, LATER_WORDS):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
-        # English has no article that can be "it".
-        assert empty <= {"it", "ordinal_pattern", "part_of_today", "period_pattern"}
+        # English has no article that can be "it", and German uses the English word for "follow-up".
+        assert empty <= {"it", "ordinal_pattern", "part_of_today", "period_pattern", "follow_up"}
+        assert set(words.listed("follow_up")) <= set(words.listed("action"))
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():

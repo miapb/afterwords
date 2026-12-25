@@ -6,6 +6,7 @@ import logging
 import re
 import sqlite3
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -2391,10 +2392,9 @@ def sync_action_items(
         # The new summary may have names where the one before had labels.
         names = speaker_names(conn, meeting_id)
         read = action_items.extract(body_markdown, day, people)
-        found = read.items
-        pairs = _paired(found, rows, day, people, names)
-        kept = {row["id"] for row in pairs if row}
-        for position, (item, row) in enumerate(zip(found, pairs, strict=True)):
+        pairs = _paired_with(read, rows, day, people, names)
+        kept = {row["id"] for _, row in pairs if row}
+        for position, (item, row) in enumerate(pairs):
             if row is None:
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
                 continue
@@ -2414,7 +2414,7 @@ def sync_action_items(
         ).fetchall()
         conn.executemany(
             "UPDATE action_items SET position = ? WHERE id = ? AND position != ?",
-            [(len(found) + i, r["id"], len(found) + i) for i, r in enumerate(rest)],
+            [(len(pairs) + i, r["id"], len(pairs) + i) for i, r in enumerate(rest)],
         )
         conn.execute(
             "INSERT INTO action_item_runs (meeting_id, summary_id, extracted_at, words, listed_lines)"
@@ -2425,6 +2425,33 @@ def sync_action_items(
              json.dumps(_listed_sections(conn, meeting_id, read, names))),
         )
     return True
+
+
+def _paired_with(
+    read: action_items.Extraction,
+    rows: list[sqlite3.Row],
+    day: date,
+    people: frozenset[str],
+    names: SpeakerNames,
+) -> list[tuple[action_items.ExtractedItem, sqlite3.Row | None]]:
+    """The items of a summary, each with the row that has it already, if any. A line under a topic called
+    "Follow-up" is among them only when there is a row of that very line, mostly from an earlier version of
+    the app. So that row stays, and does not go to a task of the list with the same words."""
+    left = Counter(_line_of(row) for row in rows)
+    left.subtract(item.read_from for item in read.items)
+    remarks = []
+    for item in read.remarks:
+        # The first versions kept no line, so a row without one can be any of them.
+        if left[item.read_from] > 0 or left[None]:
+            left[item.read_from] -= 1
+            remarks.append(item)
+    items = sorted((*read.items, *remarks), key=lambda item: item.line)
+    pairs = zip(items, _paired(items, rows, day, people, names), strict=True)
+    listed = {item.line for item in read.items}
+    return [
+        (item, row) for item, row in pairs
+        if item.line in listed or row and _line_of(row) in (None, item.read_from)
+    ]
 
 
 def _paired(
@@ -2590,7 +2617,8 @@ def reread_action_items(
                     key = names.key(row["match_key"] or action_items.match_key(row["task"]))
                     stored.setdefault(key, []).append(row)
         read = action_items.extract(body_markdown, day, people)
-        now_read = {item.line: item for item in read.items}
+        # Also the lines under a topic called "Follow-up": they give no new items, but the ones there stay.
+        now_read = {item.line: item for item in (*read.items, *read.remarks)}
         # What was read then and its row, by the number of the line.
         then: dict[int, action_items.ExtractedItem] = {}
         row_at: dict[int, sqlite3.Row] = {}
@@ -2635,7 +2663,7 @@ def reread_action_items(
         used = {row["id"] for row in row_at.values()}
         # All of them are compared, as after a redo: whether two are the same depends on the others too.
         found = [row for row in rows if row["source"] == "summary"]
-        for item, row in zip(read.items, _paired(read.items, found, day, people, names), strict=True):
+        for item, row in _paired_with(read, found, day, people, names):
             if item.line in then:
                 continue
             is_known = key_of(item.task) in known
