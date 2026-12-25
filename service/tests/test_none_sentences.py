@@ -192,6 +192,7 @@ def test_a_line_that_repeats_itself_is_read_at_once(words):
         for before in (f"{start} ", f"{no} ", f"{no} {what} ", f"{start} {no} {what} "):
             for between in (" ", ", "):
                 assert not is_none_line(before + between.join([word] * 300) + " x")
+    assert not is_none_line("No tasks" + " " * 40_000 + "x")
     assert monotonic() - began < 30
 
 

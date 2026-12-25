@@ -543,7 +543,7 @@ def is_none_line(text: str, version: int = VERSION) -> bool:
     if version < _WHOLE_SENTENCES:
         return False
     # Also "None - not stated - not stated" and "No tasks were assigned - not stated - not stated".
-    said = [part for part in map(_simple, _SEPARATOR.split(text)) if part not in MISSING]
+    said = [part for part in map(_simple, _SEPARATOR.split(" ".join(text.split()))) if part not in MISSING]
     if len(said) == 1:
         return bool(_NONE_LINE.match(said[0]) or _NONE_SENTENCE.fullmatch(said[0]))
     return not said
