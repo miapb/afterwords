@@ -2452,8 +2452,10 @@ def _paired(
         owner: str | None, label: str, due: str, by_hand: str | None = None,
         maybe_owner: str | None = None, bare: str = "", **state: bool,
     ) -> Said:
-        # A label can be a topic too.
-        who = owner or maybe_owner or (label if action_items.is_known(label, people) else None)
+        # A label can be a topic too. One that is someone the app knows is the owner on the page when the line
+        # has something else than a name there, such as "by mail".
+        known_label = label if action_items.is_known(label, people) else None
+        who = action_items.sure_owner(owner or "", people) or maybe_owner or known_label or owner
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
             names.person(owner or "").casefold(), names.person(label).casefold(),
