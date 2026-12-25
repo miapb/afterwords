@@ -55,9 +55,17 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $white = [System.Drawing.Color]::White; $dark = [System.Drawing.Color]::FromArgb(20, 60, 160)
 $form = New-Object System.Windows.Forms.Form
 $form.FormBorderStyle = 'None'; $form.WindowState = 'Maximized'; $form.BackColor = $white; $form.Text = 'behind'
-$form.Show(); [System.Windows.Forms.Application]::DoEvents()
+function Screen($name) {
+  $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  [Look]::Shoot(@(20, 20, ($all.Width - 40), ($all.Height - 40)), $white, "$Out/$name.png") | Out-Null
+  $image = [System.Drawing.Image]::FromFile("$Out/$name.png"); $memory = New-Object IO.MemoryStream
+  $image.Save($memory, [System.Drawing.Imaging.ImageFormat]::Jpeg); $image.Dispose()
+  Write-Output "PICTURE $name $([Convert]::ToBase64String($memory.ToArray()))"
+}
 function Say($text) { Write-Output "::notice title=$env:LOOK_NAME::$text" }
+Screen 'screen-first'
 Say "minimized: $([Look]::Minimize($Process))"
+$form.Show(); [System.Windows.Forms.Application]::DoEvents()
 $form.Activate()
 $watch = [Diagnostics.Stopwatch]::StartNew(); $at = $null
 while (-not $at) { if ($watch.Elapsed.TotalSeconds -gt 30) { throw 'no small window in 30 seconds' }; [System.Windows.Forms.Application]::DoEvents(); $at = [Look]::Small($Process) }
@@ -78,5 +86,6 @@ foreach ($step in @(@('white', $white), @('dark', $dark), @('white-again', $whit
   Say "$($step[0]): $([Look]::Shoot($at, $step[1], "$Out/$($step[0]).png"))"
 }
 foreach ($p in 'open-000','open-003','open-010','white','dark') { Write-Output "PICTURE $p $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$Out/$p.png")))" }
-$form.Close()
+$form.Close(); foreach ($i in 1..10) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+Screen 'screen-last'
 exit 0
