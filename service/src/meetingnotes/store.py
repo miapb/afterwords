@@ -2439,12 +2439,13 @@ def _paired(
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, item.due_text, by_hand, **state,
+            item.named, label, item.due_text, by_hand, item.maybe_owner, **state,
         )
 
     def said(
         read_from: str | None, line: str, task: str, first_part: str,
-        owner: str | None, label: str, due_text: str | None, by_hand: str | None = None, **state: bool,
+        owner: str | None, label: str, due_text: str | None, by_hand: str | None = None,
+        maybe_owner: str | None = None, **state: bool,
     ) -> Said:
         # A label can be a topic too.
         known = label if action_items.is_known(label, people) else None
@@ -2452,7 +2453,9 @@ def _paired(
             read_from, names.key(line), names.key(task), names.key(first_part),
             names.person(owner or "").casefold(), names.person(label).casefold(),
             names.in_text(due_text or "").casefold(),
-            frozenset(names.person(name).casefold() for name in (owner, known, by_hand) if name), **state,
+            frozenset(names.person(who).casefold() for who in (owner, known, by_hand, maybe_owner) if who),
+            names.key(task if maybe_owner is None else first_part),
+            names.person(maybe_owner or "").casefold(), **state,
         )
 
     before = []

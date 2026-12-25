@@ -124,6 +124,9 @@ class ExtractedItem:
     read_from: str = field(default="", compare=False)
     # What the line itself has as its owner, sure or not, whatever the label over it.
     named: str | None = field(default=None, compare=False)
+    # The end of the task when it stands where the owner should: "de Vries" in "Testing - de Vries - Monday",
+    # where nobody knows the name. Empty for "Testing - not stated".
+    maybe_owner: str | None = field(default=None, compare=False)
 
     @property
     def first_part(self) -> str:
@@ -285,7 +288,8 @@ def _section_items(
             read_from = f"{label or ''}\n{text}"
             items.append(
                 ExtractedItem(
-                    read.task, read.owner, read.due, due, line.index, read_from, read.owner or read.unsure
+                    read.task, read.owner, read.due, due, line.index, read_from,
+                    read.owner or read.unsure, read.in_task,
                 )
             )
             if read.said:
@@ -506,6 +510,8 @@ class _Line:
     due: str | None = None
     # What stands where the owner should, when it is not sure that it is one.
     unsure: str | None = None
+    # The same, when it is still in the task because it can be a part of it. Empty when it says nobody.
+    in_task: str | None = None
     # Not in any of the shapes with an owner or a deadline.
     sentence: bool = False
     # The owner is only what the sentence starts with.
@@ -538,7 +544,10 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
         elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people)):
             # "Kari sends the offer - Friday".
             line = replace(first, due=line.due)
-    return line or _Line(_clip(plain, MAX_TASK_CHARS), sentence=len(parts) == 1)
+    if line:
+        return line
+    in_task = "" if len(parts) == 2 and _is_missing(parts[1]) else None
+    return _Line(_clip(plain, MAX_TASK_CHARS), in_task=in_task, sentence=len(parts) == 1)
 
 
 def _was_found(owner: str, due: str, version: int) -> bool:
@@ -627,7 +636,8 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
-            return _in_order(before_last, "", last, people) if closed else None
+            line = _in_order(before_last, "", last, people) if closed else None
+            return replace(line, in_task=middle) if line else None
         return _in_order(*parts, people)
     if (
         is_known(middle, people)

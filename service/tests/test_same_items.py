@@ -175,6 +175,41 @@ CASES = {
         "- Send the offer - Lars - Monday\n- Send the offer - Berg - Tuesday [x]",
         0,
     ),
+    "a name the app does not know, and then another owner": (
+        "- Testing - de Vries - Monday [x]", "- Testing - Lars - Monday [x]", 0
+    ),
+    "a name the app does not know, and then none": (
+        "- Testing - de Vries - Monday [x]",
+        "- Testing - Lars - Friday\n- Testing - not stated - Monday [x]",
+        0,
+    ),
+    "nobody, and then a name the app does not know": (
+        "- Testing - not stated - Monday [x]", "- Testing - de Vries - Monday [x]", 0
+    ),
+    "a line that says nothing more, and then an owner": (
+        "- Testing - not stated [x]", "- Testing - Lars - Monday [x]", 0
+    ),
+    "an owner, and then a line that says nothing more": (
+        "- Testing - Lars - Monday [x]", "- Testing - not stated [x]", 0
+    ),
+    "one of two topics that start with the same word": (
+        "- Budget - marketing - Friday [x]\n- Budget - travel - Friday",
+        "- Budget - travel - Friday\n- Budget - Lars - Friday",
+        1,
+    ),
+    "another topic that starts with the same word": (
+        "- Budget - marketing - Friday [x]", "- Budget - travel - Friday", 1
+    ),
+    "tasks that start with a name the app does not know": (
+        "- Jonas - Send the offer - Friday [x]\n- Jonas - Book the room - Friday",
+        "- Jonas - Book the room - Friday\n- Jonas - Call Berg - Friday",
+        1,
+    ),
+    "a row whose task has a dash": (
+        f"{TABLE}\n| Website - update the front page | Kari | Friday | [x]",
+        f"{TABLE}\n| Website | Kari | Friday |",
+        1,
+    ),
     "a line under another heading, in another place": (
         "- Send the offer - Lars - Monday\n### Kari\n- Send the offer - not stated - Friday [x]",
         "### Sales\n- Send the offer - not stated - Friday [x]\n- Send the offer - Lars - Tuesday\n"

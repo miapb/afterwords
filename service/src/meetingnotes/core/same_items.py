@@ -19,8 +19,9 @@ MAX_COMPARED = 100
 class Said:
     """What an item or a task says, as far as it is compared; what it does not say is empty. `first_part` is
     the task up to its first dash, and `owner` only what the line itself has: the label over it can be a
-    person too. `people` are those it is surely for: the owner, the label when it is someone the app knows,
-    and the owner that was set by hand."""
+    person too. `maybe_owner` is the end of the task when it can be the owner instead, and `short` the task
+    without it. `people` are those it is for: the owner, the label when it is someone the app knows, the owner
+    that was set by hand, and `maybe_owner`."""
 
     read_from: str | None
     line: str
@@ -30,6 +31,8 @@ class Said:
     label: str
     due: str
     people: frozenset[str] = frozenset()
+    short: str = ""
+    maybe_owner: str = ""
     done: bool = False
     edited: bool = False
     in_summary: bool = True
@@ -57,6 +60,7 @@ def pairs(items: Sequence[Said], tasks: Sequence[Said]) -> list[int | None]:
         matching.pair_same(part)
     matching.pair_alike()
     matching.pair_alike(also_gone=True)
+    matching.pair_alike(in_short=True)
     return matching.found
 
 
@@ -72,7 +76,7 @@ class _Matching:
         # One that was gone from the summary counts as there when no other has its words.
         listed = {item.first_part for item in items if item.in_summary}
         self.listed = {i for i, item in enumerate(items) if item.in_summary or item.first_part not in listed}
-        self.with_task = Counter(item.task for item in items)
+        self.with_words = Counter(item.short for item in items)
         self.stood = self._stayed()
 
     def pair_same(self, part: Callable[[Said], Hashable]) -> None:
@@ -93,23 +97,27 @@ class _Matching:
                 new = [t for t in new if self.found[t] is None]
             self._pair_any(mine, new)
 
-    def pair_alike(self, also_gone: bool = False) -> None:
+    def pair_alike(self, also_gone: bool = False, in_short: bool = False) -> None:
         """Pair those with the same words, the ones that have the most else in common first. One that was
         gone while others with its words were there needs a name in common, or the line when only one of the
-        two names someone."""
+        two names someone. With in_short, "Testing - de Vries" has the words of "Testing", as nobody knows
+        whether "de Vries" is a person, but not those of "Testing - the website"."""
         with_words: defaultdict[str, set[int]] = defaultdict(set)
         for i in self.left if also_gone else self.left & self.listed:
             item = self.items[i]
-            for words in (item.task, item.line or item.task):
+            for words in (item.short,) if in_short else (item.task, item.line or item.task):
                 with_words[words].add(i)
         stayed = self._stayed()
         alike: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
         for t in self._free_tasks():
             task = self.tasks[t]
-            same = with_words.get(task.task, set()) | with_words.get(task.line, set())
+            words = (task.short,) if in_short else (task.task, task.line)
+            same = set().union(*(with_words.get(said, ()) for said in words))
             if len(same) <= MAX_COMPARED:
                 for i in same:
                     item = self.items[i]
+                    if in_short and item.maybe_owner and task.maybe_owner:
+                        continue
                     names = _names_in_common(item, task)
                     is_line = item.line == task.line != ""
                     is_another = bool(item.who and task.who) or not is_line
@@ -133,7 +141,7 @@ class _Matching:
         """Whether a touched item is one person's and the task another's. It can be the same task with a
         corrected owner when no other item had its words, or when the task stands where the item stood."""
         item, task = self.items[i], self.tasks[t]
-        if not item.is_touched or self.with_task[item.task] == 1 or self.stood.get(t) == i:
+        if not item.is_touched or self.with_words[item.short] == 1 or self.stood.get(t) == i:
             return False
         both = [(name, other) for name in item.people for other in task.people]
         return bool(both) and not any(may_be_same(name, other) for name, other in both)
