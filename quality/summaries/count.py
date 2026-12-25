@@ -10,7 +10,7 @@ import argparse
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -128,9 +128,18 @@ def line_of(text: str, body: str) -> str:
 def judge_owner(entry: Known, items: list[Item]) -> str:
     wanted = frozenset(name.casefold() for name in entry.owner or ())
     given = [people(item.owner) for item in items if item.owner]
+    if shared_out(entry, items):
+        return RIGHT
     if any(g != wanted for g in given):
         return WRONG
     return RIGHT if given else MISSING
+
+
+def shared_out(entry: Known, items: list[Item]) -> bool:
+    """Whether people who share a task got one each: "with Tor - Amina" and "with Amina - Tor"."""
+    wanted = {name.casefold() for name in entry.owner or ()}
+    each = [people(item.owner or "") for item in items]
+    return len(wanted) > 1 and all(len(e) == 1 for e in each) and frozenset().union(*each) == wanted
 
 
 def day_fits(entry: Known, day: str | None) -> bool:
@@ -202,12 +211,15 @@ def judge(entry: Known, items: list[Item], body: str, day: date, people_there: f
     if not mine:
         there = any(entry.fits(line) for line in body.splitlines())
         return Verdict(entry.what, IN_TEXT if there else GONE)
+    # Each line is held against the owner it should have.
+    apart = shared_out(entry, mine)
+    lines = [(replace(entry, owner=(item.owner,)) if apart else entry, item.line) for item in mine]
     return Verdict(
         entry.what,
         FOUND,
         owner=judge_owner(entry, mine) if entry.owner else None,
         due=judge_due(entry, mine) if entry.due else None,
-        owner_by_model=worst([owner_by_model(entry, item.line, people_there) for item in mine])
+        owner_by_model=worst([owner_by_model(known, line, people_there) for known, line in lines])
         if entry.owner
         else None,
         due_by_model=worst([due_by_model(entry, item.line, day, people_there) for item in mine])

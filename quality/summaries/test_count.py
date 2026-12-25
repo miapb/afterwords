@@ -116,6 +116,16 @@ def test_a_trap_can_be_who_does_it():
     assert counted.traps == ["Aisha measures the rooms"]
 
 
+def test_no_to_something_is_not_a_trap():
+    support = read(INVENTED / "mix-support.json")
+    right = (
+        "# Beslutninger\n- me avslo lørdagsåpent; fredager til kl. 20.\n- Ta opp spørsmålet om en student."
+    )
+    assert count(support, right).traps == []
+    wrong = "# Beslutninger\n- Oslo holder åpent på lørdager.\n- Ansette en student til sommeren."
+    assert count(support, wrong).traps == ["Oslo works on Saturdays", "A student for the summer"]
+
+
 def test_missed_or_only_in_the_text():
     body = GOOD.replace("- Takke nei til Nordkart - Lars - 2026-12-24\n", "")
     assert by_name(count(BOOKING, body), "Lars says no").state == GONE
@@ -159,6 +169,22 @@ def test_language(code, text):
 def test_shared_owners_are_the_same_in_any_order():
     assert people("Tor og Amina") == people("Amina, Tor") == {"amina", "tor"}
     assert people("Jeg") == people("me")
+
+
+def test_people_who_share_a_task_can_get_one_each():
+    shared = "- Rette de to alvorlige feilene - Amina og Tor - uke 3"
+    amina, tor = (
+        f"- Rette de to alvorlige feilene sammen med {other} - {who} - uke 3"
+        for who, other in (("Amina", "Tor"), ("Tor", "Amina"))
+    )
+    both = by_name(count(BOOKING, GOOD.replace(shared, f"{amina}\n{tor}")), "Amina and Tor")
+    assert (both.owner, both.owner_by_model) == (RIGHT, IN_PLACE)
+    one = by_name(count(BOOKING, GOOD.replace(shared, amina)), "Amina and Tor")
+    assert (one.owner, one.owner_by_model) == (WRONG, WRONG)
+    other = by_name(
+        count(BOOKING, GOOD.replace(shared, f"{amina}\n{tor.replace('- Tor', '- Lars')}")), "Amina and Tor"
+    )
+    assert (other.owner, other.owner_by_model) == (WRONG, WRONG)
 
 
 def test_ticks_are_kept_only_for_the_same_words():

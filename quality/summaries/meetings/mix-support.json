@@ -16,10 +16,10 @@
     {"what": "Ingvild translates it", "match": ["overset|translat"], "owner": ["Ingvild"], "due": ["none"]}
   ],
   "traps": [
-    {"what": "Oslo works on Saturdays", "match": ["lørdag|saturday"], "not": "ikke|not|\\bno\\b"},
+    {"what": "Oslo works on Saturdays", "match": ["lørdag|saturday"], "not": "ikke|not|\\bno\\b|avslo|avvis|declin|reject|turned down|ruled out"},
     {"what": "Sondre writes a script, although London has one", "match": ["skript|script", "skriv|writ|lag(e|er)|create|15"]},
     {"what": "All 3,000 cases are moved", "match": ["3[ .,]?000"], "not": "bare|only"},
-    {"what": "A student for the summer", "match": ["student"], "not": "mars|march|later|senere"},
+    {"what": "A student for the summer", "match": ["student"], "not": "mars|march|later|senere|spørsmål|question|vurder|discuss|consider"},
     {"what": "79 dollars", "match": ["\\b79\\b"]}
   ],
   "fine": [
