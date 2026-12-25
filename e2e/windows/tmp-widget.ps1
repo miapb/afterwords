@@ -13,6 +13,11 @@ public static class Look {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Rect r);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr w, int how);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassNameW(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr w);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr w, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint how);
+  [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr w, int i);
+  public static string Style(uint process) { return GetWindowLongW(Pick(process, true), -20).ToString("x"); }
   static IntPtr Pick(uint process, bool small) {
     var found = IntPtr.Zero;
     EnumWindows((w, u) => { uint p; GetWindowThreadProcessId(w, out p); Rect r; GetWindowRect(w, out r);
@@ -26,7 +31,12 @@ public static class Look {
   // Of the outer 3 pixels of the window: how many are not the colour behind, and the first of them.
   public static string Shoot(int[] at, Color behind, string file) {
     using (var b = new Bitmap(at[2] + 40, at[3] + 40, PixelFormat.Format32bppArgb)) {
-      using (var g = Graphics.FromImage(b)) g.CopyFromScreen(at[0] - 20, at[1] - 20, 0, 0, b.Size, CopyPixelOperation.SourceCopy);
+      using (var g = Graphics.FromImage(b)) {
+        IntPtr to = g.GetHdc(), from = GetDC(IntPtr.Zero);
+        // SRCCOPY and CAPTUREBLT: with the see-through windows.
+        if (!BitBlt(to, 0, 0, b.Width, b.Height, from, at[0] - 20, at[1] - 20, 0x40CC0020)) throw new Exception("no picture");
+        ReleaseDC(IntPtr.Zero, from); g.ReleaseHdc(to);
+      }
       if (file != null) b.Save(file, ImageFormat.Png);
       int edge = 0, all = 0, other = 0, outside = 0; string first = "";
       for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++) {
@@ -58,7 +68,7 @@ while ($watch.ElapsedMilliseconds -lt $end) {
   $ms = $watch.ElapsedMilliseconds - $opened
   $frames += "$ms ms: $([Look]::Shoot($at, $white, "$Out/open-$('{0:d3}' -f $n).png"))"; $n++
 }
-Say "window $($at -join ' ')"
+Say "window $($at -join ' '), style $([Look]::Style($Process))"
 # Only where something changed.
 $last = ''; $kept = foreach ($f in $frames) { $r = $f -replace '^\d+ ms: ', ''; if ($r -ne $last) { $f }; $last = $r }
 Say ("while opening, $n pictures: " + (($kept | Select-Object -First 25) -join ' | '))
@@ -67,5 +77,6 @@ foreach ($step in @(@('white', $white), @('dark', $dark), @('white-again', $whit
   foreach ($i in 1..20) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
   Say "$($step[0]): $([Look]::Shoot($at, $step[1], "$Out/$($step[0]).png"))"
 }
+foreach ($p in 'open-000','open-003','open-010','white','dark') { Write-Output "PICTURE $p $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$Out/$p.png")))" }
 $form.Close()
 exit 0
