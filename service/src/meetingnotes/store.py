@@ -2447,12 +2447,12 @@ def _paired(
         owner: str | None, label: str, due_text: str | None, by_hand: str | None = None, **state: bool,
     ) -> Said:
         # A label can be a topic too.
-        known = label if action_items.is_known(label, people) else None
+        who = owner or (label if action_items.is_known(label, people) else None)
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
             names.person(owner or "").casefold(), names.person(label).casefold(),
             names.in_text(due_text or "").casefold(),
-            frozenset(names.person(name).casefold() for name in (owner, known, by_hand) if name), **state,
+            frozenset(names.person(name).casefold() for name in (who, by_hand) if name), **state,
         )
 
     before = []
