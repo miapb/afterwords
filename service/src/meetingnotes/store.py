@@ -2432,35 +2432,41 @@ def _paired(
     app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
     lines are read now."""
 
-    def of_item(item: action_items.ExtractedItem, read_from: str, **state: bool) -> Said:
+    def of_item(
+        item: action_items.ExtractedItem, read_from: str, by_hand: str | None = None, **state: bool
+    ) -> Said:
         label, _, line = read_from.partition("\n")
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, item.due_text, **state,
+            item.named, label, item.due_text, by_hand, **state,
         )
 
     def said(
         read_from: str | None, line: str, task: str, first_part: str,
-        owner: str | None, label: str, due_text: str | None, **state: bool,
+        owner: str | None, label: str, due_text: str | None, by_hand: str | None = None, **state: bool,
     ) -> Said:
+        # A label can be a topic too.
+        known = label if action_items.is_known(label, people) else None
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
             names.person(owner or "").casefold(), names.person(label).casefold(),
-            names.in_text(due_text or "").casefold(), **state,
+            names.in_text(due_text or "").casefold(),
+            frozenset(names.person(name).casefold() for name in (owner, known, by_hand) if name), **state,
         )
 
     before = []
     for row in rows:
         state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
+        by_hand = row["owner"] if row["edited"] else None
         read_from = row["read_from"]
         if read_from and (item := action_items.read_again(read_from, day, people)):
-            before.append(of_item(item, read_from, **state))
+            before.append(of_item(item, read_from, by_hand, **state))
         else:
             # The earlier versions of the app kept no line, but one without a deadline was often all task.
             key, due_text = row["match_key"], row["due_text"]
             line = "" if due_text else key
-            before.append(said(None, line, key, key, row["owner"], "", due_text, **state))
+            before.append(said(None, line, key, key, row["owner"], "", due_text, by_hand, **state))
     found = same_items.pairs(before, [of_item(item, item.read_from) for item in items])
     return [None if i is None else rows[i] for i in found]
 

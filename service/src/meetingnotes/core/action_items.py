@@ -431,13 +431,12 @@ def _is_first_name(name: str, whole: str) -> bool:
 
 
 def may_be_same(owner: str, other: str) -> bool:
-    """Whether two owners share a person, as far as their names tell: "Kari" and "Kari Berg", or "Ola" and
-    "Kari og Ola"."""
-    return any(
-        _is_first_name(name, whole) or _is_first_name(whole, name)
-        for name in _AND.split(owner) if name
-        for whole in _AND.split(other) if whole
+    """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
+    "probably Kari", or "Ola" and "Kari og Ola"."""
+    names, others = (
+        [set(match_key(name).split()) for name in _AND.split(who)] for who in (owner, other)
     )
+    return any(one <= two or two <= one for one in names if one for two in others if two)
 
 
 def _label_text(raw: str) -> str:
