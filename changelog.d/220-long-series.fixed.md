@@ -1,0 +1,1 @@
+In a meeting series with more than 60 decisions, a new meeting is now compared with the decisions it is most likely about and the newest ones, not with the 60 oldest. Changes to newer decisions are found, and new decisions go into the log by themselves again. When a new line waits for you because it was not compared with all of them, the Decisions tab says so.

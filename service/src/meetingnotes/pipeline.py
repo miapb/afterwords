@@ -411,7 +411,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting.duration_ms,
     )
     segments = store.get_segments(ctx.conn, meeting_id)
-    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about)
+    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -491,12 +491,11 @@ def compare(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
     others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(ctx.conn, meeting_id)]
     notes = compare_notes.label_notes(own, others)
     engine = engine_for_job(ctx, job, meeting, "compare")
-    output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
     request = compare_notes.build_request(
-        template, notes, store.get_segments(ctx.conn, meeting_id), engine.input_limit(output_tokens)
+        template, notes, store.get_segments(ctx.conn, meeting_id), engine.input_limit
     )
     on_progress(0.1)
-    reply = engine.complete(system=request.system, user=request.user, max_output_tokens=output_tokens)
+    reply = engine.complete(system=request.system, user=request.user, room=request.room)
     result = compare_notes.parse_reply(reply, [n.label for n in notes], request.segment_ids)
     # The draft may have been edited while the model was answering.
     if job is not None:
@@ -552,12 +551,11 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
     changed = [r for i, r in enumerate(resolutions) if chosen.get(i) != before.get(i)]
     template_id, template = store.get_template(ctx.conn, "resolve")
     engine = engine_for_job(ctx, job, meeting, "compare")
-    output_tokens = compare_notes.COMPARE_OUTPUT_TOKENS
-    system, user = compare_notes.build_choices_request(
-        template, base.body_markdown, resolutions, engine.input_limit(output_tokens)
+    system, user, room = compare_notes.build_choices_request(
+        template, base.body_markdown, resolutions, engine.input_limit
     )
     on_progress(0.1)
-    reply = engine.complete(system=system, user=user, max_output_tokens=output_tokens)
+    reply = engine.complete(system=system, user=user, room=room)
     draft = compare_notes.parse_updated_draft(reply, base.body_markdown, changed)
     store.add_updated_comparison(
         ctx.conn,
@@ -617,12 +615,11 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
         notes=store.get_note(ctx.conn, meeting_id),
         summary=names.in_text(summary.body_markdown) if summary else "",
         history=earlier,
-        max_input_chars=engine.input_limit(ask_notes.ASK_OUTPUT_TOKENS),
+        max_input_chars=engine.input_limit(ask_notes.ANSWER_ROOM),
         ranked=ranked,
     )
     on_progress(0.1)
-    output_tokens = ask_notes.ASK_OUTPUT_TOKENS
-    reply = engine.complete(system=request.system, user=request.user, max_output_tokens=output_tokens)
+    reply = engine.complete(system=request.system, user=request.user, room=ask_notes.ANSWER_ROOM)
     answer = ask_notes.parse_reply(reply, request.segment_ids)
     store.answer_question(
         ctx.conn,
@@ -719,11 +716,10 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
     note = unsent_note(unchecked, unread)
     _, template = store.get_template(ctx.conn, "code_insights")
     request = insights.build_request(
-        template, summary.body_markdown, snippets, engine.input_limit(insights.OUTPUT_TOKENS)
+        template, summary.body_markdown, snippets, engine.input_limit(insights.ANSWER_ROOM)
     )
     on_progress(0.1)
-    output_tokens = insights.OUTPUT_TOKENS
-    reply = engine.complete(system=request.system, user=request.user, max_output_tokens=output_tokens)
+    reply = engine.complete(system=request.system, user=request.user, room=insights.ANSWER_ROOM)
     sent = [s.sent() for s in request.sent]
     answer = insights.parse_reply(reply, [f.path for f in sent])
     store.finish_code_insight(

@@ -24,12 +24,12 @@ interface Question {
 const THINKING_TOKENS = 900
 
 /**
- * Stands in for a summary service: an OpenAI-compatible server on this PC that gives the same answers
- * each time. It keeps what it was asked, so a test can check what the app sends out.
+ * Stands in for a summary service: an OpenAI-compatible server on this PC that always gives the same
+ * answers. It keeps what it was asked, so a test can check what the app sends out.
  */
 export class SummaryService {
   readonly asked: Question[] = []
-  /** The next summary, for a test that needs another one. */
+  /** What it answers when it is asked for a summary. */
   summary = SUMMARY
   /** Set to answer with this HTTP status instead, as a service that is down or refuses the key. */
   failWith: number | null = null

@@ -1090,10 +1090,11 @@ export type KeyEngineName = Extract<EngineName, 'claude_api' | 'openai'>
 
 /**
  * Sends a key once. Deliberately not a mutation: TanStack keeps a mutation's variables in its cache,
- * and the key must live only in the input until it is sent.
+ * and the key must live only in the input until it is sent. `baseUrl` is the address it was given for,
+ * which the Claude engine does not have.
  */
-export function saveEngineKey(name: KeyEngineName, key: string) {
-  return api((c) => c.PUT('/engines/{name}/key', { params: { path: { name } }, body: { key } }))
+export function saveEngineKey(name: KeyEngineName, key: string, baseUrl: string | undefined) {
+  return api((c) => c.PUT('/engines/{name}/key', { params: { path: { name } }, body: { key, base_url: baseUrl } }))
 }
 
 export function removeEngineKey(name: KeyEngineName) {

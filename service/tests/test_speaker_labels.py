@@ -411,7 +411,7 @@ def test_migration_4_keeps_jobs_and_their_links(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     job = store.get_job(conn, 5)
     assert (job.kind, job.engine, job.with_summary, job.state) == ("redo", "claude_api", False, "done")
@@ -524,10 +524,10 @@ def test_two_processes_opening_an_old_database_at_once_both_succeed(tmp_path, mo
         c.execute("PRAGMA foreign_keys = ON")
 
     # The second has read version 3 and is about to migrate when the first finishes migrating.
-    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == 34
+    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == 35
 
     for c in (first, second):
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 34
+        assert c.execute("PRAGMA user_version").fetchone()[0] == 35
         assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert second.execute("SELECT labels_state FROM meetings WHERE id = 1").fetchone()[0] is None
     first.close()

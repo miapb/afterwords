@@ -204,11 +204,28 @@ def summary_lines(summary_markdown: str, version: int = VERSION) -> list[Summary
 
 def section_kind(name: str, version: int = VERSION) -> TopicKind | None:
     """The kind of a known section name; "topic" for any other heading."""
-    return _sections(version).get(name, "topic")
+    return _sections(version).get(_section_of(name, version), "topic")
 
 
 def is_known_section(name: str, version: int = VERSION) -> bool:
-    return name in _sections(version)
+    return _section_of(name, version) in _sections(version)
+
+
+def _section_of(name: str, version: int) -> str:
+    """ "Decisions (agreed)" is the decisions; the versions before 3 did not know that. A note after another
+    name is a part of it, but see is_action_heading in action_items.py."""
+    bare = without_note(name).strip()
+    return bare if version >= 3 and _sections(version).get(bare) == "decision" else name
+
+
+def without_note(text: str) -> str:
+    """The text without a note in brackets at its end: "Friday (tentative)" is "Friday"."""
+    end = text.rstrip()
+    if not end.endswith(")"):
+        return text
+    # From the first "(" after the ")" before, found without a regex, which is slow on many "(".
+    start = end.find("(", end.rfind(")", 0, -1) + 1)
+    return text if start == -1 else end[:start].rstrip()
 
 
 def _section_name(line: str, version: int) -> tuple[str, int] | None:

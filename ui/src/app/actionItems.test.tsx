@@ -220,6 +220,8 @@ describe('action items page', () => {
     expect(found).toHaveTextContent(`Kari ${title}, `)
     await user.click(found)
     await waitFor(() => expect(db.actionItems.find((i) => i.task === OVERDUE)?.owner).toBe('Kari'))
+    // The field can be too narrow for all of several names.
+    await waitFor(() => expect(field).toHaveAttribute('title', 'Kari'))
   })
 
   it('renames an owner on all their items, and takes another one off', async () => {
@@ -294,6 +296,7 @@ describe('action items page', () => {
     expect(within(group(/^No date/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
     const day = screen.getByLabelText(`Due date for: ${said}. Said in the meeting: Friday`)
     expect(day).toHaveValue('')
+    expect(day.previousSibling).toHaveTextContent(/^Friday$/)
 
     const person = screen.getByRole('combobox', { name: `Person for: ${said}` })
     expect(person).toHaveValue('Speaker 2')

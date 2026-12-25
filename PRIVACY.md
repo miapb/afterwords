@@ -29,8 +29,9 @@ installed.
 
 | What | Goes to | When |
 | --- | --- | --- |
-| The transcript, the meeting's title, date and length, your notes and notes you added from others, as text | The summary engine you chose | When a summary or a comparison is written |
-| The new summary, as text | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
+| The transcript, the meeting's title, date, length and language, your notes and notes you added from others, as text | The summary engine you chose | When a summary or a comparison is written |
+| The new summary, as text, and the meeting's language | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
+| The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
 | Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |

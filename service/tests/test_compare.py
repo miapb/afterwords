@@ -5,6 +5,7 @@ import re
 import sqlite3
 import time
 
+import httpx
 import pytest
 
 from fakes import SECRET_SUMMARY, FakeEngine, make_deps
@@ -12,6 +13,7 @@ from meetingnotes import cli, exporter, jobqueue, store
 from meetingnotes.core import compare, export
 from meetingnotes.core.prompts import DEFAULT_COMBINE_TEMPLATE
 from meetingnotes.db.connection import connect, migrate
+from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
 from test_api import add_meeting, client_for, client_with_worker
 
 OWN = "OWN-NOTE release on Tuesday"
@@ -160,7 +162,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     first, second = store.get_meeting(conn, 1), store.get_meeting(conn, 2)
@@ -1038,24 +1040,70 @@ def test_the_run_keeps_room_for_the_answer_and_drops_the_transcript_first(cdeps,
     conn = cdeps.connect()
     jobqueue.compare_notes(conn, meeting_id)
     run_jobs(cdeps)
-    assert engine.output_tokens[-1] == compare.COMPARE_OUTPUT_TOKENS
+    room = engine.rooms[-1]
+    assert room == compare.ANSWER_ROOM and engine.output_tokens[-1] is None
     system, user = engine.calls[-1]
-    assert len(system) + len(user) <= engine.input_limit(compare.COMPARE_OUTPUT_TOKENS)
+    assert len(system) + len(user) <= engine.input_limit(room)
     assert json.loads(store.latest_comparison(conn, meeting_id).result_json)["transcript_used"] is True
     # Room for the notes but not the transcript: the transcript is left out.
-    engine.max_input_chars = len(system) + len(user) - 1 + compare.COMPARE_OUTPUT_TOKENS
+    engine.max_input_chars = len(system) + len(user) - 1 + room
     jobqueue.compare_notes(conn, meeting_id)
     run_jobs(cdeps)
     assert store.latest_job(conn, meeting_id).state == "done"
     assert "There is no transcript" in engine.calls[-1][1]
     # No room for the notes either: the run fails before calling.
-    engine.max_input_chars = compare.COMPARE_OUTPUT_TOKENS + 100
+    engine.max_input_chars = room + 100
     calls = len(engine.calls)
     jobqueue.compare_notes(conn, meeting_id)
     run_jobs(cdeps)
     job = store.latest_job(conn, meeting_id)
     assert job.state == "failed" and "too long for this engine" in job.error
     assert len(engine.calls) == calls
+    conn.close()
+
+
+def writes_it_all(system: str, user: str) -> str:
+    """A comparison that quotes every sentence of the notes, and has them all in the draft."""
+    notes = re.findall(r'<note id="(N\d)".*?\n\n(.*?)\n</note>', user, re.DOTALL)
+    points = [{"point": line, "source": label} for label, text in notes for line in text.splitlines()]
+    data = {"shared": [], "only_in_one": points, "disagreements": []}
+    draft = "\n".join(f"- {point['point']}" for point in points)
+    return f"<comparison>\n{json.dumps(data)}\n</comparison>\n<combined>\n{draft}\n</combined>"
+
+
+@pytest.mark.parametrize("thinking", [0, 6_000])
+def test_long_notes_are_compared_when_the_service_has_the_room(cdeps, thinking):
+    """1,500 words each, and a model that can spend tokens on thinking before it writes. The service stops
+    early unless it is asked for more, as some do."""
+    bodies = []
+
+    def answer(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        system, user = (message["content"] for message in body["messages"])
+        text = writes_it_all(system, user)
+        needs, room = thinking + len(text) // 4, 32_768 - (len(system) + len(user)) // 4
+        cut = needs > min(room, body.get("max_tokens", 1_024))
+        choice = {"finish_reason": "length" if cut else "stop", "message": {"content": "" if cut else text}}
+        return httpx.Response(200, json={"choices": [choice], "usage": {"completion_tokens": needs}})
+
+    engine = OpenAICompatibleEngine(
+        "https://api.example.com/v1", "m", "key", client=httpx.Client(transport=httpx.MockTransport(answer))
+    )
+    meeting_id = add_meeting(cdeps)
+    own, other = ("\n".join(f"{who} point {i} about the plan for spring" for i in range(188)) for who in "AB")
+    assert len(own.split()) > 1_500
+    with_notes(cdeps, meeting_id, own=own, others=((AUTHOR, other),))
+    conn = cdeps.connect()
+    jobqueue.compare_notes(conn, meeting_id, "openai")
+    runner = cdeps.job_runner(conn)
+    runner.ctx.engine_for = lambda name: engine
+    while runner.run_next():
+        pass
+    job = store.latest_job(conn, meeting_id)
+    assert (job.state, job.error) == ("done", None)
+    draft = store.latest_comparison(conn, meeting_id).body_markdown
+    assert draft.count("\n") + 1 == 2 * 188 and len(bodies) == 1
     conn.close()
 
 
@@ -1066,6 +1114,7 @@ def test_compare_info_says_when_the_notes_are_too_long_for_the_engine(cdeps):
         local = client.get(f"/meetings/{meeting_id}/compare-info", params={"engine": "ollama"}).json()
         assert local["can_compare"] is False and "too long for this engine" in local["reason"]
         assert AUTHOR not in local["reason"] and "word" not in local["reason"]
+        assert local["reason"].endswith("Shorten them, or choose an engine that can read more at once.")
         cloud = client.get(f"/meetings/{meeting_id}/compare-info", params={"engine": "claude_api"}).json()
         assert (cloud["can_compare"], cloud["reason"]) == (True, None)
 

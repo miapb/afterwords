@@ -130,6 +130,8 @@ class SummaryEngine(Protocol):
     name: str
     model: str
     is_local: bool
+    # Where a service outside this PC gets the text; an engine on this PC need not have it.
+    host: str
     max_input_chars: int
     # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
     on_usage: Callable[[CallUsage], None] | None
@@ -138,4 +140,10 @@ class SummaryEngine(Protocol):
         """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""
         ...
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str: ...
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
+        """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
+        the service refuses that many, and longer while the model can: one that thinks first spends the same
+        tokens on it."""
+        ...

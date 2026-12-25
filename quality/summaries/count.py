@@ -23,8 +23,8 @@ from meetings import AMI, APART, HERE, INVENTED, Known, Meeting, add_to_app, all
 # Words that one of the languages has and the others write in another way or seldom.
 _WORDS = {
     "en": "the and of to was will is with",
-    "no": "og ikke av ble blei vart er på å som skal ikkje ei",
-    "da": "og ikke af blev er på at som skal bliver",
+    "no": "og ikke av ble blei vart er på å at som skal ikkje ei opp blitt",
+    "da": "og ikke af blev er på at som skal bliver op blevet",
     "sv": "och inte av blev är på att som ska",
     "de": "und nicht von wurde ist auf zu der die das",
 }
@@ -376,6 +376,8 @@ def main() -> None:
             if spent[group]:
                 column["Minutes for each"] = f"{spent[group]['seconds'] / 60 / len(counts):.0f}"
                 column["Tokens in, out"] = f"{spent[group]['tokens_in']}, {spent[group]['tokens_out']}"
+            if spent[group]["dollars"]:
+                column["Dollars"] = f"{spent[group]['dollars']:.2f}"
             if args.redo:
                 again = answers_in(args.redo)
                 kept = [

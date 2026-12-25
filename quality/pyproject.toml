@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Measures how good AfterWords' transcripts are, and why words go wrong"
 requires-python = ">=3.12"
 dependencies = [
-  "meetingnotes[openvino]",
+  "meetingnotes[claude-api,openvino]",
   "rapidfuzz",
   "soundfile",
   "numpy",

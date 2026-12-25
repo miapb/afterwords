@@ -137,7 +137,7 @@ export interface MockCodeMatches {
 export type MockCodeInsight = CodeInsight & { summary_id: number | null }
 
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
-export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
+export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
 
 export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
 

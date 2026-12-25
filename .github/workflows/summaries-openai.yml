@@ -1,0 +1,71 @@
+name: Test summaries with OpenAI
+
+# The same as "Test summaries with Claude", with two models of OpenAI (quality/summaries/README.md). It costs money, so
+# it is only started by hand, and waits until Mia approves the run: the key is a secret of the environment
+# "openai-test", which asks for that. It stops by itself before 2 dollars, both models together. Only the invented and
+# the public meetings of this repository are sent.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: summaries-openai
+
+env:
+  UV_PYTHON: "3.13"
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: openai-test
+    defaults:
+      run:
+        working-directory: service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen
+      - run: uv run --frozen python ../quality/summaries/fetch_ami.py
+      # The cheap model and the meetings that say the most come first, since the run can stop at its limit.
+      - name: Write the summaries
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          measure() { uv run --frozen python ../quality/summaries/measure.py "$@" --stop-at 2; }
+          mapfile -t invented < <(basename -s .json ../quality/summaries/meetings/*.json)
+          mapfile -t ami < <(basename -s .json ../quality/summaries/data/*.json)
+          # A meeting that failed makes the job red, but does not hold up the others.
+          for model in gpt-6-luna gpt-6.2-sol; do
+            measure "${invented[@]}" --name "$model" --openai "$model" || failed=1
+            measure "${invented[@]}" --name "$model-redo" --openai "$model" || failed=1
+            measure "${ami[@]}" --name "$model" --openai "$model" || failed=1
+          done
+          exit "${failed:-0}"
+      # The whole answers, for who can't download the files of a run.
+      - run: tail -v -n +1 out/*.json out/*/*
+        if: always()
+        working-directory: quality/summaries
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: answers-openai
+          path: quality/summaries/out/
+      - name: Count
+        if: always()
+        run: |
+          for model in gpt-6-luna gpt-6.2-sol; do
+            mkdir -p "../quality/summaries/out/$model" "../quality/summaries/out/$model-redo"
+            uv run --frozen python ../quality/summaries/count.py "out/$model" --redo "out/$model-redo" --details > counted.md
+            cat counted.md
+            sed -n '/^| |/,$p' counted.md >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+          done
+          printf '\nDollars for the whole run, at most: %.2f\n' "$(cat ../quality/summaries/out/dollars.json)" >> "$GITHUB_STEP_SUMMARY"

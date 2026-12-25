@@ -29,12 +29,18 @@ from meetingnotes.engines.httpcall import (
     status_text,
     wants_completion_tokens,
 )
-from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars, is_loopback_host
+from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars, is_loopback_host, tokens_left
 
 log = logging.getLogger(__name__)
 
 # Hosts whose models refuse max_tokens and want max_completion_tokens, learnt from a 400 this run.
 COMPLETION_TOKEN_HOSTS: set[str] = set()
+# How a service refuses a limit over what the model writes, the credit left or the tokens per minute.
+# OpenRouter has no provider (404) when none writes that much.
+REFUSES_THE_LIMIT = (400, 402, 404, 413, 422, 429)
+# Most models write this much, and the older ones the least.
+LONG_ANSWER_TOKENS = 32_768
+SHORT_ANSWER_TOKENS = 4096
 
 
 @dataclass(frozen=True)
@@ -115,31 +121,27 @@ class OpenAICompatibleEngine:
     def input_limit(self, max_output_tokens: int | None = None) -> int:
         return input_chars(self.context_tokens, max_output_tokens)
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
         if not self.model:
             raise EngineError(f"No model is chosen for {self.provider}.")
         if self._key is None and not self.is_local:
             raise EngineError(f"No API key is set for {self.provider}. Add it in settings.")
         size = len(system) + len(user)
-        limit = self.input_limit(max_output_tokens)
-        if size > limit:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+        fits = self.input_limit(room if max_output_tokens is None else max_output_tokens)
+        if size > fits:
+            raise EngineError(f"Input is {size} chars, over this engine's limit of {fits}")
         body: dict = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
         }
-        if max_output_tokens is not None:
-            field = "max_completion_tokens" if self.host in COMPLETION_TOKEN_HOSTS else "max_tokens"
-            body[field] = max_output_tokens
-        headers = self._headers()
         started = time.monotonic()
-        response = self._post(headers, body)
-        if response.status_code == 400 and "max_tokens" in body and wants_completion_tokens(response):
-            log.info("%s wants max_completion_tokens; retrying once with it", self.host)
-            COMPLETION_TOKEN_HOSTS.add(self.host)
-            body["max_completion_tokens"] = body.pop("max_tokens")
-            response = self._post(headers, body)
+        if room is None or max_output_tokens is not None:
+            response = self._ask(body, max_output_tokens)
+        else:
+            response = self._ask_with_room(body, room, tokens_left(self.context_tokens, size))
         self._check_status(response)
         report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
@@ -148,6 +150,35 @@ class OpenAICompatibleEngine:
             self.host, size, len(text), time.monotonic() - started,
         )
         return text
+
+    def _ask_with_room(self, body: dict, room: int, left: int) -> httpx.Response:
+        """A limit is always named, since some services stop at about 1,000 tokens without one. One that is
+        refused is lowered. The service has then written nothing, so no answer is paid for twice."""
+        first = min(left, max(room, LONG_ANSWER_TOKENS))
+        response = self._ask(body, first)
+        lower = sorted({room, min(room, SHORT_ANSWER_TOKENS)} - {first}, reverse=True)
+        for limit in lower:
+            # A smaller limit does not help an account without credit, which OpenAI says with a 429.
+            refused = response.status_code
+            if refused not in REFUSES_THE_LIMIT or (refused == 429 and needs_credit(response)):
+                break
+            log.info("%s refused with HTTP %d; retrying with a lower limit", self.host, refused)
+            # The last may be the only one a small plan allows, so it can wait for the next minute.
+            response = self._ask(body, limit, waits=limit == lower[-1])
+        return response
+
+    def _ask(self, body: dict, max_output_tokens: int | None, *, waits: bool = True) -> httpx.Response:
+        headers = self._headers()
+        if max_output_tokens is not None:
+            field = "max_completion_tokens" if self.host in COMPLETION_TOKEN_HOSTS else "max_tokens"
+            body = {**body, field: max_output_tokens}
+        response = self._post(headers, body, waits)
+        if response.status_code == 400 and "max_tokens" in body and wants_completion_tokens(response):
+            log.info("%s wants max_completion_tokens; retrying once with it", self.host)
+            COMPLETION_TOKEN_HOSTS.add(self.host)
+            body["max_completion_tokens"] = body.pop("max_tokens")
+            response = self._post(headers, body, waits)
+        return response
 
     def models(self) -> list[ModelChoice]:
         """The models the service offers this key, as it lists them. Sends the key and nothing else."""
@@ -188,7 +219,7 @@ class OpenAICompatibleEngine:
             headers["Authorization"] = f"Bearer {self._key}"
         return headers
 
-    def _post(self, headers: dict[str, str], body: dict) -> httpx.Response:
+    def _post(self, headers: dict[str, str], body: dict, waits: bool) -> httpx.Response:
         return post_json(
             self._client,
             f"{self.base_url}/chat/completions",
@@ -197,6 +228,7 @@ class OpenAICompatibleEngine:
             timeout=self._timeout,
             provider=self.provider,
             sleep=self._sleep,
+            waits=waits,
         )
 
     def _check_status(self, response: httpx.Response) -> None:
@@ -285,7 +317,7 @@ class OpenAICompatibleEngine:
             raise EngineError(f"{self.provider} sent an unexpected response")
         finish = choice.get("finish_reason")
         if finish == "length":
-            raise AnswerCutOff(f"{self.provider} stopped at its answer length limit; the answer was cut off")
+            raise AnswerCutOff(self.provider)
         if finish == "content_filter":
             raise EngineError(f"{self.provider} withheld the answer (content filter)")
         message = choice.get("message")

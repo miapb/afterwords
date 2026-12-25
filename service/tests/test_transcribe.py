@@ -43,6 +43,11 @@ def test_empty_text_segments_are_dropped():
     assert [s.text for s in collect_segments(raw, "system", 2.0, None)] == ["ok"]
 
 
+def test_segments_without_letters_or_numbers_are_dropped():
+    raw = [seg(0, 1, "..."), seg(1, 2, " - "), seg(2, 3, "11"), seg(3, 4, "C#")]
+    assert [s.text for s in collect_segments(raw, "mic", 4.0, None)] == ["11", "C#"]
+
+
 def test_progress_is_monotonic_and_ends_at_one():
     raw = [seg(0, 0.5, "a"), seg(0.4, 1.0, "b"), seg(0.9, 0.95, "c"), seg(1.0, 1.5, "d")]
     progress = []

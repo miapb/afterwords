@@ -496,7 +496,7 @@ def check_can_compare(conn: sqlite3.Connection, meeting_id: int) -> None:
         raise ValueError(f"meeting {meeting_id} needs at least two notes with text to compare")
 
 
-def check_notes_fit(conn: sqlite3.Connection, meeting_id: int, input_limit: int) -> None:
+def check_notes_fit(conn: sqlite3.Connection, meeting_id: int, input_limit: Callable[[int], int]) -> None:
     """CompareError when the notes alone do not fit the engine's input, as the run would find."""
     _, template = store.get_template(conn, "combine")
     others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(conn, meeting_id)]

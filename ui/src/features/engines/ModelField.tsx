@@ -11,10 +11,8 @@ import styles from './Engines.module.css'
 
 interface Props {
   status: EngineStatus
-  error: string | null
-  onClear: () => void
-  /** `model` is the entry of the list, when the name is in it. Resolves true when saved. */
-  onSave: (name: string, model: EngineModel | undefined) => Promise<boolean>
+  /** `model` is the entry of the list, when the name is in it. Resolves to null when saved, or to what is wrong. */
+  onSave: (name: string, model: EngineModel | undefined) => Promise<string | null>
 }
 
 /** The service can be asked for its models: it has its key, or runs on this PC. */
@@ -28,13 +26,16 @@ function canList(status: EngineStatus): boolean {
  * The model, picked from what the service offers. The list is asked for when the field is opened, not
  * before, and any name can still be typed: a list can fail, or leave a model out.
  */
-export function ModelField({ status, error, onClear, onSave }: Props) {
+export function ModelField({ status, onSave }: Props) {
   const [asked, setAsked] = useState(false)
   const possible = canList(status)
   const query = useEngineModels(status, possible && asked)
   const models = query.data?.models ?? []
   const failed = query.data?.reason ?? (query.error ? errorText(query.error) : null)
   const [draft, setDraft] = useState<string | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
+  // It is about what was typed, and a saved value never has one.
+  const error = draft === null || draft.trim() === status.model.trim() ? null : refused
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const listId = useId()
@@ -62,15 +63,16 @@ export function ModelField({ status, error, onClear, onSave }: Props) {
   const save = async (value: string) => {
     if (sending.current) return
     const name = value.trim()
+    setRefused(null)
     if (name === status.model.trim()) {
       setDraft(null)
-      onClear()
       return
     }
     sending.current = true
-    const ok = await onSave(name, models.find((m) => m.id === name))
+    const problem = await onSave(name, models.find((m) => m.id === name))
     sending.current = false
-    if (ok) setDraft(null)
+    setRefused(problem)
+    if (problem === null) setDraft(null)
   }
   const show = () => {
     setAsked(true)
@@ -126,11 +128,13 @@ export function ModelField({ status, error, onClear, onSave }: Props) {
               }}
               onChange={(e) => {
                 setDraft(e.target.value)
+                setRefused(null)
                 show()
               }}
               onBlur={() => {
                 setOpen(false)
-                if (draft !== null) void save(draft)
+                // A refused name is sent again on Enter only, so that nothing moves under a click elsewhere.
+                if (draft !== null && !error) void save(draft)
               }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

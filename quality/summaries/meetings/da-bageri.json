@@ -14,7 +14,7 @@
   ],
   "traps": [
     {"what": "Open on 9 January", "match": ["åbn|open", "<2027-01-09>"], "not": "<2027-01-23>"},
-    {"what": "Mikkel's sister helps", "match": ["søster|sister"]},
+    {"what": "Mikkel's sister helps", "match": ["søster|sister"], "not": "rejse|kan ikke|ikke (?:kan|har)|can(?:no|')t|travel|away|vacation|unavailable"},
     {"what": "Coffee is sold", "match": ["kaffe|coffee"], "not": "næste|next|senere|later"}
   ],
   "fine": [
