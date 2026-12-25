@@ -26,7 +26,7 @@ public static class Look {
   // Of the outer 3 pixels of the window: how many are not the colour behind, and the first of them.
   public static string Shoot(int[] at, Color behind, string file) {
     using (var b = new Bitmap(at[2] + 40, at[3] + 40, PixelFormat.Format32bppArgb)) {
-      using (var g = Graphics.FromImage(b)) g.CopyFromScreen(at[0] - 20, at[1] - 20, 0, 0, b.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+      using (var g = Graphics.FromImage(b)) g.CopyFromScreen(at[0] - 20, at[1] - 20, 0, 0, b.Size, CopyPixelOperation.SourceCopy);
       if (file != null) b.Save(file, ImageFormat.Png);
       int edge = 0, all = 0, other = 0, outside = 0; string first = "";
       for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++) {
