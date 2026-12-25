@@ -692,12 +692,14 @@ does not). A line of any other shape is all task: nothing is guessed. An owner i
 (`Kari?`, `Ola or Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
-a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
-label becomes the owner of the items under it when it is an owner as above, not a generic word
-(`Other`, `Annet`) or a time (`Next week`), and none of the items is someone else's. When the app
-knows the person on the label, the items that name nobody are theirs in any case. `Kari gets the
-list` under `Ola` is Ola's when the app knows an Ola; under a topic such as `Budget` it is Kari's. A
-label is never made a task.
+a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
+heading that says action items once more (`### Follow-up`) is a part of the section too: its items
+have no owner from it, or the one of the group that it stands under. Any other label becomes the
+owner of the items under it when it is an owner as above, not a generic word (`Other`, `Annet`) or a
+time (`Next week`), and none of the items is someone else's. When the app knows the person on the
+label, the items that name nobody are theirs in any case. `Kari gets the list` under `Ola` is Ola's
+when the app knows an Ola; under a topic such as `Budget` it is Kari's. A label is never made a
+task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
@@ -744,13 +746,14 @@ takes what the app reads better now, such as the owner once the person has a nam
 
 The run also says which version of the words it went by. When the app reads more than that, the
 summary is read once more at the next start, both as that version did and as the app does now. An
-item that the earlier reading did not have is added. One that it had gets the task, owner and
-deadline that the app reads now, unless the person changed it or it would then say less than before;
-when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
-that the line itself names. An item that was made of a sentence that says there are none is removed
-when it is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same
-task and it can't be told which of them was deleted, the meeting is left as it is, and its summary
-goes on showing its own lines.
+item that the earlier reading did not have is matched to the stored ones as after a redo, and added
+if it is none of them. One that it had gets the task, owner and deadline that the app reads now,
+unless the person changed it or it would then say less than before; when it is gone, the person
+deleted it, and it stays away. An owner it had is replaced only by one that the line itself names.
+An item that was made of a sentence that says there are none is removed when it is not ticked or
+changed. Nothing else is, and ticks stay. When several lines gave the same task and it can't be told
+which of them was deleted, the meeting is left as it is, and its summary goes on showing its own
+lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in

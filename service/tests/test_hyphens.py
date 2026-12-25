@@ -101,8 +101,7 @@ def test_a_deleted_line_with_another_hyphen_stays_away(tmp_path, monkeypatch):
     conn.close()
 
 
-def test_an_item_stays_when_its_line_is_under_another_heading_now(tmp_path, monkeypatch):
-    # "Follow-up" is a heading of its own for the app, so the lines under Kari are not among the action items.
+def test_an_item_stays_when_the_heading_before_it_is_read_now(tmp_path, monkeypatch):
     line = "not stated - Send the offer - Friday"
     conn, meeting_id = older_meeting(
         tmp_path, monkeypatch, f"Call Berg\n### Follow\u2011up\n- Book the room\n### Kari\n- {line}",
@@ -212,13 +211,11 @@ def test_a_deleted_item_stays_away_when_its_line_is_under_another_heading_now(tm
 
 
 def test_a_tick_stays_when_the_stored_line_has_another_hyphen(tmp_path, monkeypatch):
-    # The line is not read at the update, as its group comes after "Follow-up", and is so when that is gone.
+    # It is kept from an earlier summary, so the update leaves it as it is, and it comes back later.
     line = written("Send the offer - Anne=Marie - Friday", "\u2011")
-    body = f"Call Berg\n### Follow\u2011up\n- Book the room\n### Budget\n- {line}"
-    first = [(task, None, None, 0) for task in ("Call Berg", "Book the room")]
     ticked = "Send the offer", None, "Friday", 1
-    conn, meeting_id = older_meeting(tmp_path, monkeypatch, body, *first, ticked)
-    conn.execute("UPDATE action_items SET read_from = ? WHERE done", (f"Budget\n{line}",))
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, "Call Berg", ("Call Berg", None, None, 0), ticked)
+    conn.execute("UPDATE action_items SET read_from = ?, in_summary = 0 WHERE done", (f"Budget\n{line}",))
     store.backfill_action_items(conn)
     assert conn.execute("SELECT read_from FROM action_items WHERE done").fetchone()[0] == f"Budget\n{line}"
     summary = store.latest_summary(conn, meeting_id)
