@@ -35,6 +35,12 @@ For Norwegian, put `<day>.json` and `<day>_16K_mp3.tar.gz` from the
 `data/npsc/` and run `prepare_npsc.py`. It is formal speech, one person at a time, so it says less about
 real meetings than the English samples do.
 
+To compare languages, put the test part of [FLEURS](https://huggingface.co/datasets/google/fleurs) (CC BY 4.0) in
+`data/fleurs/`: `data/<language>/test.tsv` as `<language>.tsv` and `data/<language>/audio/test.tar.gz` as
+`<language>.tar.gz`, for `nb_no`, `en_us`, `de_de`, `fr_fr`, `nl_nl`, `sv_se` and `da_dk`. Then run
+`prepare_fleurs.py`. It joins read sentences into four samples of five minutes for each language. Each sentence
+has another loudness: `--level` makes them equal.
+
 Your own meetings can be samples too. `data/` and `out/` are ignored by git and nothing is sent
 anywhere, but a recording of other people stays private: never put it, its words or a report made from
 it in an issue or a pull request.
@@ -71,6 +77,15 @@ uv run python run.py --name with-words --words
 ```
 
 `--set` takes any setting of the app. Open `out/<name>/report.html` for the result.
+
+## The right language
+
+The app finds a meeting's language by itself. `languages.py` counts how often it is right, for the whole sample as
+after a recording, and for stretches of 20 seconds as while recording.
+
+```
+uv run python languages.py --only de_fleurs nl_fleurs
+```
 
 ## The call in the microphone
 

@@ -48,7 +48,7 @@ uv run python summaries/measure.py --name new
 uv run python summaries/count.py answers/2026-12-25-qwen3-14b out/new
 ```
 
-Without `--claude`, `measure.py` only talks to Ollama on the same PC, so nothing is sent anywhere. It uses a fixed seed,
+Without `--claude` or `--openai`, `measure.py` only talks to Ollama on the same PC, so nothing is sent anywhere. It uses a fixed seed,
 which the app does not, so that two runs of the same code on the same kind of machine give about the same.
 
 `count.py --details` shows every item and what it was taken for. Read the ones that are "not on the list" before
@@ -70,6 +70,34 @@ cost, about 70 cents, so it can stop at 1.30. Unlike the app it sends no request
 when Claude refuses. A request that failed counts as 70 cents. The sum is in `out/dollars.json`, and later runs on
 the same computer go on from it. On GitHub each run starts from nothing. It is counted from the price list, so the
 service's own page has the last word.
+
+### With OpenAI
+
+The same, with **Actions > Test summaries with OpenAI > Run workflow**. One run measures two models: `gpt-6.2-sol`,
+which the app suggests at OpenAI, and `gpt-6-luna`, at a twentieth of the price. Both together stop before 2 dollars.
+Luna comes first, so that it is measured also when the money runs out.
+
+`measure.py --openai gpt-6-luna` does it for one model. An answer costs at most about 70 cents with Sol and 4 with
+Luna, since it may have 64,000 tokens with what the model thinks, as Claude's in the app. So it can stop at 1.30. The
+app sets no such limit at OpenAI: an answer that is longer counts here as one that misses everything. A request that
+OpenAI refuses costs nothing, and one that failed in another way counts as the most. The sum has a tenth on top of the
+price list, which OpenAI takes when a project is bound to a region. The runs with Claude on the same computer count in
+the same sum, so do one at a time.
+
+Before the first run, somebody who may change the repository's settings does this once:
+
+1. At OpenAI, an account without credit has to add some first, under **Billing**. The least is 5 dollars, also when
+   the run costs less.
+2. Make a project there for this alone. In its settings, under **Limits**, set the monthly spend limit to 2 dollars and
+   turn on **Enforce a hard limit**. OpenAI can go a little over it.
+3. In that project, make a secret key with the permission **All**. OpenAI shows it only once.
+4. On GitHub, open **Settings > Environments > New environment** and call it `openai-test`. Turn on **Required
+   reviewers** and add yourself. Leave **Prevent self-review** off. Choose **Save protection rules**.
+5. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `dev`.
+6. Under **Environment secrets**, add `OPENAI_API_KEY` with the key.
+
+The run waits on its page until you choose **Review deployments > Approve and deploy**. Do that in a browser: the
+GitHub app for iPhone does not show the button. Afterwards, delete the key at OpenAI and the secret on GitHub.
 
 ## What the numbers mean
 

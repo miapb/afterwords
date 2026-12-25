@@ -676,6 +676,49 @@ class TimingPipeline(FakePipeline):
         return answer
 
 
+@pytest.mark.parametrize("samples", [480_160, 480_256, 480_319, 960_160, 1_440_256])
+def test_a_stretch_never_leaves_the_model_half_a_step(wav, samples):
+    # With 160 to 319 samples left after 30 s, or after a later pass, the real pipeline ends the process.
+    pipeline = TimingPipeline(chunks=[[chunk(0.0, 1.0, " Yes")]])
+    make(Factory(pipeline), [(1.0, 1.0 + samples / 16_000)]).transcribe(wav(95), "mic", language="en")
+
+    [(heard, _)] = pipeline.calls
+    assert heard % 320 == 0
+    assert 0 <= samples - heard < 320
+
+
+def long_stretch(wav, last_word, *, end=62.0, last_line=61.98, seconds=70):
+    pipeline = TimingPipeline(
+        words=[said(" Yes", 0.1, 0.4), last_word],
+        chunks=[[chunk(0.0, 1.0, " Yes"), chunk(last_line, 90.0, last_word.word)]],
+    )
+    found = make(Factory(pipeline), [(0.0, end)]).transcribe(wav(seconds), "mic", language="en")
+    return [line.text for line in found.segments]
+
+
+@pytest.mark.parametrize("start", [61.98, 61.7])
+def test_a_line_made_up_for_the_silence_behind_the_last_word_is_left_out(wav, caplog, start):
+    caplog.set_level(logging.INFO)
+    assert long_stretch(wav, said(" Thanks.", start, 61.98)) == ["Yes"]
+    assert caplog.text.count("after the last word") == 1
+    assert "Thanks" not in caplog.text
+
+
+def test_a_last_word_stays_when_the_recording_ends_with_it(wav):
+    # Then there is no silence behind it.
+    assert long_stretch(wav, said(" Bye.", 61.7, 61.98), seconds=62) == ["Yes", "Bye."]
+    assert long_stretch(wav, said(" Thanks.", 61.98, 61.98), seconds=62) == ["Yes"]
+
+
+def test_a_last_word_stays_when_only_its_line_is_said_to_start_late(wav):
+    assert long_stretch(wav, said(" Exactly.", 61.23, 61.47)) == ["Yes", "Exactly."]
+
+
+def test_a_last_word_stays_in_a_stretch_that_the_model_hears_in_one_go(wav):
+    # As while recording, where a stretch can end in the middle of a sentence.
+    assert long_stretch(wav, said(" And", 29.8, 30.0), end=30.0, last_line=29.8) == ["Yes", "And"]
+
+
 def test_lines_know_when_each_of_their_words_was_said(wav):
     pipeline = TimingPipeline(
         words=[said(" Yes", 0.1, 0.4), said(" please.", 0.5, 0.9), said(" Good", 1.2, 9.0)],

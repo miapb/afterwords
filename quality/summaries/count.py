@@ -23,8 +23,8 @@ from meetings import AMI, APART, HERE, INVENTED, Known, Meeting, add_to_app, all
 # Words that one of the languages has and the others write in another way or seldom.
 _WORDS = {
     "en": "the and of to was will is with",
-    "no": "og ikke av ble blei vart er på å som skal ikkje ei",
-    "da": "og ikke af blev er på at som skal bliver",
+    "no": "og ikke av ble blei vart er på å at som skal ikkje ei opp blitt",
+    "da": "og ikke af blev er på at som skal bliver op blevet",
     "sv": "och inte av blev är på att som ska",
     "de": "und nicht von wurde ist auf zu der die das",
 }

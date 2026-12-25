@@ -44,7 +44,8 @@ so silent stretches give no invented text. The first load compiles the model for
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
-which speaker labels use; a model or device that cannot goes on without, and the log says so.
+which speaker labels use; a model or device that cannot goes on without, and the log says so. For the last
+moment of such a talk the model can make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added

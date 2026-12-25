@@ -75,6 +75,11 @@ MAX_CHECKS = 5
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
 PASS_ADVANCE_S = 25.0
+# The model counts in steps of 0.02 s and hears a longer window in passes of 30 s. With half a step left after
+# a pass, asking for word times reads outside the pipeline's memory and ends the process.
+MODEL_STEP = round(0.02 * SAMPLE_RATE)
+# No word is said in less.
+SHORTEST_WORD_S = 0.1
 MODEL_FILES = (
     "openvino_encoder_model.xml",
     "openvino_encoder_model.bin",
@@ -346,7 +351,7 @@ class OpenVinoTranscriber:
                 lines = self._lines(audio, window, without_words(kwargs), at_position)
             elif "hotwords" in kwargs:
                 lines = self._without_invented(lines, audio, window, kwargs, at_position)
-            yield from lines
+            yield from without_afterword(lines, window, len(audio) / SAMPLE_RATE)
 
     def _lines(
         self,
@@ -355,10 +360,11 @@ class OpenVinoTranscriber:
         kwargs: dict[str, Any],
         at_position: Callable[[float], None] | None,
     ) -> list[RawSegment]:
+        sound = whole_steps(window_audio(audio, window))
         # A window of one pass is reported by its chunks; only longer ones need the streamer.
-        long = window[1] - window[0] > MAX_WINDOW_S
+        long = len(sound) > round(MAX_WINDOW_S * SAMPLE_RATE)
         passes = PassCounter(window, at_position) if at_position and long else None
-        answer = self._generate(window_audio(audio, window), kwargs, passes)
+        answer = self._generate(sound, kwargs, passes)
         chunks, words = answer.chunks or [], getattr(answer, "words", None) or []
         spans = map_chunks([(c.start_ts, c.end_ts) for c in chunks], window)
         times = map_chunks([(w.start_ts, w.end_ts) for w in words], window)
@@ -638,6 +644,26 @@ def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarra
 
 def window_audio(audio: np.ndarray, window: Region) -> np.ndarray:
     return audio[round(window[0] * SAMPLE_RATE) : round(window[1] * SAMPLE_RATE)]
+
+
+def whole_steps(audio: np.ndarray) -> np.ndarray:
+    return audio[: len(audio) // MODEL_STEP * MODEL_STEP]
+
+
+def without_afterword(lines: list[RawSegment], window: Region, duration_s: float) -> list[RawSegment]:
+    """The lines, without one that the model made up for the last moment of a longer window: its last pass
+    can have next to nothing left to hear."""
+    # Rounded, as a window cut at 30 s can come out a hair longer.
+    if round(window[1] - window[0], 3) <= MAX_WINDOW_S:
+        return lines
+    # Voice detection adds silence behind the last word. Speech that runs to the end of the recording can have
+    # none, so little is left out there: better a made-up line than a last word lost.
+    silence_s = SPEECH_PAD_MS / 1000 if window[1] < duration_s else SHORTEST_WORD_S
+    # The times of the words tell: the line's own start can be a second late.
+    kept = [line for line in lines if not line.words or window[1] - line.words[0][1] > silence_s]
+    if len(kept) < len(lines):
+        log.info("openvino wrote a line after the last word, left out")
+    return kept
 
 
 def language_code(raw: str | None) -> str:
