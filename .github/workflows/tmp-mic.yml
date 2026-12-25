@@ -22,7 +22,7 @@ jobs:
       - shell: pwsh
         run: e2e/windows/sound.ps1
       - run: |
-          python e2e/windows/play.py "CABLE Input" packaging/trial/talk.wav "Scream" packaging/trial/talk.wav > play.log 2>&1 &
+          python e2e/windows/play.py "Speakers (VB-Audio" packaging/trial/talk.wav "Scream (WDM)" packaging/trial/talk.wav > play.log 2>&1 &
           python packaging/trial/mic_compare.py 20
           cat play.log
           python -c "
