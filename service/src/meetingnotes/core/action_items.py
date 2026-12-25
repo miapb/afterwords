@@ -87,6 +87,7 @@ _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
+_GERMAN_THE = frozenset({"das", "den", "der"})
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
@@ -438,7 +439,10 @@ def may_be_same(owner: str, other: str) -> bool:
     """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
     "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
     names, others = (
-        [set(re.findall(r"[\w'’-]+", name.casefold())) for name in _AND.split(who)] for who in (owner, other)
+        # "‐" and "‑" are hyphens too, and some models write them.
+        [set(re.findall(r"[\w'-]+", re.sub("[‐‑]", "-", name.casefold().replace("’", "'"))))
+         for name in _AND.split(who)]
+        for who in (owner, other)
     )
     return any(one <= two or two <= one for one in names if one for two in others if two)
 
@@ -820,8 +824,11 @@ def _is_name(value: str) -> bool:
 
 
 def _may_be_name(value: str) -> bool:
-    """ "de Vries": a name after words that names can start with, but not "marketing"."""
+    """ "de Vries": a name after words that names can start with, but not "marketing", nor "der Einkauf",
+    which is German for "the purchase"."""
     words = value.split()
+    if words and words[0] in _GERMAN_THE:
+        return False
     while words and words[0] in _NAME_PARTICLES:
         del words[0]
     return bool(words) and _is_name(" ".join(words))
