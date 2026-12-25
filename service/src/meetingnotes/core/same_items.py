@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from meetingnotes.core.action_items import may_be_same
 
 # What it says that two have the same person or label, names that can be the same person's, and the same day,
-# line or place. A name says more than the day and the place together, so a tick stays with its person.
-_SAME_NAME, _SHARED_NAME, _SAME_DETAIL = 6, 5, 2
+# line or place. A name says more than the other three together, so a tick stays with its person.
+_SAME_NAME, _SHARED_NAME, _SAME_DETAIL = 8, 7, 2
 # Of more tasks with the same words than this, only those that are quite the same are found again.
 MAX_COMPARED = 100
 

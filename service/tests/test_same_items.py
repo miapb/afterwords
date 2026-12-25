@@ -170,6 +170,26 @@ CASES = {
         "- Send the offer - Ola Nordmann - Friday\n- Send the offer - Kari Berg - Monday [x]",
         0,
     ),
+    "two names as headings that changed days and places": (
+        "### Kari\n- Send the offer - Friday [x]\n### Ola\n- Send the offer - Monday",
+        "### Ola\n- Send the offer - Friday\n### Kari\n- Send the offer - Monday [x]",
+        0,
+    ),
+    "a heading that became a full name": (
+        "### Kari\n- Send the offer - Friday [x]\n### Ola\n- Send the offer - Monday",
+        "### Ola\n- Send the offer - Friday\n### Kari Berg\n- Send the offer - Monday [x]",
+        0,
+    ),
+    "one person's under two topics that changed days and places": (
+        "### Budget\n- Send the offer - Kari - Friday [x]\n### Hiring\n- Send the offer - Kari - Monday",
+        "### Hiring\n- Send the offer - Kari - Friday\n### Budget\n- Send the offer - Kari - Monday [x]",
+        0,
+    ),
+    "a first name before the hyphen that some models write": (
+        "- Send the offer - Anne - Friday [x]",
+        "- Send the offer - Anne\u2011Marie - Friday\n- Send the offer - Anne - Monday [x]",
+        0,
+    ),
     "a first name that starts another one": (
         "- Send the offer - Anne - Friday [x]",
         "- Send the offer - Anne-Marie - Friday\n- Send the offer - Anne - Monday [x]",
@@ -358,6 +378,16 @@ def test_a_label_tells_whose_a_task_is_when_the_app_knows_the_name(conn):
     tick(conn, meeting.id, [True, False])
     write(conn, meeting.id, "### Lars\n- Send the offer - Friday\n### Ida\n- Send the offer - Friday")
     assert ticks(conn, meeting.id) == [False, False]
+
+
+def test_a_label_tells_whose_a_task_is_when_its_line_has_no_name(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    lars = "### Lars\n- Send the offer - by mail - Friday\n"
+    write(conn, meeting.id, f"### Kari\n- Send the offer - by mail - Friday\n{lars}")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, f"{lars}### Kari\n- Send the offer - to the customer - Friday")
+    assert ticks(conn, meeting.id) == [False, True]
 
 
 def test_an_item_that_was_given_to_someone_else_by_hand_is_theirs(conn):

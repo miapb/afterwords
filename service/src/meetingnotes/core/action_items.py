@@ -434,7 +434,10 @@ def may_be_same(owner: str, other: str) -> bool:
     """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
     "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
     names, others = (
-        [set(re.findall(r"[\w'’-]+", name.casefold())) for name in _AND.split(who)] for who in (owner, other)
+        # "‐" and "‑" are hyphens too, and some models write them.
+        [set(re.findall(r"[\w'-]+", re.sub("[‐‑]", "-", name.casefold().replace("’", "'"))))
+         for name in _AND.split(who)]
+        for who in (owner, other)
     )
     return any(one <= two or two <= one for one in names if one for two in others if two)
 
