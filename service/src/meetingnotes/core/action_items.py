@@ -115,6 +115,9 @@ _NONE_SENTENCE = re.compile("|".join(words.pattern for words in NONE_SENTENCES))
 _WHOLE_SENTENCES = 4
 # The first version from which "### Follow-up" under the action items is a part of them.
 _INNER_HEADINGS = 4
+# And the first from which "### Follow-up" under the topics can be one of them.
+_TOPIC_NAMES = 4
+_FOLLOW_UP = frozenset(every("follow_up"))
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -211,10 +214,14 @@ def extract(
     items: list[ExtractedItem] = []
     sections: list[list[SummaryLine]] = []
     lines = summary_lines(summary_markdown, version)
+    topics = _topics_called_follow_up(lines) if version >= _TOPIC_NAMES else frozenset()
     i = 0
     while i < len(lines):
         line = lines[i]
-        if line.heading is None or line.level is None or not is_action_heading(line.heading, version):
+        if (
+            line.heading is None or line.level is None or not is_action_heading(line.heading, version)
+            or i in topics
+        ):
             i += 1
             continue
         end = i + 1
@@ -224,6 +231,34 @@ def extract(
         sections.append(lines[i:end])
         i = end
     return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections)
+
+
+def _topics_called_follow_up(lines: list[SummaryLine]) -> frozenset[int]:
+    """The headings "Follow-up" that are one of the topics, with remarks under it: right under "Topics", in a
+    summary that has its list of action items in another place."""
+    found: dict[int, int] = {}
+    # The headings that the line is under, and how many lists there are, in all and under each heading.
+    above: list[tuple[int, int, str]] = []
+    lists = 0
+    under: Counter[int] = Counter()
+    with_list: set[int] = set()
+    for i, line in enumerate(lines):
+        if line.heading is None or line.level is None:
+            continue
+        while above and above[-1][1] >= line.level:
+            above.pop()
+        if is_action_heading(line.heading):
+            place, _, over = above[-1] if above else (-1, 0, "")
+            is_topic = is_known_section(over) and section_kind(over) == "topic"
+            if is_topic and without_note(line.heading).strip() in _FOLLOW_UP:
+                found[i] = place
+            else:
+                lists += 1
+                under.update(j for j, *_ in above)
+                with_list.add(place)
+        above.append((i, line.level, line.heading))
+    # A list right beside it makes "Discussion" the title of the summary.
+    return frozenset(i for i, topics in found.items() if lists > under[topics] and topics not in with_list)
 
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:

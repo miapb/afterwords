@@ -691,6 +691,11 @@ does not). A line of any other shape is all task: nothing is guessed. An owner i
 (`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one
 (`Kari?`, `Ola or Kari`) or anything else is left out.
 
+A topic can be called `Follow-up` too, with remarks such as when the next meeting is. So right under
+`Topics` that name (`follow_up` in the words) is a topic and no list, when the summary has its list
+in another place. What an earlier version took from there stays on the list until the summary
+changes.
+
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
 heading that says action items once more (`### Follow-up`) is a part of the section too, and no
