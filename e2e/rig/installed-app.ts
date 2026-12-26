@@ -164,6 +164,10 @@ export class InstalledApp extends App {
     }).toPass({ timeout: 60_000 })
     this.page.setDefaultTimeout(10_000)
     this.#watch(this.page)
+    this.page.on('requestfailed', (request) => {
+      const url = new URL(request.url())
+      if (url.hostname === '127.0.0.1') console.log(`FAILED ${new Date().toISOString()} ${request.method()} ${url.pathname} ${request.failure()?.errorText ?? ''}`)
+    })
     if (this.#look.viewport) await this.page.setViewportSize(this.#look.viewport)
     await this.page.emulateMedia({ colorScheme: this.#look.colorScheme })
     // What a page opens beside another depends on the width it starts with.

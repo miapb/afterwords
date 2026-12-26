@@ -45,13 +45,17 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
     .poll(() => appStarts().filter((start) => !old.includes(start)).length, { timeout: 7 * 60_000, intervals: [1000] })
     .toBe(1)
   await app.attach(appProcesses()[0]!)
+  const tell = () => {
+    const at = (words: string) => new RegExp(`(\\d\\d:\\d\\d:\\d\\d,\\d+) INFO [^\\n]*${words}`).exec(app.log.split('starting the service from').at(-1) ?? '')?.[1] ?? 'not logged'
+    console.log(`START told ${at('Started server process')} listens ${at('Application startup complete')} setup asked ${at('GET /setup')}`)
+  }
 
   expect(installedVersion()).toBe(installed)
   expect(await kept(app, id)).toEqual(before)
   // Between two releases, dev has the version of the last one, and then nothing is new.
   if (seen !== installed) {
     const news = app.page.getByRole('dialog', { name: 'What’s new in AfterWords' })
-    await expect(news.getByRole('heading', { name: `Version ${installed}` })).toBeVisible()
+    await expect(news.getByRole('heading', { name: `Version ${installed}` })).toBeVisible().finally(tell)
     await news.getByRole('button', { name: 'Close' }).click()
     await expect(news).toBeHidden()
   }
