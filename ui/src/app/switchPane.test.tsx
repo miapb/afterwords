@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { createMockServer } from '../mocks/node'
@@ -107,6 +107,36 @@ describe('F6 between the side menu and the page', () => {
     // Its own button still goes to the search box.
     await user.keyboard('{Control>}k{/Control}')
     expect(within(menu()).getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('saves a name typed in the transcript panel it closes', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({ matches: /max-width|reduced-motion/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    const { user } = renderApp('#/meetings/1?tab=transcript')
+    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
+    const field = await within(drawer).findByRole('textbox', { name: 'Name of Speaker 1' })
+    await user.clear(field)
+    await user.type(field, 'Kari')
+    await user.keyboard('{F6}')
+    expect(menu()).toHaveAttribute('data-open')
+    expect(drawer).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Participants: .*Kari/, hidden: true })).toBeInTheDocument()
+  })
+
+  it('goes to the list in a menu that is open already, and once while the key is held', async () => {
+    narrow()
+    const { user } = renderApp('#/meetings/1')
+    await title()
+    const mine = await row(/^Weekly sync: release planning/)
+    await user.keyboard('{F6}')
+    mine.blur()
+    await user.keyboard('{F6}')
+    expect(mine).toHaveFocus()
+    fireEvent.keyDown(mine, { key: 'F6', repeat: true })
+    expect(mine).toHaveFocus()
+    expect(menu()).toHaveAttribute('data-open')
   })
 
   it('brings back a side menu that was hidden', async () => {

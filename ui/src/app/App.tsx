@@ -225,6 +225,8 @@ export function App() {
         return
       }
       sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      // A field in the drawer saves when it loses the focus, which one that is taken away never does.
+      sidebarTrigger.current?.blur()
       setOverlayDrawer(false)
       if (askShown) showView(null)
       setSidebarOpen(true)
@@ -250,7 +252,7 @@ export function App() {
           switchingTo.current = 'page'
           setSidebarOpen(false)
         }
-      } else if (sidebarToggle.away) {
+      } else if (sidebarToggle.away && !sidebarOpen) {
         switchingTo.current = 'menu'
         sidebarToggle.show()
       } else focusSideMenu(SIDEBAR_ID)
@@ -261,7 +263,7 @@ export function App() {
       if (!isSwitchKey(event)) return
       event.preventDefault()
       // Not behind a dialog, which keeps the keyboard.
-      if (!document.querySelector('dialog[open]')) switchPane.current()
+      if (!event.repeat && !document.querySelector('dialog[open]')) switchPane.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
