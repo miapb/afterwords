@@ -11,19 +11,22 @@ meeting on GitHub's processors, first at f4c5f0a (run 51925246551) and then with
 
 | | Before | First words | Words now |
 | --- | --- | --- | --- |
-| Tasks found, invented and long | 118 of 152 | 113 of 152 | 105 of 152 |
-| Owner right in the app | 99 of 118 | 89 of 113 | 85 of 105 |
+| Decisions found, invented and long | 92 of 114 | 88 of 114 | 91 of 114 |
+| Tasks found | 118 of 152 | 116 of 152 | 113 of 152 |
+| Owner right in the app | 99 of 118 | 90 of 116 | 93 of 113 |
 | Tasks given to "me", AMI, one run | 1 | 17 | 9 |
 
-- **Nearly every summary says "I" now**, or "jeg", "jag" and "ich", and none says "the person who recorded". Three of
-  34 still have "me" in the middle of one sentence. Before, that was common.
+- **No summary says "the person who recorded" now.** 25 of 34 say "I", "jeg", "jag" or "ich". Most of the others don't
+  mention the person or use the passive, and one calls them by the name that was said. Three have "me" in the middle of
+  one sentence. Before, that was common.
 - **The first words gave "me" the tasks of others.** They ended with 'write "me"' about the owner, and the model did so
   for tasks that were for everyone or for nobody. One summary also copied the example "I suggested moving the date".
-  Now "me" is right in the invented meetings, but for one question about a student, and in six of the nine AMI tasks.
+  Now "me" is right in the invented meetings, but for two things that nobody took, and in six of the nine AMI tasks.
   The other three, in one meeting, were for everyone.
-- **The fewer tasks are mostly tasks that the app does not show.** Three summaries of the last run have their list under
-  "Handlingar", "Opfølgende opgaver" and "Handlungsaufgaben", which the app does not know (#334). With those eight it is
-  113, with the owner right for 93 of them.
+- **As many tasks as before, but for chance.** They are counted with the headings of #334. Without those, four of the 52
+  summaries lost their whole list.
+
+No paid service has written summaries with these words yet.
 
 ## 2026-12-25, seven languages
 
