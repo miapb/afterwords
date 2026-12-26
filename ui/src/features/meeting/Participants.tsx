@@ -1,23 +1,33 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useAddSpeaker, useRenameSpeaker } from '../../api/queries'
-import type { MeetingDetail, MentionedLabel } from '../../api/types'
+import type { Meeting, MeetingDetail, MentionedLabel } from '../../api/types'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
 import { nameOf, needsName, speakersInOrder } from '../../lib/speakers'
+import { isProcessed, type MeetingState } from '../../lib/status'
 import styles from './Participants.module.css'
 import { Avatar, PeopleList } from './People'
+import { SpeakerLabels } from './SpeakerLabels'
 
 type Speaker = MeetingDetail['speakers'][number]
 
 const SHOWN_AVATARS = 4
 
-/** Who was in the meeting: their letters and names on one button, which opens the list to edit. */
-export function Participants({ meetingId, speakers: unsorted, mentioned = [] }: { meetingId: number; speakers: readonly Speaker[]; mentioned?: readonly MentionedLabel[] }) {
+interface Props {
+  meeting: Meeting
+  state: MeetingState
+  speakers: readonly Speaker[]
+  mentioned?: readonly MentionedLabel[]
+}
+
+/** Who was in the meeting: their letters and names on one button, which opens the list to edit and to label the voices. */
+export function Participants({ meeting, state, speakers: unsorted, mentioned = [] }: Props) {
   const speakers = speakersInOrder(unsorted)
+  const labels = labelsButton(meeting, state)
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -26,7 +36,7 @@ export function Participants({ meetingId, speakers: unsorted, mentioned = [] }: 
   const unnamedText = unnamed === 1 ? '1 needs a name' : `${String(unnamed)} need names`
 
   return (
-    <div className={floating.anchor} ref={anchor}>
+    <div className={cx(floating.anchor, styles.picker)} ref={anchor}>
       <button
         ref={trigger}
         type="button"
@@ -54,6 +64,11 @@ export function Participants({ meetingId, speakers: unsorted, mentioned = [] }: 
         )}
         <Icon name="chevron" size={12} />
       </button>
+      {labels && !open && (
+        <button type="button" className={cx(styles.labels, 'press')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {labels}
+        </button>
+      )}
       {open && (
         <Popover label="Participants" anchor={anchor} trigger={trigger} onClose={() => setOpen(false)} className={styles.panel}>
           <div className={styles.panelHead}>
@@ -61,13 +76,34 @@ export function Participants({ meetingId, speakers: unsorted, mentioned = [] }: 
               Participants
             </span>
           </div>
-          {speakers.length > 0 && <PeopleList meetingId={meetingId} speakers={speakers} />}
-          <AddPerson meetingId={meetingId} />
-          <MentionedLabels meetingId={meetingId} speakers={speakers} mentioned={mentioned} />
+          <People meetingId={meeting.id} speakers={speakers} />
+          <AddPerson meetingId={meeting.id} />
+          <MentionedLabels meetingId={meeting.id} speakers={speakers} mentioned={mentioned} />
+          {meeting.recorded && (
+            <div className={styles.voices}>
+              <SpeakerLabels meeting={meeting} state={state} />
+            </div>
+          )}
         </Popover>
       )}
     </div>
   )
+}
+
+/** Said beside the participants while labelling is still a choice; once done it is only in the list. */
+function labelsButton(meeting: Meeting, state: MeetingState): string | null {
+  if (!meeting.recorded) return null
+  if (meeting.label_speakers_editable) return meeting.label_speakers ? 'Speaker labels on' : 'Label speakers'
+  return isProcessed(state) && meeting.has_audio && meeting.labels_state !== 'done' ? 'Label speakers' : null
+}
+
+/** The list keeps its order while it is open, or a name that was just typed would move under the keyboard. */
+function People({ meetingId, speakers }: { meetingId: number; speakers: readonly Speaker[] }) {
+  const [order, setOrder] = useState(() => speakers.map((s) => s.label))
+  const arrived = speakers.filter((s) => !order.includes(s.label))
+  if (arrived.length > 0) setOrder([...order, ...arrived.map((s) => s.label)])
+  const kept = [...speakers].sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label))
+  return kept.length > 0 ? <PeopleList meetingId={meetingId} speakers={kept} /> : null
 }
 
 /** Labels the summary or action items still have for a voice that is gone, each with a choice of who it was. */

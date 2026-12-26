@@ -70,7 +70,7 @@ a model that suits. **Another service** takes the address of any service that an
 The first screen can also download the speech model (about 830 MB), so your first meeting does not have
 to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
 **Label speakers**. On a slow connection the summary comes without the names, and you can choose
-**Add speaker labels** on the meeting later.
+**Label speakers** beside **Participants** on the meeting later, and then **Add speaker labels**.
 
 ## Record a meeting
 
@@ -114,7 +114,7 @@ where you want it.
 | --- | --- |
 | Summary | The summary. The pencil beside its date lets you correct it; earlier versions are kept. |
 | Action items | The meeting's action items, to tick, edit or add to. |
-| Combined summary | Your notes and notes from others, combined into one text. |
+| Combined summary | Your notes and notes from others, combined into one text. Shows once someone's notes are added, see "Compare notes with others" below. |
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
 | Code | Off until you turn it on, see "Code insights" below. |
@@ -147,7 +147,8 @@ you record, and folded when you open a meeting that has a summary. Nothing is se
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
-summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
+summary still says "Speaker 9" for someone who is not in the list, the list asks who it was. This is also
+where you label the speakers again, or remove the labels.
 Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
 gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
 one from your latest meeting that has it. Without a name the summaries say "I". To go back to that, clear
@@ -177,8 +178,9 @@ A meeting without a type is General.
 
 ## Compare notes with others
 
-1. Open the meeting's **Combined summary** tab, choose **Add notes** and paste the notes someone else
-   took, or open them from a Markdown or text file.
+1. Choose **Add someone's notes** in the meeting's ··· menu and paste the notes someone else took, or open
+   them from a Markdown or text file. They get a tab of their own, **Combined summary**, where **Add notes**
+   adds more.
 2. Choose **Compare and combine**. You get one combined summary and a list of differences.
 3. Under **Differences**, pick which version is right where the notes disagree. The recording's own
    words are shown beside each one when there is a recording.

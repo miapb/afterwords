@@ -30,7 +30,6 @@ import { ComparisonView } from './ComparisonView'
 import { MeetingActions, MeetingTopBar, type Flash } from './MeetingTopBar'
 import { MeetingDetails } from './MeetingDetails'
 import { MeetingLanguage } from './MeetingLanguage'
-import bar from './MeetingTopBar.module.css'
 import { NotesSection } from './NotesSection'
 import { OtherNotesSection } from './OtherNotesSection'
 import { useNoteDrafts } from './noteDraftsContext'
@@ -202,6 +201,11 @@ function MeetingView({
   const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
+  // Hard to guess what it is for before there are notes from others, so its tab waits for them. Once opened
+  // it stays, so what is typed in its form is never out of reach.
+  const [othersOpened, setOthersOpened] = useState(picked === 'others')
+  const [addingOthers, setAddingOthers] = useState(0)
+  const othersTab = !meeting.recorded || othersOpened || detail.comparison != null || (detail.other_notes ?? []).length > 0
   const code = useCodeMatches(meeting.id, detail.summary != null).data
   // Once turned on in Settings, the tab is there while a folder is linked, and says when nothing matched.
   const showCodeTab = useSettings().data?.code_tab === true
@@ -232,7 +236,8 @@ function MeetingView({
   const itemsTab: TabItem<Part | 'comparison'> = {
     key: 'actions',
     label: 'Action items',
-    short: 'Actions',
+    // With only the first tabs there is room for the whole name.
+    short: othersTab || standupSeries || codeTab ? 'Actions' : undefined,
     count: openItems,
     countLabel: `${String(openItems)} open`,
     id: tabId('actions'),
@@ -251,7 +256,7 @@ function MeetingView({
       : [
           ...summaryTab,
           itemsTab,
-          combinedTab,
+          ...(othersTab ? [combinedTab] : []),
           { key: 'decisions' as const, label: 'Decisions', count: toDecide, countLabel: `${String(toDecide)} to go through`, id: tabId('decisions') },
           ...(standupSeries ? [{ key: 'standup' as const, label: 'Standup', id: tabId('standup') }] : []),
           ...(codeTab ? [{ key: 'code' as const, label: 'Code', id: tabId('code') }] : []),
@@ -264,6 +269,7 @@ function MeetingView({
       return
     }
     setPicked(key)
+    if (key === 'others') setOthersOpened(true)
     if (view) onShowView(null)
   }
 
@@ -302,7 +308,33 @@ function MeetingView({
 
   return (
     <>
-      <MeetingTopBar detail={detail} onError={setActionError} flash={flash} onFlash={setFlash} />
+      <MeetingTopBar detail={detail} onError={setActionError} flash={flash} onFlash={setFlash}>
+        <MeetingActions
+          detail={detail}
+          state={state}
+          drawerOpen={drawerOpen}
+          onToggleDrawer={onToggleDrawer}
+          notesBeside={state.kind === 'recording' || shown === 'notes' ? null : notesBeside}
+          onToggleNotes={() => {
+            setNotesBeside(!notesBeside)
+            saveNotesBeside(!notesBeside)
+          }}
+          askOpen={state.kind === 'recording' ? null : askOpen}
+          onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
+          onAddOthersNotes={
+            state.kind === 'recording' || othersTab
+              ? null
+              : () => {
+                  selectTab('others')
+                  setAddingOthers(addingOthers + 1)
+                }
+          }
+          answering={answering}
+          onDelete={() => onDelete(meeting.id, meeting.title)}
+          onError={setActionError}
+          onFlash={setFlash}
+        />
+      </MeetingTopBar>
       <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div>
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
@@ -326,7 +358,7 @@ function MeetingView({
             {meeting.archived && <span>Archived</span>}
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
-          <MeetingDetails detail={detail} />
+          <MeetingDetails detail={detail} state={state} />
           {state.kind === 'processing' && (
             <div className={styles.progress}>
               <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />
@@ -345,28 +377,11 @@ function MeetingView({
 
           {meeting.series_id != null && <SinceLastTime meeting={meeting} startOpen={detail.summary == null} />}
 
-          <div className={bar.tabRow}>
-            {tabs.length > 0 && (
+          {tabs.length > 0 && (
+            <div className={styles.tabRow}>
               <Tabs label="Parts of the meeting" tabs={tabs} selected={selectedTab} onSelect={selectTab} panelId={panelId} />
-            )}
-            <MeetingActions
-              detail={detail}
-              state={state}
-              drawerOpen={drawerOpen}
-              onToggleDrawer={onToggleDrawer}
-              notesBeside={state.kind === 'recording' || tabs.length === 0 || shown === 'notes' ? null : notesBeside}
-              onToggleNotes={() => {
-                setNotesBeside(!notesBeside)
-                saveNotesBeside(!notesBeside)
-              }}
-              askOpen={state.kind === 'recording' ? null : askOpen}
-              onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
-              answering={answering}
-              onDelete={() => onDelete(meeting.id, meeting.title)}
-              onError={setActionError}
-              onFlash={setFlash}
-            />
-          </div>
+            </div>
+          )}
 
           <div
             id={panelId}
@@ -420,7 +435,7 @@ function MeetingView({
                       paused={state.kind === 'comparing'}
                     />
                   )}
-                  <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} />
+                  <OtherNotesSection key={addingOthers} ref={othersRef} detail={detail} liveJob={liveJob} startAdding={addingOthers > 0} />
                 </div>
               </>
             )}
