@@ -288,6 +288,8 @@ def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
 
     assert len(pipeline.detect_calls) == 3
     assert all(kwargs["max_new_tokens"] == 1 for _, kwargs in pipeline.detect_calls)
+    # One token with word times can end the process inside the engine.
+    assert not any(kwargs["word_timestamps"] for _, kwargs in pipeline.detect_calls)
 
 
 def test_detection_ends_once_two_long_windows_agree(wav):

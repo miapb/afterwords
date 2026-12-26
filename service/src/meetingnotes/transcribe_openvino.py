@@ -363,8 +363,9 @@ class OpenVinoTranscriber:
         return votes
 
     def _vote(self, audio: np.ndarray, seconds: float) -> list[Vote]:
-        # The language token comes before any text, so one new token is enough.
-        answer = self._generate(audio, {"task": "transcribe", "max_new_tokens": 1})
+        # The language token comes before any text, so one new token is enough. With word times the engine
+        # can crash on it, which ends the whole process, so they are off here.
+        answer = self._generate(audio, {"task": "transcribe", "max_new_tokens": 1, "word_timestamps": False})
         language = language_code(answer.language)
         return [(language, seconds)] if language else []
 
