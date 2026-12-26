@@ -788,12 +788,13 @@ def is_repetitive(text: str) -> bool:
 
 
 def says_more(lines: list[RawSegment], known: str) -> bool:
-    """Whether the lines have NEW_WORDS words or more that the known text lacks, and no line over and over.
-    Credits that the model makes up are left out of the transcript later."""
+    """Whether the lines have NEW_WORDS words or more that the known text lacks, and nothing over and over:
+    no line, and no few words within a line. Credits that the model makes up are left out of the transcript
+    later."""
     texts = [words_in(line.text) for line in lines if not is_invented_credit(line.text)]
     over_and_over = any(said and len(list(run)) >= STUCK_LINES for said, run in groupby(texts))
     new = {word for said in texts for word in said} - set(words_in(known))
-    return len(new) >= NEW_WORDS and not over_and_over
+    return len(new) >= NEW_WORDS and not over_and_over and not any(is_repetitive(line.text) for line in lines)
 
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:

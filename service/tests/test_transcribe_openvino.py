@@ -1120,6 +1120,7 @@ def test_a_model_that_is_stuck_to_the_end_is_heard_to_the_end(wav):
         ["No."] * 5,
         ["Now it is."],
         ["He said no to us."] * 4,
+        ["It is a part of" + " the one that is a part of" * 12],
         # The next line, a little before its time.
         ["No.", "Okay, then we go on."],
         ["Undertekster av Amara.org-samfunnet"],
