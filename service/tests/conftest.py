@@ -1,8 +1,5 @@
-import os
-import sqlite3
 import sys
 import types
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -10,28 +7,6 @@ import pytest
 from fakes import keyring_errors, make_deps
 from meetingnotes import exporter, logseq_api, modelfiles, speakers, speech_devices
 from meetingnotes.db.connection import connect
-
-
-@pytest.fixture(autouse=True)
-def quick_databases(monkeypatch):
-    """temporary variants"""
-    variant = os.environ.get("TRY_DB", "")
-    if not variant:
-        return
-    real = sqlite3.connect
-
-    def connect_quickly(database, *args, **kwargs):
-        if variant == "new" and (str(database).startswith("file:") or Path(database).exists()):
-            return real(database, *args, **kwargs)
-        connection = real(database, *args, **kwargs)
-        try:
-            connection.execute("PRAGMA synchronous = OFF")
-        except sqlite3.Error:  # damaged or busy: the app must meet it as it is
-            connection.close()
-            return real(database, *args, **kwargs)
-        return connection
-
-    monkeypatch.setattr(sqlite3, "connect", connect_quickly)
 
 
 @pytest.fixture
