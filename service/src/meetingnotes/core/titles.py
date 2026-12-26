@@ -36,8 +36,9 @@ none, so when it only says who spoke or that they greeted each other, answer wit
 
 _TAG = re.compile(r"<(?=\s*/?\s*summary\b)", re.IGNORECASE)
 _LABEL = re.compile(r"^(?:title|tittel)\s*:\s*", re.IGNORECASE)
-# The word that the request asks for, alone or with a reason after it. "None of the offers fit" is a title.
-_NONE = re.compile(r"NONE\b|(?i:none)\b(?!\s+of\b)")
+# The word that the request asks for, alone or with a reason after it. Small models translate it too, and keep
+# the capitals: "KEINE INFORMATION". "None of the offers fit" is a title, and so is "Keine Parkplätze".
+_NONE = re.compile(r"(?:NONE|KEINE?|INGEN|INGA|INGET|INTET|AUCUNE?|GEEN)\b|(?i:none)\b(?!\s+of\b)")
 _AROUND = "\"'`*_#“”„«»‘’ \t"
 
 
