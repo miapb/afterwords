@@ -123,8 +123,8 @@ export interface Live {
 }
 
 /**
- * Polls the state snapshot, refetches content when its revision moves or the service comes back,
- * and says how much the last answer can be trusted.
+ * Polls the state snapshot, refetches content when its revision moves or the service comes back (then also
+ * what failed meanwhile), and says how much the last answer can be trusted.
  */
 export function useLiveState(): Live {
   const queryClient = useQueryClient()
@@ -145,14 +145,22 @@ export function useLiveState(): Live {
   }, [revision, queryClient])
 
   const failing = query.isError
+  const answered = query.isSuccess
   const wasFailing = useRef(false)
   useEffect(() => {
-    if (wasFailing.current && !failing) {
-      invalidateContent(queryClient)
-      void queryClient.invalidateQueries({ queryKey: keys.settings })
-    }
-    wasFailing.current = failing
-  }, [failing, queryClient])
+    if (failing) wasFailing.current = true
+    // A new try before the first answer has neither failed nor been answered.
+    if (!answered || !wasFailing.current) return
+    wasFailing.current = false
+    invalidateContent(queryClient)
+    void queryClient.invalidateQueries({ queryKey: keys.settings })
+    // What was asked meanwhile has given up, and nothing else asks for it again. Not the models of an engine:
+    // that sends the stored key, which only a person's action does.
+    void queryClient.refetchQueries(
+      { type: 'active', predicate: ({ queryKey, state }) => state.status === 'error' && queryKey[0] !== 'engineModels' },
+      { cancelRefetch: false },
+    )
+  }, [failing, answered, queryClient])
 
   // A hung poll changes nothing, so a clock keeps the age of the last answer current.
   const [startedAt] = useState(() => Date.now())
@@ -1007,6 +1015,14 @@ export function useSetOwnSpeaker(id: number) {
   return useMutation({
     mutationFn: (label: string) =>
       api((c) => c.POST('/meetings/{meeting_id}/speakers/{label}/own', { params: { path: { meeting_id: id, label } } })),
+    onSuccess: () => invalidateContent(queryClient),
+  })
+}
+
+export function useClearOwnSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.DELETE('/meetings/{meeting_id}/own-speaker', { params: { path: { meeting_id: id } } })),
     onSuccess: () => invalidateContent(queryClient),
   })
 }

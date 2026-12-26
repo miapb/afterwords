@@ -1023,9 +1023,10 @@ def create_app(
     )
     def import_audio(body: m.ImportAudio) -> m.Meeting:
         """An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a
-        recording. The answer comes when the copy is done, which takes seconds for an hour of sound.
-        409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,
-        empty or longer than 8 hours."""
+        recording. The answer comes when the copy is done: seconds for an hour of sound, up to a
+        minute for M4A and MP4.
+        409 with a plain sentence when the file is missing, not WAV, MP3, FLAC, OGG, M4A or MP4,
+        unreadable, empty or longer than 8 hours, or when this PC has nothing to decode M4A and MP4 with."""
         # Its own connection: this runs in a thread, and the shared one belongs to the loop.
         db = deps.connect()
         try:
@@ -2056,9 +2057,9 @@ def create_app(
         responses=NOT_FOUND_OR_CONFLICT,
     )
     async def set_own_speaker(meeting_id: m.DbId, label: str) -> list[m.Speaker]:
-        """Says that a voice from the person's microphone is the person, when labelling took someone
-        else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
-        that is not on the microphone, or while the meeting is being processed."""
+        """Says that a voice from the person's microphone is the person: its lines become theirs. The
+        summary is not changed. 409 for a voice that is not on the microphone, or while the meeting is
+        being processed."""
         meeting_or_404(meeting_id)
         latest = store.latest_job(conn(), meeting_id)
         if latest is not None and latest.state in ("queued", "running"):
@@ -2069,7 +2070,28 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
-        log.info("meeting %d: another voice is the user now", meeting_id)
+        log.info("meeting %d: a voice is the user's now", meeting_id)
+        return _speakers(conn(), meeting_id)
+
+    @app.delete(
+        "/meetings/{meeting_id}/own-speaker",
+        operation_id="clearOwnSpeaker",
+        tags=["transcript"],
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def clear_own_speaker(meeting_id: m.DbId) -> list[m.Speaker]:
+        """Says that the lines shown as the person's are someone else's: they go to a new speaker, and the
+        person has none until a voice is said to be them. The summary is not changed. 409 when they have
+        no lines from the microphone, or while the meeting is being processed."""
+        meeting_or_404(meeting_id)
+        latest = store.latest_job(conn(), meeting_id)
+        if latest is not None and latest.state in ("queued", "running"):
+            raise HTTPException(409, f"meeting {meeting_id} is being processed; try again when it is done")
+        try:
+            store.clear_own_speaker(conn(), meeting_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d: the user's lines are someone else's now", meeting_id)
         return _speakers(conn(), meeting_id)
 
     @app.get(
@@ -3735,9 +3757,9 @@ def bind_loopback(host: str, port: int) -> socket.socket:
     sock.setsockopt(socket.SOL_SOCKET, option, 1)
     try:
         sock.bind((host, port))
-        if not windows:
-            # Only a listening socket keeps the port to itself here, so before anyone is told of it.
-            sock.listen()
+        # Before anyone is told of the port: who asks while the service starts then waits, and is not refused.
+        # Outside Windows, only a listening socket keeps the port to itself.
+        sock.listen()
     except OSError:
         sock.close()
         raise

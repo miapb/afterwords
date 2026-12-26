@@ -10,6 +10,7 @@ from meetingnotes.core.action_items import extract, name_starts
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.db.connection import connect
+from meetingnotes.models import Segment
 from test_action_items import items, left_out
 from test_summary_words import listed, read_by_0_3_1
 
@@ -260,6 +261,22 @@ def test_a_task_stays_the_persons_when_their_own_name_has_any_hyphen(tmp_path, m
     assert all(item.owner_is_participant for item in items(conn, meeting_id) if item.in_summary)
     store.rename_speaker(conn, meeting_id, "me", "Anna")
     assert {item.owner for item in items(conn, meeting_id) if item.in_summary} == {"Anna"}
+    conn.close()
+
+
+@pytest.mark.parametrize("own, other", [("\u2011", "-"), ("-", "\u2010")])
+def test_an_added_voice_is_not_called_what_someone_else_is(tmp_path, monkeypatch, own, other):
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, "Call Berg", ("Call Berg", None, None, 0))
+    lines = [Segment(0, 900, "hello", "mic", "me"), Segment(1000, 1900, "hi", "mic", "Speaker 1")]
+    earlier = store.create_notes_meeting(conn, title="Earlier", space="work", engine="claude_api")
+    store.replace_segments(conn, earlier.id, lines[:1])
+    name = written("Anne=Marie", own)
+    store.rename_speaker(conn, earlier.id, "me", name)
+    store.replace_segments(conn, meeting_id, lines)
+    store.set_own_speaker(conn, meeting_id, "Speaker 1")
+    assert store.speaker_names(conn, meeting_id).in_text("Speaker 1 agreed") == f"{name} agreed"
+    store.add_speaker(conn, meeting_id, written("Anne=Marie", other))
+    assert store.speaker_names(conn, meeting_id).in_text("Speaker 1 agreed") == "me agreed"
     conn.close()
 
 
