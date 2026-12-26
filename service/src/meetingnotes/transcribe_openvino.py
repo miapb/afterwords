@@ -78,6 +78,8 @@ WORD_TIME_REFUSALS = 3
 MAX_COMPRESSION_RATIO = 2.4
 # The same line so many times in a row is hardly ever what somebody said.
 STUCK_LINES = 4
+# When somebody did say it so often, the model can answer with a few other words the second time.
+NEW_WORDS = 5
 # An ordinary word that joins the word list to see whether listed words were really said.
 EXTRA_WORD = "umbrella"
 # How far the times of a line can be off: the model often rounds them to whole seconds and more.
@@ -480,23 +482,37 @@ class OpenVinoTranscriber:
     ) -> list[RawSegment]:
         """The lines, with the talk itself instead of one line over and over.
 
-        The model can get stuck on a line and write it until the window ends, also while other things are
-        said. From the first repeat on, the window is heard again. When that gives the same line over and over
-        too, somebody said it, or the model can do no better, and the lines stay."""
+        The model can get stuck on a line and write it again and again while other things are said. That part
+        is heard once more, from the first repeat to the next other line. When that gives hardly anything
+        else, somebody said it so often, or the model can do no better, and the lines stay."""
+        runs = [list(run) for _, run in groupby(lines, lambda line: words_in(line.text))]
         kept: list[RawSegment] = []
-        stuck_on: list[str] = []
-        for _ in range(MAX_CHECKS):
-            at = first_repeat(lines)
-            if at is None or words_in(lines[at].text) == stuck_on:
-                break
-            start = lines[at].start
-            if window[1] - start < SHORTEST_STRETCH_S:
-                break
-            self._warn_once("stuck", "openvino wrote the same line over and over, heard again from there")
-            stuck_on = words_in(lines[at].text)
-            kept += lines[:at]
-            lines = self._lines(audio, (start, window[1]), without_words(kwargs), at_position)
-        return kept + lines
+        checks = 0
+        for at, run in enumerate(runs):
+            end = runs[at + 1][0].start if at + 1 < len(runs) else window[1]
+            # What stands in the last moment of a window after such lines is made up too.
+            to_the_end = window[1] - end < SHORTEST_STRETCH_S
+            if to_the_end:
+                end = window[1]
+            if (
+                len(run) >= STUCK_LINES
+                and words_in(run[0].text)
+                # Lines of only listed words were looked at already.
+                and not only_listed_words(run[0].text, kwargs.get("hotwords", ""))
+                and end - run[1].start >= SHORTEST_STRETCH_S
+                and checks < MAX_CHECKS
+            ):
+                checks += 1
+                again = self._lines(audio, (run[1].start, end), without_words(kwargs), at_position)
+                if says_more(again, run[0].text):
+                    self._warn_once("stuck", "openvino wrote one line over and over, that part written again")
+                    # Two lines that begin together are of the same sound.
+                    kept += (run[:1] if run[0].start < run[1].start else []) + again
+                    if to_the_end:
+                        break
+                    continue
+            kept += run
+        return kept
 
     def _hotwords(self, words: list[str]) -> str | None:
         words = unique_words(words)
@@ -769,15 +785,11 @@ def is_repetitive(text: str) -> bool:
     return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
 
 
-def first_repeat(lines: list[RawSegment]) -> int | None:
-    """Where a line is said again that stands there STUCK_LINES times in a row or more."""
-    at = 0
-    for said, run in groupby(lines, lambda line: words_in(line.text)):
-        count = len(list(run))
-        if said and count >= STUCK_LINES:
-            return at + 1
-        at += count
-    return None
+def says_more(lines: list[RawSegment], text: str) -> bool:
+    """Whether the lines have NEW_WORDS other words than this text or more, and no line over and over."""
+    runs = [(said, len(list(run))) for said, run in groupby(words_in(line.text) for line in lines)]
+    others = {word for said, _ in runs for word in said} - set(words_in(text))
+    return len(others) >= NEW_WORDS and all(count < STUCK_LINES for said, count in runs if said)
 
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:
