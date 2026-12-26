@@ -41,6 +41,8 @@ export function NewMeetingForm({ onCancel, onCreated }: Props) {
           value={title}
           maxLength={300}
           data-autofocus
+          // Keeps the small window open while something typed would be lost.
+          data-unsaved={title.trim() ? '' : undefined}
           aria-invalid={missing || undefined}
           aria-describedby={missing ? `${id}-error` : undefined}
           onChange={(e) => {
