@@ -17,12 +17,19 @@ from meetingnotes.core.language import settle
         ("sv", ["no"], "no"),
         # Norwegian heard as its neighbours is still one of them.
         ("no sv en no", ["en"], "no"),
-        # The speech model says Icelandic for the others when it is unsure.
-        ("is is is", ["no"], "no"),
-        ("is is sv", [], "sv"),
-        # Unless the person has such meetings, or no meetings yet.
+        # The same for each of them: the speech model says Icelandic for the others when it is unsure, and an
+        # Icelandic meeting is still one.
+        ("is", ["no"], "no"),
+        ("is no sv", ["no"], "no"),
+        ("is is is", ["no"], "is"),
+        ("is is is", ["sv", "da"], "is"),
+        ("no no no", ["is"], "no"),
         ("is no is", ["is"], "is"),
         ("is is is", [], "is"),
+        # Three of five is enough, two of four is not.
+        ("sv sv is no sv", ["no"], "sv"),
+        ("no no is sv no", ["sv"], "no"),
+        ("sv sv no is", ["no"], "no"),
         # A first meeting: the one with the most sound.
         ("no no sv", [], "no"),
     ],

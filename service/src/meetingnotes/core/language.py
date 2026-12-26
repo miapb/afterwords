@@ -10,14 +10,14 @@ Vote = tuple[str, float]
 
 # Whisper calls Norwegian "no"; NB-Whisper and Nynorsk detection can answer "nb" or "nn".
 _ALIASES = {"nb": "no", "nn": "no"}
-# With poor sound the speech model takes these for each other, and for Icelandic most of all.
+# With poor sound the speech model takes these for each other, and for Icelandic most of all. The same rule
+# holds for each of them, so that nobody's language is left out.
 _NORDIC = ("no", "sv", "da", "is", "fo")
-# The app is not made for these two. Somebody who has meetings in another of the family, and none in these, is
-# never taken to have one: the speech model says them too often when it is unsure.
-_RARELY_MEANT = ("is", "fo")
 # This many votes, with this much of the sound behind them, are no guess (measured, see quality/RESULTS.md).
 AGREEING_VOTES = 2
 AGREEING_SHARE = 2 / 3
+# Enough for a language that is new to the person, against its neighbours that they do have meetings in.
+NEIGHBOUR_SHARE = 0.6
 # The code, the name in English, and how the name starts in the languages next to it, for finding it in the
 # instructions that people write themselves. Nynorsk can be asked for too.
 _LANGUAGES = """
@@ -93,10 +93,12 @@ def names_another_language(instructions: str, code: str) -> bool:
     return any(named.search(text) for other, named in _NAMED if other != own)
 
 
-def agree(votes: Sequence[Vote], *languages: str, least: int = AGREEING_VOTES) -> bool:
+def agree(
+    votes: Sequence[Vote], *languages: str, least: int = AGREEING_VOTES, share: float = AGREEING_SHARE
+) -> bool:
     """Whether the votes agree on these languages, taken together."""
     theirs = [seconds for language, seconds in votes if language in languages]
-    return len(theirs) >= least and sum(theirs) >= AGREEING_SHARE * sum(s for _, s in votes)
+    return len(theirs) >= least and sum(theirs) >= share * sum(s for _, s in votes)
 
 
 def settle(votes: Sequence[Vote], known: Sequence[str] = (), current: str | None = None) -> str | None:
@@ -128,9 +130,8 @@ def _likeliest(votes: Sequence[Vote], known: Sequence[str]) -> str:
         return max(known, key=lambda k: heard[k])
     # Of one family, the votes for the others say no more than that it is one of them.
     among = [(language, seconds) for language, seconds in votes if language in family]
-    meant = [language for language, _ in among if language not in _RARELY_MEANT] or [among[0][0]]
-    best = max([*meant, *usual], key=lambda k: heard[k])
-    if usual and best not in usual and (best in _RARELY_MEANT or not agree(among, best)):
+    best = max([language for language, _ in among] + usual, key=lambda k: heard[k])
+    if usual and best not in usual and not agree(among, best, share=NEIGHBOUR_SHARE):
         return max(usual, key=lambda k: heard[k])
     return best
 
