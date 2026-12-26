@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { RecoveryGate } from '../features/restore/RecoveryGate'
@@ -95,6 +95,21 @@ describe('restore in settings', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('audio/1/mic.wav is missing')
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(shell.restart).not.toHaveBeenCalled()
+  })
+
+  it('goes on after a click outside the dialog', async () => {
+    const { db, user } = renderApp('default', (d) => {
+      d.restore.runMs = 60_000
+    })
+    await user.click(await firstButton(await section()))
+    const dialog = await screen.findByRole('dialog', { name: /^Restore .*\?$/ })
+    dialog.getBoundingClientRect = () => new DOMRect(200, 200, 400, 300)
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+    await within(dialog).findByRole('progressbar', { name: 'Restore progress' })
+    fireEvent.mouseDown(dialog, { clientX: 20, clientY: 20 })
+    fireEvent.click(dialog, { clientX: 20, clientY: 20 })
+    expect(dialog).toHaveAttribute('open')
+    expect(db.restore.running).not.toBeNull()
   })
 
   it('can be cancelled while it copies', async () => {
