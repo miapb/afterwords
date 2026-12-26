@@ -1249,6 +1249,7 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
       uses_key: true,
       key_set: api.keySet || api.keyFromEnv === true,
       key_from_env: !api.keySet && api.keyFromEnv === true,
+      needs_choice: !api.keySet && api.keyFromEnv === true && !engines.setupDone,
       offer:
         (api.keySet || api.keyFromEnv) && api.model === 'claude-sonnet-5-5' && api.declinedModel !== 'claude-sonnet-5-6'
           ? { model: 'claude-sonnet-5-6', name: 'Sonnet 5.6', current_name: 'Sonnet 5.5' }

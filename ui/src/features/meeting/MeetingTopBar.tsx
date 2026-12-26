@@ -64,8 +64,9 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const unchecked = !engine && whereUnchecked(engines)
   const notice = engine ? cloudNotice(engine) : null
   // Short in the bar; the whole sentence is its title.
+  // A recording is not summarized by itself with an engine that nobody has chosen yet.
   const cloud =
-    engine && notice
+    engine && notice && !(engine.needs_choice && meeting.recorded)
       ? {
           text: whereText(engine),
           title: meeting.recorded

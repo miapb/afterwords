@@ -125,6 +125,11 @@ function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
   return (
     <div className={styles.batch}>
       <h3 className={styles.subTitle}>Export several meetings</h3>
+      {choice.target === 'file' && (
+        <p className={styles.hint}>
+          Each file holds the summary. Notes, yours and from others, are only used for a meeting that has no summary.
+        </p>
+      )}
       <div className={styles.batchFields}>
         <SelectField
           label="Tag"

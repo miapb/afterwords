@@ -1,0 +1,156 @@
+"""With many meetings: what the lists ask of the database, and the update that made them quick."""
+
+import re
+import shutil
+import sqlite3
+
+import pytest
+
+from meetingnotes import decisions, standups, store
+from meetingnotes.db.connection import connect, migrate
+from meetingnotes.models import Segment
+from test_backup import contents, old_database, version_of
+
+LINES = [
+    Segment(0, 2000, "Shall we start?", "mic", "me"),
+    Segment(2000, 4000, "Yes, the price list first.", "system", "Speaker 1"),
+]
+SUMMARY = """## Decisions
+- Speaker 1 owns the price list.
+- Speaker 1 orders the paper.
+
+## Action items
+- Send the price list - Speaker 1 - Friday
+"""
+
+
+def meetings_with_everything(conn, count=3):
+    series = decisions.create_series(conn, "Weekly")
+    conn.execute("UPDATE series SET kind = 'standup' WHERE id = ?", (series.id,))
+    for _ in range(count):
+        meeting = store.create_meeting(conn, title="Weekly", space="work", engine="ollama")
+        store.replace_segments(conn, meeting.id, LINES)
+        decisions.set_meeting_series(conn, meeting.id, series.id)
+        store.add_summary(
+            conn, meeting.id, engine="ollama", model="m", template_id=None, body_markdown=SUMMARY
+        )
+        decisions.record(conn, meeting.id, kind="agreed", body="Speaker 1 owns the price list")
+        standups.log(conn, meeting.id, [standups.Update("Speaker 1", "next", "The price list")])
+    return series, meeting
+
+
+LISTS = {
+    "action items": lambda conn, series, meeting: store.list_action_items(conn),
+    "decision log": lambda conn, series, meeting: decisions.series_decisions(conn, series.id),
+    "decisions to go through": lambda conn, series, meeting: decisions.pending(conn),
+    "standup log": lambda conn, series, meeting: standups.standup_log(conn)[0].entries,
+}
+
+
+@pytest.mark.parametrize("name", LISTS)
+def test_a_list_does_not_read_the_lines_of_all_meetings(conn, name):
+    series, meeting = meetings_with_everything(conn)
+    asked: set[str] = set()
+    conn.set_trace_callback(asked.add)
+    assert len(LISTS[name](conn, series, meeting)) == 3
+    conn.set_trace_callback(None)
+
+    about_lines = [sql for sql in asked if re.search(r"\bsegments\b", sql)]
+    assert about_lines
+    for sql in about_lines:
+        plan = [row["detail"] for row in conn.execute(f"EXPLAIN QUERY PLAN {sql}")]
+        # "s" is what these questions call segments.
+        assert not [step for step in plan if re.match(r"SCAN (s|segments)\b", step)], (sql, plan)
+
+
+def filled(path):
+    """An old database gets a meeting with two people and what they said."""
+    raw = sqlite3.connect(path)
+    raw.execute("INSERT INTO speakers (id, meeting_id, label, is_me) VALUES (1, 1, 'me', 1), (2, 1, 'S1', 0)")
+    raw.execute(
+        "INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track)"
+        " VALUES (1, 1, 0, 2000, 'Shall we start?', 'mic'), (1, 2, 2000, 4000, 'Yes.', 'system'),"
+        " (1, NULL, 4000, 5000, 'Someone else.', 'system')"
+    )
+    raw.commit()
+    raw.close()
+    return path
+
+
+def without_the_index(path):
+    return [line for line in contents(path) if "segments_by_speaker" not in line]
+
+
+# 30 is the database of AfterWords 0.3.1, 35 that of the last trial of 0.4.0.
+@pytest.mark.parametrize("version", [30, 35])
+def test_an_update_keeps_the_people_and_their_lines(tmp_path, monkeypatch, version):
+    path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, version))
+    conn = connect(path)
+    assert [(s.text, s.speaker) for s in store.get_segments(conn, 1)] == [
+        ("Shall we start?", "me"), ("Yes.", "S1"), ("Someone else.", None)
+    ]
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    # A deleted meeting still takes its people and lines along.
+    store.delete_meeting(conn, 1)
+    assert conn.execute("SELECT COUNT(*) FROM segments").fetchone()[0] == 0
+    conn.close()
+
+
+def test_the_update_changes_nothing_but_the_index(tmp_path, monkeypatch):
+    path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, 35))
+    before = contents(path)
+    connect(path).close()
+    assert version_of(path) == 36
+    assert without_the_index(path) == before != contents(path)
+
+
+def test_an_update_on_a_full_disk_leaves_the_old_database_and_works_later(tmp_path, monkeypatch):
+    path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, 35))
+    before = contents(path)
+    conn = sqlite3.connect(path, isolation_level=None)
+    pages = conn.execute("PRAGMA page_count").fetchone()[0]
+    # No room for the index: SQLite then gives the same error as for a full disk.
+    conn.execute(f"PRAGMA max_page_count = {pages}")
+    with pytest.raises(sqlite3.OperationalError, match="full"):
+        migrate(conn, copy_first=False)
+    conn.close()
+    assert version_of(path) == 35 and contents(path) == before
+
+    connect(path).close()
+    assert version_of(path) == 36 and without_the_index(path) == before
+
+
+def test_an_update_stopped_before_it_is_stored_starts_again(tmp_path, monkeypatch):
+    path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, 35))
+    before = contents(path)
+    conn = sqlite3.connect(path, isolation_level=None)
+    conn.execute("PRAGMA journal_mode = WAL")
+    # A small cache makes SQLite write to the log before the end, as with a large index.
+    conn.execute("PRAGMA cache_size = 1")
+
+    class Stopped(BaseException):
+        pass
+
+    class StopsAtCommit:
+        def execute(self, sql, *args):
+            if sql == "COMMIT":
+                raise Stopped
+            return conn.execute(sql, *args)
+
+        in_transaction = property(lambda self: conn.in_transaction)
+
+    with pytest.raises(Stopped):
+        migrate(StopsAtCommit(), copy_first=False)
+    # What is on the disk now is what a killed app leaves: nobody has rolled back.
+    assert conn.in_transaction
+    killed = tmp_path / "killed"
+    killed.mkdir()
+    # Not the -shm file: Windows has it locked, and SQLite makes it again.
+    for name in ("meetingnotes.db", "meetingnotes.db-wal"):
+        shutil.copy(tmp_path / name, killed)
+    conn.close()
+    path = killed / "meetingnotes.db"
+    assert version_of(path) == 35 and contents(path) == before
+
+    connect(path).close()
+    assert version_of(path) == 36 and without_the_index(path) == before
