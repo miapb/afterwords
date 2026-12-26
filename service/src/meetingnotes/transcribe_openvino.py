@@ -15,6 +15,7 @@ from unicodedata import normalize
 import numpy as np
 
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
+from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_bass import with_bass
@@ -76,6 +77,10 @@ HOTWORD_TOKENS = 150
 WORD_TIME_REFUSALS = 3
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
+# The same line so many times in a row is hardly ever what somebody said.
+STUCK_LINES = 4
+# When somebody did say it so often, the model can answer with a few other words the second time.
+NEW_WORDS = 5
 # An ordinary word that joins the word list to see whether listed words were really said.
 EXTRA_WORD = "umbrella"
 # How far the times of a line can be off: the model often rounds them to whole seconds and more.
@@ -404,6 +409,7 @@ class OpenVinoTranscriber:
                 lines = self._lines(audio, window, without_words(kwargs), at_position)
             elif "hotwords" in kwargs:
                 lines = self._without_invented(lines, audio, window, kwargs, at_position)
+            lines = self._without_repeats(lines, audio, window, kwargs, at_position)
             yield from without_afterword(lines, window, len(audio) / SAMPLE_RATE)
 
     def _lines(
@@ -464,6 +470,49 @@ class OpenVinoTranscriber:
                 if not is_said_again(all_words(run), again, turned, *around):
                     self._warn_once("listed", "openvino wrote listed words that nobody said, written again")
                     run = self._lines(audio, (start, end), without_words(kwargs), at_position)
+            kept += run
+        return kept
+
+    def _without_repeats(
+        self,
+        lines: list[RawSegment],
+        audio: np.ndarray,
+        window: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """The lines, with the talk itself instead of one line over and over.
+
+        The model can get stuck on a line and write it again and again while other things are said. That part
+        is heard once more, from the first repeat to the next other line. When that gives hardly anything
+        else, somebody said it so often, or the model can do no better, and the lines stay."""
+        runs = [list(run) for _, run in groupby(lines, lambda line: words_in(line.text))]
+        kept: list[RawSegment] = []
+        checks = 0
+        for at, run in enumerate(runs):
+            after = runs[at + 1][0] if at + 1 < len(runs) else None
+            end = after.start if after else window[1]
+            # What stands in the last moment of a window after such lines is made up too.
+            to_the_end = window[1] - end < SHORTEST_STRETCH_S
+            if to_the_end:
+                end = window[1]
+            if (
+                len(run) >= STUCK_LINES
+                and words_in(run[0].text)
+                and end - run[1].start >= SHORTEST_STRETCH_S
+                and checks < MAX_CHECKS
+            ):
+                checks += 1
+                again = self._lines(audio, (run[1].start, end), without_words(kwargs), at_position)
+                # The next line can begin before its time, and is not lost.
+                known = run[0].text if to_the_end or not after else f"{run[0].text} {after.text}"
+                if says_more(again, known):
+                    self._warn_once("stuck", "openvino wrote one line over and over, that part written again")
+                    # Two lines that begin together are of the same sound.
+                    kept += (run[:1] if run[0].start < run[1].start else []) + again
+                    if to_the_end:
+                        break
+                    continue
             kept += run
         return kept
 
@@ -736,6 +785,16 @@ def token_count(tokenizer: Any, text: str) -> int:
 def is_repetitive(text: str) -> bool:
     data = text.encode("utf-8")
     return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
+
+
+def says_more(lines: list[RawSegment], known: str) -> bool:
+    """Whether the lines have NEW_WORDS words or more that the known text lacks, and nothing over and over:
+    no line, and no few words within a line. Credits that the model makes up are left out of the transcript
+    later."""
+    texts = [words_in(line.text) for line in lines if not is_invented_credit(line.text)]
+    over_and_over = any(said and len(list(run)) >= STUCK_LINES for said, run in groupby(texts))
+    new = {word for said in texts for word in said} - set(words_in(known))
+    return len(new) >= NEW_WORDS and not over_and_over and not any(is_repetitive(line.text) for line in lines)
 
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:
