@@ -305,7 +305,10 @@ def test_without_a_known_language_the_request_says_nothing_about_it():
 
 def test_the_first_person_is_not_for_the_owner_who_is_read_as_me():
     assert "in the first person" in FIRST_PERSON
-    assert FIRST_PERSON.endswith('As the owner of an action item, write "me".')
+    # The app reads "me" as the person. A small model took a bare 'write "me"' as the owner of every task.
+    assert 'As the owner of an action item, write "me" only when this person took it on.' in FIRST_PERSON
+    # It also copied an example with a subject into the summary.
+    assert "moving the date" not in FIRST_PERSON
 
 
 @pytest.mark.parametrize("language", [None, "no"])
