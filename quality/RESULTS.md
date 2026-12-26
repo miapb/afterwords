@@ -27,6 +27,8 @@ model ran on a processor. "Found" is the share of the speech that reaches the sp
 - **It is the same for more languages.** 25 read sentences each in Norwegian, Swedish, Danish, Icelandic, Finnish,
   English, German, Dutch and French, with only 300 to 3,400 Hz: 86 to 100 % found before, 100 % now. The worst
   recording of each language was at 0 to 100 % before, and at 94 % or more now.
+- **It is the same while recording.** Three of these calls with live text, wrong words of the other person before the
+  stop: Norwegian 83 % before and 51 % now, German 88 and 50 %, Danish 78 and 59 %. The own words: 45 and 46 %.
 - **With good sound there are as many wrong words as before.** Headsets: 24 % of the own words and 27 % of the other
   person's. Over a loudspeaker: 27 % and 26 %. Single calls go up or down by at most 4 words. In five minutes each of
   three real meetings, a speech in parliament and read sentences the same stretches are found, but for 0.2 seconds.
