@@ -20,7 +20,7 @@ def test_get_settings_shows_only_the_editable_ones(deps):
         body = client.get("/settings").json()
     assert body["default_engine"] == "claude_api" and body["default_space"] == "personal"
     assert "ollama_num_ctx" not in body
-    assert body["label_speakers_default"] is False and body["speaker_labels_max_minutes"] == 180
+    assert body["label_speakers_default"] is True and body["speaker_labels_max_minutes"] == 180
 
 
 def test_patch_settings_saves_and_applies_at_once(deps):
