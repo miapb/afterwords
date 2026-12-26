@@ -240,7 +240,8 @@ def converted(path, samples, rate, block=None):
 
 def loudness_db(samples, tone):
     middle = samples[1000:-1000]
-    return 20 * np.log10(np.sqrt(np.mean(middle**2)) / np.sqrt(np.mean(tone**2)))
+    # Nothing at all would be minus infinity.
+    return 20 * np.log10(max(np.sqrt(np.mean(middle**2)), 1e-9) / np.sqrt(np.mean(tone**2)))
 
 
 @pytest.mark.parametrize("rate", [22_050, 24_000, 44_100, 48_000, 96_000])
