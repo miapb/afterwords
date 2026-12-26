@@ -233,7 +233,8 @@ def own_voice(
     """Which voice on the microphone is the person who recorded.
 
     When the microphone was told apart before, the one with most of the lines that were theirs, so a
-    correction made by hand stays. Otherwise the loudest: the microphone is on their PC.
+    correction made by hand stays: none when no line was theirs. Otherwise the loudest: the microphone is
+    on their PC.
     """
     voices = sorted({label for label in found if label is not None})
     if not voices:
@@ -243,6 +244,5 @@ def own_voice(
         for old, new, weight in zip(previous, found, weights, strict=True):
             if old == ME_LABEL and new is not None:
                 mine[new] += max(weight, 1)
-        if mine:
-            return max(voices, key=lambda label: mine[label])
+        return max(voices, key=lambda label: mine[label]) if mine else None
     return max(voices, key=lambda label: loudness.get(label, 0.0))

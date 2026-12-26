@@ -86,7 +86,7 @@ function Person({ meetingId, speaker, othersOnMic }: { meetingId: number; speake
             className={cx(styles.notOwn, 'press')}
             disabled={notOwn.isPending}
             onClick={() => notOwn.mutate()}
-            title="Someone else was taken for you: these lines go to a new speaker"
+            title="Someone else was taken for you: these lines go to a new speaker. Redo the summary to correct it too."
           >
             Not me
           </button>

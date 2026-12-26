@@ -750,6 +750,20 @@ def test_someone_else_taken_for_the_user_gets_the_lines_and_the_user_stays(conn,
     assert mic_speakers(conn, meeting) == ["Kari", "Speaker 2", "Kari"]
 
 
+def test_labelling_again_does_not_take_the_same_one_for_the_user(conn, tmp_path):
+    """Also with a line of the call on the microphone, which is "me" without being a voice in the room."""
+    call = [Segment(2400, 4600, "yes, let us", "system")]
+    three = [*ROOM_TURNS[:2], SpeakerTurn(4900, 7100, "SPEAKER_02")]
+    diarizer = TrackDiarizer(mic=three, system=[SpeakerTurn(2400, 4600, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call, levels=(0.3, 0.1, 0.2))
+    assert mic_speakers(conn, meeting) == ["me", "me", "Speaker 2"]
+    store.clear_own_speaker(conn, meeting.id)
+    store.rename_speaker(conn, meeting.id, "Speaker 3", "Ola")
+    for _ in range(2):
+        relabel(conn, meeting, diarizer)
+        assert mic_speakers(conn, meeting) == ["Ola", "me", "Speaker 2"]
+
+
 def test_someone_else_taken_for_the_user_takes_an_added_voice_along(conn, tmp_path):
     lines = [
         Segment(0, 900, "one", "mic", "me"),
@@ -764,6 +778,19 @@ def test_someone_else_taken_for_the_user_takes_an_added_voice_along(conn, tmp_pa
     assert mic_speakers(conn, meeting) == ["Speaker 3", "Speaker 3", "me"]
     names = store.speaker_names(conn, meeting.id)
     assert (names.person("Speaker 1"), names.person("Speaker 2")) == ("Speaker 3", "me")
+
+
+def test_an_added_voice_does_not_replace_the_name_typed_in_its_own_meeting(conn, tmp_path):
+    meeting, _ = heard_as_two(conn, tmp_path)
+    later = store.create_meeting(
+        conn, title="Later", space="work", engine="ollama", started_at="2099-01-01T09:00:00+00:00"
+    )
+    store.replace_segments(conn, later.id, [Segment(0, 900, "hello", "mic", "me")])
+    store.rename_speaker(conn, later.id, "me", "Kari")
+    store.rename_speaker(conn, meeting.id, "me", "Kari B")
+    store.rename_speaker(conn, meeting.id, "Speaker 2", "Kari")
+    store.set_own_speaker(conn, meeting.id, "Speaker 2")
+    assert mic_speakers(conn, meeting) == ["Kari B"] * 3
 
 
 @pytest.mark.parametrize("name, shown", [("Nora", "me"), ("Kari", "Kari")])

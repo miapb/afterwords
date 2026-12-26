@@ -293,8 +293,8 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
   eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
   number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
   wrong, open **Participants** and choose **Not me** beside your name first, then **This is me** beside
-  your own voice. If you were heard as two people, **This is me** alone makes them one. Labelling again can
-  tell voices you made one apart again.
+  your own voice, and redo the summary to correct it too. If you were heard as two people, **This is me**
+  alone makes them one. Labelling again can tell voices you made one apart again.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.
