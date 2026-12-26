@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
 import { resetClient } from '../api/client'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
@@ -33,7 +34,7 @@ function renderApp(scenario: Scenario = 'default', hash = '#/') {
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 /** Media queries as a window of this width would answer them; jsdom answers none. */
@@ -257,6 +258,29 @@ describe('the app against the mock service', () => {
     await within(recorder).findByRole('button', { name: 'Resume recording' })
     expect(within(recorder).getByRole('status')).toHaveTextContent('Recording paused')
     expect(db.recording?.state).toBe('paused')
+  })
+
+  it('keeps the focus on Pause while the service is slow, and takes one press at a time', async () => {
+    const { db, server, user } = renderApp('recording')
+    let presses = 0
+    const slow = Promise.withResolvers<undefined>()
+    // Without an answer of its own, the mock service answers once this lets it.
+    server.use(http.post('*/recording/pause', async () => {
+      presses += 1
+      await slow.promise
+    }))
+    const button = await screen.findByRole('button', { name: 'Pause recording' })
+    button.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    // A disabled button would lose the focus in a browser.
+    expect(button).toBeEnabled()
+    await user.keyboard('{Enter}')
+    slow.resolve(undefined)
+    expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
+    expect(presses).toBe(1)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(db.recording?.state).toBe('recording'))
   })
 
   it('announces when a recording starts and stops', async () => {

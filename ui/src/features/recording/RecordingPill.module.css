@@ -213,8 +213,8 @@
   font-weight: 600;
 }
 
-.round:disabled,
-.stop:disabled {
+.round:is(:disabled, [aria-disabled='true']),
+.stop:is(:disabled, [aria-disabled='true']) {
   opacity: 0.7;
 }
 
