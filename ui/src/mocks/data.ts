@@ -188,7 +188,8 @@ export interface MockDb {
   devices: AudioDevices
   recording: {
     meetingId: number
-    state: 'recording' | 'paused'
+    /** `stopped` with a saveProblem: Stop was pressed on a full disk. */
+    state: 'recording' | 'paused' | 'stopped'
     startedAt: number
     pausedMs: number
     pausedAt: number | null

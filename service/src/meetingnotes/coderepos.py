@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from meetingnotes import exporter, store
 from meetingnotes.config import Settings, is_local_folder
 from meetingnotes.core import code_index, code_match
+from meetingnotes.db.connection import rollback
 from meetingnotes.models import Repo, StoredCodeMatch
 from meetingnotes.paths import is_link, within
 
@@ -559,7 +560,7 @@ def _write(
         store.repo_heartbeat(conn, repo_id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 

@@ -64,6 +64,7 @@ from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
@@ -546,6 +547,7 @@ def _choice(choice: compare_text.Choice) -> m.DisagreementChoice:
 
 
 DAMAGED_MESSAGE = "The database is damaged. Restore a backup in Settings > Backup."
+DISK_FULL_MESSAGE = "This could not be saved because the disk is full. Free up some space."
 
 
 def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastAPI:
@@ -700,25 +702,38 @@ def create_app(
         except Exception as exc:
             log.warning("retention run failed: %s", type(exc).__name__)
 
-    async def _stop_when_the_call_ends() -> None:
+    def finish_recording(session: RecordingSession) -> models.Meeting:
+        meeting, _ = session.stop()
+        if state.session is session:
+            state.session = None
+        return meeting
+
+    async def _end_recordings() -> None:
         # On the loop, as the handlers are: stop() writes through the shared connection.
+        silent: tuple[int, int] | None = None
         while True:
             await asyncio.sleep(CALL_END_POLL_S)
             session, limit_s = state.session, deps.settings.stop_after_silence_min * 60
-            if session is None or limit_s <= 0:
+            if session is None:
+                silent = None
                 continue
-            quiet_s = session.call_quiet_s()
-            if quiet_s is None or quiet_s < limit_s:
-                continue
+            # A stop that could not be written, as on a full disk, is tried again until it is.
+            again = session.stop_failed
+            if not again:
+                quiet_s = session.call_quiet_s()
+                if limit_s <= 0 or quiet_s is None or quiet_s < limit_s:
+                    continue
+                silent = (session.meeting_id, limit_s // 60)
+                log.info("meeting %d stops: no computer audio for %d s", session.meeting_id, quiet_s)
             try:
-                meeting, _ = session.stop()
+                meeting = finish_recording(session)
             except Exception as exc:
-                log.error("recording not stopped after the call ended: %s", type(exc).__name__)
+                if not again:
+                    log.error("recording not stopped after the call ended: %s", type(exc).__name__)
                 continue
-            if state.session is session:
-                state.session = None
-            state.silence_stop = (meeting.id, limit_s // 60)
-            log.info("meeting %d stopped: no computer audio for %d s", meeting.id, quiet_s)
+            if silent is not None and silent[0] == meeting.id:
+                state.silence_stop = silent
+            silent = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -756,7 +771,7 @@ def create_app(
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
         state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
-        call_end = asyncio.create_task(_stop_when_the_call_ends())
+        call_end = asyncio.create_task(_end_recordings())
         try:
             yield
         finally:
@@ -796,6 +811,9 @@ def create_app(
 
     @app.exception_handler(sqlite3.DatabaseError)
     async def database_error(request: Any, exc: sqlite3.DatabaseError) -> JSONResponse:
+        if safety.is_disk_full(exc):
+            log.warning("a change was not saved: the disk is full")
+            return JSONResponse({"detail": DISK_FULL_MESSAGE}, status_code=507)
         if not safety.is_damage(exc):
             raise exc
         if not state.damaged:
@@ -1096,7 +1114,7 @@ def create_app(
                 jobqueue.refresh_destination(db, meeting_id, deps.settings)
             db.execute("COMMIT")
         except BaseException:
-            db.execute("ROLLBACK")
+            rollback(db)
             raise
         names = sorted([*changes, *room]) + (["label_speakers"] if label_speakers is not None else [])
         log.info("meeting %d updated: %s", meeting_id, ", ".join(names))
@@ -1492,7 +1510,7 @@ def create_app(
             store.set_choices(db, comparison_id, accepted)
             db.execute("COMMIT")
         except BaseException:
-            db.execute("ROLLBACK")
+            rollback(db)
             raise
         log.info("meeting %d comparison %d: %d accepted", meeting_id, comparison_id, len(accepted))
         return _comparison(db, found)
@@ -2633,6 +2651,8 @@ def create_app(
                 updated.save(deps.data_dir)
             except (OSError, ValueError) as exc:
                 log.error("settings not saved: %s", type(exc).__name__)
+                if safety.is_disk_full(exc):
+                    raise HTTPException(507, DISK_FULL_MESSAGE) from None
                 raise HTTPException(503, "the settings file could not be read or saved") from None
             # In place: the recorder's source factory and engine_for hold this object. The worker
             # process reads the saved file before its next job.
@@ -3645,6 +3665,17 @@ def create_app(
     })
     async def start(body: m.StartRecording | None = None) -> m.RecordingStatus:
         """Title, space and engine are optional; the defaults come from the settings."""
+        if state.session is not None and state.session.stop_failed:
+            try:
+                finish_recording(state.session)
+            except Exception as exc:
+                if safety.is_disk_full(exc):
+                    raise
+                log.warning("the stopped recording is still not saved: %s", type(exc).__name__)
+                raise HTTPException(
+                    409,
+                    "The last recording could not be saved yet. The app keeps trying. Try again in a moment.",
+                ) from None
         if state.session is not None:
             raise HTTPException(409, f"meeting {state.session.meeting_id} is already recording")
         if restores.active:
@@ -3668,6 +3699,10 @@ def create_app(
             raise HTTPException(503, str(exc)) from None
         except RecordingBusyError as exc:
             raise HTTPException(409, str(exc)) from None
+        except OSError as exc:
+            if safety.is_disk_full(exc):
+                raise HTTPException(507, DISK_FULL_MESSAGE) from None
+            raise
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
         return recording_status()
