@@ -7,6 +7,17 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.3.96] - 2026-12-26
+
+### Changed
+
+- **This is me** beside a participant now adds that voice to yours, for when you were heard as two people. If someone else in the room was taken for you, choose **Not me** beside your name first.
+
+### Fixed
+
+- The meeting page shows the name of every language, such as "Swedish" and not "sv", also for meetings you already have.
+- A Norwegian meeting with poor sound is less often written as Swedish or Icelandic. The app listens for the language again while you record and once more when the recording ends, and writes the text again when its first guess was wrong. When it is hard to tell, it goes by the languages of your last meetings.
+
 ## [0.3.95] - 2026-12-26
 
 ### Fixed
@@ -325,7 +336,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.95...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.96...HEAD
+[0.3.96]: https://github.com/miapb/afterwords/compare/v0.3.95...v0.3.96
 [0.3.95]: https://github.com/miapb/afterwords/compare/v0.3.94...v0.3.95
 [0.3.94]: https://github.com/miapb/afterwords/compare/v0.3.93...v0.3.94
 [0.3.93]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.93

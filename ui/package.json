@@ -1,7 +1,7 @@
 {
   "name": "meetingnotes-ui",
   "private": true,
-  "version": "0.3.95",
+  "version": "0.3.96",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
