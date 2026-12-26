@@ -69,7 +69,8 @@ a model that suits. **Another service** takes the address of any service that an
 
 The first screen can also download the speech model (about 830 MB), so your first meeting does not have
 to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
-**Label speakers**.
+**Label speakers**. On a slow connection the summary comes without the names, and you can choose
+**Add speaker labels** on the meeting later.
 
 ## Record a meeting
 
