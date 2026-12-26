@@ -180,8 +180,7 @@ class LiveTranscript:
         self._failures = 0
         self._least_lag = None
         self._heard_s = 0.0
-        # A worker that came back during the recording leaves it as it is: this PC may be a slow one.
-        self._language_s, self._language_from = math.inf if meeting.language else 0.0, 0.0
+        self._language_s = self._language_from = 0.0
         self._levels = {}
         self._delay = None
         self._pace = NewestPace()

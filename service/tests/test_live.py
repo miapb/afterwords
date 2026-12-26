@@ -13,6 +13,7 @@ from meetingnotes.live import (
     LOOK_S,
     NEWEST_EVERY_S,
     PAUSE_S,
+    SLOW_PASS_S,
     LiveTranscript,
     NewestPace,
     read_track,
@@ -34,6 +35,7 @@ class FakeLive(FakeTranscriber):
         self.wanted_speech = []
         # What the language was asked for: the seconds of the longest piece, known and current.
         self.asked = []
+        self.slow_pass_s = []
         self.starts = {}
         self.fail = False
         self.passes = 0
@@ -47,6 +49,7 @@ class FakeLive(FakeTranscriber):
         self.wanted_speech.append(speech_s)
         heard = max((len(a) / TARGET_RATE for a, _ in tracks if a.any()), default=0)
         self.asked.append((heard, list(known), current))
+        self.slow_pass_s.append(slow_pass_s)
         self.on_language()
         return self.language if heard and heard >= speech_s else None
 
@@ -742,6 +745,8 @@ def test_a_language_found_wrong_from_the_first_words_is_put_right_while_recordin
     transcriber.pieces.clear()
     follow(live, clock, recording, 30)
     assert transcriber.asked[len(heard) :] == [(2 * listened, [], "sv")]
+    # Time is short while recording.
+    assert set(transcriber.slow_pass_s) == {SLOW_PASS_S}
     assert store.get_meeting(conn, recording.meeting.id).language == "no"
     assert max(seconds for _, seconds, language in transcriber.pieces if language == "no") >= 2 * listened
     starts = [start for start, _ in recording.lines]
@@ -777,19 +782,6 @@ def test_a_silent_start_does_not_count_as_heard(conn, recording):
     # Twice as much as at first, and once more later: only what was listened to counts.
     assert again == [2 * first, 60.0]
 
-def test_a_worker_that_came_back_leaves_the_language_for_the_end(conn, recording):
-    recording.add(25)
-    first = LiveTranscript(make_ctx(conn, FakeLive(language="sv")))
-    while first.step():
-        pass
-    transcriber = FakeLive()
-    second = LiveTranscript(make_ctx(conn, transcriber))
-    recording.add(60)
-    while second.step():
-        pass
-    assert transcriber.asked == [] and store.get_meeting(conn, recording.meeting.id).language == "sv"
-
-
 def test_a_slow_pc_does_not_hear_the_language_again_while_recording(conn, recording):
     clock = FakeClock()
     transcriber = FakeLive(language="sv")
@@ -820,7 +812,7 @@ def test_the_finished_transcript_is_in_the_language_of_the_whole_recording(conn,
     transcriber.language = "no"
     pipeline.transcribe(ctx, recording.meeting.id, lambda p: None)
     # Three pieces of both tracks, not all of it.
-    assert transcriber.asked[-1] == (60.0, [], "sv")
+    assert transcriber.asked[-1] == (60.0, [], "sv") and transcriber.slow_pass_s[-1] is None
     assert store.get_meeting(conn, recording.meeting.id).language == "no"
     # All of it again, also what was written while recording.
     assert transcriber.starts == {"mic": 0.0, "system": 0.0}
