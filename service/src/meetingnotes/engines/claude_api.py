@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from meetingnotes.core.prices import CLAUDE_PRICES, CallUsage, Tokens, cost
-from meetingnotes.engines import AnswerCutOff, EngineError, report_usage
+from meetingnotes.engines import AnswerCutOff, EngineError, KeyRefused, report_usage
 from meetingnotes.engines.catalog import ModelChoice, ModelOffer
 
 log = logging.getLogger(__name__)
@@ -177,7 +177,7 @@ def _error(sdk: Any, exc: Exception, model: str) -> EngineError:
     status = getattr(exc, "status_code", None)
     log.warning("claude api call failed: %s%s", type(exc).__name__, f" (HTTP {status})" if status else "")
     if isinstance(exc, sdk.AuthenticationError):
-        return EngineError("Claude: the key was refused (HTTP 401). Check the API key in settings.")
+        return KeyRefused("Claude: the key was refused (HTTP 401). Check the API key in settings.")
     if isinstance(exc, sdk.PermissionDeniedError):
         return EngineError("Claude: the key was refused for this request (HTTP 403).")
     if isinstance(exc, sdk.PaymentRequiredError):

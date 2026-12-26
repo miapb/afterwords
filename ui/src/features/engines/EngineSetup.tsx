@@ -201,6 +201,8 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     try {
       const list = await queryClient.query({ ...engineModels(saved), staleTime: 0 })
       if (list.reason) {
+        // The service may have refused the key, and the engine is not ready then.
+        void queryClient.invalidateQueries({ queryKey: keys.engines })
         announce(`Key saved, but the check failed: ${list.reason}`, true)
         return
       }

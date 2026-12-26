@@ -1117,11 +1117,14 @@ export interface MockEngines {
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
   /** Why the model list fails, per engine; without it the list follows the service. */
   noModels: Partial<Record<EngineName, string>>
+  /** The engines whose stored key a check found refused. */
+  keyRefused: Partial<Record<EngineName, boolean>>
   /** How long a mock test takes to answer. */
   testDelayMs: number
 }
 
 const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
+const KEY_REFUSED = 'The key was refused. Save the key again, or press Test if this one should work.'
 
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {
@@ -1139,6 +1142,7 @@ export function createEngines(scenario: Scenario): MockEngines {
     },
     tests: {},
     noModels: {},
+    keyRefused: {},
     testDelayMs: 600,
   }
   if (scenario === 'localgeneral') {
@@ -1249,7 +1253,7 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
           ? { model: 'claude-sonnet-5-6', name: 'Sonnet 5.6', current_name: 'Sonnet 5.5' }
           : null,
     },
-    api.keySet || api.keyFromEnv ? null : 'No Claude API key is set.',
+    !api.keySet && !api.keyFromEnv ? 'No Claude API key is set.' : engines.keyRefused.claude_api ? KEY_REFUSED : null,
     KEY_CHECKED_LATER,
   )
 
@@ -1282,9 +1286,11 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
         ? `No API key is set for ${host}.`
         : local && !o.serverUp
           ? `No server answers at ${o.baseUrl}. Start it and try again.`
-          : !o.model
-            ? 'No model is chosen.'
-            : null,
+          : engines.keyRefused.openai
+            ? KEY_REFUSED
+            : !o.model
+              ? 'No model is chosen.'
+              : null,
     local ? null : KEY_CHECKED_LATER,
   )
   return [ollama, claudeApi, openai]

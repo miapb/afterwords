@@ -63,6 +63,7 @@ def save_key(engine: str, settings: Settings, key: str, base_url: str | None = N
                 "The service's address has changed or is not saved. Check it, and save the key again."
             )
     try:
+        secrets.delete_secret(_refused_name(name))
         secrets.set_secret(name, value)
     except Exception as exc:
         raise _store_error(engine, "stored in", exc) from None
@@ -75,6 +76,7 @@ def delete_key(engine: str, settings: Settings) -> None:
     except NoAddressError:
         return
     try:
+        secrets.delete_secret(_refused_name(name))
         secrets.delete_secret(name)
     except Exception as exc:
         raise _store_error(engine, "removed from", exc) from None
@@ -93,6 +95,7 @@ def forget_moved_key(before: Settings, after: Settings) -> None:
     except NoAddressError:
         pass
     try:
+        secrets.delete_secret(_refused_name(old))
         secrets.delete_secret(old)
     except secrets.NoStoreError:
         return
@@ -129,6 +132,44 @@ def key_state(engine: str, settings: Settings) -> tuple[bool, str | None]:
         return False, str(exc)
     except Exception as exc:
         return False, f"The credential store could not be read ({type(exc).__name__})."
+
+
+def _refused_name(name: str) -> str:
+    """Kept beside the key, so that it can't outlive it: that the service refused the key."""
+    return f"{name}:refused"
+
+
+def stored_key(engine: str, settings: Settings) -> str | None:
+    """The key in the credential store; None when there is none, or it can't be read."""
+    if engine not in KEY_ENGINES:
+        return None
+    try:
+        return secrets.get_secret(secret_name(engine, settings))
+    except Exception:
+        return None
+
+
+def note_check(engine: str, settings: Settings, key: str | None, *, works: bool) -> None:
+    """Remember what a check with this stored key found. Never raises: the check has its own answer. A key
+    from the environment is changed outside the app, so nothing is remembered about it."""
+    # Another key can have been saved while the service answered.
+    if key is None or stored_key(engine, settings) != key:
+        return
+    name = _refused_name(secret_name(engine, settings))
+    try:
+        if works:
+            secrets.delete_secret(name)
+        else:
+            secrets.set_secret(name, "yes")
+    except Exception as exc:
+        log.warning("%s key check not remembered: %s", engine, type(exc).__name__)
+
+
+def was_refused(engine: str, settings: Settings) -> bool:
+    try:
+        return secrets.get_secret(_refused_name(secret_name(engine, settings))) is not None
+    except Exception:
+        return False
 
 
 def _store_error(engine: str, what: str, exc: Exception) -> KeyStoreError:

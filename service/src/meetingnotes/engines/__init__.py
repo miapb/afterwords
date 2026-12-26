@@ -7,7 +7,15 @@ from meetingnotes.core.prices import CallUsage
 from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.ports import SummaryEngine
 
-__all__ = ["ENGINE_NAMES", "AnswerCutOff", "EngineConfigError", "EngineError", "get_engine", "report_usage"]
+__all__ = [
+    "ENGINE_NAMES",
+    "AnswerCutOff",
+    "EngineConfigError",
+    "EngineError",
+    "KeyRefused",
+    "get_engine",
+    "report_usage",
+]
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +26,11 @@ class EngineError(RuntimeError):
 
 class EngineConfigError(EngineError, ValueError):
     """A summary engine setting is invalid."""
+
+
+class KeyRefused(EngineError):
+    """The service does not accept the key at all. Not for a service that could not be reached, nor for a
+    key that is good but may not do this one thing."""
 
 
 class AnswerCutOff(EngineError):

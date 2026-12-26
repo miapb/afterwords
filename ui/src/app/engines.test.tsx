@@ -445,6 +445,17 @@ describe('the steps and the models of a service', () => {
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(await screen.findByText(/^Key saved, but the check failed: Claude: the key was refused/)).toBeInTheDocument()
     expect(screen.getAllByText(/the key was refused/)).toHaveLength(1)
+
+    // It is not ready, and stays so until a check works.
+    expect(await screen.findByText(/^The key was refused\. Save the key again/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Ready\./)).toBeNull()
+    expect(screen.queryByText(/listed no models/)).toBeNull()
+    const finish = screen.getByRole('button', { name: 'Finish' })
+    expect(finish).toHaveAttribute('aria-disabled', 'true')
+    db.engines.tests.claude_api = { ok: true, reason: null, elapsedMs: 900 }
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(finish).not.toHaveAttribute('aria-disabled'))
+    expect(screen.getByText(/^Ready\./)).toBeInTheDocument()
   })
 
   it('shows the service clicked at once, while the answer is still on its way', async () => {

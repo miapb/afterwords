@@ -98,7 +98,7 @@ export function ModelField({ status, onSave }: Props) {
   else if (query.isFetching) hint = 'Loading the models…'
   // Before the list is opened, a failure came from the check of a new key, which says it itself.
   else if (failed && asked) hint = `No list of models: ${failed} You can type the model's name instead.`
-  else if (query.data && models.length === 0) hint = status.is_local ? 'No models are downloaded there yet.' : 'The service listed no models. Type the name instead.'
+  else if (query.data && !failed && models.length === 0) hint = status.is_local ? 'No models are downloaded there yet.' : 'The service listed no models. Type the name instead.'
   else if (saved && saved.name !== saved.id) hint = `${saved.name}. ${hint}`
 
   return (
