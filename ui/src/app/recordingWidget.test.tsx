@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
 import { resetClient } from '../api/client'
 import { RecordingWidget } from '../features/recording/RecordingWidget'
 import { createMockServer } from '../mocks/node'
@@ -33,7 +34,7 @@ function renderWidget(scenario: Scenario) {
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 describe('the recording widget', () => {
@@ -48,6 +49,30 @@ describe('the recording widget', () => {
     await user.click(screen.getByRole('button', { name: 'Resume recording' }))
     expect(await screen.findByRole('button', { name: 'Pause recording' })).toBeEnabled()
     expect(db.recording?.state).toBe('recording')
+  })
+
+  it('keeps the focus on the button while the service is slow, and takes one press at a time', async () => {
+    const { db, server, user } = renderWidget('recording')
+    let presses = 0
+    const slow = Promise.withResolvers<undefined>()
+    // Without an answer of its own, the mock service answers once this lets it.
+    server.use(http.post('*/recording/pause', async () => {
+      presses += 1
+      await slow.promise
+    }))
+    await screen.findByLabelText(/^Elapsed/)
+    const button = screen.getByRole('button', { name: 'Pause recording' })
+    button.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    // A disabled button would lose the focus in a browser.
+    expect(button).toBeEnabled()
+    await user.keyboard('{Enter}')
+    slow.resolve(undefined)
+    expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
+    expect(presses).toBe(1)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(db.recording?.state).toBe('recording'))
   })
 
   it('says when the recording is not being saved, and can still stop it', async () => {

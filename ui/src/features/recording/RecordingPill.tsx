@@ -85,6 +85,10 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
   const { pause, resume, stop } = useRecordingControls()
   const paused = recording.state === 'paused'
   const busy = pause.isPending || resume.isPending || stop.isPending
+  // A button that waits keeps the focus, so the next press of the key reaches it: `disabled` would drop it.
+  const press = (action: { mutate: () => void }) => {
+    if (!busy) action.mutate()
+  }
   const error = pause.error ?? resume.error ?? stop.error
   const clock = formatClock(recording.elapsed_ms)
   const levels = useRecordingLevels(!paused, reducedMotion ? LEVELS_REDUCED_MS : LEVELS_MS)
@@ -106,15 +110,15 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
           <Meter source="system" label="PC sound level" reading={levels?.system} />
         </span>
         {paused ? (
-          <button type="button" className={cx(styles.round, 'press')} aria-label="Resume recording" onClick={() => resume.mutate()} disabled={busy}>
+          <button type="button" className={cx(styles.round, 'press')} aria-label="Resume recording" onClick={() => press(resume)} aria-disabled={busy}>
             <Icon name="play" size={14} />
           </button>
         ) : (
-          <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => pause.mutate()} disabled={busy}>
+          <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => press(pause)} aria-disabled={busy}>
             <Icon name="pause" size={14} />
           </button>
         )}
-        <button type="button" className={cx(styles.stop, 'press')} onClick={() => stop.mutate()} disabled={busy}>
+        <button type="button" className={cx(styles.stop, 'press')} onClick={() => press(stop)} aria-disabled={busy}>
           <Icon name="stop" size={12} />
           Stop
         </button>

@@ -17,6 +17,10 @@ export function RecordingWidget() {
   const active = recording?.active === true && recording.state !== 'stopped'
   const paused = active && recording.state === 'paused'
   const busy = pause.isPending || resume.isPending || stop.isPending
+  // A button that waits keeps the focus, so the next press of the key reaches it: `disabled` would drop it.
+  const press = (action: { mutate: () => void }) => {
+    if (!busy) action.mutate()
+  }
   const error = pause.error ?? resume.error ?? stop.error
   const unsaved = active ? saveProblemText(recording.save_problem) : stopProblemText(recording)
   const clock = active ? formatClock(recording.elapsed_ms) : ''
@@ -58,15 +62,15 @@ export function RecordingWidget() {
         )
       )}
       {paused ? (
-        <button type="button" className={cx(pill.round, 'press')} aria-label="Resume recording" title="Resume" onClick={() => resume.mutate()} disabled={busy}>
+        <button type="button" className={cx(pill.round, 'press')} aria-label="Resume recording" title="Resume" onClick={() => press(resume)} aria-disabled={busy}>
           <Icon name="play" size={14} />
         </button>
       ) : (
-        <button type="button" className={cx(pill.round, 'press')} aria-label="Pause recording" title="Pause" onClick={() => pause.mutate()} disabled={busy || !active}>
+        <button type="button" className={cx(pill.round, 'press')} aria-label="Pause recording" title="Pause" onClick={() => press(pause)} aria-disabled={busy} disabled={!active}>
           <Icon name="pause" size={14} />
         </button>
       )}
-      <button type="button" className={cx(pill.stop, 'press')} onClick={() => stop.mutate()} disabled={busy || !active}>
+      <button type="button" className={cx(pill.stop, 'press')} onClick={() => press(stop)} aria-disabled={busy} disabled={!active}>
         <Icon name="stop" size={12} />
         Stop
       </button>
