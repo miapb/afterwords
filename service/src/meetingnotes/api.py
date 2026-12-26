@@ -2651,6 +2651,8 @@ def create_app(
                 updated.save(deps.data_dir)
             except (OSError, ValueError) as exc:
                 log.error("settings not saved: %s", type(exc).__name__)
+                if safety.is_disk_full(exc):
+                    raise HTTPException(507, DISK_FULL_MESSAGE) from None
                 raise HTTPException(503, "the settings file could not be read or saved") from None
             # In place: the recorder's source factory and engine_for hold this object. The worker
             # process reads the saved file before its next job.
@@ -3697,6 +3699,10 @@ def create_app(
             raise HTTPException(503, str(exc)) from None
         except RecordingBusyError as exc:
             raise HTTPException(409, str(exc)) from None
+        except OSError as exc:
+            if safety.is_disk_full(exc):
+                raise HTTPException(507, DISK_FULL_MESSAGE) from None
+            raise
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
         return recording_status()

@@ -1,3 +1,4 @@
+import errno
 import functools
 import http.client
 import io
@@ -10,6 +11,7 @@ import sqlite3
 import struct
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -18,6 +20,7 @@ from fastapi.testclient import TestClient
 from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, ThreadWorker, make_deps, queue_wav_meeting
 from meetingnotes import api, app, store
 from meetingnotes.app import AudioUnavailableError
+from meetingnotes.config import Settings
 from meetingnotes.recorder import room
 
 TOKEN = "test-token-0123456789abcdef"
@@ -513,9 +516,13 @@ def test_a_stop_on_a_full_disk_says_so_and_ends_by_itself_when_there_is_space(
         assert status["active"] is True and status["state"] == "stopped"
         assert status["save_problem"] == "disk_full"
 
+        time.sleep(0.2)
+        freed = datetime.now(UTC)
         full_disk.full = False
         assert wait_until_idle(client)
-        assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["status"] == "queued"
+        meeting = client.get(f"/meetings/{meeting_id}").json()["meeting"]
+        assert meeting["status"] == "queued"
+        assert datetime.fromisoformat(meeting["ended_at"]) < freed - timedelta(seconds=0.1)
         silence = client.get("/events/state").json()["silence_stop"]
         assert silence == (None if by == "hand" else {"meeting_id": meeting_id, "minutes": 5})
 
@@ -532,6 +539,19 @@ def test_a_new_recording_first_ends_the_one_that_a_full_disk_held_up(deps, full_
         assert started.status_code == 200 and started.json()["meeting_id"] != first
         assert client.get(f"/meetings/{first}").json()["meeting"]["status"] == "queued"
         client.post("/recording/stop")
+
+
+def test_settings_and_a_recording_that_do_not_fit_on_the_disk_say_so(deps, monkeypatch):
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with client_for(deps) as client:
+        monkeypatch.setattr(Settings, "save", full)
+        monkeypatch.setattr(api, "RecordingSession", full)
+        for response in (
+            client.patch("/settings", json={"stop_after_silence_min": 5}), client.post("/recording/start"),
+        ):
+            assert response.status_code == 507 and "disk is full" in response.json()["detail"]
 
 
 def test_a_note_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypatch):
