@@ -708,7 +708,10 @@ the name). All words that action items and decisions are recognised by are in
 `core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
 language is. Each bullet, numbered line or table row with a task column is one item; a line such as
 `None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
-out.
+out. A whole sentence such as `No action items were assigned during the meeting` means it too, but
+only with the words that `NONE_SENTENCES` has for it, in their order. Anything more makes it an
+item, as in `No release without a test` and `No new tasks`, and so does a single one (`No decision
+yet`). Decisions go by the same. Beside other items, such a sentence keeps the section shown.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
@@ -745,17 +748,22 @@ text such as `next month`, gets no date.
 When a summary is redone, its items are matched to the stored ones (`core/same_items.py`): first
 those from the very same line under the same label, and then those with the same task text (case,
 marks of punctuation and spacing aside). Among several of these the ones that have the most in
-common go together: the owner or the label, which count most, the deadline, the rest of the line,
-and the place among them when there are as many as before. "Kari" and "Kari Berg" can be the same,
-and an owner that the app is not sure of counts too; what neither of them says does not. When
-several are as likely, their order decides if there are as many items as tasks. Otherwise an item
-that is done or edited is matched to none of them, since a tick on the wrong task is worse than one
-too few. One that is no longer in the summary comes back when its task does, but among others with
-that task only if the owner or the label is the same too. A matched item keeps its tick and takes
-the new task, owner and deadline. An item that is gone is removed when it was open and kept with
-`in_summary: false` when it was done. Items added by hand, and items whose task, owner or deadline
-was edited, are never changed or removed by a redo; an edited one still matches its old task, so it
-is not added twice. Moving a meeting to another start time reads the relative deadlines again.
+common go together: the owner or the label, which count most, the day, the rest of the line, and the
+place among them when there are as many as before. "Kari" and "Kari Berg" can be the same, and an
+owner that the app is not sure of counts too; what neither of them says does not. When several are
+as likely, their order decides if there are as many items as tasks. Otherwise an item that is done
+or edited is matched to none of them, since a tick on the wrong task is worse than one too few. Nor
+does it go to a task of someone else when several items had its words, unless that task stands in
+its place. "Testing - de Vries - Monday" and "Testing - not stated" are compared as the task
+"Testing", since a name that the app does not know can also be a part of the task; two different
+ones after the same word stay two tasks. "Send the report" and "Send a report" are the same when the
+person and the day are too, and that person has it only once among those that are left. One that is
+no longer in the summary comes back when its task does, but among others with that task only if the
+owner or the label is the same too. A matched item keeps its tick and takes the new task, owner and
+deadline. An item that is gone is removed when it was open and kept with `in_summary: false` when it
+was done. Items added by hand, and items whose task, owner or deadline was edited, are never changed
+or removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
+meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
@@ -774,7 +782,8 @@ summary is read once more at the next start, both as that version did and as the
 item that the earlier reading did not have is added. One that it had gets the task, owner and
 deadline that the app reads now, unless the person changed it or it would then say less than before;
 when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
-that the line itself names. Nothing is removed, and ticks stay. When several lines gave the same
+that the line itself names. An item that was made of a sentence that says there are none is removed
+when it is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same
 task and it can't be told which of them was deleted, the meeting is left as it is, and its summary
 goes on showing its own lines.
 
