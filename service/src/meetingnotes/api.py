@@ -72,7 +72,7 @@ from meetingnotes.engines import status as engine_status
 from meetingnotes.pipeline import has_sound, iso
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
-from meetingnotes.sound_back import SoundCopy, find_sound
+from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
 
@@ -1993,17 +1993,18 @@ def create_app(
         meeting = meeting_or_404(meeting_id)
         looked_in = folder or deps.settings.backup_dir
 
-        def look() -> list[SoundCopy] | None:
+        def look() -> tuple[str | None, list[SoundCopy]]:
             path = Path(looked_in)
-            return find_sound(path, meeting) if path.is_dir() else None
+            if not path.is_dir():
+                return restore_api.FOLDER_MISSING, []
+            copies = find_sound(path, meeting)
+            newer = not copies and any(item.problem for item in restore.full_backups(path))
+            return NEWER_BACKUP if newer else None, copies
 
         # In a thread: the folder can be on a slow drive.
-        copies = await run_in_threadpool(look) if looked_in else []
-        return m.SoundInBackups(
-            folder=looked_in,
-            folder_problem=restore_api.FOLDER_MISSING if copies is None else None,
-            found=m.SoundInBackup(created_at=copies[0].made_at, bytes=copies[0].size) if copies else None,
-        )
+        problem, copies = await run_in_threadpool(look) if looked_in else (None, [])
+        newest = m.SoundInBackup(created_at=copies[0].made_at, bytes=copies[0].size) if copies else None
+        return m.SoundInBackups(folder=looked_in, folder_problem=problem, found=newest)
 
     @app.post(
         "/meetings/{meeting_id}/transcribe-again",

@@ -81,7 +81,7 @@ export function LanguageDialog({ meeting, name, open, onClose }: Props) {
           ? 'Choose the language that was spoken to have it transcribed again.'
           : `To write it in another language, AfterWords needs the recording, and that was deleted${goneOn(meeting)}.`}
       </p>
-      {!meeting.has_audio && <InBackups lookup={inBackups} onPick={setFolder} />}
+      {!meeting.has_audio && <InBackups lookup={inBackups} picked={folder} onPick={setFolder} />}
       {possible && (
         <>
           <LanguageSelect meeting={meeting} open={open} value={picked} onChange={setPicked} />
@@ -100,10 +100,19 @@ export function LanguageDialog({ meeting, name, open, onClose }: Props) {
 const goneOn = (meeting: Meeting) =>
   meeting.audio_deleted_at ? ` on ${formatDateTime(new Date(meeting.audio_deleted_at))}` : ''
 
+interface InBackupsProps {
+  lookup: ReturnType<typeof useSoundInBackups>
+  /** The folder the person chose; empty while it is the backup folder. */
+  picked: string
+  onPick: (folder: string) => void
+}
+
 /** Whether a backup still has the recording, and what else can be done when none has. */
-function InBackups({ lookup, onPick }: { lookup: ReturnType<typeof useSoundInBackups>; onPick: (folder: string) => void }) {
+function InBackups({ lookup, picked, onPick }: InBackupsProps) {
   const { data, error } = lookup
   const found = data?.found
+  const none = !found && (data != null || error != null)
+  const folder = data?.folder ?? picked
   return (
     <>
       <p className={styles.note} role="status">
@@ -121,16 +130,17 @@ function InBackups({ lookup, onPick }: { lookup: ReturnType<typeof useSoundInBac
           Your backups could not be looked through: {errorText(error)}
         </p>
       )}
-      {!found && (data ?? error) && (
-        <>
-          <div className={styles.look}>
-            <ChooseFolder label={data?.folder ? 'Look in another folder' : 'Choose folder'} start={data?.folder ?? ''} onPick={onPick} />
-          </div>
-          <p className={styles.note}>
-            You can still correct the summary by hand, with the pencil beside its date. A recording is kept for at most 24
-            hours, so change a wrong language on the day of the meeting.
-          </p>
-        </>
+      {/* Once used it stays, also while the app looks, so that it keeps the focus. */}
+      {(none || picked !== '') && (
+        <div className={styles.look}>
+          <ChooseFolder label={folder ? 'Look in another folder' : 'Choose folder'} start={folder} onPick={onPick} />
+        </div>
+      )}
+      {none && (
+        <p className={styles.note}>
+          You can still correct the summary by hand, with the pencil beside its date. A recording is kept for at most 24
+          hours, so change a wrong language on the day of the meeting.
+        </p>
       )}
     </>
   )
@@ -193,12 +203,14 @@ function WhatHappens({ meeting }: { meeting: Meeting }) {
         {engine ? (cloudNotice(engine) ?? 'Nothing leaves this PC.') : whereUnchecked(engines) ? WHERE_UNCHECKED : ''}
       </p>
       {until && (
-        <p className={styles.note}>The recording is kept until {until}. After that the language can no longer be changed.</p>
+        <p className={styles.note}>
+          The recording is kept until {until}. After that, the language can only be changed when one of your backups has it.
+        </p>
       )}
       {!meeting.has_audio && hours != null && (
         <p className={styles.note}>
-          The recording is deleted again {hours === 0 ? 'as soon as' : `${hours} ${hours === 1 ? 'hour' : 'hours'} after`} it has
-          been transcribed.
+          The recording is deleted again{' '}
+          {hours === 0 ? 'as soon as it has been transcribed' : `after ${hours} ${hours === 1 ? 'hour' : 'hours'}`}.
         </p>
       )}
     </>

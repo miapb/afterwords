@@ -129,7 +129,8 @@ class Job:
     compare_choices: str | None = None
     # A redo job that starts with the recording, in this language, chosen by the person.
     language: str | None = None
-    # Such a job of a meeting whose sound is gone: the folder with the backups to copy it back from.
+    # Such a job of a meeting whose sound is gone: the folder with the backups to copy it back from, until
+    # that is done.
     sound_from: str | None = None
 
     @property

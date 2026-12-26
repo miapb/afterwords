@@ -1,4 +1,5 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
+import contextlib
 import json
 import logging
 import re
@@ -181,18 +182,18 @@ def has_sound(meeting: Meeting) -> bool:
 
 
 def sound_kept_until(ctx: PipelineContext) -> str:
-    """When the sound of a meeting that is transcribed now is deleted."""
+    """When sound that has become text now, or came back from a backup now, is deleted."""
     return iso(ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours))
 
 
 def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     meeting = store.get_meeting(ctx.conn, meeting_id)
     job = store.latest_job(ctx.conn, meeting_id, with_side_jobs=False)
-    if job is not None and job.sound_from and not has_sound(meeting):
+    if job is not None and job.sound_from:
         # Imported here: sound_back imports this module.
         from meetingnotes.sound_back import bring_back
 
-        bring_back(ctx, meeting, Path(job.sound_from), on_progress)
+        bring_back(ctx, meeting, job, Path(job.sound_from), on_progress)
     existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
@@ -296,10 +297,8 @@ def _transcribe_again(
             lines = merge_tracks([_labelled_as_before(ctx.conn, meeting.id, track)])
             store.replace_segments(ctx.conn, meeting.id, lines, track=track.track)
         store.forget_live_transcript(ctx.conn, meeting.id)
-        # The sound goes when it was to go before: the person was told until when it is kept. What came back
-        # from a backup is kept as long as that of a new meeting.
-        kept = {"audio_delete_after": sound_kept_until(ctx)} if job.sound_from else {}
-        store.update_meeting(ctx.conn, meeting.id, language=language, **kept)
+        # The sound goes when it was to go before: the person was told until when it is kept.
+        store.update_meeting(ctx.conn, meeting.id, language=language)
         # Together with the lines: from here on a stop would leave an old summary with a new transcript.
         store.update_job(ctx.conn, job.id, step="label", progress=0.0)
     count = sum(len(track.segments) for track in written)
@@ -896,7 +895,8 @@ def delete_audio(audio_dir: str | None) -> int:
     folder if it is empty. Returns files deleted."""
     deleted = 0
     for track in track_paths(audio_dir).values():
-        for suffix in ("", DAMAGED_SUFFIX, PART_SUFFIX):
+        # The half copied one first: it can get the name of the whole one meanwhile, not the other way.
+        for suffix in (PART_SUFFIX, DAMAGED_SUFFIX, ""):
             path = track.with_name(track.name + suffix)
             if path.is_file():
                 path.unlink(missing_ok=True)
@@ -906,6 +906,24 @@ def delete_audio(audio_dir: str | None) -> int:
             Path(audio_dir).rmdir()
         except OSError:
             pass  # gone already, or holds files that are not ours
+    return deleted
+
+
+def delete_parts(data_dir: Path | None) -> int:
+    """Delete sound that was left half copied from a backup, by a process that ended or because the file
+    was held. Call it only in the worker, between its jobs. Returns files deleted."""
+    if data_dir is None:
+        return 0
+    deleted = 0
+    for part in (data_dir / "audio").glob(f"*/*{PART_SUFFIX}"):
+        try:
+            part.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("half copied sound not deleted yet: %s", type(exc).__name__)
+            continue
+        deleted += 1
+        with contextlib.suppress(OSError):
+            part.parent.rmdir()  # stays when it holds other files
     return deleted
 
 

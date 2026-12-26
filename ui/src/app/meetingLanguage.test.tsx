@@ -145,7 +145,7 @@ describe("changing a meeting's language", () => {
     await waitFor(() => expect(status).toHaveTextContent(/^Your backup of .* still has it \(68\.2 MB\)\. Only this recording is copied back/))
     // The same button, with the focus kept.
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
-    expect(dialog).toHaveTextContent(/The recording is deleted again 24 hours after it has been transcribed/)
+    expect(dialog).toHaveTextContent(/The recording is deleted again after 24 hours/)
     expect(dialog).not.toHaveTextContent(/correct the summary by hand/)
 
     await within(dialog).findByRole('option', { name: 'Norwegian' })
@@ -162,8 +162,11 @@ describe("changing a meeting's language", () => {
     const before = db.backup.folder
     await user.click(await languageButton())
     const dialog = screen.getByRole('dialog', { name: 'Change the language' })
-    await user.click(await within(dialog).findByRole('button', { name: 'Look in another folder' }))
+    const look = await within(dialog).findByRole('button', { name: 'Look in another folder' })
+    await user.click(look)
     expect(shell.pickFolder).toHaveBeenCalledWith(before)
+    expect(await within(dialog).findByText(/still has it/)).toBeInTheDocument()
+    expect(look).toHaveFocus()
     await within(dialog).findByRole('option', { name: 'Norwegian' })
     await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
     await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))

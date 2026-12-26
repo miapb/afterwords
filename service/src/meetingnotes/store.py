@@ -1914,7 +1914,7 @@ def next_job(conn: sqlite3.Connection) -> Job | None:
 
 
 def update_job(conn: sqlite3.Connection, job_id: int, **fields) -> Job:
-    unknown = set(fields) - {"step", "state", "progress", "error", "attempts", "destination"}
+    unknown = set(fields) - {"step", "state", "progress", "error", "attempts", "destination", "sound_from"}
     if unknown:
         raise ValueError(f"cannot update {sorted(unknown)}")
     sets = ", ".join(f"{k} = ?" for k in fields)

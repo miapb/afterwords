@@ -133,7 +133,7 @@ same voice, and the summary you had is kept as an earlier version. This needs th
 
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
-than the backup stays as it is. It is deleted again 24 hours after the meeting has been transcribed.
+than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.

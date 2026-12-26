@@ -41,6 +41,7 @@ from meetingnotes.pipeline import (
     audio_minutes,
     check_draft_not_edited,
     cleanup,
+    delete_parts,
     destination_now,
     has_sound,
     iso,
@@ -160,6 +161,8 @@ class JobRunner:
                 if not worked:
                     # Audio comes due while the queue is empty too, not only in a job's cleanup step.
                     cleanup(self.ctx, 0, lambda p: None)
+                    # No job is copying sound back now, so what is half copied was left behind.
+                    delete_parts(self.ctx.data_dir)
                     worked = self._transcribe_live()
                 if self._is_recording():
                     wait_s = min(wait_s, self._live.rest_s())

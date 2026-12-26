@@ -4,13 +4,15 @@ import errno
 import json
 import shutil
 import sqlite3
+import threading
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from fakes import FakeEngine, make_deps, queue_wav_meeting, write_wav
 from meetingnotes import backup, jobqueue, pipeline, sound_back, store
-from meetingnotes.app import run_worker
+from meetingnotes.app import delete_meeting
 from test_api import client_for, client_with_worker, wait_for_status
 from test_backup import link_folder
 from test_transcribe_again import ByLanguage, said
@@ -148,21 +150,70 @@ def test_a_backup_whose_sound_has_changed_is_not_used(app, db, backups):
     job = again(app, db, meeting, backups)
 
     assert job.state == "failed" and "has changed since the backup was made" in job.error
+    assert job.sound_from == str(backups)
     assert store.get_meeting(db, meeting.id) == meeting
     assert sound_of(app, meeting) == {} and not app.audio_dir_for(meeting.id).exists()
 
 
-def test_an_older_backup_helps_when_the_newest_is_not_whole(app, db, backups):
+@pytest.mark.parametrize("fault", ["changed", "not read"])
+def test_an_older_backup_helps_when_the_newest_cannot_be_used(app, db, backups, monkeypatch, fault):
     meeting = meeting_in_swedish(app, db)
     sound = sound_of(app, meeting)
     back_up(app, backups)
     back_up(app, backups)
     meeting = delete_sound(app, db, meeting)
     newest = sound_back.find_sound(backups, meeting)[0].folder / "mic.wav"
-    newest.write_bytes(newest.read_bytes()[:-2] + b"xx")
+    if fault == "changed":
+        newest.write_bytes(newest.read_bytes()[:-2] + b"xx")
+    else:
+        failing_open(monkeypatch, newest)
 
-    assert again(app, db, meeting, backups).state == "done"
+    job = again(app, db, meeting, backups)
+    assert (job.state, job.sound_from) == ("done", None)
     assert sound_of(app, meeting) == sound
+
+
+def failing_open(monkeypatch, path):
+    """A bad sector, or a file this person may not read."""
+    really_open = open
+
+    def opened(name, *args, **kwargs):
+        if str(name).endswith(str(path)):
+            raise PermissionError(errno.EACCES, "denied")
+        return really_open(name, *args, **kwargs)
+
+    monkeypatch.setattr(sound_back, "open", opened, raising=False)
+
+
+def test_a_backup_that_cannot_be_read_is_not_taken_for_a_full_disk(app, db, backups, monkeypatch):
+    meeting, _, _ = without_sound(app, db, backups)
+    failing_open(monkeypatch, sound_back.find_sound(backups, meeting)[0].folder / "system.wav")
+    job = again(app, db, meeting, backups)
+    assert job.state == "failed" and "in the backup could not be read" in job.error
+    assert store.get_meeting(db, meeting.id) == meeting and not app.audio_dir_for(meeting.id).exists()
+
+
+def drop_track(made, meeting, track):
+    """As when the sound was deleted while the backup was made."""
+    name = f"audio/{meeting.id}/{track}.wav"
+    (made / name).unlink()
+    manifest = json.loads((made / "backup.json").read_text())
+    manifest["files"] = [entry for entry in manifest["files"] if entry["path"] != name]
+    (made / "backup.json").write_text(json.dumps(manifest))
+
+
+def test_a_backup_with_one_of_two_tracks_is_not_offered(app, db, backups):
+    meeting, _, made = without_sound(app, db, backups)
+    drop_track(made, meeting, "system")
+    assert sound_back.find_sound(backups, meeting) == []
+
+
+def test_a_track_without_words_may_be_missing(app, db, backups):
+    meeting = meeting_in_swedish(app, db)
+    store.replace_segments(db, meeting.id, [], track="mic")
+    made = back_up(app, backups)
+    drop_track(made, meeting, "mic")
+    assert len(sound_back.find_sound(backups, meeting)) == 1
 
 
 @pytest.mark.parametrize(
@@ -229,6 +280,114 @@ def test_a_stop_while_it_is_copied_leaves_the_meeting_as_it_was(app, db, backups
     assert not app.audio_dir_for(meeting.id).exists()
 
 
+def test_a_meeting_deleted_while_its_sound_is_copied_leaves_nothing(app, db, backups, monkeypatch):
+    meeting, _, _ = without_sound(app, db, backups)
+    copy_file = sound_back._copy_file
+
+    def then_deleted(*args):
+        copy_file(*args)
+        found = store.get_meeting(db, meeting.id) if meeting.id in store.meeting_ids(db) else None
+        if found:
+            assert delete_meeting(app, db, found)
+
+    monkeypatch.setattr(sound_back, "_copy_file", then_deleted)
+    jobqueue.transcribe_again(db, meeting.id, "no", sound_from=backups)
+    app.job_runner(db).run_next()
+    assert store.meeting_ids(db) == set() and not app.audio_dir_for(meeting.id).exists()
+
+
+def test_a_process_that_ends_between_the_two_tracks_copies_both_again(app, db, backups, monkeypatch):
+    """The microphone alone would give a transcript that is half in the old language."""
+    meeting, sound, _ = without_sound(app, db, backups)
+    replace_file = sound_back.replace_file
+
+    def killed(source, target):
+        if target.name == "system.wav":
+            raise KeyboardInterrupt
+        replace_file(source, target)
+
+    monkeypatch.setattr(sound_back, "replace_file", killed)
+    monkeypatch.setattr(sound_back, "_remove", lambda paths: False)  # nothing runs after a kill
+    job = jobqueue.transcribe_again(db, meeting.id, "no", sound_from=backups)
+    with pytest.raises(KeyboardInterrupt):
+        app.job_runner(db).run_next()
+    assert set(sound_of(app, meeting)) == {"mic.wav", "system.wav.part"}
+    assert store.get_meeting(db, meeting.id).audio_deleted_at is None
+
+    monkeypatch.undo()
+    app.job_runner(db).run_next()
+    assert store.get_job(db, job.id).state == "done"
+    assert sound_of(app, meeting) == sound
+    texts = [text for _, text in said(db, meeting.id)]
+    assert texts == ["hei alle sammen", "vi ses i morgen", "høres bra ut"]
+
+
+def test_a_copy_that_another_program_holds_goes_when_it_can(app, db, backups, monkeypatch):
+    """On Windows a virus scanner can hold a file that was just written."""
+    meeting, _, _ = without_sound(app, db, backups)
+    copy_file, unlink = sound_back._copy_file, Path.unlink
+
+    def full_after_both(source, target, *args):
+        copy_file(source, target, *args)
+        if target.name == "system.wav.part":
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    def held(path, **kwargs):
+        if path.name == "mic.wav.part":
+            raise PermissionError(errno.EACCES, "in use")
+        unlink(path, **kwargs)
+
+    monkeypatch.setattr(sound_back, "_copy_file", full_after_both)
+    monkeypatch.setattr(Path, "unlink", held)
+    job = again(app, db, meeting, backups)
+    # The first error is the one that is told, and the other file is gone.
+    assert "the disk is full" in job.error
+    assert set(sound_of(app, meeting)) == {"mic.wav.part"}
+    idle(app, db)
+    assert set(sound_of(app, meeting)) == {"mic.wav.part"}
+
+    monkeypatch.undo()
+    idle(app, db)
+    assert not app.audio_dir_for(meeting.id).exists()
+
+
+def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backups, monkeypatch):
+    meeting, _, _ = without_sound(app, db, backups)
+    replace_file, unlink = sound_back.replace_file, Path.unlink
+
+    def held_target(source, target):
+        if target.name == "system.wav":
+            raise PermissionError(errno.EACCES, "in use")
+        replace_file(source, target)
+
+    def held(path, **kwargs):
+        if path.name == "mic.wav":
+            raise PermissionError(errno.EACCES, "in use")
+        unlink(path, **kwargs)
+
+    monkeypatch.setattr(sound_back, "replace_file", held_target)
+    monkeypatch.setattr(Path, "unlink", held)
+    job = again(app, db, meeting, backups)
+    assert (job.state, job.sound_from) == ("failed", str(backups))
+    kept = store.get_meeting(db, meeting.id)
+    assert set(sound_of(app, meeting)) == {"mic.wav"}
+    assert kept.audio_deleted_at is None and kept.audio_delete_after
+
+    # Retry does not make do with the one track.
+    monkeypatch.undo()
+    jobqueue.retry(db, meeting.id)
+    app.job_runner(db).run_next()
+    assert set(sound_of(app, meeting)) == {"mic.wav", "system.wav"}
+    assert store.get_job(db, job.id).state == "done"
+
+
+def idle(app, db):
+    """One round of a worker that has no job."""
+    stop = threading.Event()
+    stop.wait = lambda seconds: stop.set()
+    app.job_runner(db).run_forever(stop)
+
+
 @pytest.mark.parametrize("at", ["space", "write", "replace"])
 def test_a_full_disk_leaves_the_meeting_as_it_was(app, db, backups, monkeypatch, at):
     meeting, _, _ = without_sound(app, db, backups)
@@ -239,14 +398,14 @@ def test_a_full_disk_leaves_the_meeting_as_it_was(app, db, backups, monkeypatch,
     elif at == "write":
         monkeypatch.setattr(sound_back.os, "fsync", lambda fd: (_ for _ in ()).throw(full))
     else:
-        replace, done = sound_back.os.replace, []
+        replace, done = sound_back.replace_file, []
 
         def second_fails(source, target):
             if done:
                 raise full
             done.append(replace(source, target))
 
-        monkeypatch.setattr(sound_back.os, "replace", second_fails)
+        monkeypatch.setattr(sound_back, "replace_file", second_fails)
 
     job = again(app, db, meeting, backups)
 
@@ -302,21 +461,14 @@ def test_a_meeting_with_its_own_sound_does_not_look_in_the_backup(app, db, backu
     assert job.sound_from is None
 
 
-def test_half_a_copy_from_a_run_that_was_cut_off_is_deleted(app, db, backups):
-    meeting, _, _ = without_sound(app, db, backups)
+def test_half_a_copy_from_a_run_that_was_cut_off_is_deleted(app, db):
+    meeting = delete_sound(app, db, meeting_in_swedish(app, db))
     kept = meeting_in_swedish(app, db)
     folder = app.audio_dir_for(meeting.id)
     folder.mkdir()
     (folder / "mic.wav.part").write_bytes(b"half")
 
-    class Stopped:
-        def is_set(self):
-            return True
-
-        def wait(self, seconds):
-            return True
-
-    run_worker(app, Stopped())
+    idle(app, db)
     assert not folder.exists()
     assert set(sound_of(app, kept)) == {"mic.wav", "system.wav"}
 
@@ -341,6 +493,13 @@ def test_api_says_which_backup_has_it_and_transcribes_from_there(app, db, backup
 
         app.settings.backup_dir = str(backups)
         assert client.get(f"{url}/sound-in-backups").json() == looked
+
+        manifest = (made / "backup.json").read_text()
+        newer = json.loads(manifest) | {"schema_version": 999}
+        (made / "backup.json").write_text(json.dumps(newer))
+        looked = client.get(f"{url}/sound-in-backups").json()
+        assert looked["found"] is None and "made by a newer version" in looked["folder_problem"]
+        (made / "backup.json").write_text(manifest)
 
         body = {"language": "no", "backup_folder": str(backups)}
         response = client.post(f"{url}/transcribe-again", json=body)

@@ -391,10 +391,6 @@ def run_worker(deps: Deps, stop: threading.Event, *, idle_seconds: float = 5.0) 
             return
     conn = deps.connect()
     try:
-        # Imported here: sound_back imports this module.
-        from meetingnotes.sound_back import delete_parts
-
-        delete_parts(deps.data_dir / "audio")
         log.info("worker started")
         deps.job_runner(conn).run_forever(stop, idle_seconds)
     finally:
