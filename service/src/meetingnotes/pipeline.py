@@ -622,7 +622,7 @@ def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, su
     called = " or ".join(
         f'"{name}"'
         for name in sorted(store.own_names(conn, meeting_id))
-        if name.casefold() in names.earlier
+        if names.is_earlier(name)
         and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
     )
     return f"In this summary, {called} is the person who asks.\n\n" if called else ""

@@ -12,7 +12,9 @@ word must not mean something else in another language here. To add a language:
 Words for a language that is here already go in LATER_WORDS, or in a new one like it when that
 version has been released."""
 
+import re
 from dataclasses import dataclass
+from functools import cached_property
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,8 @@ class Words:
     version: int
     # Section names.
     action: str = ""
+    # Those of them that a topic can be called too: "Follow-up", with remarks about the next meeting.
+    follow_up: str = ""
     decision: str = ""
     question: str = ""
     topic: str = ""
@@ -39,6 +43,11 @@ class Words:
     # "No action items were agreed": the first word, and those that may follow it.
     none: str = ""
     none_rest: str = ""
+    # What a task can have or not and still be the same: "the" and "a". Not what can be more than that, such
+    # as German "des" and "dem", which also say whose it is or who gets it.
+    articles: str = ""
+    # Those of them that can also be "it" or "them".
+    it: str = ""
     # Words that make an owner unsure.
     unsure_pattern: str = ""
     # Between two owners, and a group of people as the owner.
@@ -94,6 +103,7 @@ ENGLISH = Words(
     version=1,
     action="""action items | action points | actions | tasks | todo | to do | to-dos | todos | next steps |
         follow up | follow-up | follow ups""",
+    follow_up="follow up | follow-up | follow ups",
     decision="decisions | decisions made",
     question="open questions | questions | open issues",
     topic="topics | discussion | discussion points | key points | main points",
@@ -108,6 +118,7 @@ ENGLISH = Words(
     none="none | no | nothing | not stated",
     none_rest="""action items | action item | actions | tasks | follow-ups | follow-up | next steps |
         were agreed | agreed | stated | mentioned | identified | was | were""",
+    articles="the | a | an",
     unsure_pattern="probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or",
     and_pattern="and",
     team_pattern=r"every(?:one|body)|all(?: of us)?|(?:the )?(?:\w+ )?(?:team|group|department)",
@@ -157,6 +168,7 @@ NORWEGIAN = Words(
     version=1,
     action="""tiltak | oppgaver | aksjonspunkter | handlingspunkter | aksjoner | oppfølging |
         oppfølgingspunkter | neste steg | gjøremål | oppgaveliste""",
+    follow_up="oppfølging",
     decision="beslutninger | vedtak | avgjørelser | konklusjoner",
     question="åpne spørsmål | spørsmål | uavklarte spørsmål | uavklart | ubesvarte spørsmål",
     topic="temaer | tema | emner | diskusjon | diskusjonspunkter | hovedpunkter | diskuterte temaer",
@@ -171,6 +183,8 @@ NORWEGIAN = Words(
     none="ingen | ikke oppgitt",
     none_rest="""tiltak | aksjonspunkter | oppgaver | handlingspunkter | oppfølgingspunkter | gjøremål |
         ble avtalt | avtalt | nevnt | oppgitt | identifisert | ble""",
+    articles="en | ei | ein | et | eit | den | det | de",
+    it="den | det | de",
     unsure_pattern=r"trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|ikke|eller",
     and_pattern="og",
     team_pattern=(
@@ -269,6 +283,7 @@ SWEDISH = Words(
         arbetsuppgifter | att göra | att-göra | att göra-lista | att-göra-lista | handlingspunkter |
         aktionspunkter | aktioner | åtaganden | nästa steg | åtgärdsplan | åtgärdsplaner | uppföljning |
         uppföljningspunkter""",
+    follow_up="uppföljning",
     decision="""beslut | beslutspunkter | fattade beslut | tagna beslut | beslut som fattades |
         beslut som fattats""",
     question="öppna frågor | frågor | obesvarade frågor | olösta frågor | oklara frågor",
@@ -289,6 +304,8 @@ SWEDISH = Words(
     none_rest="""åtgärder | åtgärdspunkter | uppgifter | handlingspunkter | aktionspunkter | nästa steg |
         beslut | överenskomna | bestämdes | beslutades | fattades | fattade | togs | avtalades | nämndes |
         nämnda | identifierades | identifierade | angavs | angivna | att göra""",
+    articles="en | ett | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart|oklar|osäkert|osäker|"
         r"föresl\S*|inte|eller"
@@ -344,6 +361,7 @@ DANISH = Words(
     action="""handlingspunkter | handlingspunkt | handlinger | opgaver | opgave | opgaveliste |
         aktionspunkter | aktionspunkt | aktioner | tiltag | gøremål | næste skridt | næste trin |
         handlingsliste | aktionsplan | opfølgning | opfølgningspunkter""",
+    follow_up="opfølgning",
     decision="""beslutninger | beslutning | trufne beslutninger | beslutningspunkter | afgørelser |
         vedtagelser | konklusioner""",
     question="""åbne spørgsmål | spørgsmål | uafklarede spørgsmål | ubesvarede spørgsmål | uafklaret |
@@ -362,6 +380,8 @@ DANISH = Words(
     none_rest="""handlingspunkter | handlinger | opgaver | aktionspunkter | tiltag | næste skridt |
         beslutninger | aftalt | blev aftalt | blev truffet | truffet | nævnt | angivet | identificeret |
         blev | at gøre""",
+    articles="en | et | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|uklart|usikkert|usikker|foresl\S*|"
         r"ikke|eller"
@@ -439,6 +459,8 @@ GERMAN = Words(
         nächsten schritte | nächste schritte | weiteren schritte | zu tun | entscheidungen | beschlüsse |
         konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt |
         erwähnt | besprochen | wurden | wurde""",
+    articles="die | das | den | ein | eine | einen",
+    it="die | das | den",
     unsure_pattern=(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"
@@ -500,9 +522,216 @@ LATER_WORDS = Words(
     none_rest="handlingar | uppföljande | opfølgende | oppfølgende | handlungsaufgaben | folgeaufgaben",
 )
 
+
+@dataclass(frozen=True)
+class NoneSentence:
+    """The words of a whole sentence that says there are none, such as "In this meeting, no specific tasks or
+    decisions were agreed". It has no others and has them in this order, since anything more can make it a
+    task or a rule: "No release without a test", "No tasks were assigned, so Kari sends a list". When in
+    doubt, a word is left out: a sentence that is shown is better than a task that is lost."""
+
+    language: str
+    version: int
+    # What it can start with before "no", and before "not", which needs such a start. One or two of them, as
+    # in "In this meeting, there were".
+    start: str
+    no: str
+    not_any: str
+    # "Nothing was agreed".
+    nothing: str
+    # "The meeting did not include any", "There were not any".
+    have: str
+    # Which ones, and those words that alone can be a rule: "No new tasks".
+    which: str
+    more: str
+    # What there is none of. Only of several: "No decision yet" can be about the line above it.
+    what: str
+    # "tasks or decisions". Not "and": "No decisions and follow-ups planned".
+    either: str
+    # "were assigned". Without "are", as in "No decisions are made in the call".
+    helping: str
+    done: str
+    # How, and to whom, which needs a verb, and where and when, which does not.
+    how: str
+    where: str
+    # What without a helping word tells someone to do it: "Keine Aufgaben vergeben".
+    done_if_helped: str = ""
+
+    @cached_property
+    def pattern(self) -> str:
+        def one(*fields: str) -> str:
+            words = [" ".join(w.split()) for f in fields for w in getattr(self, f).split("|") if w.strip()]
+            # Each only once: with two ways to read a word, a long line of it would take forever.
+            return f"(?:{'|'.join(re.escape(word) for word in dict.fromkeys(words))})"
+
+        def needs(words: str, others: str) -> str:
+            return rf"(?!(?!.*\b{others}\b).*\b{words}\b)"
+
+        done = one("done", "done_if_helped")
+        # No comma after a verb: "The meeting is agreed, no tasks yet" says something first.
+        start = (
+            f"{one('start')}(?:,? {one('start')})?"
+            f"(?:(?:,? {one('helping', 'have', 'how', 'where')})*,?|"
+            f"(?: {one('helping', 'have', 'how', 'where', 'done')})*) "
+        )
+        # "The meeting agreed on no new tasks" is a decision, and "In the meeting, no new tasks" a rule.
+        start = needs(one("more"), one("helping", "have")) + start
+        not_any = f"{one('not_any')}(?: {one('have', 'done', 'done_if_helped', 'how', 'where')})*"
+        which = f"(?:{one('which', 'more')} )*"
+        names = f"{one('what')}(?:(?:, {which}{one('what')})*,? {one('either')} {which}{one('what')})?"
+        list_of = f"{names}(?:, {one('no')} {which}{names})*"
+        around = f"(?: {one('helping', 'how', 'where')})*"
+        with_done = f"{around} {done}{around}"
+        tail = f"(?:{with_done}|(?: {one('helping', 'where')})*)"
+        sentences = (
+            # "There were no", "The meeting did not include any" and "Det ble ikke avtalt noen".
+            f"{start}(?:{one('no')}|{not_any}) {which}{list_of}{tail}",
+            f"{one('no')} {which}{list_of}{with_done}",
+            f"{one('no')} (?:{one('which')} )*{list_of}{tail}",
+            f"{start}{one('nothing')}{tail}",
+            f"{one('nothing')}{with_done}",
+        )
+        helped = needs(one("done_if_helped"), one("helping")) if self.done_if_helped else ""
+        return f"{helped}(?:{'|'.join(sentences)})"
+
+
+NONE_SENTENCES = (
+    NoneSentence(
+        language="en",
+        version=4,
+        start="""there | there is | there are | the meeting | this meeting | the call | the discussion |
+            the transcript | the conversation | in the meeting | in this meeting | during the meeting |
+            during this meeting""",
+        no="no",
+        not_any="not",
+        nothing="none | nothing",
+        have="""any | have | include | included | includes | contain | contained | contains | mention |
+            identify""",
+        which="specific | concrete | clear | explicit | formal | firm | definite | particular | open",
+        more="new | further | additional | other",
+        what="""action items | action points | actions | tasks | to-dos | todos | follow-ups | follow ups |
+            next steps | decisions""",
+        either="or | and/or",
+        helping="was | were | has | have | had | has been | have been | had been | did | does",
+        done="""agreed | agreed on | agreed upon | assigned | mentioned | identified | recorded | made |
+            taken | reached | decided | discussed | stated | given | set | noted | listed | defined |
+            specified | found | raised | captured | documented | planned | outlined | determined |
+            provided""",
+        how="explicitly | clearly | specifically | formally | directly | to anyone",
+        where="""in the meeting | in this meeting | during the meeting | during this meeting |
+            at the meeting | from the meeting | from this meeting | for this meeting | in this session |
+            during this session | in the transcript | in this transcript | in the provided transcript |
+            from the transcript | in the discussion | during the discussion | in the call |
+            during the call | in the conversation | during the conversation | yet | so far""",
+    ),
+    NoneSentence(
+        language="no",
+        version=4,
+        start="""det | møtet | samtalen | samtala | transkripsjonen | diskusjonen | i møtet | på møtet |
+            under møtet | i dette møtet | i samtalen | i samtala | under samtalen""",
+        no="ingen",
+        not_any="ikke | ikkje",
+        nothing="ingenting | intet",
+        have="""noen | nokon | nokre | inneholder | inneholdt | inneheld | nevner | finnes | finst |
+            fantes | foreligger""",
+        which="konkrete | spesifikke | klare | tydelige | tydelege | eksplisitte | formelle | bestemte",
+        more="nye | flere | fleire | andre | ytterligere",
+        what="""tiltak | oppgaver | oppgåver | aksjonspunkter | aksjonspunkt | handlingspunkter |
+            handlingspunkt | oppfølgingspunkter | oppfølgingspunkt | gjøremål | gjeremål | aksjoner |
+            beslutninger | avgjørelser | avgjerder | avgjersler | vedtak | neste skritt | neste steg |
+            noe | noko""",
+        either="eller",
+        helping="det | ble | blei | vart | var | er | har | hadde | blitt | vorte | vorten",
+        done="""avtalt | avtalte | nevnt | nevnte | nemnt | nemnde | tildelt | tildelte | fordelt |
+            fordelte | tatt | teke | tekne | fattet | fatta | gjort | truffet | besluttet | bestemt |
+            vedtatt | vedtatte | identifisert | identifiserte | registrert | registrerte | notert |
+            noterte | definert | definerte | diskutert | diskuterte | angitt | oppgitt | omtalt |
+            planlagt | dokumentert | fastsatt | satt""",
+        how="""eksplisitt | uttrykkelig | tydelig | tydeleg | konkret | spesifikt | formelt | direkte |
+            til noen""",
+        where="""i møtet | på møtet | under møtet | i dette møtet | fra møtet | frå møtet | i samtalen |
+            i samtala | under samtalen | i transkripsjonen | i diskusjonen | ennå | enno | enda | så langt""",
+    ),
+    NoneSentence(
+        language="sv",
+        version=4,
+        start="""det | mötet | samtalet | transkriptionen | diskussionen | under mötet | i mötet |
+            på mötet | vid mötet | under samtalet | i samtalet""",
+        no="inga",
+        not_any="inte",
+        nothing="ingenting | inget",
+        have="några | något | fanns | finns | innehöll | innehåller",
+        which="konkreta | specifika | tydliga | uttryckliga | formella | bestämda",
+        more="nya | fler | andra | ytterligare",
+        what="""åtgärder | åtgärdspunkter | uppgifter | handlingspunkter | aktionspunkter | nästa steg |
+            beslut | något""",
+        either="eller",
+        helping="det | har | hade | blev | blivit | är | var",
+        done="""beslutades | beslutats | beslutade | bestämdes | bestämts | avtalades | avtalats |
+            avtalade | överenskoms | tilldelades | tilldelats | tilldelade | nämndes | nämnts | nämnda |
+            fattades | fattats | fattade | togs | tagits | tagna | identifierades | identifierats |
+            identifierade | noterades | noterats | noterade | diskuterades | diskuterats | planerades |
+            planerats | dokumenterades | angavs | angetts""",
+        how="uttryckligen | tydligt | specifikt | formellt | direkt",
+        where="""under mötet | i mötet | på mötet | vid mötet | från mötet | under samtalet | i samtalet |
+            i transkriptionen | i diskussionen | ännu | än | hittills""",
+    ),
+    NoneSentence(
+        language="da",
+        version=4,
+        start="""der | mødet | samtalen | transskriptionen | diskussionen | på mødet | i mødet |
+            under mødet | på dette møde | i samtalen | under samtalen""",
+        no="ingen",
+        not_any="ikke",
+        nothing="intet | ingenting",
+        have="nogen | nogle | findes | fandtes | indeholdt | indeholder",
+        which="konkrete | specifikke | klare | tydelige | eksplicitte | formelle | bestemte",
+        more="nye | flere | andre | yderligere",
+        what="""handlingspunkter | handlinger | opgaver | aktionspunkter | tiltag | næste skridt |
+            beslutninger | noget""",
+        either="eller",
+        helping="der | blev | var | er | har | havde | blevet | været",
+        done="""aftalt | nævnt | tildelt | uddelt | fordelt | truffet | taget | besluttet | bestemt |
+            identificeret | registreret | noteret | defineret | diskuteret | planlagt | dokumenteret |
+            angivet""",
+        how="eksplicit | udtrykkeligt | tydeligt | konkret | specifikt | formelt | direkte | til nogen",
+        where="""på mødet | i mødet | under mødet | på dette møde | fra mødet | i samtalen |
+            under samtalen | i transskriptionen | i diskussionen | endnu""",
+    ),
+    NoneSentence(
+        language="de",
+        version=4,
+        start="""es | das meeting | das gespräch | die besprechung | die sitzung | das transkript |
+            im meeting | in diesem meeting | während des meetings | in der besprechung |
+            in dieser besprechung | während der besprechung | in der sitzung | im gespräch |
+            im transkript | bisher | bislang""",
+        no="keine",
+        not_any="nicht",
+        nothing="nichts",
+        have="gab | gibt | enthält | enthielt",
+        which="""konkrete | konkreten | spezifische | spezifischen | klare | klaren | eindeutige |
+            eindeutigen | explizite | expliziten | formelle | formellen | bestimmte | bestimmten | offene |
+            offenen""",
+        more="neue | neuen | weitere | weiteren | andere | anderen",
+        what="""aufgaben | maßnahmen | massnahmen | aktionspunkte | handlungspunkte | aktionen | to-dos |
+            nächste schritte | nächsten schritte | entscheidungen | beschlüsse""",
+        either="oder",
+        helping="es | wurde | wurden | worden | sind | hat | hatte",
+        done="""vereinbart | festgelegt | getroffen | gefasst | zugewiesen | verteilt | zugeteilt |
+            genannt | erwähnt | identifiziert | besprochen | definiert | beschlossen | entschieden |
+            festgehalten | notiert | abgeleitet | geplant | dokumentiert | erfasst""",
+        done_if_helped="vergeben",
+        how="explizit | ausdrücklich | konkret | klar | eindeutig | formell | direkt",
+        where="""im meeting | in diesem meeting | während des meetings | aus dem meeting |
+            in der besprechung | in dieser besprechung | während der besprechung | aus der besprechung |
+            in der sitzung | während der sitzung | im gespräch | während des gesprächs | im transkript |
+            bisher | bislang | noch""",
+    ),
+)
+
 LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS)
 CODES = frozenset({"en", "no", "sv", "da", "de"})
-VERSION = max(words.version for words in LANGUAGES)
+VERSION = max(words.version for words in (*LANGUAGES, *NONE_SENTENCES))
 
 
 def every(field: str, version: int = VERSION) -> tuple[str, ...]:

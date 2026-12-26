@@ -13,14 +13,17 @@ from functools import lru_cache
 
 from meetingnotes.core.code_match import (
     BULLET,
+    PSEUDO_LEVEL,
     SummaryLine,
+    as_read,
     is_known_section,
+    plain_hyphens,
     plain_text,
     section_kind,
     summary_lines,
     without_note,
 )
-from meetingnotes.core.summary_words import LANGUAGES, VERSION, every, numbered, pattern
+from meetingnotes.core.summary_words import LANGUAGES, NONE_SENTENCES, VERSION, every, numbered, pattern
 
 MAX_TASK_CHARS = 500
 MAX_FIELD_CHARS = 100
@@ -63,17 +66,22 @@ def _label(field: str, version: int) -> re.Pattern:
 
 _OWNER_LABEL = _label("owner_label", VERSION)
 _DUE_LABEL = _label("due_label", VERSION)
+# One of these names anywhere in a line, as in "Book the room (Owner: Kari)".
+_PART_NAME = re.compile(
+    rf"\b(?:{_any('owner_label', VERSION)}|{_any('due_label', VERSION)})\s*:", re.IGNORECASE
+)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 # Also of two after each other, as around an empty cell.
 _DASH = re.compile(r"(?<!\S)[-–—|](?!\S)")
 _TABLE_ROW = re.compile(r"^\s*\|(.*)\|\s*$")
 _TABLE_RULE = re.compile(r"^[\s|:-]+$")
 _OTHER_BREAKS = re.compile(r"\r(?!\n)|[\v\f\x1c-\x1e\x85\u2028\u2029]")
+_BOX = re.compile(r"^\s*(?:(?:[-*+•]|\d+[.)])\s+)?(?:\[[ xX]\]|[☐☑☒])")
 _LIST_MARK = re.compile(r"^\s*(?:[-*+•]\s+|#+\s+)?")
 _ROW_NUMBER = re.compile(r"^#?(\d{1,3})[.)]?$")
 _LAST_BRACKET = re.compile(r"\(([^()]*)\)\.?$")
 # Signs that say nothing in a summary, as they stand inside [...] in a pattern.
-_LAYOUT = r"""*_`#\[\](){}|\-–—:;,.…!'"“”„«»‘’<>\\•"""
+_LAYOUT = r"""*_`#\[\](){}|\-‐‑–—:;,.…!'"“”„«»‘’<>\\•"""
 _LABEL_HASHES = re.compile(r"^\s*#+\s*|\s*#+\s*$")
 # A group label that names a time, a reason or a sentence is not an owner.
 _NOT_AN_OWNER = re.compile(rf"[.,;!?]|^(?:{pattern('not_owner_pattern')})\b", re.IGNORECASE)
@@ -87,7 +95,19 @@ _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
+_GERMAN_THE = frozenset({"das", "den", "der"})
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
+_ARTICLES = frozenset(every("articles"))
+_IT = frozenset(every("it"))
+# A space, and what a name can stand in: "the 'Spring' plan", but not "A-Team" or "part a, b and c".
+_TO_NEXT_WORD = re.compile(r"\s+[\"'“”„‘’«»(]*")
+# German "an den Kunden" is "to the customer", and "Review section 2 a with the board" has a section "2 a".
+_BEFORE = {
+    "an": re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}|8|1[18]\b"),
+    "a": re.compile(
+        r"(?!(?:with|for|from|to|by|before|until|the|this|next|today|tomorrow)\b(?![-‐‑]))[^\Waeio]|one\b|eu"
+    ),
+}
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
@@ -95,6 +115,17 @@ _MORE_SHAPES = 3
 # week 53.
 _ANY_DAY = date(2020, 1, 6)
 _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
+_NONE_SENTENCE = re.compile("|".join(words.pattern for words in NONE_SENTENCES))
+# The first version of the words that knows whole sentences that say so.
+_WHOLE_SENTENCES = 4
+# The first version from which "### Follow-up" under the action items is a part of them.
+_INNER_HEADINGS = 4
+# And the first from which "### Follow-up" under the topics can be one of them.
+_TOPIC_NAMES = 4
+_FOLLOW_UP = frozenset(every("follow_up"))
+# Stands in the place of the label in read_from for what is right under a topic of that name, in any language,
+# so that it is not taken for a task of the list in the same words. No heading gives a label like this.
+_FOLLOW_UP_MARK = "#follow-up"
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -124,6 +155,9 @@ class ExtractedItem:
     read_from: str = field(default="", compare=False)
     # What the line itself has as its owner, sure or not, whatever the label over it.
     named: str | None = field(default=None, compare=False)
+    # The end of the task when it stands where the owner should: "de Vries" in "Testing - de Vries - Monday",
+    # where nobody knows the name. Empty for "Testing - not stated".
+    maybe_owner: str | None = field(default=None, compare=False)
 
     @property
     def first_part(self) -> str:
@@ -137,6 +171,9 @@ class Extraction:
     # The lines of each action items section, its heading first. None when the text breaks lines anywhere but
     # at LF or CRLF: the interface counts lines only at those, and must leave out the same ones.
     sections: list[list[SummaryLine]]
+    # What the lines under a topic called "Follow-up" would be as items. They are none, but some may be on the
+    # list already, and those are no other task.
+    remarks: list[ExtractedItem] = field(default_factory=list)
 
     def listed(
         self, pages: Mapping[int, list["OnPage"]], shown: Callable[[str], str] = str
@@ -162,15 +199,50 @@ def match_key(task: str) -> str:
     return " ".join(re.findall(r"\w+", text))
 
 
+def without_articles(task: str) -> tuple[str, frozenset[str]]:
+    """The match_key without "the" and "a", and those left out that can also be "it": "Send den til Ola" is
+    not "Send det til Ola". Inside the task a capital makes it a name: "Book room A" is not "Book a room"."""
+    text = unicodedata.normalize("NFKC", task)
+    words = list(re.finditer(r"\w+", text))
+    kept: list[str] = []
+    left_out: set[str] = set()
+    for place, (word, after) in enumerate(zip(words, [*words[1:], None], strict=True)):
+        said = word[0].casefold() if place == 0 and word[0].istitle() else word[0]
+        is_article = said in _ARTICLES and after and _TO_NEXT_WORD.fullmatch(text[word.end() : after.start()])
+        if is_article and (said not in _BEFORE or _BEFORE[said].match(text, after.start())):
+            left_out.add(said)
+        else:
+            kept.append(said.casefold())
+    return " ".join(kept), _IT & left_out
+
+
 def extract(
     summary_markdown: str, day: date, people: frozenset[str] = frozenset(), version: int = VERSION
 ) -> Extraction:
     """The items of every action items section. A line that starts with one of the people (as name_starts
     gives them) is theirs. With an earlier version, the lines and tasks are those that a run which went by
     that version of the words found; their owners and deadlines are not."""
-    items: list[ExtractedItem] = []
-    sections: list[list[SummaryLine]] = []
     lines = summary_lines(summary_markdown, version)
+    if version >= _TOPIC_NAMES and any(line.heading in _FOLLOW_UP for line in lines):
+        follow_ups, topics = _follow_ups_under_topics(lines, day)
+    else:
+        follow_ups = topics = frozenset()
+    found = _read_sections(lines, day, people, version, follow_ups)
+    items: list[ExtractedItem] = []
+    remarks: list[ExtractedItem] = []
+    for section, read in found:
+        (remarks if section[0].index in topics else items).extend(read)
+    sections = [section for section, _ in found if section[0].index not in topics]
+    return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections, remarks)
+
+
+def _read_sections(
+    lines: list[SummaryLine], day: date, people: frozenset[str], version: int,
+    follow_ups: frozenset[int] = frozenset(),
+) -> list[tuple[list[SummaryLine], list[ExtractedItem]]]:
+    """The action items sections with what they hold. Those in follow_ups, by the number of their heading,
+    are under a topic called so."""
+    found = []
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -180,21 +252,95 @@ def extract(
         end = i + 1
         while end < len(lines) and not _ends_section(lines[end], line.level, version):
             end += 1
-        items.extend(_section_items(lines[i + 1 : end], day, people, version))
-        sections.append(lines[i:end])
+        place = _FOLLOW_UP_MARK if line.index in follow_ups else ""
+        found.append((lines[i:end], _section_items(lines[i + 1 : end], day, people, version, place)))
         i = end
-    return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections)
+    return found
+
+
+def _follow_ups_under_topics(lines: list[SummaryLine], day: date) -> tuple[frozenset[int], frozenset[int]]:
+    """The sub-headings "Follow-up" right under "Topics", and those of them that are a topic with remarks: the
+    only one among other topics, with nothing but points or text under it and none of it written as a task, in
+    a summary that has tasks written so in another place. When in doubt it is a list, since a remark too many
+    is better than a task that is lost. Who the app knows makes no difference."""
+    # The headings that each heading is under, the nearest last.
+    over: dict[int, list[SummaryLine]] = {}
+    way: list[SummaryLine] = []
+    follow_ups: dict[int, tuple[int, int]] = {}
+    other_topics: set[tuple[int, int]] = set()
+    for line in lines:
+        if line.heading is None or line.level is None:
+            continue
+        while way and way[-1].level >= line.level:
+            way.pop()
+        over[line.index] = way[:]
+        if way:
+            place = (way[-1].index, line.level)
+            if not is_known_section(line.heading) and not is_action_heading(line.heading):
+                other_topics.add(place)
+            elif (
+                # A bold line or "Follow-up:" can be about the topic that it stands in.
+                line.heading in _FOLLOW_UP and line.level < PSEUDO_LEVEL
+                and is_known_section(way[-1].heading) and section_kind(way[-1].heading) == "topic"
+            ):
+                follow_ups[line.index] = place
+        way.append(line)
+    called_so = Counter(follow_ups.values())
+    topics = {index for index, place in follow_ups.items() if place in other_topics and called_so[place] == 1}
+    if topics:
+        sections = _read_sections(lines, day, frozenset(), VERSION)
+        lists = {section[0].index for section, items in sections if _has_task(section, items)}
+        # How many lists each heading has under it, and the headings with one right under them.
+        under = Counter(heading.index for index in lists for heading in over[index])
+        with_list = {over[index][-1].index for index in lists if over[index]}
+        for (heading, *section), _ in sections:
+            if heading.index not in topics:
+                continue
+            place = follow_ups[heading.index][0]
+            # "# Follow-up" can be the title of the summary, and is then no other list. A list right beside it
+            # makes "Discussion" the title. One with a task of its own is such a list too.
+            above = sum(line.index in lists for line in over[heading.index])
+            has_list_elsewhere = place not in with_list and len(lists) > under[place] + above
+            if not has_list_elsewhere or any(
+                line.heading is not None or not line.fenced and _is_written_as_task(line) for line in section
+            ):
+                topics.remove(heading.index)
+    return frozenset(follow_ups), frozenset(topics)
+
+
+def _has_task(lines: list[SummaryLine], items: list[ExtractedItem]) -> bool:
+    """Whether one of the items is written as a task, or its group has an owner."""
+    line_of = {line.index: line for line in lines}
+    return any(item.owner or _is_written_as_task(line_of[item.line]) for item in items)
+
+
+def _is_written_as_task(line: SummaryLine) -> bool:
+    """Whether a line has a box to tick, is the row of a table, or has anything as an owner or a deadline
+    stands there, also "not stated": after a dash, after its name or in brackets at the end."""
+    raw = as_read(line.text, VERSION)
+    text = plain_text(bullet.group(1) if (bullet := BULLET.match(raw)) else raw).strip()
+    if _BOX.match(raw) or _TABLE_ROW.match(raw) or _DASH.search(text) or _PART_NAME.search(text):
+        return True
+    inside = _LAST_BRACKET.search(text)
+    parts = _BRACKET_SEPARATOR.split(inside[1]) if inside else []
+    return any(_is_missing(part.strip()) or parse_due(part, _ANY_DAY).date for part in parts)
 
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
     """How the line of an item is read now, without the other lines of its group: a label that is no owner
     because another line names someone is one here."""
-    label, _, text = read_from.partition("\n")
+    label, text = label_and_line(read_from)
     heading = f"### {label}\n" if label else ""
     # A table's head and one row of it, or a line.
     lines = text if "\n" in text else f"- {text}"
     items = extract(f"## Action items\n{heading}{lines}", day, people).items
     return items[0] if len(items) == 1 else None
+
+
+def label_and_line(read_from: str) -> tuple[str, str]:
+    """The group label over the line that an item was read from, if any, and the line."""
+    label, _, line = read_from.partition("\n")
+    return "" if label == _FOLLOW_UP_MARK else label, line
 
 
 def is_action_heading(name: str, version: int = VERSION) -> bool:
@@ -206,25 +352,36 @@ def _ends_section(line, level: int, version: int) -> bool:
     # Sub-headings group the items (often by owner); a heading as high, or a known section, ends it.
     if line.heading is None or line.level is None:
         return False
-    return (
-        line.level <= level
-        or is_known_section(line.heading, version)
-        or is_action_heading(line.heading, version)
-    )
+    if is_action_heading(line.heading, version):
+        # "# Follow-up" can be the title of the whole summary, with "## Action items" as one part of it.
+        return line.level <= level or level == 1 or version < _INNER_HEADINGS
+    return line.level <= level or is_known_section(line.heading, version)
+
+
+def _is_about_the_group(line: SummaryLine, level: int, has_text: bool) -> bool:
+    """Whether "To-dos" under the label "Kari" is still about Kari. A bold line or "To-dos:" has no level of
+    its own, so after a task of Kari's, or "None", it can just as well be about everyone."""
+    return line.level > level and not (has_text and line.level == PSEUDO_LEVEL)
 
 
 def _section_items(
-    lines: list[SummaryLine], day: date, people: frozenset[str], version: int
+    lines: list[SummaryLine], day: date, people: frozenset[str], version: int, place: str = ""
 ) -> list[ExtractedItem]:
+    """The items of a section. `place` stands as the label in read_from when there is no other."""
     items: list[ExtractedItem] = []
     # The open table's columns; empty for a table without a task column, which holds no items.
     columns: list[str] = []
     head = ""
     in_table = False
     indent: int | None = None
-    # The group label above the items since it, and where they start in items.
+    # The group label above the items since it with its level, and where they start in items.
     label: str | None = None
+    level = 0
     group_start = 0
+    # The first item since the last heading: under "Kari" and then "To-dos", it is not the group's first.
+    part_start = 0
+    # Whether anything but headings stands under the label yet.
+    has_text = False
     # The lines whose owner is only the first word of their sentence.
     said: set[int] = set()
 
@@ -241,18 +398,31 @@ def _section_items(
         if others - said and not known:
             return
         kept = others - said if known else others
-        items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
+        items[part_start:] = [
+            item if item.line in kept else replace(item, owner=owner) for item in items[part_start:]
+        ]
 
     for line in lines:
-        raw = line.text
+        raw = as_read(line.text, version)
         if line.heading is not None and not line.fenced:
             close_group()
-            label = _label_text(raw)
-            group_start = len(items)
             in_table = False
+            part_start = len(items)
+            if is_action_heading(line.heading, version):
+                indent = None
+                if label and _is_about_the_group(line, level, has_text):
+                    continue
+                # "Follow-up" is no one's name.
+                label = None
+            else:
+                label = _label_text(raw)
+            level = line.level
+            group_start = part_start
+            has_text = False
             continue
         row = _TABLE_ROW.match(raw)
         was_table, in_table = in_table, bool(row)
+        has_text = has_text or bool(raw.strip())
         if not raw.strip() or line.fenced:
             continue
         if row:
@@ -261,8 +431,8 @@ def _section_items(
             cells = _cells(row.group(1))
             if not was_table:
                 columns, head = _columns(cells, version), raw.strip()
-            elif columns and (item := _table_item(cells, columns, day, people)):
-                read_from = f"{label or ''}\n{head}\n{raw.strip()}"
+            elif columns and (item := _table_item(cells, columns, day, people, version)):
+                read_from = f"{label or place}\n{head}\n{raw.strip()}"
                 items.append(replace(item, line=line.index, read_from=read_from))
             continue
         bullet = BULLET.match(raw)
@@ -276,16 +446,17 @@ def _section_items(
             text = bullet.group(1)
         else:
             text = raw.strip()
-        if is_none_line(text) or (_is_sample(text) and version >= _MORE_SHAPES):
+        if is_none_line(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
         read = _read_line(text, people, version)
         # A plain sentence such as "These were agreed:" is not an item.
         if read.task and (bullet or not read.sentence):
             due = parse_due(read.due, day)
-            read_from = f"{label or ''}\n{text}"
+            read_from = f"{label or place}\n{text}"
             items.append(
                 ExtractedItem(
-                    read.task, read.owner, read.due, due, line.index, read_from, read.owner or read.unsure
+                    read.task, read.owner, read.due, due, line.index, read_from,
+                    read.owner or read.unsure, read.in_task,
                 )
             )
             if read.said:
@@ -329,6 +500,7 @@ def _is_day_alone(text: str, day: date) -> bool:
     if "~" in text:
         # Struck out.
         return False
+    text = plain_hyphens(text)
     value = _BY.sub("", _simple(text))
     if value in _WHOLE_DAYS or _simple(text) in _WHOLE_DAYS:
         return True
@@ -346,19 +518,33 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
         return False
     # The words of the group label above, until an item under it has them.
     waiting = label = Counter()
+    level = 0
+    has_text = False
     columns: list[str] | None = None
     # The number that the last label, line and table row had.
     last_label = last_line = last_row = 0
     stands_in = False
+    is_empty = not any(line.index in pages for line in lines)
     for line in lines:
-        text = _LIST_MARK.sub("", line.text)
+        text = _LIST_MARK.sub("", plain_hyphens(line.text))
         if line.heading is not None and not line.fenced:
+            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
+            columns = None
+            is_inner = is_action_heading(line.heading) and _is_bare_heading(line)
+            if is_inner and label:
+                if _is_about_the_group(line, level, has_text):
+                    continue
+                if line.level > level:
+                    # The list does not say that these stand under someone.
+                    return False
             if waiting:
                 return False
-            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
-            waiting = label = _words_said(text)
-            columns = None
+            level = line.level
+            label = Counter() if is_inner else _words_said(text)
+            waiting = label
+            has_text = False
             continue
+        has_text = has_text or bool(line.text.strip())
         text, last_line = _without_place(_LIST_NUMBER, text, last_line)
         row = _TABLE_ROW.match(text)
         if not row:
@@ -381,7 +567,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
             waiting = Counter()
             stands_in = True
         elif _words(text) and not _is_sample(text):
-            if _words_said(text):
+            if _words_said(text) and not (is_empty and is_none_line(text)):
                 return False
             # "None" is what the empty list says too.
             stands_in = True
@@ -413,7 +599,8 @@ def _words_said(text: str) -> Counter[str]:
     said = Counter()
     for part in _DASH.split(text):
         part = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))
-        if not is_none_line(part):
+        # "No decisions yet" on the line of a task, under it or over it is about that task.
+        if not is_none_line(part, _WHOLE_SENTENCES - 1):
             said += _words(part)
     return said
 
@@ -431,13 +618,14 @@ def _is_first_name(name: str, whole: str) -> bool:
 
 
 def may_be_same(owner: str, other: str) -> bool:
-    """Whether two owners share a person, as far as their names tell: "Kari" and "Kari Berg", or "Ola" and
-    "Kari og Ola"."""
-    return any(
-        _is_first_name(name, whole) or _is_first_name(whole, name)
-        for name in _AND.split(owner) if name
-        for whole in _AND.split(other) if whole
+    """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
+    "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
+    names, others = (
+        [set(re.findall(r"[\w'-]+", plain_hyphens(name.casefold().replace("’", "'"))))
+         for name in _AND.split(who)]
+        for who in (owner, other)
     )
+    return any(one <= two or two <= one for one in names if one for two in others if two)
 
 
 def _label_text(raw: str) -> str:
@@ -479,14 +667,14 @@ def _columns(heads: list[str], version: int) -> list[str]:
 
 
 def _table_item(
-    cells: list[str], columns: list[str], day: date, people: frozenset[str]
+    cells: list[str], columns: list[str], day: date, people: frozenset[str], version: int
 ) -> ExtractedItem | None:
     if len(cells) != len(columns):
         text = " | ".join(c for c in cells if c)
         return ExtractedItem(_clip(text, MAX_TASK_CHARS), None, None, Due(None)) if text else None
     fields = {name: cell for name, cell in zip(columns, cells, strict=True) if name}
     task = fields["task"]
-    if not task or is_none_line(task):
+    if not task or is_none_line(task, version):
         return None
     owner = sure_owner(fields.get("owner", ""), people)
     due_text = _present(fields.get("due", ""))
@@ -495,9 +683,19 @@ def _table_item(
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
 
 
-def is_none_line(text: str) -> bool:
+def is_none_line(text: str, version: int = VERSION) -> bool:
+    """Whether it says that there are none, as an earlier version of the words would tell."""
     simple = _simple(text)
-    return simple in MISSING or bool(_NONE_LINE.match(simple))
+    if simple in MISSING or _NONE_LINE.match(simple):
+        return True
+    if version < _WHOLE_SENTENCES:
+        return False
+    # Also "None - not stated - not stated" and "No tasks were assigned - not stated - not stated".
+    parts = _SEPARATOR.split(" ".join(plain_hyphens(text).split()))
+    said = [part for part in map(_simple, parts) if part not in MISSING]
+    if len(said) == 1:
+        return bool(_NONE_LINE.match(said[0]) or _NONE_SENTENCE.fullmatch(said[0]))
+    return not said
 
 
 @dataclass(frozen=True)
@@ -507,15 +705,17 @@ class _Line:
     due: str | None = None
     # What stands where the owner should, when it is not sure that it is one.
     unsure: str | None = None
+    # The same, when it is still in the task because it can be a part of it. Empty when it says nobody.
+    in_task: str | None = None
     # Not in any of the shapes with an owner or a deadline.
     sentence: bool = False
     # The owner is only what the sentence starts with.
     said: bool = False
 
 
-def name_starts(names: Iterable[str]) -> frozenset[str]:
+def name_starts(names: Iterable[str], version: int = VERSION) -> frozenset[str]:
     """What a line about one of these people can start with: the whole name, and the first name."""
-    whole = {" ".join(name.split()) for name in names}
+    whole = {" ".join(as_read(name, version).split()) for name in names}
     first = {name.split()[0] for name in whole if name}
     # A whole name can be of any kind, such as "Kari (Sales)" and "de Vries".
     return frozenset(
@@ -539,7 +739,10 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
         elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people)):
             # "Kari sends the offer - Friday".
             line = replace(first, due=line.due)
-    return line or _Line(_clip(plain, MAX_TASK_CHARS), sentence=len(parts) == 1)
+    if line:
+        return line
+    in_task = "" if len(parts) == 2 and _is_missing(parts[1]) else None
+    return _Line(_clip(plain, MAX_TASK_CHARS), in_task=in_task, sentence=len(parts) == 1)
 
 
 def _was_found(owner: str, due: str, version: int) -> bool:
@@ -628,7 +831,8 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
-            return _in_order(before_last, "", last, people) if closed else None
+            line = _in_order(before_last, "", last, people) if closed else None
+            return replace(line, in_task=middle) if line and _may_be_name(middle) else line
         return _in_order(*parts, people)
     if (
         is_known(middle, people)
@@ -771,11 +975,13 @@ def sure_owner(value: str, people: frozenset[str] = frozenset()) -> str | None:
 
 def people_in(owner: str, people: Collection[str] = ()) -> list[str]:
     """The people of an owner, each alone: "Kari og Ola" is two. What someone typed can be any text, and
-    there only a comma is sure to be between two. people are names of any kind, in small letters."""
-    if owner.strip().casefold() in people:
+    there only a comma is sure to be between two. people are names of any kind, in small letters and with
+    plain hyphens."""
+    is_known = lambda name: plain_hyphens(name).casefold() in people  # noqa: E731
+    if is_known(owner.strip()):
         return [owner.strip()]
     names = _AND.split(owner.strip())
-    if all(name.casefold() in people or _is_person(name) for name in names):
+    if all(is_known(name) or _is_person(plain_hyphens(name)) for name in names):
         return names
     return [name for part in owner.split(",") if (name := part.strip())]
 
@@ -808,6 +1014,17 @@ def _is_name(value: str) -> bool:
     return 0 < len(words) <= 3 and all(
         w[0].isupper() and re.sub(r"[.'’-]", "", w).isalpha() for w in words
     )
+
+
+def _may_be_name(value: str) -> bool:
+    """ "de Vries": a name after words that names can start with, but not "marketing", nor "der Einkauf",
+    which is German for "the purchase"."""
+    words = value.split()
+    if words and words[0] in _GERMAN_THE:
+        return False
+    while words and words[0] in _NAME_PARTICLES:
+        del words[0]
+    return bool(words) and _is_name(" ".join(words))
 
 
 def _present(value: str) -> str | None:
