@@ -1,4 +1,5 @@
 """Builds the running pieces (database, pipeline, job runner, recorder) from settings and a data folder."""
+import dataclasses
 import logging
 import sqlite3
 import sys
@@ -13,6 +14,7 @@ from meetingnotes import priority, runtime, store
 from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import titles
 from meetingnotes.db.connection import connect
+from meetingnotes.db.safety import is_disk_full
 from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
@@ -27,6 +29,7 @@ from meetingnotes.recorder import (
     RecorderStatus,
     RecordingResult,
 )
+from meetingnotes.recorder.core import SaveProblem
 from meetingnotes.recorder.room import low_space_min
 from meetingnotes.recovery import recover_recordings
 
@@ -278,6 +281,7 @@ class RecordingSession:
             self._lock.release()
             raise
         self._result: RecordingResult | None = None
+        self._stop_problem: SaveProblem | None = None
         log.info("meeting %d recording", meeting.id)
         # Looked at once the recorder runs, so it can neither hold up nor stop the start.
         self.low_space_min = low_space_min(audio_dir)
@@ -294,8 +298,14 @@ class RecordingSession:
     def resume(self) -> None:
         self.recorder.resume()
 
+    @property
+    def stop_failed(self) -> bool:
+        """The recorder has stopped, but the meeting is not queued yet: stop() has to be called again."""
+        return self._stop_problem is not None
+
     def status(self) -> RecorderStatus:
-        return self.recorder.status()
+        status = self.recorder.status()
+        return dataclasses.replace(status, save_problem=self._stop_problem) if self.stop_failed else status
 
     def levels(self) -> RecorderLevels | None:
         return self.recorder.levels()
@@ -307,6 +317,17 @@ class RecordingSession:
         # If this raises, the lock stays held: stop can be called again, or a later process recovers it.
         if self._result is None:
             self._result = self.recorder.stop()
+        try:
+            meeting, job = self._queue(self._result)
+        except Exception as exc:
+            self._stop_problem = "disk_full" if is_disk_full(exc) else "other"
+            raise
+        self._stop_problem = None
+        self._lock.release()
+        log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
+        return meeting, job
+
+    def _queue(self, result: RecordingResult) -> tuple[Meeting, Job]:
         destination = fixed_destination(self.conn, self.meeting_id, None, self._settings)
         # Together: a meeting queued without its job would wait forever.
         with store.transaction(self.conn):
@@ -314,12 +335,10 @@ class RecordingSession:
                 self.conn,
                 self.meeting_id,
                 ended_at=store.now_iso(),
-                duration_ms=self._result.duration_ms,
+                duration_ms=result.duration_ms,
                 status="queued",
             )
             job = store.enqueue_job(self.conn, self.meeting_id, destination=destination)
-        self._lock.release()
-        log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
         return meeting, job
 
 

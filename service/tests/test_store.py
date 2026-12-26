@@ -21,6 +21,15 @@ def test_migrate_is_idempotent(conn):
     assert migrate(conn) == version
 
 
+def test_a_transaction_that_a_full_disk_ended_says_that_the_disk_is_full(conn):
+    with pytest.raises(sqlite3.OperationalError, match="disk is full"), store.transaction(conn):
+        with store.transaction(conn):
+            # What SQLite does by itself when a large change does not fit.
+            conn.execute("ROLLBACK")
+            raise sqlite3.OperationalError("database or disk is full")
+    assert not conn.in_transaction
+
+
 def test_reopening_a_database_keeps_data(tmp_path):
     first = connect(tmp_path / "a.db")
     meeting = new_meeting(first)

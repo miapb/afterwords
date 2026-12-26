@@ -2345,9 +2345,11 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
     try:
         yield
     except BaseException:
-        conn.execute("ROLLBACK TO nested" if nested else "ROLLBACK")
-        if nested:
-            conn.execute("RELEASE nested")
+        # On a full disk SQLite may have rolled back all of it; a second time would hide the reason.
+        if conn.in_transaction:
+            conn.execute("ROLLBACK TO nested" if nested else "ROLLBACK")
+            if nested:
+                conn.execute("RELEASE nested")
         raise
     conn.execute("RELEASE nested" if nested else "COMMIT")
 

@@ -6,6 +6,7 @@ import logging
 import os
 import shutil
 import socket
+import sqlite3
 import struct
 import threading
 import time
@@ -470,6 +471,97 @@ def test_a_failed_stop_keeps_the_session_so_stop_can_be_retried(deps, monkeypatc
         assert status["active"] is True and status["meeting_id"] == meeting_id
         assert client.post("/recording/stop").status_code == 200
         assert client.get("/recording/status").json()["active"] is False
+
+
+def full_disk_error():
+    error = sqlite3.OperationalError("database or disk is full")
+    error.sqlite_errorcode = sqlite3.SQLITE_FULL
+    return error
+
+
+@pytest.fixture
+def full_disk(monkeypatch):
+    """While `full`, a stopped recording cannot be written to the database."""
+    disk = SimpleNamespace(full=True)
+    real_enqueue = store.enqueue_job
+
+    def enqueue(*args, **kwargs):
+        if disk.full:
+            raise full_disk_error()
+        return real_enqueue(*args, **kwargs)
+
+    monkeypatch.setattr(store, "enqueue_job", enqueue)
+    return disk
+
+
+@pytest.mark.parametrize("by", ["hand", "silence"])
+def test_a_stop_on_a_full_disk_says_so_and_ends_by_itself_when_there_is_space(
+    deps, monkeypatch, full_disk, by
+):
+    monkeypatch.setattr(api, "CALL_END_POLL_S", 0.01)
+    monkeypatch.setattr(app.RecordingSession, "call_quiet_s", lambda self: 3600.0)
+    with client_for(deps) as client:
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+        if by == "hand":
+            response = client.post("/recording/stop")
+            assert response.status_code == 507
+            assert "disk is full" in response.json()["detail"]
+        else:
+            client.patch("/settings", json={"stop_after_silence_min": 5})
+        time.sleep(0.1)
+        status = client.get("/recording/status").json()
+        assert status["active"] is True and status["state"] == "stopped"
+        assert status["save_problem"] == "disk_full"
+
+        full_disk.full = False
+        assert wait_until_idle(client)
+        assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["status"] == "queued"
+        silence = client.get("/events/state").json()["silence_stop"]
+        assert silence == (None if by == "hand" else {"meeting_id": meeting_id, "minutes": 5})
+
+
+def test_a_new_recording_first_ends_the_one_that_a_full_disk_held_up(deps, full_disk):
+    with client_for(deps) as client:
+        first = client.post("/recording/start").json()["meeting_id"]
+        client.post("/recording/stop")
+        refused = client.post("/recording/start")
+        assert refused.status_code == 507 and "disk is full" in refused.json()["detail"]
+
+        full_disk.full = False
+        started = client.post("/recording/start")
+        assert started.status_code == 200 and started.json()["meeting_id"] != first
+        assert client.get(f"/meetings/{first}").json()["meeting"]["status"] == "queued"
+        client.post("/recording/stop")
+
+
+def test_a_note_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypatch):
+    connections = []
+    real_connect = app.Deps.connect
+
+    def connect(self):
+        connections.append(real_connect(self))
+        return connections[-1]
+
+    monkeypatch.setattr(app.Deps, "connect", connect)
+    meeting_id = add_meeting(deps)
+    connections.clear()
+    origin = "http://tauri.localhost"
+    with client_for(deps, allowed_origins=[origin]) as client:
+        def save(text):
+            return client.put(
+                f"/meetings/{meeting_id}/note", json={"body_markdown": text}, headers={"Origin": origin}
+            )
+
+        # SQLite gives the same error when the file may not grow as when the disk is full.
+        connections[0].execute("PRAGMA max_page_count = 1")
+        response = save("A long note. " * 5000)
+        assert response.status_code == 507
+        assert "disk is full" in response.json()["detail"]
+        # Without it the page cannot read the answer, and says that the service is not there.
+        assert response.headers["access-control-allow-origin"] == origin
+
+        connections[0].execute("PRAGMA max_page_count = 1000000")
+        assert save("A long note. " * 5000).status_code == 200
 
 
 def test_recording_start_is_409_while_another_process_records(deps, monkeypatch):

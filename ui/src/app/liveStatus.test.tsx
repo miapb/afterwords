@@ -95,6 +95,23 @@ describe('a recording that cannot be saved', () => {
   })
 })
 
+describe('a recording stopped on a full disk', () => {
+  it('says so until there is space, and no longer that it records', async () => {
+    const { db } = renderApp('recording')
+    await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' })
+    expect(await screen.findByText('Recording now')).toBeInTheDocument()
+    if (!db.recording) throw new Error('not recording')
+    db.recording.state = 'stopped'
+    db.recording.saveProblem = 'disk_full'
+    expect(await screen.findByRole('alert')).toHaveTextContent(/has stopped, but the disk is full\. Free up some space/)
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    expect(screen.queryByText('Recording now')).toBeNull()
+    expect(screen.getByText('Stopped')).toBeInTheDocument()
+    db.recording = null
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+})
+
 describe('a recording on an almost full disk', () => {
   it('says how much fits, keeps recording, and can be dismissed', async () => {
     const { user } = renderApp('lowdisk')
