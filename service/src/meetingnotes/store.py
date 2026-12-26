@@ -616,17 +616,13 @@ def rename_speaker(
             if busy:
                 raise ValueError("the meeting is being processed; try again when it is done")
             keep, gone = (row, other) if row["is_me"] else (other, row)
-            conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"]))
-            conn.execute(
-                "UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"])
-            )
-            _set_alias(conn, meeting_id, gone["label"], keep["id"])
-            conn.execute("DELETE FROM speakers WHERE id = ?", (gone["id"],))
+            _make_one(conn, meeting_id, keep["id"], gone["id"], gone["label"])
             # The one that stays now has lines, whether or not it was added by hand.
             conn.execute(
                 "UPDATE speakers SET display_name = ?, added = added AND NOT EXISTS"
                 " (SELECT 1 FROM segments WHERE speaker_id = speakers.id) WHERE id = ?",
-                (display_name, keep["id"]),
+                # "me" is what the user is called without a name, not a name.
+                (None if keep["is_me"] and display_name.casefold() == ME_LABEL else display_name, keep["id"]),
             )
             kept = keep["id"]
         else:
@@ -638,6 +634,14 @@ def rename_speaker(
         raise
     kept_label = conn.execute("SELECT label FROM speakers WHERE id = ?", (kept,)).fetchone()[0]
     return next(s for s in list_speakers(conn, meeting_id) if s.label == kept_label)
+
+
+def _make_one(conn: sqlite3.Connection, meeting_id: int, keep: int, gone: int, gone_label: str) -> None:
+    """Give one speaker the lines of another, who is removed. Texts that speak of that one mean the first."""
+    conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (keep, gone))
+    conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (keep, gone))
+    _set_alias(conn, meeting_id, gone_label, keep)
+    conn.execute("DELETE FROM speakers WHERE id = ?", (gone,))
 
 
 def _set_alias(conn: sqlite3.Connection, meeting_id: int, label: str, speaker_id: int) -> None:
@@ -728,12 +732,15 @@ def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
 def speaker_names(conn: sqlite3.Connection, meeting_id: int) -> SpeakerNames:
     """What to show for the "Speaker N" labels in the meeting's summary, action items and other texts."""
     speakers = list_speakers(conn, meeting_id)
+    me = next((s.display_name for s in speakers if s.is_me and s.display_name), None) or own_name(conn)
     # A speaker the meeting has now comes before an old label of the same number.
     names = _aliases(conn, meeting_id) | {s.label: s.display_name or s.label for s in speakers}
-    me = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
     others = {s.display_name.casefold() for s in speakers if s.display_name and not s.is_me}
+    if me and me.casefold() not in others:
+        # A voice that turned out to be the user is called what the user is called.
+        names = {label: me if name == ME_LABEL else name for label, name in names.items()}
     earlier = frozenset(name.casefold() for name in own_names(conn, meeting_id)) - others
-    return SpeakerNames(names, me or own_name(conn), earlier)
+    return SpeakerNames(names, me, earlier)
 
 
 def mentioned_labels(conn: sqlite3.Connection, meeting_id: int) -> list[MentionedLabel]:
@@ -857,45 +864,47 @@ def clear_speaker_labels(conn: sqlite3.Connection, meeting_id: int) -> int:
     return len(labels)
 
 
-def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> None:
-    """Say that a voice on the microphone is the user, when labelling took someone else for them. The
-    two trade lines; the user's name stays the user's. Who had the user's lines gets a number nobody
-    had, so a text that speaks of either is not given the wrong person's name. KeyError without such a
-    speaker; ValueError when none of the speaker's lines are on the microphone."""
+def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str, *, swap: bool = False) -> None:
+    """Say that a voice on the microphone is the user. Its lines become the user's, for when labelling
+    heard the user as two people. With swap the two trade lines, for when it took someone else for the
+    user: who had the user's lines gets a number nobody had, so a text that speaks of either is not given
+    the wrong person's name. The user's name stays the user's. KeyError without such a speaker;
+    ValueError when none of the speaker's lines are on the microphone."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         speakers = {
-            r["label"]: r["id"]
-            for r in conn.execute("SELECT id, label FROM speakers WHERE meeting_id = ?", (meeting_id,))
+            r["label"]: r
+            for r in conn.execute(
+                "SELECT id, label, display_name FROM speakers WHERE meeting_id = ?", (meeting_id,)
+            )
         }
         if label not in speakers:
             raise KeyError("speaker")
-        voice, me = speakers[label], speakers.get(ME_LABEL)
+        voice, own = speakers[label], speakers.get(ME_LABEL)
         on_mic = conn.execute(
-            "SELECT EXISTS (SELECT 1 FROM segments WHERE speaker_id = ? AND track = 'mic')", (voice,)
+            "SELECT EXISTS (SELECT 1 FROM segments WHERE speaker_id = ? AND track = 'mic')", (voice["id"],)
         ).fetchone()[0]
-        if label in (ME_LABEL, OTHERS_LABEL) or me is None or not on_mic:
+        if label in (ME_LABEL, OTHERS_LABEL) or own is None or not on_mic:
             raise ValueError("only a voice heard on your microphone can be you")
-        taken = used_labels(conn, meeting_id) | set(speakers)
-        numbers = (f"{SPEAKER_PREFIX}{n}" for n in itertools.count(1))
-        fresh = next(number for number in numbers if number not in taken)
-        other = conn.execute(
-            "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, 0)", (meeting_id, fresh)
-        ).lastrowid
-        conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (other, me))
-        # The name a summary has on those lines is not the user's any more.
-        for name in own_names(conn, meeting_id):
-            _set_alias(conn, meeting_id, name, other)
-        conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (me, voice))
-        conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (me, voice))
-        _set_alias(conn, meeting_id, label, me)
-        # A name given to the voice was the user's all along.
-        conn.execute(
-            "UPDATE speakers SET display_name = COALESCE(display_name,"
-            " (SELECT display_name FROM speakers WHERE id = ?)) WHERE id = ?",
-            (voice, me),
-        )
-        conn.execute("DELETE FROM speakers WHERE id = ?", (voice,))
+        me = own["id"]
+        if swap:
+            taken = used_labels(conn, meeting_id) | set(speakers)
+            numbers = (f"{SPEAKER_PREFIX}{n}" for n in itertools.count(1))
+            fresh = next(number for number in numbers if number not in taken)
+            other = conn.execute(
+                "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, 0)", (meeting_id, fresh)
+            ).lastrowid
+            conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (other, me))
+            # What texts call the voice of those lines, a label or a name, is not the user any more.
+            conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (other, me))
+        _make_one(conn, meeting_id, me, voice["id"], label)
+        if voice["display_name"]:
+            # A name given to the voice was the user's all along.
+            conn.execute(
+                "UPDATE speakers SET display_name = COALESCE(display_name, ?) WHERE id = ?",
+                (voice["display_name"], me),
+            )
+            _set_alias(conn, meeting_id, voice["display_name"], me)
         _delete_unused_speakers(conn, meeting_id)
         conn.execute("COMMIT")
     except Exception:

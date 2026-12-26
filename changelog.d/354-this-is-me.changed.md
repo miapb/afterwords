@@ -1,0 +1,1 @@
+**This is me** beside a participant now asks what went wrong. If you were heard as two people, it adds the voice to yours, so one of you is left. If someone else was taken for you, it swaps the two, as before.

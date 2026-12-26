@@ -1013,8 +1013,10 @@ export function useAddSpeaker(id: number) {
 export function useSetOwnSpeaker(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (label: string) =>
-      api((c) => c.POST('/meetings/{meeting_id}/speakers/{label}/own', { params: { path: { meeting_id: id, label } } })),
+    mutationFn: ({ label, swap }: { label: string; swap: boolean }) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/speakers/{label}/own', { params: { path: { meeting_id: id, label } }, body: { swap } }),
+      ),
     onSuccess: () => invalidateContent(queryClient),
   })
 }

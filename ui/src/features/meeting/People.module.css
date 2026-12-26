@@ -119,6 +119,33 @@
   background: var(--hover);
 }
 
+.choices {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice {
+  display: grid;
+  gap: 2px;
+}
+
+.choiceLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.choiceHint {
+  padding-left: 24px;
+  color: var(--muted);
+}
+
 .error {
   flex-basis: 100%;
   color: var(--danger-text);

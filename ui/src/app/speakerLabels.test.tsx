@@ -96,9 +96,38 @@ describe('speaker labels', () => {
     mic.forEach((s) => (s.speaker = 'Speaker 8'))
     meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
     await user.click(await screen.findByRole('button', { name: 'Speaker 8 is me' }))
+    const dialog = screen.getByRole('dialog', { name: 'Is “Speaker 8” you?' })
+    await user.click(within(dialog).getByRole('radio', { name: 'Swap it with my lines' }))
+    await user.click(within(dialog).getByRole('button', { name: 'This is me' }))
     await waitFor(() => expect(mic.every((s) => s.speaker === 'me')).toBe(true))
     // Voices of the call are never offered.
     expect(screen.queryByRole('button', { name: 'Speaker 1 is me' })).not.toBeInTheDocument()
+  })
+
+  it('adds a second voice of the user to theirs', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    const mic = meeting.segments.filter((s) => s.track === 'mic')
+    const second = mic[0]
+    if (!second) throw new Error('no line')
+    second.speaker = 'Speaker 8'
+    meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
+    const count = meeting.speakers.length
+    const button = await screen.findByRole('button', { name: 'Speaker 8 is me' })
+
+    await user.click(button)
+    await user.click(within(screen.getByRole('dialog', { name: 'Is “Speaker 8” you?' })).getByRole('button', { name: 'Cancel' }))
+    expect(second.speaker).toBe('Speaker 8')
+
+    await user.click(button)
+    const dialog = screen.getByRole('dialog', { name: 'Is “Speaker 8” you?' })
+    expect(within(dialog).getByRole('radio', { name: 'Add it to my lines' })).toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'This is me' }))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name of Speaker 8' })).not.toBeInTheDocument())
+    expect(mic.every((s) => s.speaker === 'me')).toBe(true)
+    expect(meeting.speakers).toHaveLength(count - 1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('plays a clip of a speaker while the audio is kept', async () => {

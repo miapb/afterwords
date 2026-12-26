@@ -2056,21 +2056,23 @@ def create_app(
         tags=["transcript"],
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def set_own_speaker(meeting_id: m.DbId, label: str) -> list[m.Speaker]:
-        """Says that a voice from the person's microphone is the person, when labelling took someone
-        else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
-        that is not on the microphone, or while the meeting is being processed."""
+    async def set_own_speaker(
+        meeting_id: m.DbId, label: str, body: m.SetOwnSpeaker | None = None
+    ) -> list[m.Speaker]:
+        """Says that a voice from the person's microphone is the person. Its lines become theirs, or the
+        two trade lines with swap. The summary is not changed. 409 for a voice that is not on the
+        microphone, or while the meeting is being processed."""
         meeting_or_404(meeting_id)
         latest = store.latest_job(conn(), meeting_id)
         if latest is not None and latest.state in ("queued", "running"):
             raise HTTPException(409, f"meeting {meeting_id} is being processed; try again when it is done")
         try:
-            store.set_own_speaker(conn(), meeting_id, label)
+            store.set_own_speaker(conn(), meeting_id, label, swap=body is not None and body.swap)
         except KeyError:
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
-        log.info("meeting %d: another voice is the user now", meeting_id)
+        log.info("meeting %d: a voice is the user's now", meeting_id)
         return _speakers(conn(), meeting_id)
 
     @app.get(

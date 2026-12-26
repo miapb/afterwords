@@ -177,17 +177,23 @@ def test_api_says_which_voice_is_the_user(deps):
     conn = deps.connect()
     meeting = store.create_meeting(conn, title="Room", space="work", engine="ollama")
     store.update_meeting(conn, meeting.id, status="done")
-    lines = [Segment(0, 900, "hi", "mic", "me"), Segment(1000, 1900, "hello", "mic", "Speaker 1")]
+    lines = [
+        Segment(0, 900, "hi", "mic", "me"),
+        Segment(1000, 1900, "hello", "mic", "Speaker 1"),
+        Segment(2000, 2900, "bye", "mic", "Speaker 2"),
+    ]
     store.replace_segments(conn, meeting.id, lines)
     conn.close()
     with client_for(deps) as client:
         url = f"/meetings/{meeting.id}/speakers"
         assert client.post(f"{url}/Speaker 7/own").status_code == 404
         assert client.post(f"{url}/me/own").status_code == 409
-        speakers_ = client.post(f"{url}/Speaker 1/own").json()
-        assert [(s["label"], s["is_me"], s["on_mic"]) for s in speakers_] == [
+        joined = client.post(f"{url}/Speaker 1/own", json={"swap": False}).json()
+        assert [s["label"] for s in joined] == ["me", "Speaker 2"]
+        swapped = client.post(f"{url}/Speaker 2/own", json={"swap": True}).json()
+        assert [(s["label"], s["is_me"], s["on_mic"]) for s in swapped] == [
             ("me", True, True),
-            ("Speaker 2", False, True),
+            ("Speaker 3", False, True),
         ]
 
 

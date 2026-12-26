@@ -2234,20 +2234,23 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers, revision: db.revision })
     }),
 
-    http.post(url('/meetings/:id/speakers/:label/own'), ({ params }) => {
+    http.post(url('/meetings/:id/speakers/:label/own'), async ({ params, request }) => {
       const m = find(params.id)
       const speaker = m?.speakers.find((s) => s.label === params.label)
       const me = m?.speakers.find((s) => s.is_me)
       if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
       if (!me || !speaker.on_mic || speaker.is_me) return problem(409, 'only a voice heard on your microphone can be you')
-      let n = 1
-      while (m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
-      const other = `Speaker ${n}`
-      for (const segment of m.segments) {
-        if (segment.speaker === me.label) segment.speaker = other
-        else if (segment.speaker === speaker.label) segment.speaker = me.label
+      const { swap } = (await request.json()) as { swap: boolean }
+      if (swap) {
+        let n = 1
+        while (m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
+        const other = `Speaker ${n}`
+        for (const segment of m.segments) if (segment.speaker === me.label) segment.speaker = other
+        m.speakers.push({ label: other, display_name: null, is_me: false, added: false, on_mic: true })
       }
-      m.speakers = [...m.speakers.filter((s) => s !== speaker), { label: other, display_name: null, is_me: false, added: false, on_mic: true }]
+      for (const segment of m.segments) if (segment.speaker === speaker.label) segment.speaker = me.label
+      me.display_name ??= speaker.display_name
+      m.speakers = m.speakers.filter((s) => s !== speaker)
       m.aliases = { ...m.aliases, [speaker.label]: me.label }
       bump()
       return json(m.speakers)

@@ -874,9 +874,9 @@ export interface paths {
         put?: never;
         /**
          * Set Own Speaker
-         * @description Says that a voice from the person's microphone is the person, when labelling took someone
-         *     else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
-         *     that is not on the microphone, or while the meeting is being processed.
+         * @description Says that a voice from the person's microphone is the person. Its lines become theirs, or the
+         *     two trade lines with swap. The summary is not changed. 409 for a voice that is not on the
+         *     microphone, or while the meeting is being processed.
          */
         post: operations["setOwnSpeaker"];
         delete?: never;
@@ -5246,6 +5246,15 @@ export interface components {
              */
             outcome: ("same" | "ignored") | null;
         };
+        /** SetOwnSpeaker */
+        SetOwnSpeaker: {
+            /**
+             * Swap
+             * @description false: the person was heard as two voices, and this one's lines are added to theirs. true: someone else was taken for the person, and gets the lines that were theirs
+             * @default false
+             */
+            swap: boolean;
+        };
         /** SettingsOut */
         SettingsOut: {
             /** Default Space */
@@ -9083,7 +9092,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SetOwnSpeaker"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

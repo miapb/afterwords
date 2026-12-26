@@ -1,12 +1,15 @@
-import { useState, type CSSProperties } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import { errorText } from '../../api/errors'
 import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useSetOwnSpeaker } from '../../api/queries'
 import { stopClip } from '../../lib/playClip'
 import type { MeetingDetail } from '../../api/types'
+import { Button } from '../../components/Button'
+import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { personColor } from '../../lib/personColor'
 import { canBeOwn, isRemovable, nameOf, needsName } from '../../lib/speakers'
+import controls from '../../styles/controls.module.css'
 import styles from './People.module.css'
 import { RemoveSpeakerDialog } from './TranscriptDrawer'
 
@@ -37,12 +40,12 @@ export function PeopleList({ meetingId, speakers }: { meetingId: number; speaker
 function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
   const rename = useRenameSpeaker(meetingId)
   const remove = useRemoveSpeaker(meetingId)
-  const own = useSetOwnSpeaker(meetingId)
   const play = usePlaySpeakerClip(meetingId)
   const hasAudio = useMeeting(meetingId).data?.meeting.has_audio ?? false
   const [removing, setRemoving] = useState(false)
+  const [claiming, setClaiming] = useState(false)
   const name = nameOf(speaker)
-  const problem = rename.error ?? remove.error ?? own.error ?? play.error
+  const problem = rename.error ?? remove.error ?? play.error
 
   return (
     <div className={styles.row}>
@@ -69,10 +72,8 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
           <button
             type="button"
             className={cx(styles.own, 'press')}
-            disabled={own.isPending}
-            onClick={() => own.mutate(speaker.label)}
+            onClick={() => setClaiming(true)}
             aria-label={`${name} is me`}
-            title="This voice is you. The two trade lines; redo the summary to correct it too."
           >
             This is me
           </button>
@@ -97,7 +98,72 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
         </span>
       )}
       {removing && <RemoveSpeakerDialog meetingId={meetingId} speaker={speaker} onClose={() => setRemoving(false)} />}
+      {claiming && <OwnVoiceDialog meetingId={meetingId} speaker={speaker} onClose={() => setClaiming(false)} />}
     </div>
+  )
+}
+
+/** Asks which mistake labelling made, as the two are put right in different ways. */
+function OwnVoiceDialog({ meetingId, speaker, onClose }: { meetingId: number; speaker: Speaker; onClose: () => void }) {
+  const own = useSetOwnSpeaker(meetingId)
+  const [swap, setSwap] = useState(false)
+  const id = useId()
+  const choices = [
+    {
+      swap: false,
+      label: 'Add it to my lines',
+      hint: 'You were heard as two people. The lines of both become yours, and this one leaves the list.',
+    },
+    {
+      swap: true,
+      label: 'Swap it with my lines',
+      hint: 'Someone else was taken for you. The lines that are yours now go to a new speaker. Write the summary again afterwards, so that it has the right person too.',
+    },
+  ]
+  return (
+    <Dialog
+      open
+      title={`Is “${nameOf(speaker)}” you?`}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={own.isPending} onClick={() => own.mutate({ label: speaker.label, swap }, { onSuccess: onClose })}>
+            {own.isPending ? 'Saving…' : 'This is me'}
+          </Button>
+        </>
+      }
+    >
+      <fieldset className={styles.choices}>
+        <legend className="visually-hidden">What to do with the lines</legend>
+        {choices.map((choice) => (
+          <div key={choice.label} className={styles.choice}>
+            {/* The hint stays outside the label, so it is the radio's description, not part of its name. */}
+            <label className={styles.choiceLabel}>
+              <input
+                type="radio"
+                className={controls.radio}
+                name={id}
+                checked={swap === choice.swap}
+                aria-describedby={`${id}-${String(choice.swap)}`}
+                onChange={() => setSwap(choice.swap)}
+              />
+              {choice.label}
+            </label>
+            <span id={`${id}-${String(choice.swap)}`} className={styles.choiceHint}>
+              {choice.hint}
+            </span>
+          </div>
+        ))}
+      </fieldset>
+      {own.error && (
+        <p className={styles.error} role="alert">
+          {errorText(own.error)}
+        </p>
+      )}
+    </Dialog>
   )
 }
 
