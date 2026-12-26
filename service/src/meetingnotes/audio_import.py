@@ -14,6 +14,7 @@ import soundfile as sf
 
 from meetingnotes import jobqueue, media_decode, store
 from meetingnotes.app import Deps
+from meetingnotes.db.connection import rollback
 from meetingnotes.models import Meeting
 from meetingnotes.pipeline import TRACK_FILES, iso
 from meetingnotes.recorder import TrackWriter
@@ -157,7 +158,7 @@ def import_file(
                 track.unlink(missing_ok=True)
                 raise
         except BaseException:
-            conn.execute("ROLLBACK")
+            rollback(conn)
             raise
     except (OSError, RuntimeError) as exc:
         log.warning("audio import failed: %s", type(exc).__name__)

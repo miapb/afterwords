@@ -233,6 +233,11 @@
   transform: translateX(-50%);
 }
 
+/* Without the bar under it. */
+.alone {
+  bottom: 0;
+}
+
 .hintRegion {
   position: absolute;
   bottom: 62px;

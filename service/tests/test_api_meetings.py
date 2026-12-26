@@ -472,7 +472,7 @@ def test_someone_can_be_added_to_a_meeting_and_removed_again(deps):
         assert client.post("/meetings/99/speakers", json={"name": "Kari"}).status_code == 404
         # Named as the user's own speaker, the two become one.
         merged = client.put(f"/meetings/{meeting_id}/speakers/{added['label']}", json={"display_name": "me"})
-        assert merged.json() == ME | {"display_name": "me"}
+        assert merged.json() == ME
         again = client.post(f"/meetings/{meeting_id}/speakers", json={"name": "Ola"}).json()[1]
         left = client.delete(f"/meetings/{meeting_id}/speakers/{again['label']}").json()
         assert [s["label"] for s in left] == ["me"]

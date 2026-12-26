@@ -1019,6 +1019,14 @@ export function useSetOwnSpeaker(id: number) {
   })
 }
 
+export function useClearOwnSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.DELETE('/meetings/{meeting_id}/own-speaker', { params: { path: { meeting_id: id } } })),
+    onSuccess: () => invalidateContent(queryClient),
+  })
+}
+
 /** Fetches a few seconds of the speaker's voice and plays them. */
 export function usePlaySpeakerClip(id: number) {
   return useMutation({

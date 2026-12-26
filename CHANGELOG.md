@@ -7,7 +7,7 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-26
+## [0.4.0] - 2026-12-27
 
 ### Added
 
@@ -39,6 +39,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - The transcript comes in shorter pieces, about every 10 seconds, each with its own time.
 - New summaries say "I" about you. Once you have typed your own name in a meeting, they use that name in
   every meeting, and the summary engine you chose gets it with the transcript.
+- **This is me** beside a participant now adds that voice to yours, for when you were heard as two people. If
+  someone else in the room was taken for you, choose **Not me** beside your name first.
 - New summaries in a standup series use the sections of the Standup type. To go back, set the series to
   General in Settings > Series; its meetings then no longer go into the standup log.
 - The instructions for the summary moved from Settings > Templates to Settings > Meeting types.
@@ -82,10 +84,16 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - When several action items have the same words, a tick stays with the right one after the summary is redone
   or changed. If the app can't tell which one it was, the ticked one stays in the list, marked "No longer in
   the summary".
+- What you copy or export from a meeting lists its action items as the Action items tab has them, with your
+  changes, the ones you added and a box that says which are done, not as the summary first wrote them.
+- The standup log marks a line "Also said" only when the person said the same task or blocker on an earlier
+  day. Before, nearly every line was marked.
 - In a series with more than 60 decisions, a new meeting is compared with the newest decisions and those it
   is most likely about, not with the 60 oldest. New decisions go into the log by themselves again.
 - With a summary service outside your PC, a decision you added to the log yourself no longer stops new ones
   from going in by themselves.
+- When a recording is stopped while the disk is full, the app says so, and makes the transcript and the
+  summary by itself once there is space. A note that can't be saved for the same reason says so too.
 - The rest of the app no longer waits while a search runs.
 - **Test** for a summary service no longer says "Works" while a field shows a value that was not saved. A
   service you add yourself no longer gets the name of the one you clicked before it, and the model list
