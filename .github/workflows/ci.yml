@@ -151,7 +151,7 @@ jobs:
           python-version: "3.14"
       - uses: ./.github/actions/ubuntu-packages
         with:
-          packages: pulseaudio pulseaudio-utils
+          packages: pulseaudio pulseaudio-utils ffmpeg
       - run: pulseaudio --start --exit-idle-time=-1
       - run: pip install --quiet uv==0.12.7
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets

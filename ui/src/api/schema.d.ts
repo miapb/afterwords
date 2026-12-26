@@ -104,9 +104,10 @@ export interface paths {
         /**
          * Import Audio
          * @description An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a
-         *     recording. The answer comes when the copy is done, which takes seconds for an hour of sound.
-         *     409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,
-         *     empty or longer than 8 hours.
+         *     recording. The answer comes when the copy is done: seconds for an hour of sound, up to a
+         *     minute for M4A and MP4.
+         *     409 with a plain sentence when the file is missing, not WAV, MP3, FLAC, OGG, M4A or MP4,
+         *     unreadable, empty or longer than 8 hours, or when this PC has nothing to decode M4A and MP4 with.
          */
         post: operations["importAudio"];
         delete?: never;
@@ -873,12 +874,34 @@ export interface paths {
         put?: never;
         /**
          * Set Own Speaker
-         * @description Says that a voice from the person's microphone is the person, when labelling took someone
-         *     else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
-         *     that is not on the microphone, or while the meeting is being processed.
+         * @description Says that a voice from the person's microphone is the person: its lines become theirs. The
+         *     summary is not changed. 409 for a voice that is not on the microphone, or while the meeting is
+         *     being processed.
          */
         post: operations["setOwnSpeaker"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/own-speaker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Own Speaker
+         * @description Says that the lines shown as the person's are someone else's: they go to a new speaker, and the
+         *     person has none until a voice is said to be them. The summary is not changed. 409 when they have
+         *     no lines from the microphone, or while the meeting is being processed.
+         */
+        delete: operations["clearOwnSpeaker"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3788,7 +3811,7 @@ export interface components {
         ImportAudio: {
             /**
              * Path
-             * @description Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed
+             * @description Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed
              */
             path: string;
             /**
@@ -9079,6 +9102,64 @@ export interface operations {
             path: {
                 meeting_id: number;
                 label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    clearOwnSpeaker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
             };
             cookie?: never;
         };

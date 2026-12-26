@@ -736,6 +736,40 @@ describe('the steps and the models of a service', () => {
     expect(asked).toEqual(['https://llm.example.test/v1'])
   })
 
+  it('does not ask for a failed list by itself when the app reaches its service again', async () => {
+    let away = false
+    let refused = 0
+    const asked = { models: 0, setup: 0 }
+    const { user } = renderApp(
+      'default',
+      '#/settings',
+      http.get(url('/events/state'), () => {
+        if (!away) return
+        refused++
+        return HttpResponse.error()
+      }),
+      http.get(url('/setup'), () => {
+        asked.setup++
+        return HttpResponse.error()
+      }),
+      http.get(url('/engines/openai/models'), () => {
+        asked.models++
+        return HttpResponse.error()
+      }),
+    )
+    await card('llm.example.test')
+    await user.click(modelField())
+    await screen.findByText(/^No list of models: /)
+    const before = { ...asked }
+    away = true
+    await waitFor(() => expect(refused).toBeGreaterThan(0), { timeout: 5000 })
+    away = false
+    // What the page asks for by itself is asked again.
+    await waitFor(() => expect(asked.setup).toBeGreaterThan(before.setup))
+    await delay(200)
+    expect(asked.models).toBe(before.models)
+  })
+
   it('lists the models when the field is opened, and saves the one picked', async () => {
     const { db, user } = renderApp('default', '#/settings')
     db.engines.claudeApi.keySet = true
