@@ -8767,7 +8767,7 @@
           "export"
         ],
         "summary": "Export Meetings",
-        "description": "Exports every meeting in the space, with the tag and in the date range, as files or to\nLogseq. Meetings still recording or being processed are skipped. Other requests are served\nbetween meetings.",
+        "description": "Exports every meeting in the space, with the tag and in the date range, as files or to\nLogseq. Without parts a file holds the summary, or for a meeting that has none its combined\nsummary or its notes. Meetings still recording or being processed are skipped. Other requests are\nserved between meetings.",
         "operationId": "exportMeetings",
         "requestBody": {
           "content": {
@@ -13357,6 +13357,18 @@
             ],
             "title": "Key From Env",
             "description": "claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
+          },
+          "needs_choice": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Choice",
+            "description": "claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person chooses an engine (completeSetup, or default_engine in updateSettings)"
           },
           "base_url": {
             "anyOf": [
