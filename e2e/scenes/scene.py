@@ -51,28 +51,32 @@ def load(file: Path) -> np.ndarray:
 
 class Scene:
     def __init__(
-        self, lines: list[str], mic: tuple[str, ...] = ("me",), over: dict[str, float] | None = None
+        self,
+        lines: list[str],
+        mic: tuple[str, ...] = ("me",),
+        over: dict[str, float] | None = None,
+        pause: float = PAUSE_S,
     ):
-        """The lines one after the other, those of the people in `mic` into the microphone. The lines in
-        `over` begin that many seconds before the one before them ends."""
+        """The lines one after the other, `pause` seconds between them, those of the people in `mic` into the
+        microphone. The lines in `over` begin that many seconds before the one before them ends."""
         texts = json.loads((HERE / "talk.json").read_text(encoding="utf-8"))
         sounds = {line: load(HERE / "speech" / f"{line}.ogg") for line in lines}
-        length = sum(len(s) for s in sounds.values()) / RATE + (len(lines) + 1) * PAUSE_S
+        length = sum(len(s) for s in sounds.values()) / RATE + (len(lines) + 1) * pause
         self.mic, self.system = (np.zeros(int(length * RATE), np.float32) for _ in range(2))
         self.people: dict[str, np.ndarray] = {}
         self.said = []
-        start = PAUSE_S
+        start = pause
         for line in lines:
             person, text = texts[line]
             if over and line in over:
-                start -= PAUSE_S + over[line]
+                start -= pause + over[line]
             track = "mic" if person in mic else "system"
             own = self.people.setdefault(person, np.zeros_like(self.mic))
             at = int(start * RATE)
             own[at : at + len(sounds[line])] = sounds[line]
             end = start + len(sounds[line]) / RATE
             self.said.append({"person": person, "track": track, "text": text, "start": start, "end": end})
-            start = max(end, self.said[-2]["end"] if len(self.said) > 1 else 0) + PAUSE_S
+            start = max(end, self.said[-2]["end"] if len(self.said) > 1 else 0) + pause
         for person, sound in self.people.items():
             if person in mic:
                 self.mic += sound
@@ -105,8 +109,10 @@ def quiet_microphone() -> Scene:
 
 
 def mostly_listening() -> Scene:
-    """A headset that lets a little of the others through."""
-    scene = Scene(LISTENING)
+    """A headset that lets a little of the others through, before the person has said anything. With shorter
+    pauses and a little noise the voice model now and then takes Kari and Ola for one, which is not what this
+    is about."""
+    scene = Scene(LISTENING, pause=1.5)
     scene.mic += db(-38) * scene.system
     scene.noise(-62)
     return scene

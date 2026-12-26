@@ -124,6 +124,20 @@ class Diarizer(Protocol):
         ...
 
 
+@runtime_checkable
+class FetchedDiarizer(Diarizer, Protocol):
+    """A diarizer whose model is downloaded once, in the background."""
+
+    def fetch_ahead(self) -> None:
+        """Starts the download when the model is not on this PC. Returns at once."""
+        ...
+
+    def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:
+        """Whether the model is here within so many seconds; if not, the download goes on. Raises
+        SpeakersUnavailableError when it failed."""
+        ...
+
+
 class SummaryEngine(Protocol):
     """A text-in, text-out model. It gets no tools: transcripts and code are untrusted text."""
 

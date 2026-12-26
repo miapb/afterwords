@@ -1,4 +1,4 @@
-"""Check of the built-in speaker labels (sherpa-onnx): downloads the models once into the data folder
+"""Check of the built-in speaker labels: downloads the model once into the data folder
 the way the app does, runs them on each WAV file on the CPU, and prints per file the number of speakers,
 the number of segments and the seconds taken. Never any text.
 
@@ -18,7 +18,8 @@ from pathlib import Path
 import soundfile as sf
 
 from meetingnotes.config import ENV_DATA_DIR, data_dir
-from meetingnotes.diarize_sherpa import SherpaDiarizer, default_threads, download_size
+from meetingnotes.diarize_nemotron import NemotronDiarizer, download_size
+from meetingnotes.diarize_sherpa import SherpaDiarizer, default_threads
 from meetingnotes.speakers import SpeakersUnavailableError
 
 
@@ -38,7 +39,9 @@ def main() -> int:
 
     folder = data_dir()
     pending = download_size(folder)
-    diarizer = SherpaDiarizer(folder, threads=args.threads)
+    diarizer = NemotronDiarizer(
+        folder, told_count=SherpaDiarizer(folder, threads=args.threads), threads=args.threads
+    )
     print(f"Threads: {args.threads or default_threads()}; to download first: {pending / 1_000_000:.1f} MB")
 
     differs = False
