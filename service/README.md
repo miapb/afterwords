@@ -40,7 +40,9 @@ Core Ultra and similar processors. If the model cannot be loaded on that device,
 and the log says so. If the device fails during a run (a driver reset, out of memory), that part is done
 again on the CPU and the next track tries the device again. Voice detection (the Silero VAD model, shipped
 with the package and run by OpenVINO on the CPU) finds the speech first and only speech goes to the model,
-so silent stretches give no invented text. The first load compiles the model for the device; the compiled
+so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
+phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
+speech model never hears that copy. The first load compiles the model for the device; the compiled
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
@@ -73,10 +75,13 @@ change. Live text and the voice labels hear the microphone the same way (`load_t
 hour of a call on loudspeakers, and while recording about a quarter of one core. `quality/echo.py` measures
 how well it works.
 
-The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
-ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
-full pass of the model, 3 to 17 seconds on GitHub's 4-core machines. Until the first progress the live job
-has `activity: "preparing_transcription"` and `progress_known` is false.
+The language is heard from up to three stretches of speech per track, from all of it and the tracks in turn.
+It ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs, or three for a
+language the person's last 20 meetings are not in: each costs a full pass of the model, 3 to 17 seconds on
+GitHub's 4-core machines. Without that, and with few stretches, their halves are heard too: with good sound
+they agree with the whole, with poor sound the model guesses. `settle` in `core/language.py` weighs the
+answers, and the languages of the last meetings go first when they differ. Until the first progress the live
+job has `activity: "preparing_transcription"` and `progress_known` is false.
 
 `POST /meetings/{id}/stop-transcription` stops the transcribe step of a meeting's first processing, or
 takes it out of the queue: the job fails at once with `stopped: true`, and the worker leaves it at its next
@@ -94,6 +99,12 @@ while recording. When a track is 3 minutes behind and gets no closer for 2 minut
 times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
 says which of these it is.
 
+The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
+recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
+lines go and are written again from the start. Only a PC that is fast enough for the newest words does that. The
+transcribe step hears the language of the whole recording once more, on every PC; when it is another one, it
+starts from the beginning, and the lines from while recording stay until a whole track is there instead.
+
 What was said after the last finished line is written again every 2 seconds while somebody speaks, with the
 same model: the newest words. They go into `live_newest`, never into `segments`, so the transcript, search,
 summaries and exports do not have them, and a trigger deletes them when the recording ends. The state
@@ -109,6 +120,7 @@ Measured without the newest words on the processor of GitHub's 4-core Windows ma
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
 most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
 11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
+Since then the language is heard once more after the stop, which adds two passes of the model or more.
 
 The interface offers two models by name (`ui/src/lib/speechModels.ts`). Measured on the processor of
 GitHub's Windows machines with 4 minutes each of AMI (English meeting) and FLEURS (Norwegian, read), single
@@ -142,7 +154,10 @@ fails). Most of the size is one file, the 645 MB encoder.
 
 Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
 transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
-"me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
+"me". `POST /meetings/{id}/speakers/{label}/own` adds another voice to "me", for someone heard as two people;
+labelling again can tell the two apart again. When someone else was taken for the person,
+`DELETE /meetings/{id}/own-speaker` gives those lines to a new speaker first, and labelling again keeps that
+correction. The rest of the microphone's voices are others in the room,
 and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me"
 (the call is taken out of that track first, see Transcription, so this is for what is left of it).
 `room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
@@ -291,6 +306,9 @@ A job that was running when its process died is resumed at its step. After 3 att
 job it is marked `failed` instead, so one meeting cannot block the queue; `retry` starts the count
 again. Stopping the worker with Ctrl+C does not count as an attempt.
 
+The app also imports M4A and MP4 (`POST /meetings/import`). Windows reads them with its own decoder, which
+Windows N has only after installing the Media Feature Pack. Linux needs `ffmpeg` on the PATH.
+
 To convert another audio file for `import`: `ffmpeg -i input.m4a -ar 16000 -ac 1 output.wav`.
 
 ## Local API
@@ -318,7 +336,7 @@ The running service does not serve the schema.
 | Area | Routes |
 | --- | --- |
 | Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
-| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC or OGG file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
+| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC, OGG, M4A or MP4 file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |

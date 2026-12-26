@@ -23,8 +23,13 @@ agent needs besides.
 Ask before: a merge to `main` or a release, a new feature, a bigger redesign, anything that costs money, and
 anything that touches security or privacy. Show pictures of a bigger look change first.
 
-Faults, package updates, small look changes and features Mia has agreed to go into `dev` without asking, once
-the checks are green and a separate review is done.
+Ask also before anything else that people using the app will notice goes into `dev`, even a small look change or
+a feature Mia has agreed to: a yes to build something is not a yes to `dev`. Say in a few plain sentences what
+changes for them, with pictures when the look changes.
+
+Package updates and clear fixes of faults go into `dev` without asking, also when people notice them. So do tests
+and work that people don't notice. The checks must be green and a separate review done, and what the first list
+names still needs a yes. When you doubt whether a fix is clear, ask.
 
 ## How issues are divided
 
@@ -63,9 +68,10 @@ number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub
    `changelog.d/` when people using the app will notice the change.
 6. **Review** by the `reviewer` agent, before you mark the pull request ready. Fix each "must fix". After three
    rounds, stop: the issue is unclear, so say what is open and ask.
-7. **Ready.** Mark the pull request ready and add the label `ready for dev`. Pull requests go into `dev` one at
-   a time. The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask
-   Mia. Merge only when all checks are green, with a merge commit.
+7. **Ready.** If the change needs Mia's yes for `dev`, ask, and use the label `needs decision` until you have it.
+   Then mark the pull request ready and add the label `ready for dev`. Pull requests go into `dev` one at a time.
+   The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask Mia.
+   Merge only when all checks are green, with a merge commit.
 
 Labels for the queue: `ready for dev` (waits for its turn), `needs decision` (waits for an answer or a step from
 Mia; say which in a comment), `handoff` (stopped half-way).

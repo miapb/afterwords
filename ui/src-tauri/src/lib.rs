@@ -112,7 +112,7 @@ async fn pick_audio_file(window: tauri::WebviewWindow) -> Option<String> {
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("Audio", &["wav", "mp3", "flac", "ogg"])
+        .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a", "mp4"])
         .blocking_pick_file()?
         .into_path()
         .ok()?;

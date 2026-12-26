@@ -445,6 +445,45 @@ describe('the steps and the models of a service', () => {
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(await screen.findByText(/^Key saved, but the check failed: Claude: the key was refused/)).toBeInTheDocument()
     expect(screen.getAllByText(/the key was refused/)).toHaveLength(1)
+
+    // It is not ready, and stays so until a check works.
+    expect(await screen.findByText(/^The key was refused\. Check it and save a new one/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Ready\./)).toBeNull()
+    expect(screen.queryByText(/listed no models/)).toBeNull()
+    const finish = screen.getByRole('button', { name: 'Finish' })
+    expect(finish).toHaveAttribute('aria-disabled', 'true')
+    db.engines.tests.claude_api = { ok: true, reason: null, elapsedMs: 900 }
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(finish).not.toHaveAttribute('aria-disabled'))
+    expect(screen.getByText(/^Ready\./)).toBeInTheDocument()
+  })
+
+  it('waits with Finish until a new key is checked', async () => {
+    let answer: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    // Falls through to the mock service once let go.
+    const { user } = renderApp('firstrun', '#/', http.get(url('/engines/claude_api/models'), async () => {
+      await held
+    }))
+    await user.click(await screen.findByRole('radio', { name: 'Claude (API key)' }))
+    await user.type(screen.getByLabelText('API key'), FAKE_KEY)
+    await user.click(screen.getByRole('button', { name: 'Save key' }))
+    expect(await screen.findByText('Finish is possible once the key is checked.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Finish' })).toHaveAttribute('aria-disabled', 'true')
+    answer?.()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Finish' })).not.toHaveAttribute('aria-disabled'))
+  })
+
+  it('says that a key is refused also when the list of models finds it out', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.claudeApi.keySet = true
+    const section = await card('Claude (API key)')
+    expect(within(section).getByText(/^Ready\./)).toBeInTheDocument()
+    db.engines.noModels.claude_api = 'Claude: the key was refused (HTTP 401). Check the API key in settings.'
+    await user.click(within(section).getByRole('combobox', { name: 'Model' }))
+    expect(await within(section).findByText(/^The key was refused\. Check it/)).toBeInTheDocument()
   })
 
   it('shows the service clicked at once, while the answer is still on its way', async () => {

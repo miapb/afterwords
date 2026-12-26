@@ -1,0 +1,1 @@
+When a recording is stopped while the disk is full, the app says so, and makes the transcript and the summary by itself once there is space. Before, the meeting stayed on "Recording now" until the app was restarted.

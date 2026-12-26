@@ -22,7 +22,8 @@ from platformdirs import user_documents_dir
 from meetingnotes import decisions, store
 from meetingnotes.config import Settings, is_local_folder, replace_file
 from meetingnotes.core import decision_export, docx, export
-from meetingnotes.models import ExportTarget, Meeting, Space
+from meetingnotes.core.speaker_names import SpeakerNames
+from meetingnotes.models import ExportTarget, Meeting, Space, Summary
 
 log = logging.getLogger(__name__)
 
@@ -150,12 +151,31 @@ def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
         started_at=datetime.fromisoformat(meeting.started_at).astimezone(),
         duration_ms=meeting.duration_ms,
         tags=tuple(t.name for t in store.tags_by_meeting(conn, [meeting_id])[meeting_id]),
-        summary=names.in_text(summary.body_markdown) if summary else None,
+        summary=_summary_text(conn, summary, names) if summary else None,
         notes=store.get_note(conn, meeting_id),
         transcript=tuple(store.get_segments(conn, meeting_id)),
         combined=names.in_text(combined.body_markdown) if combined else None,
         other_notes=tuple((n.author, n.body_markdown) for n in store.list_other_notes(conn, meeting_id)),
     )
+
+
+def _summary_text(conn: sqlite3.Connection, summary: Summary, names: SpeakerNames) -> str:
+    """The summary as the meeting's page has it: once the list of action items says something else than the
+    summary's own lines, the list is what others get."""
+    text = names.in_text(summary.body_markdown)
+    items = store.changed_action_items(conn, summary)
+    if items is None:
+        return text
+    listed = [
+        export.ListedItem(
+            task=item.task,
+            owner=item.owner,
+            due=item.due_date if item.due_date and not item.due_approximate else item.due_text,
+            done=item.done,
+        )
+        for item in items
+    ]
+    return export.with_action_items(text, store.listed_lines(conn, summary), listed)
 
 
 @dataclass(frozen=True)

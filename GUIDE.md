@@ -82,7 +82,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
 3. Read along in the transcript panel if you want. The words show up a few seconds after they are said,
-   written on your PC. The newest ones are grey, as they can still change. On a PC without fast graphics
+   written on your PC. The newest ones are grey, as they can still change. When the app finds that it took
+   the language for another one, it writes all of the text again. On a PC without fast graphics
    the text comes about half a minute behind instead, and a PC that cannot keep up stops trying and writes
    the rest after the meeting. To save power, or if your calls stutter, turn off **Transcribe while
    recording** in Settings > Transcription. Until the speech model is on your PC there is no live text, so
@@ -97,7 +98,9 @@ off: the recording is kept, and **Transcribe now** starts it again. In Settings 
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
 The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
-**Notes only**, a meeting without a recording, and **From an audio file**.
+**Notes only**, a meeting without a recording, and **From an audio file**: a WAV, MP3, FLAC, OGG, M4A or
+MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
@@ -250,6 +253,9 @@ The meeting's ··· menu has:
   folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
   lists the steps. Exported files never hold the transcript.
 
+Once you have ticked, changed, added or deleted an action item, what you copy or export lists the
+action items as the meeting's **Action items** tab has them, with a box for each that says whether it is done.
+
 Settings > Export has the usual folder and can export many meetings at once.
 
 ![The ··· menu of a meeting, with Copy and Export](docs/images/share-menu.png)
@@ -291,7 +297,9 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
   Settings > **Speaker labels**. It finds out how many people there were, up to
   eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
   number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
-  wrong, open **Participants** and choose **This is me** beside your own.
+  wrong, open **Participants** and choose **Not me** beside your name first, then **This is me** beside
+  your own voice, and redo the summary to correct it too. If you were heard as two people, **This is me**
+  alone makes them one. Labelling again can tell voices you made one apart again.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.
