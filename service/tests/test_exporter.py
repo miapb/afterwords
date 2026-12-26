@@ -6,6 +6,7 @@ import pytest
 
 from meetingnotes import exporter, store
 from meetingnotes.config import Settings
+from meetingnotes.core import export
 from meetingnotes.models import Segment
 
 SECRET_NOTE = "NOTE-TEXT hemmelig avtale"
@@ -426,3 +427,93 @@ def test_nothing_of_the_meeting_reaches_the_log(conn, graph, tmp_path, caplog):
     assert caplog.records
     for secret in (SECRET_NOTE, SECRET_SUMMARY, SECRET_LINE, "Secret title"):
         assert secret not in caplog.text
+
+
+# Action items as the list has them (#362)
+
+ITEMS_SUMMARY = (
+    "## Summary\nWe went through the launch.\n\n"
+    "## Action items\n"
+    "- Send the price list - Nora Lind - 2026-03-06\n"
+    "- Book the room - Priya Shah - not stated\n"
+    "- Order the cake - Nora Lind - not stated\n\n"
+    "## Open questions\n- Who tells the supplier?"
+)
+
+
+def add_items_meeting(conn, body=ITEMS_SUMMARY):
+    meeting_id = add_meeting(conn)
+    store.add_summary(conn, meeting_id, engine="ollama", model="m", template_id=None, body_markdown=body)
+    return meeting_id, {i.task: i for i in store.list_action_items(conn, meeting_id=meeting_id)}
+
+
+def test_untouched_action_items_are_exported_as_the_summary_says_them(conn):
+    meeting_id, items = add_items_meeting(conn)
+    assert len(items) == 3
+    assert exporter.load(conn, meeting_id).summary == ITEMS_SUMMARY
+
+
+def test_export_has_the_action_items_as_the_list_has_them(conn):
+    meeting_id, items = add_items_meeting(conn)
+    store.update_action_item(conn, meeting_id, items["Send the price list"].id, owner="Priya Shah")
+    store.update_action_item(conn, meeting_id, items["Book the room"].id, done=True, due_text="2026-03-09")
+    store.delete_action_item(conn, meeting_id, items["Order the cake"].id)
+    store.add_action_item(conn, meeting_id, task="Call the printer", owner="Jonas Berg")
+    assert exporter.load(conn, meeting_id).summary == (
+        "## Summary\nWe went through the launch.\n\n"
+        "## Action items\n\n"
+        "- [ ] Send the price list - Priya Shah - 2026-03-06\n"
+        "- [x] Book the room - Priya Shah - 2026-03-09\n"
+        "- [ ] Call the printer - Jonas Berg\n\n"
+        "## Open questions\n- Who tells the supplier?"
+    )
+
+
+@pytest.mark.parametrize("change", ["tick", "delete", "add"])
+def test_one_change_to_the_list_is_enough(conn, change):
+    meeting_id, items = add_items_meeting(conn)
+    item_id = items["Order the cake"].id
+    if change == "tick":
+        store.update_action_item(conn, meeting_id, item_id, done=True)
+    elif change == "delete":
+        store.delete_action_item(conn, meeting_id, item_id)
+    else:
+        store.add_action_item(conn, meeting_id, task="Call the printer")
+    summary = exporter.load(conn, meeting_id).summary
+    assert "- [ ] Send the price list - Nora Lind - 2026-03-06\n" in summary
+    assert ("- [x] Order the cake - Nora Lind" in summary) == (change == "tick")
+    assert ("Order the cake" in summary) == (change != "delete")
+    assert ("- [ ] Call the printer\n" in summary) == (change == "add")
+    assert summary.count("## Action items") == 1 and "not stated" not in summary
+
+
+def test_every_item_deleted_leaves_no_action_items_in_the_export(conn):
+    meeting_id, items = add_items_meeting(conn)
+    for item in items.values():
+        store.delete_action_item(conn, meeting_id, item.id)
+    assert exporter.load(conn, meeting_id).summary == (
+        "## Summary\nWe went through the launch.\n\n## Open questions\n- Who tells the supplier?"
+    )
+
+
+def test_a_section_that_says_more_than_its_items_stays_with_the_list_after_it(conn):
+    body = (
+        "## Action items\n- Send the price list - Nora Lind - not stated\n"
+        "Nobody took the budget, which waits for the new plan.\n\n## Open questions\n- None"
+    )
+    meeting_id, items = add_items_meeting(conn, body)
+    assert exporter.load(conn, meeting_id).summary == body
+    store.update_action_item(conn, meeting_id, items["Send the price list"].id, done=True)
+    assert exporter.load(conn, meeting_id).summary == (
+        body + "\n\n## Action items now\n\n- [x] Send the price list - Nora Lind"
+    )
+
+
+def test_the_files_the_print_and_the_copy_all_have_the_list(conn, tmp_path):
+    meeting_id, items = add_items_meeting(conn)
+    store.update_action_item(conn, meeting_id, items["Send the price list"].id, owner="Priya Shah")
+    line = "- [ ] Send the price list - Priya Shah - 2026-03-06"
+    assert line in exporter.export_file(conn, meeting_id, tmp_path / "out").path.read_text("utf-8")
+    loaded = exporter.load(conn, meeting_id)
+    for render in (export.render_markdown, export.render_llm):
+        assert line in render(loaded, ("summary",)) and "Nora Lind - 2026" not in render(loaded, ("summary",))
