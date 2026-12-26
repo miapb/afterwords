@@ -69,8 +69,8 @@ export function ActionItemsPage() {
   if (pickedPerson && !menuOwners.some((o) => sameName(o, pickedPerson))) menuOwners.push(pickedPerson)
   const anyUnnamed = inMeeting.some((i) => i.owners.some(isUnnamedVoice)) || shownOwner === UNNAMED_VOICES
   const anyWithoutOwner = inMeeting.some((i) => !ownerOf(i)) || shownOwner === NO_OWNER
-  const ofOwner = filterItems(all, state, shownOwner, ticks.doneAs)
-  const menuMeetings = meetingsOf(all.filter((i) => i.meeting_id === shownMeeting || ofOwner.includes(i)), today)
+  const ofOwner = new Set(filterItems(all, state, shownOwner, ticks.doneAs))
+  const menuMeetings = meetingsOf(all.filter((i) => i.meeting_id === shownMeeting || ofOwner.has(i)), today)
   const peopleFor = usePeopleToPick()
   const groups = groupItems(shown, today, ticks.doneAs)
   // Picking several to delete: null while the list is the usual one.

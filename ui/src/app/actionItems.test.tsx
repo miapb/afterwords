@@ -198,6 +198,8 @@ describe('action items page', () => {
 
     await user.click(show('Done'))
     expect(screen.getByText('Nothing done for Kari from this meeting yet.')).toBeInTheDocument()
+    expect(meeting).toHaveValue('1')
+    expect(options(meeting)).toEqual(['All meetings', expect.stringContaining(`${title}, `)])
     await user.click(show('Open'))
     await user.selectOptions(owner, 'Everyone')
     await user.selectOptions(meeting, 'All meetings')
