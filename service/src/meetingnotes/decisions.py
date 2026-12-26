@@ -10,6 +10,7 @@ from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
 from meetingnotes.core.language import normalize_language
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines.status import went_to
 from meetingnotes.models import Meeting
 from meetingnotes.ports import SummaryEngine
@@ -400,7 +401,7 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
             )
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return len(answers)
 
@@ -517,7 +518,7 @@ def _add(
         )
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return _versions(conn, "v.id = ?", (version_id,), "v.id")[0]
 
@@ -601,7 +602,7 @@ def log_found_if_new(conn: sqlite3.Connection, meeting_id: int) -> int:
                     settled += 1
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return settled
 
@@ -676,7 +677,7 @@ def remove_version(conn: sqlite3.Connection, version_id: int) -> None:
         _refresh(conn, row["decision_id"], store.now_iso())
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -707,7 +708,7 @@ def correct_version(
         _refresh(conn, row["decision_id"], store.now_iso())
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 

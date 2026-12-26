@@ -39,7 +39,7 @@ jobs:
         run: packaging/build.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: AfterWords-trial-0.3.96
+          name: AfterWords-trial-0.3.97
           path: packaging/out/installer/*-setup.exe
           if-no-files-found: error
           compression-level: 0
@@ -93,7 +93,7 @@ jobs:
         working-directory: ui
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: AfterWords-trial-0.3.96
+          name: AfterWords-trial-0.3.97
           path: installer
       - name: Get the last release, and what signs an update
         if: matrix.name == 'update'
@@ -148,7 +148,7 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: AfterWords-trial-0.3.96
+          name: AfterWords-trial-0.3.97
           path: new
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: matrix.old != 'the last release'
@@ -166,7 +166,7 @@ jobs:
       - name: Install, start, and install over the older version
         run: |
           ls old new
-          node packaging/test_installer.mjs new/*-setup.exe 0.3.96 old/*-setup.exe "$RUNNER_TEMP/installer-test"
+          node packaging/test_installer.mjs new/*-setup.exe 0.3.97 old/*-setup.exe "$RUNNER_TEMP/installer-test"
       - name: Import files from a phone and from Teams
         if: matrix.old == 'the last release'
         shell: pwsh

@@ -1,6 +1,6 @@
 [package]
 name = "meetingnotes-shell"
-version = "0.3.96"
+version = "0.3.97"
 description = "Desktop shell for the meeting notes app"
 license = "Apache-2.0"
 edition = "2024"

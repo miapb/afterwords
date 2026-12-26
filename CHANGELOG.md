@@ -7,6 +7,19 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.3.97] - 2026-12-26
+
+### Fixed
+
+- A meeting with poor sound is less often written in the wrong language, such as a Norwegian one in Swedish or Icelandic. The app listens for the language again while you record and once more when the recording ends, and writes the text again when its first guess was wrong. When it is hard to tell, it goes by the languages of your last meetings.
+- When a recording is stopped while the disk is full, the app says so, and makes the transcript and the summary by itself once there is space. Before, the meeting stayed on "Recording now" until the app was restarted.
+- A note or another change that can't be saved because the disk is full now says so, instead of that the service could not be reached.
+- What you copy or export from a meeting (Markdown and Word files, the print, Obsidian and Logseq) lists its action items as the Action items tab has them: with the owner and deadline you set and the ones you added, without the ones you deleted, and with a box that says which are done (TODO and DONE in Logseq). Before, it listed the action items as the summary first wrote them.
+- The standup log marks a line "Also said" only when the person said the same task or blocker on an earlier day. Before, lines that shared small words such as "go on with the" counted as the same, so nearly every line was marked.
+- An API key that the service refuses no longer counts as "Ready": the setup and the settings say that it was refused, until a new key is saved or Test works.
+- AfterWords misses much less of what somebody says when they sound as on a phone or a small headset.
+- The transcript no longer has the same line many times in a row where something else was said.
+
 ## [0.3.96] - 2026-12-26
 
 ### Changed
@@ -336,7 +349,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.96...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.97...HEAD
+[0.3.97]: https://github.com/miapb/afterwords/compare/v0.3.96...v0.3.97
 [0.3.96]: https://github.com/miapb/afterwords/compare/v0.3.95...v0.3.96
 [0.3.95]: https://github.com/miapb/afterwords/compare/v0.3.94...v0.3.95
 [0.3.94]: https://github.com/miapb/afterwords/compare/v0.3.93...v0.3.94

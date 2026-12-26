@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from meetingnotes.core.action_items import match_key
+from meetingnotes.core.ask import STOP_WORDS
 from meetingnotes.core.code_match import BULLET
 
 Part = Literal["done", "next", "blocker"]
@@ -12,9 +13,20 @@ PARTS: tuple[Part, ...] = ("done", "next", "blocker")
 MAX_ITEMS = 80
 MAX_TEXT_CHARS = 500
 MAX_PERSON_CHARS = 100
-# Two updates are about the same thing when half of the shorter one's words are shared.
+# Two updates are about the same thing when more than this share of all their topic words is in both.
 _RELATED = 0.5
-_MIN_SHARED = 2
+# Words that say how the work goes, not what it is. Nearly every update has some, in English and Norwegian.
+_SMALL_WORDS = STOP_WORDS | frozenset(
+    """
+    again began begin carry continue continued continues continuing doing finish finished finishing go goes
+    going just keep keeping keeps kept look looking looks more must need needs now further ongoing should
+    started starting starts still today tomorrow try trying wait waited waiting work worked working works
+    yesterday
+    arbeide arbeider arbeidet bare begynne begynner begynte dag enda ennå ferdig fikk fortsatt fortsatte
+    fortsette fortsetter fremdeles få får gjør går holde holder igjen jobbe jobber jobbet litt mer morgen må
+    også ser stadig starte starter startet vente venter ventet videre
+    """.split()
+)
 
 STANDUP_TEMPLATE = """\
 You are reading the transcript of a standup meeting and listing each person's update.
@@ -76,9 +88,19 @@ def parse(answer: str) -> list[Update]:
     return list(found.values())
 
 
+def _topics(text: str) -> set[str]:
+    """What an update is about: its words without the filler words and those that only say how it goes."""
+    return {w for w in match_key(text).split() if w not in _SMALL_WORDS and (len(w) > 1 or w.isdigit())}
+
+
 def related(a: str, b: str) -> bool:
-    ours, theirs = set(match_key(a).split()), set(match_key(b).split())
-    shared = len(ours & theirs)
-    if not shared or shared < min(_MIN_SHARED, len(ours), len(theirs)):
+    """Whether two updates are the same task or blocker said again: more than half of what the two are about
+    is in both. Rather no than yes, since a wrong "Also said" makes someone look stuck."""
+    ours, theirs = _topics(a), _topics(b)
+    if not ours or not theirs:
+        # Nothing but small words, such as "Still waiting": only the same words again.
+        return not ours and not theirs and bool(match_key(a)) and match_key(a) == match_key(b)
+    if {w for w in ours ^ theirs if w.isdigit()}:
+        # "Review pull request 412" is not "Review pull request 415".
         return False
-    return shared / min(len(ours), len(theirs)) >= _RELATED
+    return len(ours & theirs) / len(ours | theirs) > _RELATED

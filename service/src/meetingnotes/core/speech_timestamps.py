@@ -29,13 +29,15 @@ class SpeechOptions:
 
 def model_frames(audio: np.ndarray) -> np.ndarray:
     """Frames of FRAME_SAMPLES, each after the last CONTEXT_SAMPLES of the frame before it."""
-    padded = np.pad(np.asarray(audio, dtype=np.float32), (0, FRAME_SAMPLES - len(audio) % FRAME_SAMPLES))
-    frames = padded.reshape(-1, FRAME_SAMPLES)
-    context = np.roll(frames[:, -CONTEXT_SAMPLES:], 1, axis=0)
-    context[0] = 0
+    # Written straight into one array: a long track is large, and voice detection holds two copies of it.
+    whole, rest = divmod(len(audio), FRAME_SAMPLES)
+    frames = np.zeros((whole + 1, CONTEXT_SAMPLES + FRAME_SAMPLES), dtype=np.float32)
+    frames[:whole, CONTEXT_SAMPLES:] = np.reshape(audio[: whole * FRAME_SAMPLES], (whole, FRAME_SAMPLES))
+    frames[whole, CONTEXT_SAMPLES : CONTEXT_SAMPLES + rest] = audio[whole * FRAME_SAMPLES :]
+    frames[1:, :CONTEXT_SAMPLES] = frames[:-1, -CONTEXT_SAMPLES:]
     # faster-whisper zeroes this too (its context is a view of the audio); kept so the results match.
     frames[-1, -CONTEXT_SAMPLES:] = 0
-    return np.concatenate([context, frames], axis=1)
+    return frames
 
 
 def speech_timestamps(

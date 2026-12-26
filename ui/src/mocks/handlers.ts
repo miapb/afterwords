@@ -2833,6 +2833,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       }
       if (name === 'claude_api') db.engines.claudeApi.keySet = true
       else db.engines.openai.keySet = true
+      db.engines.keyRefused[name] = false
       return json(engineOf(name))
     }),
 
@@ -2855,6 +2856,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           : status.uses_key && !status.key_set && !status.is_local
             ? `No API key is set for ${status.display_name ?? name}. Add it in settings.`
             : null)
+      if (reason?.includes('the key was refused')) db.engines.keyRefused[name] = true
       return json({ models: reason ? [] : engineModelList(db.engines, name), reason })
     }),
 
@@ -2870,6 +2872,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!name) return problem(422, 'unknown engine')
       await new Promise((resolve) => setTimeout(resolve, db.engines.testDelayMs))
       const fixed = db.engines.tests[name]
+      if (fixed?.ok) db.engines.keyRefused[name] = false
       if (fixed) return json({ ok: fixed.ok, reason: fixed.reason, elapsed_ms: fixed.elapsedMs })
       const status = engineOf(name)
       return json({ ok: status.usable, reason: status.reason, elapsed_ms: status.usable ? 1240 : 35 })
@@ -3451,7 +3454,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   ]
 }
 
-/** As the service: two updates are about the same thing when they share at least half their words, and two or more. */
+/** Roughly as the service did before it left out small words: the sample data only needs some lines marked. */
 function related(a: string, b: string) {
   const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
   const x = words(a)
