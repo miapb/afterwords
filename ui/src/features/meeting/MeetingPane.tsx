@@ -113,7 +113,7 @@ export function MeetingPane(props: Props) {
                 onFocused={props.onSetupFocused}
                 onRecord={props.onRecord} onImport={props.onImport} />
             ) : (
-              <HomePage query={props.listQuery} />
+              <HomePage query={props.listQuery} recording={props.recording} />
             )}
           </div>
         </div>
@@ -307,7 +307,7 @@ function MeetingView({
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
-            <StatusMeta state={state} paused={liveRecording?.state === 'paused'} left={left} />
+            <StatusMeta state={state} recorder={liveRecording?.state} left={left} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
             {!meeting.recorded ? (
               <span>No recording</span>
@@ -428,11 +428,11 @@ function MeetingView({
   )
 }
 
-function StatusMeta({ state, paused, left }: { state: MeetingState; paused: boolean; left: string | null }) {
+function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: RecordingStatus['state'] | undefined; left: string | null }) {
   switch (state.kind) {
     case 'recording':
-      return paused ? (
-        <span>Recording paused</span>
+      return recorder === 'paused' || recorder === 'stopped' ? (
+        <span>{recorder === 'paused' ? 'Recording paused' : 'Recording stopped'}</span>
       ) : (
         <span className={styles.recordingNow}>
           <span className={styles.liveDot} aria-hidden="true" />

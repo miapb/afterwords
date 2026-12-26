@@ -2240,15 +2240,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const me = m?.speakers.find((s) => s.is_me)
       if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
       if (!me || !speaker.on_mic || speaker.is_me) return problem(409, 'only a voice heard on your microphone can be you')
-      let n = 1
-      while (m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
-      const other = `Speaker ${n}`
-      for (const segment of m.segments) {
-        if (segment.speaker === me.label) segment.speaker = other
-        else if (segment.speaker === speaker.label) segment.speaker = me.label
-      }
-      m.speakers = [...m.speakers.filter((s) => s !== speaker), { label: other, display_name: null, is_me: false, added: false, on_mic: true }]
+      me.on_mic = true
+      for (const segment of m.segments) if (segment.speaker === speaker.label) segment.speaker = me.label
+      if (!ownName()) me.display_name = speaker.display_name
+      m.speakers = m.speakers.filter((s) => s !== speaker)
       m.aliases = { ...m.aliases, [speaker.label]: me.label }
+      bump()
+      return json(m.speakers)
+    }),
+
+    http.delete(url('/meetings/:id/own-speaker'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const me = m.speakers.find((s) => s.is_me)
+      if (!me?.on_mic) return problem(409, 'you have no lines from your microphone in this meeting')
+      let n = 1
+      while (m.aliases?.[`Speaker ${n}`] || m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
+      const other = `Speaker ${n}`
+      for (const segment of m.segments) if (segment.speaker === me.label) segment.speaker = other
+      for (const [label, to] of Object.entries(m.aliases ?? {})) if (to === me.label) m.aliases = { ...m.aliases, [label]: other }
+      m.speakers.push({ label: other, display_name: null, is_me: false, added: false, on_mic: true })
+      me.on_mic = false
       bump()
       return json(m.speakers)
     }),
@@ -2821,6 +2833,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       }
       if (name === 'claude_api') db.engines.claudeApi.keySet = true
       else db.engines.openai.keySet = true
+      db.engines.keyRefused[name] = false
       return json(engineOf(name))
     }),
 
@@ -2843,6 +2856,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           : status.uses_key && !status.key_set && !status.is_local
             ? `No API key is set for ${status.display_name ?? name}. Add it in settings.`
             : null)
+      if (reason?.includes('the key was refused')) db.engines.keyRefused[name] = true
       return json({ models: reason ? [] : engineModelList(db.engines, name), reason })
     }),
 
@@ -2858,6 +2872,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!name) return problem(422, 'unknown engine')
       await new Promise((resolve) => setTimeout(resolve, db.engines.testDelayMs))
       const fixed = db.engines.tests[name]
+      if (fixed?.ok) db.engines.keyRefused[name] = false
       if (fixed) return json({ ok: fixed.ok, reason: fixed.reason, elapsed_ms: fixed.elapsedMs })
       const status = engineOf(name)
       return json({ ok: status.usable, reason: status.reason, elapsed_ms: status.usable ? 1240 : 35 })
@@ -3439,7 +3454,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   ]
 }
 
-/** As the service: two updates are about the same thing when they share at least half their words, and two or more. */
+/** Roughly as the service did before it left out small words: the sample data only needs some lines marked. */
 function related(a: string, b: string) {
   const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
   const x = words(a)

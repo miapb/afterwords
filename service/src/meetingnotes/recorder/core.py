@@ -119,10 +119,39 @@ def peak_level(peak: float) -> float:
     return min(1.0, max(0.0, 1.0 - 20.0 * math.log10(peak) / LEVEL_FLOOR_DB))
 
 
+class LowPass:
+    """Takes out the tones a lower rate cannot hold. Left in, they fold back into the speech as noise, and the
+    voice model then takes two people for one.
+
+    Small blocks give the same samples as one large one. Nothing moves in time, so the last HELD_BACK samples
+    of the lower rate wait for the next block, or flush().
+    """
+
+    HELD_BACK = 16
+
+    def __init__(self, source_rate: int, target_rate: int):
+        # 40 dB down from half the target rate, less than 1 dB below 3/8 of it.
+        self._reach = round(self.HELD_BACK * source_rate / target_rate)
+        at = np.arange(-self._reach, self._reach + 1)
+        taps = np.sinc(0.87 * target_rate / source_rate * at) * np.kaiser(len(at), 8.0)
+        self._taps = (taps / taps.sum()).astype(np.float32)
+        self._heard = np.zeros(self._reach, dtype=np.float32)
+
+    def process(self, block: np.ndarray) -> np.ndarray:
+        heard = np.concatenate((self._heard, block))
+        self._heard = heard[-2 * self._reach :]
+        if len(heard) < len(self._taps):
+            return np.zeros(0, dtype=np.float32)
+        return np.convolve(heard, self._taps, "valid")
+
+    def flush(self) -> np.ndarray:
+        return self.process(np.zeros(self._reach, dtype=np.float32))
+
+
 class LinearResampler:
     """Streaming linear interpolation; keeps its phase across blocks so block edges leave no seams.
 
-    No anti-alias filter: content above 8 kHz folds back, which is acceptable for speech.
+    To a lower rate, the sound has to go through a LowPass first.
     """
 
     def __init__(self, source_rate: int, target_rate: int = TARGET_RATE):
@@ -159,6 +188,9 @@ class TrackWriter:
         self.rate = rate
         self.frames = 0
         self._resampler: LinearResampler | None = None
+        self._low_pass: LowPass | None = None
+        # A recording ends where its clock says, a file with its last sample.
+        self._to_the_end = False
         self._file = sf.SoundFile(path, "w", samplerate=rate, channels=1, subtype="PCM_16")
 
     def write(
@@ -166,10 +198,16 @@ class TrackWriter:
     ) -> int:
         """Append a block; with end_at, pad first so the block ends there. Frames past limit are dropped."""
         if self._resampler is None or self._resampler.source_rate != source_rate:
+            self._write_held_back()
             self._resampler = LinearResampler(source_rate, self.rate)
-        out = self._resampler.process(to_mono(samples))
+            self._low_pass = LowPass(source_rate, self.rate) if source_rate > self.rate else None
+        self._to_the_end = end_at is None and limit is None
+        mono = to_mono(samples)
+        if self._low_pass is not None:
+            mono = self._low_pass.process(mono)
+        out = self._resampler.process(mono)
         if end_at is not None:
-            self.pad_to(end_at - len(out))
+            self.pad_to(end_at - len(out) - (LowPass.HELD_BACK if self._low_pass else 0))
         if limit is not None:
             out = out[: max(0, limit - self.frames)]
         return self._append(out)
@@ -183,8 +221,16 @@ class TrackWriter:
             self._append(np.zeros(min(frames - self.frames, _PAD_CHUNK), dtype=np.float32))
 
     def close(self) -> None:
-        if not self._file.closed:
+        if self._file.closed:
+            return
+        try:
+            self._write_held_back()
+        finally:
             self._file.close()
+
+    def _write_held_back(self) -> None:
+        if self._to_the_end and self._low_pass is not None and self._resampler is not None:
+            self._append(self._resampler.process(self._low_pass.flush()))
 
     def _append(self, data: np.ndarray) -> int:
         if len(data):

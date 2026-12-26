@@ -240,6 +240,20 @@ export function saveProblemText(problem: RecordingStatus['save_problem']): { sho
       }
 }
 
+/** What to say after Stop, while the service could not write it down yet; null when it did, as nearly always. */
+export function stopProblemText(recording: RecordingStatus | undefined): { short: string; full: string } | null {
+  if (!recording?.active || recording.state !== 'stopped' || !recording.save_problem) return null
+  return recording.save_problem === 'disk_full'
+    ? {
+        short: 'Stopped, but the disk is full',
+        full: 'The recording has stopped, but the disk is full. Free up some space, and the transcript and the summary are made by themselves.',
+      }
+    : {
+        short: 'Stopped, but not saved yet',
+        full: 'The recording has stopped, but could not be saved yet. The app keeps trying.',
+      }
+}
+
 /** Said from the start of a recording on an almost full disk. The number is what fitted at the start. */
 export function lowSpaceText(minutes: number | null | undefined): string | null {
   if (minutes == null) return null

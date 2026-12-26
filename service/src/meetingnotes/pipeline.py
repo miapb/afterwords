@@ -374,7 +374,8 @@ def _room_voices(
     heard = [None if voice in echoes else voice for voice in found]
     in_room = fill_gaps(heard)
     loudness = voice_loudness(path, pieces, heard)
-    me = own_voice([s.speaker for s in pieces], in_room, _weights(pieces), loudness)
+    # Not from the filled lines: a line of the call is "me" too, and says nothing about the voice beside it.
+    me = own_voice([s.speaker for s in pieces], heard, _weights(pieces), loudness)
     return pieces, [
         None if voice in echoes or room_voice == me else room_voice
         for voice, room_voice in zip(found, in_room, strict=True)

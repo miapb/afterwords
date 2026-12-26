@@ -6,46 +6,75 @@ built-in graphics. Each sample is one five-minute recording, so a difference of 
 ## 2026-12-26, the language of a meeting with poor sound
 
 Two Norwegian calls came out as Swedish and Icelandic (#353). The language was decided once, from the first 15
-seconds of speech. 49 invented meetings of 90 seconds, with the shipped speech model and the app's own code on a
-processor: Norwegian from NB Samtale (CC0, people talking), the others read sentences from FLEURS. Each is heard
-twice, as it is and as over loudspeakers: only 300 to 3,400 Hz, a room, noise 5 dB below the speech, and moments
-that drop out. The person's last meetings were in Norwegian and English.
+seconds of speech. Now it is heard in stretches from all of the recording, and their halves when they differ. A
+language that is new to the person counts when two votes and three fifths of the sound agree on it, against its
+neighbours that the person does have meetings in. The same rule holds for every language.
 
-| Right with poor sound | Norwegian | Swedish | Danish | English | German | Icelandic |
-| --- | --- | --- | --- | --- | --- | --- |
-| Before: once, from the first words | 11 of 16 | 9 of 10 | 8 of 10 | 6 of 6 | 4 of 4 | 3 of 3 |
-| Now: first words | 12 of 16 | 9 of 10 | 7 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
-| Now: at the end, while recording | 15 of 16 | 9 of 10 | 9 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
-| Now: finished transcript | 16 of 16 | 8 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
+200 invented meetings of 90 seconds: read sentences from FLEURS and, for Faroese, from Ravnursson (both CC BY 4.0),
+and for 34 of the 54 Norwegian ones people talking, from NB Samtale (CC0). They sound as over loudspeakers: only
+300 to 3,400 Hz, a room, noise 5 dB below the speech, and moments that drop out. The shipped speech model on a
+processor heard stretches of 15 or 30 seconds, and the app's own rule read its answers.
 
-With good sound all of them are right each time, before and now, except the three Icelandic ones: see below.
-Finished transcript with poor sound, for people with other meetings before:
-
-| Last meetings in | Norwegian | Swedish | Danish | English | German | Icelandic |
-| --- | --- | --- | --- | --- | --- | --- |
-| Norwegian and English | 16 of 16 | 8 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
-| None yet | 13 of 16 | 10 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 3 of 3 |
-| English | 12 of 16 | 10 of 10 | 9 of 10 | 6 of 6 | 4 of 4 | 3 of 3 |
-| Swedish | 10 of 16 | 10 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
+| Right with poor sound | Before: the first 15 seconds | Now, meetings in Norwegian and English before | Now, no meetings before | Now, meetings in the same language before |
+| --- | --- | --- | --- | --- |
+| Norwegian | 46 of 54 | 52 of 54 | 51 of 54 | 52 of 54 |
+| Swedish | 21 of 27 | 26 of 27 | 26 of 27 | 27 of 27 |
+| Danish | 22 of 28 | 27 of 28 | 27 of 28 | 28 of 28 |
+| Icelandic | 20 of 22 | 22 of 22 | 22 of 22 | 22 of 22 |
+| Finnish | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| English | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
+| German | 9 of 14 | 14 of 14 | 14 of 14 | 14 of 14 |
+| Dutch | 7 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| French | 8 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| Faroese | 0 of 10 | 0 of 10 | 0 of 10 | 1 of 10 |
 
 - **With poor sound the model guesses, and it shows.** With good sound a stretch and each half of it get the same
-  language. With poor sound the halves of a Norwegian stretch are heard as Swedish, English or Icelandic. So the
-  halves are heard too when there are few stretches, and unless two thirds of the sound agree, the languages of the
-  person's last meetings go first.
-- **Listening again seldom makes a right language wrong.** For the person with Norwegian and English meetings and poor
-  sound it changed a right language to a wrong one 5 times in 136, and a wrong one to the right one 11 times. Two of the
-  49 meetings were right at first and wrong in the end, both Swedish; eight went the other way. With good sound it
-  changed nothing in 146 times.
-- **The price:** those two Swedish meetings end as Norwegian. And somebody with only Swedish meetings who has a Norwegian
-  one with poor sound gets the right language 10 times of 16, against 11 before.
-- **Icelandic is never chosen for somebody with Norwegian, Swedish or Danish meetings** and none in Icelandic, not
-  even with good sound: the model says it for the others too often. Somebody with Icelandic meetings, or none at
-  all yet, does get it.
+  language. With poor sound the halves of a Norwegian stretch are heard as Swedish, English or Icelandic.
+- **No Norwegian meeting comes out as Icelandic** for somebody with Norwegian meetings, not one of the 54.
+- **What is new to somebody is a little harder.** For somebody with only Swedish meetings, 49 of 54 Norwegian ones
+  are right. For somebody with only Danish or Icelandic ones, 26 of 27 Swedish ones are.
+- **The rule was checked on meetings it was not made from.** It was chosen on 151 of these, and then tried on the
+  other 49, in Norwegian, Swedish, Danish and Icelandic. The rule before it let Icelandic count only for somebody with
+  Icelandic meetings, or with none in these languages, and asked for two thirds of the sound. For a language new to
+  the person, 32 of 40 tries in Swedish were right with it and 40 of 40 now, and in Icelandic 0 and 40 of 40.
+  Norwegian (54 of 57) and Danish (40 of 40) stayed the same.
+- **Faroese is never heard.** The speech model takes it for Icelandic, English or German.
+- **A model made only for languages did not help.** SpeechBrain's (ECAPA-TDNN, VoxLingua107, Apache 2.0, 85 MB) was
+  right for 218 of 220 stretches with good sound. With this poor sound it called most of them Norwegian: right were 0 of
+  30 German stretches, 1 of 30 French and 12 of 30 Swedish ones.
+- **Listening again seldom makes a right language wrong.** Measured before the last change of the rule, on 49 of the
+  meetings: a right language became a wrong one 5 times in 136, and a wrong one the right one 11 times.
 
 Measuring also found a crash (#357): asked for one token with word times, the engine ended the process on one of
 these stretches.
 
-**Not measured:** real calls, meetings in two languages, and calls with only short, single words.
+**Not measured:** real calls, meetings in two languages, and calls with only short, single words. The stretches were
+cut at fixed times, so speech that voice detection misses with such sound (#394) is not in these numbers.
+
+## 2026-12-26, voices after the sound is converted to 16 kHz
+
+The app keeps sound at 16 kHz. Until now it converted 48 kHz without removing the tones above 8 kHz, which then fold
+back into the speech as noise (#349). The earlier measurements of the voice model used recordings that came at 16 kHz,
+so they did not show it. "Now" is with the `LowPass` in `recorder/core.py`.
+
+Real voices: 15 people from VCTK (48 kHz, read sentences, CC BY 4.0), put together by a one-off script as talks of up
+to 75 seconds, two people taking turns, every one with every other.
+
+| | Before | Now |
+| --- | --- | --- |
+| Two people found, of 105 pairs | 99 | 105 |
+| Two found, and over 90 % of the speech with the right one | 96 | 104 |
+| Speech with the right person | 96.9 % | 99.8 % |
+| One person found, of 15 who talk alone | 15 | 15 |
+| Wrong words of 1,814, ten of the people | 25 | 27 |
+
+- A film with two invented voices, as Windows reads it and started at 36 slightly different moments: both people in
+  1 before, in 36 now.
+- In ten made-up calls through loudspeakers, the others' voices in the microphone became 57 dB weaker, before 51 dB.
+- An hour of a 48 kHz stereo device takes about 10 s of one processor core for a track, before 7.5 s. The slowest
+  block of 50 ms took a few milliseconds.
+- Two wrong words more of 1,814 mean nothing: with a slightly weaker filter it was one fewer.
+- Read sentences in a quiet room are easier than a meeting. Nothing here says how much a real call gains.
 
 ## 2026-12-26, summaries that say "I"
 
