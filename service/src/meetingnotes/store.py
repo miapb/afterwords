@@ -700,17 +700,21 @@ def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[Se
 
 def others_who_spoke(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[str], bool]:
     """The names of the others with lines in the meeting, who spoke first first, and whether there are also
-    voices without a name. In an imported file the user is a voice like the others, known by their name.
+    voices without a name. In an imported file the user is a voice like the others: known by their name, or
+    maybe one of those without.
     Someone added by hand has no lines, so no engine was sent their name, as it would be with the title."""
     rows = conn.execute(
-        "SELECT p.label, p.display_name AS name FROM speakers p JOIN segments s ON s.speaker_id = p.id"
-        " WHERE p.meeting_id = ? AND p.is_me = 0 GROUP BY p.id ORDER BY MIN(s.start_ms), p.id",
+        "SELECT p.label, p.display_name AS name, p.is_me FROM speakers p"
+        " JOIN segments s ON s.speaker_id = p.id AND s.meeting_id = p.meeting_id"
+        " WHERE p.meeting_id = ? GROUP BY p.id ORDER BY MIN(s.start_ms), p.id",
         (meeting_id,),
     ).fetchall()
     own = (own_name(conn) or "").casefold()
-    names = [r["name"] for r in rows if r["name"] and r["name"].casefold() != own]
+    mine = [r for r in rows if r["is_me"] or (r["name"] or "").casefold() == own != ""]
+    others = [r for r in rows if r not in mine]
     # "others" is everyone not told apart, so maybe only a line of someone who has a name.
-    return names, any(r["name"] is None and r["label"] != OTHERS_LABEL for r in rows)
+    unnamed = sum(r["name"] is None and r["label"] != OTHERS_LABEL for r in others)
+    return [r["name"] for r in others if r["name"]], unnamed > (0 if mine else 1)
 
 
 def remember_own_name(conn: sqlite3.Connection, meeting_id: int, name: str) -> None:

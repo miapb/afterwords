@@ -216,10 +216,20 @@ def test_the_others_are_those_with_lines_and_never_the_person(conn, tmp_path):
     store.replace_segments(conn, file.id, lines)
     store.add_speaker(conn, file.id, "Added by hand")
     assert store.others_who_spoke(conn, file.id) == ([], True)
-    store.rename_speaker(conn, file.id, "Speaker 1", "mia")
-    assert store.others_who_spoke(conn, file.id) == ([], True)
     store.rename_speaker(conn, file.id, "Speaker 2", "Kari")
+    # The one without a name can be the person.
     assert store.others_who_spoke(conn, file.id) == (["Kari"], False)
+    store.rename_speaker(conn, file.id, "Speaker 1", "mia")
+    assert store.others_who_spoke(conn, file.id) == (["Kari"], False)
+
+
+def test_a_voice_without_a_name_beside_the_person_is_someone_else(conn, tmp_path):
+    meeting = make_meeting(conn, tmp_path / "a")
+    voices = ["me", "Speaker 1", "Speaker 2"]
+    lines = [Segment(i * 1000, i * 1000 + 900, "Hi", "system", voice) for i, voice in enumerate(voices)]
+    store.replace_segments(conn, meeting.id, lines)
+    store.rename_speaker(conn, meeting.id, "Speaker 1", "Kari")
+    assert store.others_who_spoke(conn, meeting.id) == (["Kari"], True)
 
 
 def named_after_people(conn, folder, answer, me=None, others=None):
