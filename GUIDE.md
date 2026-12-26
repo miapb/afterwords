@@ -68,7 +68,9 @@ a model that suits. **Another service** takes the address of any service that an
 **Test** asks the model for one word, to check the key, the model and your credit.
 
 The first screen can also download the speech model (about 830 MB), so your first meeting does not have
-to wait for it.
+to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
+**Label speakers**. On a slow connection the summary comes without the names, and you can choose
+**Add speaker labels** on the meeting later.
 
 ## Record a meeting
 
@@ -133,6 +135,10 @@ you record, and folded when you open a meeting that has a summary. Nothing is se
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
 summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
+Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
+gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
+one from your latest meeting that has it. Without a name the summaries say "I". To go back to that, clear
+your name in every meeting that has it.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
@@ -279,11 +285,12 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 ## Good to know
 
 - A transcript has mistakes. Read a summary before you send it to others.
-- **Label speakers** tells the other participants apart, on the call and in the room with you. It is
-  optional, takes extra time and can mix people up. When several people share your microphone, fill in
-  **People in the room besides you**: counting voices by itself can take two people for one. The loudest
-  voice is taken to be you; if that is wrong, open **Participants** and choose **This is me** beside
-  your own.
+- **Label speakers** tells the other participants apart, on the call and in the room with you. It is on
+  from the start, takes a little extra time and can mix people up. To turn it off for new meetings, use
+  Settings > **Speaker labels**. It finds out how many people there were, up to
+  eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
+  number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
+  wrong, open **Participants** and choose **This is me** beside your own.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.

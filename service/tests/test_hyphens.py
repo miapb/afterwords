@@ -248,6 +248,21 @@ def test_a_typed_deadline_and_owner_with_any_hyphen(tmp_path, monkeypatch, hyphe
     conn.close()
 
 
+@pytest.mark.parametrize("hyphen", HYPHENS)
+def test_a_task_stays_the_persons_when_their_own_name_has_any_hyphen(tmp_path, monkeypatch, hyphen):
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, "Call Berg", ("Call Berg", None, None, 0))
+    name = written("Anne=Marie", hyphen)
+    conn.execute("INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, 'me', 1)", (meeting_id,))
+    store.rename_speaker(conn, meeting_id, "me", name)
+    store.remember_own_name(conn, meeting_id, name)
+    body = f"## Action items\n- Send the offer - {name} - Friday\n- Plan it - Anne-Marie - Friday\n"
+    store.add_summary(conn, meeting_id, engine="e", model="m", template_id=None, body_markdown=body)
+    assert all(item.owner_is_participant for item in items(conn, meeting_id) if item.in_summary)
+    store.rename_speaker(conn, meeting_id, "me", "Anna")
+    assert {item.owner for item in items(conn, meeting_id) if item.in_summary} == {"Anna"}
+    conn.close()
+
+
 @pytest.mark.parametrize("change", ["none", "tick", "edit", "delete"])
 def test_an_older_meeting_gets_the_owner_and_the_day(tmp_path, monkeypatch, change):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
