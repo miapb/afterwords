@@ -158,7 +158,7 @@ before the app kept the time of each word are not cut: they go to the one who sa
 Labelling needs no account. It runs
 [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) with OpenVINO on
 the processor (`diarize_nemotron.py`, `core/voices.py`). The model finds out how many people there are, up
-to eight. Its weights (one file, 120 MB) are downloaded at the first labelling from
+to eight. Its weights (one file, 120 MB) are downloaded once, while the first meeting with labels is transcribed, from
 [onnx-community](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX) on Hugging Face, into
 `models/speakers` in the data folder; after that labelling runs without the internet. The graph file
 ships with the app, as OpenVINO reads the published one without an error and then finds the wrong voices:
@@ -217,6 +217,10 @@ When it runs:
   a model error) or is skipped (no computer audio, longer than
   `speaker_labels_max_minutes`), the meeting is still transcribed and summarized and the reason is
   shown on it (`labels_state`, `labels_reason`).
+- The model's one-time download starts in the background with the transcription. The label step of a first
+  processing waits for it for at most 3 minutes, then skips the labels; the download goes on while the
+  worker runs, and the next meeting uses it. A label job waits for as long as it takes. A download that was
+  cut off by closing the app starts again from the beginning.
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
   `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
   own job (`kind: "label"`): it labels the lines in place (a line keeps its id, and one that is cut

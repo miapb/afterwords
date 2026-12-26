@@ -61,6 +61,44 @@ def speakers_of(conn, meeting_id):
 # During processing
 
 
+class FetchedFake(FakeDiarizer):
+    """Its model is here only when `here`; keeps the order of what is asked of it."""
+
+    def __init__(self, here):
+        super().__init__(TURNS)
+        self.here = here
+        self.asked = []
+
+    def fetch_ahead(self):
+        self.asked.append("fetch")
+
+    def wait_for_model(self, on_progress, seconds):
+        self.asked.append(seconds)
+        return self.here
+
+
+def test_the_summary_does_not_wait_long_for_the_model_and_labels_can_come_later(conn, tmp_path):
+    diarizer = FetchedFake(here=False)
+    ctx, meeting = process(conn, tmp_path, diarizer=diarizer)
+    assert diarizer.asked == ["fetch", pipeline.MODEL_WAIT_S] and diarizer.calls == []
+    assert (meeting.status, meeting.labels_state) == ("done", "skipped")
+    assert meeting.labels_reason == pipeline.MODEL_ON_THE_WAY
+    assert summary_count(conn, meeting.id) == 1
+
+    # Asked for by the person, it waits as long as the download takes.
+    jobqueue.add_speaker_labels(conn, meeting.id)
+    assert runner(ctx).run_next()
+    assert store.get_meeting(conn, meeting.id).labels_state == "done"
+    assert diarizer.asked == ["fetch", pipeline.MODEL_WAIT_S]
+
+
+@pytest.mark.parametrize(("label", "asked"), [(True, ["fetch", pipeline.MODEL_WAIT_S]), (False, [])])
+def test_the_model_is_fetched_only_for_a_meeting_that_gets_labels(conn, tmp_path, label, asked):
+    diarizer = FetchedFake(here=True)
+    _, meeting = process(conn, tmp_path, diarizer=diarizer, label=label)
+    assert diarizer.asked == asked and meeting.labels_state == ("done" if label else None)
+
+
 def test_processing_with_labels_names_the_computer_audio_speakers(conn, tmp_path):
     diarizer = FakeDiarizer(TURNS)
     ctx, meeting = process(conn, tmp_path, diarizer=diarizer)

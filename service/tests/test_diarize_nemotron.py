@@ -1,6 +1,7 @@
 """The speaker model that finds out the number of people. No network, and a stand-in for the model."""
 
 import hashlib
+import threading
 
 import numpy as np
 import pytest
@@ -69,8 +70,11 @@ def test_first_labelling_downloads_then_labels_with_progress_restarting(tmp_path
         SpeakerTurn(3000, 4000, "SPEAKER_01"),
     ]
     assert model.loads == [("speakers", 3)]
-    assert progress[:3] == [0.5, 1.0, 0.0] and progress[-1] == 1.0
-    assert progress[2:] == sorted(progress[2:])
+    # The download runs on a thread of its own, so how often it is told varies.
+    downloaded = progress.index(1.0)
+    assert progress[:downloaded] == sorted(progress[:downloaded])
+    assert progress[downloaded + 1] == 0.0 and progress[-1] == 1.0
+    assert progress[downloaded + 1 :] == sorted(progress[downloaded + 1 :])
 
 
 def test_silence_needs_no_model(tmp_path):
@@ -222,3 +226,63 @@ def test_the_shipped_graph_is_the_changed_one_and_names_the_weights():
         "40b38c4a16ccfb45214368c5250b1e5e8de1616e58320ff45a8c8d55d413dd1c"
     )
     assert b"positions/all" in data and diarize_nemotron.WEIGHTS.encode() in data
+
+
+def slow_fetch(calls, go_on):
+    """Half of the download, and the rest once go_on is set."""
+
+    def fetch(files, folder, *, on_progress=None):
+        on_progress(0.5)
+        assert go_on.wait(10)
+        fake_fetch(calls, contents={"voice.onnx": b"voice weights"})(files, folder, on_progress=on_progress)
+
+    return fetch
+
+
+def test_a_slow_download_goes_on_after_the_wait_and_is_not_started_twice(tmp_path):
+    calls, go_on, progress = [], threading.Event(), []
+    diarizer = nemotron(tmp_path, fetch=slow_fetch(calls, go_on))
+    diarizer.fetch_ahead()
+    assert diarizer.wait_for_model(progress.append, 0.3) is False
+    assert progress[-1] == 0.5
+    diarizer.fetch_ahead()
+    # Someone who asks for labels meanwhile waits for the same download.
+    threading.Timer(0.3, go_on.set).start()
+    assert diarizer.diarize(write_wav(tmp_path / "system.wav", 1.0))
+    assert calls == [1]
+
+
+def test_progress_starts_again_after_a_download_that_came_in_time(tmp_path):
+    progress = []
+    diarizer = nemotron(tmp_path)
+    assert diarizer.wait_for_model(progress.append, 10) is True
+    diarizer.diarize(write_wav(tmp_path / "system.wav", 4.0), on_progress=progress.append)
+    downloaded = progress.index(1.0)
+    assert progress[downloaded + 1] == 0.0 and progress[-1] == 1.0
+    assert progress[downloaded + 1 :] == sorted(progress[downloaded + 1 :])
+
+
+def test_a_damaged_file_is_fetched_within_the_wait(tmp_path):
+    calls, go_on = [], threading.Event()
+    folder = diarize_sherpa.models_folder(tmp_path)
+    fake_fetch([], contents={"voice.onnx": b"voice weightX"})(FILES, folder)
+    diarizer = nemotron(tmp_path, fetch=slow_fetch(calls, go_on))
+    assert diarizer.wait_for_model(lambda p: None, 0.1) is False
+    # Another program finishes first.
+    fake_fetch([], contents={"voice.onnx": b"voice weights"})(FILES, folder)
+    assert diarizer.wait_for_model(lambda p: None, 0.1) is True
+    go_on.set()
+
+
+def test_after_a_failed_download_the_next_wait_tries_again(tmp_path):
+    fails = [DownloadError("no connection (ConnectError)")]
+
+    def fetch(files, folder, *, on_progress=None):
+        if fails:
+            raise fails.pop()
+        fake_fetch([], contents={"voice.onnx": b"voice weights"})(files, folder, on_progress=on_progress)
+
+    diarizer = nemotron(tmp_path, fetch=fetch)
+    with pytest.raises(SpeakersUnavailableError, match="no connection"):
+        diarizer.wait_for_model(lambda p: None, 10)
+    assert diarizer.wait_for_model(lambda p: None, 10) is True

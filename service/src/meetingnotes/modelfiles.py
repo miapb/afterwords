@@ -10,6 +10,7 @@ import os
 import ssl
 import tarfile
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -36,6 +37,8 @@ DEADLINE_S = 600
 # A large file gets the time it needs at this speed.
 SLOWEST_BYTES_S = 50_000
 PART_SUFFIX = ".part"
+# How often a wait for a download tells how far it is.
+WAIT_STEP_S = 0.25
 # A part file this old is left over from a stopped download, not one running in another process.
 STALE_PART_S = 3600
 
@@ -175,6 +178,57 @@ def fetch(
         for item in todo:
             _fetch_one(client, item, folder, received, clock)
     log.info("model files downloaded: %d files, %d bytes", len(todo), total)
+
+
+class Download:
+    """One download of these files at a time, on a thread of its own, so that who waits for it can stop
+    waiting while it goes on."""
+
+    def __init__(self, files: Sequence[ModelFile], folder: Path, fetch: Callable[..., None] = fetch) -> None:
+        self._files = files
+        self._folder = folder
+        self._fetch = fetch
+        self._guard = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._share = 0.0
+        self._error: Exception | None = None
+
+    def start(self) -> None:
+        """Does nothing when the files are here or already on the way."""
+        with self._guard:
+            if self._thread and self._thread.is_alive():
+                return
+            self._share, self._error = 0.0, None
+            if not missing(self._folder, self._files):
+                return
+            self._thread = threading.Thread(target=self._run, name="model-download", daemon=True)
+            self._thread.start()
+
+    def _run(self) -> None:
+        def report(share: float) -> None:
+            self._share = share
+
+        try:
+            self._fetch(self._files, self._folder, on_progress=report)
+        except Exception as exc:
+            self._error = exc
+            log.warning("model download failed: %s", type(exc).__name__)
+
+    def wait(self, on_progress: Progress, seconds: float | None = None) -> bool:
+        """False when it is still going on after so many seconds. Raises what stopped the download."""
+        deadline = None if seconds is None else time.monotonic() + seconds
+        thread = self._thread
+        while thread and thread.is_alive():
+            if deadline is not None and time.monotonic() >= deadline:
+                # Another program can have put them there meanwhile.
+                return not missing(self._folder, self._files)
+            on_progress(self._share)
+            thread.join(WAIT_STEP_S)
+        if self._error:
+            raise self._error
+        if thread:
+            on_progress(self._share)
+        return True
 
 
 def _client(transport: httpx.BaseTransport | None) -> httpx.Client:

@@ -92,7 +92,7 @@ class NemotronDiarizer:
         self._folder = models_folder(data_dir)
         self._told_count = told_count
         self._load = load or load_model
-        self._fetch = fetch
+        self._download = modelfiles.Download(files, self._folder, fetch)
         self._threads = threads or default_threads()
         self._files = files
 
@@ -120,6 +120,22 @@ class NemotronDiarizer:
 
         return self._told_count.diarize(audio_path, on_progress=rest, speakers=speakers)
 
+    def fetch_ahead(self) -> None:
+        self._download.start()
+
+    def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:
+        # A damaged file counts as here until it is removed.
+        modelfiles.remove_damaged(self._folder, self._files)
+        self._download.start()
+        try:
+            here = self._download.wait(on_progress, seconds)
+        except modelfiles.DownloadError as exc:
+            raise SpeakersUnavailableError(download_failed(str(exc))) from None
+        if here:
+            # Labelling progress starts again from 0 after the download's.
+            on_progress(0.0)
+        return here
+
     def _find(
         self, audio_path: Path, speakers: int | None, report: Progress, share: float
     ) -> list[SpeakerTurn]:
@@ -139,7 +155,8 @@ class NemotronDiarizer:
             return
         log.info("downloading the speaker model")
         try:
-            self._fetch(self._files, self._folder, on_progress=report)
+            self._download.start()
+            self._download.wait(report)
         except modelfiles.DownloadError as exc:
             raise SpeakersUnavailableError(download_failed(str(exc))) from None
         modelfiles.remove_damaged(self._folder, self._files)
