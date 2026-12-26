@@ -113,6 +113,10 @@ jobs:
   # Paths, audio and the credential store differ by system, so the service is tested on both.
   service:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5]
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.14"
@@ -130,10 +134,15 @@ jobs:
       - run: pip install --quiet uv==0.12.7
       - run: uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen ruff check src tests
-      - run: uv run --frozen pytest -q -p no:cacheprovider
+      # Four at a time, as the machine has four cores. Tests in one xdist_group never run together.
+      - run: uv run --frozen pytest -q -p no:cacheprovider -n 4 --dist loadgroup
 
   service-linux:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5]
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.14"
@@ -155,7 +164,8 @@ jobs:
       - run: pulseaudio --start --exit-idle-time=-1
       - run: pip install --quiet uv==0.12.7
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
-      - run: uv run --frozen pytest -q -p no:cacheprovider
+      # Four at a time, as the machine has four cores. Tests in one xdist_group never run together.
+      - run: uv run --frozen pytest -q -p no:cacheprovider -n 4 --dist loadgroup
       # Saved summaries, to see that the app still reads as much from them (quality/summaries/README.md).
       - run: uv run --frozen pytest -q -p no:cacheprovider ../quality/summaries
 

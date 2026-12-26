@@ -180,6 +180,7 @@ def loudest_hz(path):
     return spectrum.argmax() * rate / len(data), int(np.argmax(np.abs(data) > 0.05)) / rate
 
 
+@pytest.mark.xdist_group("sound-server")  # one at a time: they change its defaults
 @pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
 def test_a_real_recording_keeps_the_tracks_apart_and_in_step(tmp_path, test_devices):
     assert "AfterWordsMic" in pulse.list_devices().mic
@@ -210,6 +211,7 @@ def read_until_lost(source):
         time.sleep(0.05)
 
 
+@pytest.mark.xdist_group("sound-server")  # one at a time: they change its defaults
 @pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
 def test_a_changed_default_and_a_removed_device_are_noticed(test_devices):
     follows, chosen = MicSource(), MicSource("AfterWordsMic")
