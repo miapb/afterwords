@@ -909,7 +909,7 @@ def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str, *, sw
         if voice["display_name"]:
             # A name given to the voice was the user's all along. One they typed in any meeting comes first:
             # the name of the latest meeting is theirs everywhere.
-            if own_name(conn) is None:
+            if (own_name(conn) or voice["display_name"]).casefold() == voice["display_name"].casefold():
                 conn.execute(
                     "UPDATE speakers SET display_name = ? WHERE id = ?", (voice["display_name"], me)
                 )

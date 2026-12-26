@@ -194,7 +194,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
     setTyping(false)
     const value = draft.trim()
     // Emptied, or back to the detected label: the label is used again.
-    const displayName = value && value !== speaker.label ? value : null
+    const isLabel = speaker.is_me ? value.toLowerCase() === speaker.label : value === speaker.label
+    const displayName = value && !isLabel ? value : null
     setDraft(displayName ?? speaker.label)
     if (displayName === saved) return
     setSent({ displayName })
