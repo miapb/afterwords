@@ -1,14 +1,18 @@
 """An audio file from this PC as a meeting: converted to the recorder's own format, then queued."""
 
+import contextlib
 import logging
 import sqlite3
+import time
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import soundfile as sf
 
-from meetingnotes import jobqueue, store
+from meetingnotes import jobqueue, media_decode, store
 from meetingnotes.app import Deps
 from meetingnotes.models import Meeting
 from meetingnotes.pipeline import TRACK_FILES, iso
@@ -16,10 +20,12 @@ from meetingnotes.recorder import TrackWriter
 
 log = logging.getLogger(__name__)
 
-# What the bundled libsndfile reads. M4A and MP4 would need a codec the app does not ship.
-SUFFIXES = (".wav", ".mp3", ".flac", ".ogg")
+# The first four are read by the bundled libsndfile, the others by what the system has.
+SUFFIXES = (".wav", ".mp3", ".flac", ".ogg", *media_decode.SUFFIXES)
 MAX_HOURS = 8
 TEMP_DIR = "import"
+# A copy still being made is written to all the time, so one this old was left by a service that was stopped.
+_LEFTOVER_S = 3600
 _BLOCK_S = 10
 
 
@@ -27,39 +33,55 @@ class AudioImportError(Exception):
     """The file cannot be imported; the message is a plain sentence without the path."""
 
 
-def _duration_s(path: Path) -> float:
+def _check(path: Path) -> None:
+    """Refuses at once what can be seen without reading the sound."""
     if not path.is_absolute() or not path.is_file():
         raise AudioImportError("The file was not found.")
     if path.suffix.lower() not in SUFFIXES:
         kinds = ", ".join(s[1:].upper() for s in SUFFIXES)
         raise AudioImportError(f"Only {kinds} files can be imported. Convert the file to MP3 or WAV first.")
-    try:
-        info = sf.info(str(path))
-    except (RuntimeError, OSError):
-        raise AudioImportError("The file could not be read as audio.") from None
-    if info.frames <= 0 or info.samplerate <= 0:
-        raise AudioImportError("The file holds no audio.")
-    seconds = info.frames / info.samplerate
+    if path.suffix.lower() in media_decode.SUFFIXES:
+        try:
+            seconds = media_decode.length_s(path)
+        except media_decode.MediaDecodeError as exc:
+            raise AudioImportError(str(exc)) from None
+    else:
+        try:
+            info = sf.info(str(path))
+        except (RuntimeError, OSError):
+            raise AudioImportError("The file could not be read as audio.") from None
+        if info.frames <= 0 or info.samplerate <= 0:
+            raise AudioImportError("The file holds no audio.")
+        seconds = info.frames / info.samplerate
     if seconds > MAX_HOURS * 3600:
         raise AudioImportError(f"The file is longer than {MAX_HOURS} hours.")
-    return seconds
+
+
+def _blocks(source: Path) -> Iterator[tuple[np.ndarray, int]]:
+    """The sound in blocks of (frames, channels), with their sample rate."""
+    if source.suffix.lower() in media_decode.SUFFIXES:
+        yield from media_decode.blocks(source)
+        return
+    with sf.SoundFile(str(source)) as audio:
+        rate = audio.samplerate
+        while len(block := audio.read(rate * _BLOCK_S, dtype="float32", always_2d=True)):
+            yield block, rate
 
 
 def _convert(source: Path, target: Path) -> int:
     """Writes the source as one 16 kHz mono track; returns its length in milliseconds."""
     writer = TrackWriter(target)
-    # The header's length can be an estimate (MP3), so the cap holds while reading too.
+    # The header's length can be an estimate (MP3) or missing (M4A), so the cap holds while reading too.
     limit = MAX_HOURS * 3600 * writer.rate
     try:
-        with sf.SoundFile(str(source)) as audio:
-            rate = audio.samplerate
-            while True:
-                block = audio.read(rate * _BLOCK_S, dtype="float32", always_2d=True)
-                if not len(block):
-                    break
+        # Closed here and now: a decoder must end on the thread that started it.
+        with contextlib.closing(_blocks(source)) as blocks:
+            for block, rate in blocks:
                 writer.write(block, rate)
                 if writer.frames > limit:
                     raise AudioImportError(f"The file is longer than {MAX_HOURS} hours.")
+    except media_decode.MediaDecodeError as exc:
+        raise AudioImportError(str(exc)) from None
     except (RuntimeError, OSError):
         raise AudioImportError("The file could not be read to the end.") from None
     finally:
@@ -67,6 +89,16 @@ def _convert(source: Path, target: Path) -> int:
     if not writer.frames:
         raise AudioImportError("The file holds no audio.")
     return round(writer.frames * 1000 / writer.rate)
+
+
+def delete_leftovers(data_dir: Path) -> None:
+    """Removes the copies of imports that were cut short, which nothing else would delete."""
+    for path in (data_dir / TEMP_DIR).glob("*.wav"):
+        try:
+            if time.time() - path.stat().st_mtime > _LEFTOVER_S:
+                path.unlink()
+        except OSError as exc:
+            log.warning("a leftover import was not removed yet: %s", type(exc).__name__)
 
 
 def import_file(
@@ -82,14 +114,15 @@ def import_file(
     type_id: int | None = None,
 ) -> Meeting:
     """The file as one track, where speakers can be told apart, and a queued job for it."""
-    seconds = _duration_s(path)
+    _check(path)
     temp_dir = deps.data_dir / TEMP_DIR
     temp = temp_dir / f"{uuid.uuid4().hex}.wav"
     try:
         temp_dir.mkdir(parents=True, exist_ok=True)
         duration_ms = _convert(path, temp)
         if started_at is None:
-            started_at = datetime.fromtimestamp(path.stat().st_mtime, UTC) - timedelta(seconds=seconds)
+            ended_at = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+            started_at = ended_at - timedelta(milliseconds=duration_ms)
         settings = deps.settings
         # One transaction: nobody sees the row while it says "recording", and a failure leaves none.
         conn.execute("BEGIN IMMEDIATE")
