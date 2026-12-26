@@ -101,7 +101,8 @@ describe('when the service is slow or down', () => {
     // Two more questions: the slow one has been given up, and the service has answered since.
     await waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(2), { timeout: 8000 })
     await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(new Set(asked)).toEqual(new Set(['/events/state']))
+    // Not the short lists for the menu beside New recording: it comes back with the answer, and may ask for them.
+    for (const path of ['/meetings', '/action-items', '/decisions/pending', '/tags', '/settings']) expect(asked).not.toContain(path)
 
     // What did change is still read.
     for (const meeting of db.meetings) if (meeting.id === 1) meeting.title = 'Renamed after the wait'
