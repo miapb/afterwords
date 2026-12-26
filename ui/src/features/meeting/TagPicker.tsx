@@ -107,7 +107,8 @@ function TagForm({ meeting }: { meeting: Meeting }) {
           className={controls.input}
           placeholder="Find or create a tag"
           value={query}
-          data-unsaved={name ? '' : undefined}
+          // Words that find a tag are only a search; others are a new tag's name.
+          data-unsaved={name && (shown.length === 0 || create.isPending) ? '' : undefined}
           maxLength={50}
           data-autofocus
           onChange={(e) => setQuery(e.target.value)}

@@ -52,7 +52,8 @@ export function Popover({ label, anchor, trigger, onClose, align = 'start', clas
     const onKeyDown = (event: KeyboardEvent) => {
       const at = document.activeElement
       const near = at === document.body || (anchor.current?.contains(at) && !ref.current?.contains(at))
-      if (event.key !== 'Escape' || !near || document.querySelector('dialog[open]')) return
+      // An open menu closes itself.
+      if (event.key !== 'Escape' || !near || at?.closest('[role="menu"]') || document.querySelector('dialog[open]')) return
       event.preventDefault()
       event.stopPropagation()
       onCloseRef.current()
