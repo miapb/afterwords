@@ -65,12 +65,15 @@ describe('importing an audio file', () => {
     if (!drag) throw new Error('the dialog does not listen for drops')
 
     act(() => drag('dropped', ['C:/Recordings/notes.docx']))
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('That is not a WAV, MP3, FLAC or OGG file.')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('That is not a WAV, MP3, FLAC, OGG, M4A or MP4 file.')
     expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/board.mp3')
 
     act(() => drag('dropped', ['C:/Recordings/retro.OGG']))
     expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/retro.OGG')
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+
+    act(() => drag('dropped', ['C:/Recordings/New Recording 7.m4a']))
+    expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/New Recording 7.m4a')
 
     act(() => drag('dropped', ['C:/Recordings/notes.docx']))
     await user.type(within(dialog).getByLabelText('File'), 'x')
@@ -135,9 +138,9 @@ describe('importing an audio file', () => {
     expect(within(dialog).queryByRole('button', { name: 'Choose file' })).not.toBeInTheDocument()
     const start = within(dialog).getByRole('button', { name: 'Import and transcribe' })
     expect(start).toBeDisabled()
-    await user.type(within(dialog).getByLabelText('File'), 'C:/Recordings/call.m4a')
+    await user.type(within(dialog).getByLabelText('File'), 'C:/Recordings/call.wma')
     await user.click(start)
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not imported: Only WAV, MP3, FLAC, OGG files can be imported.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not imported: Only WAV, MP3, FLAC, OGG, M4A, MP4 files can be imported.')
     expect(db.meetings).toHaveLength(before)
   })
 

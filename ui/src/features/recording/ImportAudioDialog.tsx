@@ -22,7 +22,7 @@ interface Props {
   onImported: (meetingId: number) => void
 }
 
-const AUDIO_FILE = /\.(wav|mp3|flac|ogg)$/i
+const AUDIO_FILE = /\.(wav|mp3|flac|ogg|m4a|mp4)$/i
 
 export function ImportAudioDialog({ file, onClose, onImported }: Props) {
   // The dialog sees what is typed, but not a file that is chosen again or dropped.
@@ -80,7 +80,7 @@ function ImportForm({ file, onReplaced, onCancel, onImported }: FormProps) {
         setPath(audio)
         replacedRef.current()
       }
-      setDropProblem(audio ? null : 'That is not a WAV, MP3, FLAC or OGG file.')
+      setDropProblem(audio ? null : 'That is not a WAV, MP3, FLAC, OGG, M4A or MP4 file.')
     })
       .then((unlisten) => {
         if (gone) unlisten()
@@ -117,7 +117,7 @@ function ImportForm({ file, onReplaced, onCancel, onImported }: FormProps) {
 
   return (
     <form onSubmit={submit} className={styles.form}>
-      <Field label="File" hint={desktop ? 'Drop a WAV, MP3, FLAC or OGG file on this window, or choose one.' : 'WAV, MP3, FLAC or OGG.'}>
+      <Field label="File" hint={desktop ? 'Drop a WAV, MP3, FLAC, OGG, M4A or MP4 file on this window, or choose one.' : 'WAV, MP3, FLAC, OGG, M4A or MP4.'}>
         {(id, hint) => (
           <div className={cx(styles.fileRow, dragging && styles.fileRowDrop)}>
             <input
