@@ -7,6 +7,24 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.3.94] - 2026-12-26
+
+### Changed
+
+- In meetings where you changed or deleted an action item before this update, the Summary tab can now also show the action items as the summary wrote them. Your changes to the list are kept.
+- **Label speakers** is on from the start, so a meeting with several people shows who said what. The next meeting downloads the voice model for it once (120 MB). After the update it is on for you too, also if you had turned it off before. Turn it off in Settings > Speaker labels, or for one meeting beside its transcript.
+- The transcript comes in shorter pieces, each with its own time: about every 10 seconds, at the end of a sentence. That makes it easier to follow while you record, and to find your place afterwards.
+- Once you have typed your own name in a meeting, new summaries call you by it in every meeting. The summary engine you chose gets the name with the transcript.
+
+### Fixed
+
+- When you empty the instructions of a meeting type or a template, the page now says that nothing is saved and that the last saved text is still used.
+- In the transcript, a line after a silence no longer stands some seconds too early, before a line of somebody else that was said first.
+- The first summary no longer waits long for the voice model. If its download takes more than about 3 minutes, the summary comes without speakers, the download goes on, and the meeting says that you can add the labels later.
+- Ctrl+K and / now also go to the search box in a narrow window, where it is in the side menu. Only the settings have no search box there.
+- The summary says "I" about you, or your name once you have typed it, and no longer "the person who recorded the meeting".
+- Meetings with their tasks under "Handlingar", "Opfølgende opgaver" or "Handlungsaufgaben" show their action items, also those from before.
+
 ## [0.3.93] - 2026-12-25
 
 ### Added
@@ -300,7 +318,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.93...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.94...HEAD
+[0.3.94]: https://github.com/miapb/afterwords/compare/v0.3.93...v0.3.94
 [0.3.93]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.93
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0

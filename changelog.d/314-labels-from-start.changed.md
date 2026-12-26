@@ -1,1 +1,0 @@
-**Label speakers** is on from the start, so a meeting with several people shows who said what. The next meeting downloads the voice model for it once (120 MB). After the update it is on for you too, also if you had turned it off before. Turn it off in Settings > Speaker labels, or for one meeting beside its transcript.
