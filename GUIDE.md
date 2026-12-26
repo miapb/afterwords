@@ -236,7 +236,7 @@ switch that hides the tab.
 ## Search
 
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
-meetings. A hit opens the meeting at that place.
+meetings. A hit opens the meeting at that place. It also finds meetings by their title, series and tags.
 
 ## Share a meeting
 

@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fakes import FakeEngine, FakeTranscriber, make_ctx, queue_meeting
-from meetingnotes import api, cli, jobqueue, store
+from meetingnotes import api, cli, decisions, jobqueue, store
 from meetingnotes.core import search
 from meetingnotes.db.connection import connect
 from meetingnotes.models import Segment
@@ -268,6 +268,48 @@ def test_a_renamed_speaker_shows_in_hits_without_reindexing(conn):
     assert store.check_search_index(conn) == []
 
 
+# Titles, series and tags
+
+
+def named(conn, query):
+    phrases = search.parse_query(query)
+    return sorted(i for i, names in store.names_to_search(conn).items() if search.names_match(names, phrases))
+
+
+def test_names_match_whole_phrases_in_any_of_the_names():
+    names = ["Vårplaner for øya", "Hagelaget"]
+    assert search.names_match(names, search.parse_query("HAGE vår"))
+    assert search.names_match(names, search.parse_query('"for øy"'))
+    assert not search.names_match(names, search.parse_query("hage budsjett"))
+    assert not search.names_match(names, search.parse_query('"øya hagelaget"'))
+    assert not search.names_match(names, search.parse_query("oya"))
+    assert not search.names_match(names, [])
+
+
+def test_the_names_of_a_meeting_are_its_title_series_and_tags(conn):
+    meeting, other = new_meeting(conn, title="Vårplaner"), new_meeting(conn, title="Annet")
+    series = decisions.create_series(conn, "Hagelaget")
+    decisions.set_meeting_series(conn, meeting.id, series.id)
+    for name in ("Frivillig", "Utendørs"):
+        store.add_meeting_tag(conn, meeting.id, store.create_tag(conn, name).id)
+    assert set(store.names_to_search(conn)[meeting.id]) == {"Vårplaner", "Hagelaget", "Frivillig", "Utendørs"}
+    assert store.names_to_search(conn)[other.id] == ["Annet"]
+    assert named(conn, "hagel utendørs") == [meeting.id]
+
+
+def test_a_named_meeting_is_found_without_a_hit_and_counted_once(conn):
+    both = new_meeting(conn, started_at="2026-03-03T09:00:00+00:00")
+    only_named = new_meeting(conn, started_at="2026-03-05T09:00:00+00:00")
+    archived = new_meeting(conn, started_at="2026-03-06T09:00:00+00:00")
+    conn.execute("UPDATE meetings SET archived_at = started_at WHERE id = ?", (archived.id,))
+    store.save_note(conn, both.id, "pizza")
+    page = find(conn, "pizza", named=[both.id, only_named.id, archived.id], archived="hide")
+    assert page.total == 2
+    assert [(m.id, count, len(hits)) for m, count, hits in page.meetings] == [
+        (only_named.id, 0, 0), (both.id, 1, 1)
+    ]
+
+
 # The index stays in step with every write
 
 
@@ -450,6 +492,31 @@ def test_search_route_groups_hits_by_meeting_with_snippets_as_data(client, seede
     assert (hits[1]["start_ms"], hits[1]["speaker"]) == (0, "S1")
     transcript = client.get(f"/meetings/{first}/transcript").json()
     assert hits[1]["segment_id"] == transcript["segments"][0]["id"]
+
+
+def test_search_route_finds_title_series_and_tags(client, seeded):
+    first, second = seeded
+
+    def ids(query, **filters):
+        found = client.post("/search", json={"q": query} | filters).json()
+        return [m["meeting"]["id"] for m in found["meetings"]]
+
+    assert ids("hagelag") == ids("frivill") == []
+    series = client.post("/series", json={"name": "Hagelaget"}).json()["id"]
+    client.put(f"/meetings/{first}/series", json={"series_id": series})
+    tag = client.post("/tags", json={"name": "Frivillig"}).json()["id"]
+    client.put(f"/meetings/{second}/tags/{tag}")
+    assert ids("planlegg") == ids("hagelag") == ids("hagelag planlegg") == [first]
+    assert ids("oppfølg") == ids("frivill") == [second]
+    assert ids("hagelag", tag_id=tag) == []
+    # A name and the text together are not one match.
+    assert ids("hagelag koster") == []
+    client.patch(f"/series/{series}", json={"name": "Båtlaget"})
+    client.delete(f"/tags/{tag}")
+    assert ids("hagelag") == ids("frivill") == []
+    assert ids("båtlag") == [first]
+    found = client.post("/search", json={"q": "båtlag"}).json()
+    assert (found["total"], found["meetings"][0]["hits"], found["meetings"][0]["hit_count"]) == (1, [], 0)
 
 
 def test_search_route_takes_the_list_filters(client, seeded):

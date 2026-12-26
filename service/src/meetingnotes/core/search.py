@@ -58,6 +58,12 @@ def match_expression(phrases: Sequence[tuple[str, ...]]) -> str | None:
     return " AND ".join('"' + " ".join(p) + '"*' for p in phrases)
 
 
+def names_match(names: Sequence[str], phrases: Sequence[tuple[str, ...]]) -> bool:
+    """Whether a meeting's names (title, series, tags) have every phrase, each one whole in some name.
+    Reads words as the index does."""
+    return bool(phrases) and all(any(_match_spans(name, [p]) for name in names) for p in phrases)
+
+
 def terms(phrases: Sequence[tuple[str, ...]]) -> list[str]:
     seen: list[str] = []
     for phrase in phrases:

@@ -1054,7 +1054,7 @@ class SearchMeeting(BaseModel):
     meeting: Meeting
     hits: list[SearchHit] = Field(
         description="The first hits: own note, added notes, combined draft, summary, then transcript in"
-        " time order"
+        " time order. Empty when only the meeting's title, series or tags match"
     )
     hit_count: int = Field(description="All hits in this meeting, shown or not")
 
@@ -1062,7 +1062,7 @@ class SearchMeeting(BaseModel):
 class SearchResults(BaseModel):
     terms: list[str] = Field(description="The words searched for, lower case; empty when the query had none")
     meetings: list[SearchMeeting] = Field(description="Newest first")
-    total: int = Field(description="Meetings with a hit, on all pages")
+    total: int = Field(description="Meetings found, on all pages")
     next_offset: int | None = Field(description="Offset of the next page; null on the last one")
 
 

@@ -3082,7 +3082,7 @@
           "search"
         ],
         "summary": "Search",
-        "description": "Meetings whose transcript, latest summary or note has every word, newest first, with the\nsame filters as listMeetings.",
+        "description": "Meetings whose transcript, latest summary or note has every word, or whose title, series and\ntags have them all together, newest first, with the same filters as listMeetings.",
         "operationId": "searchMeetings",
         "requestBody": {
           "content": {
@@ -16664,7 +16664,7 @@
             },
             "type": "array",
             "title": "Hits",
-            "description": "The first hits: own note, added notes, combined draft, summary, then transcript in time order"
+            "description": "The first hits: own note, added notes, combined draft, summary, then transcript in time order. Empty when only the meeting's title, series or tags match"
           },
           "hit_count": {
             "type": "integer",
@@ -16818,7 +16818,7 @@
           "total": {
             "type": "integer",
             "title": "Total",
-            "description": "Meetings with a hit, on all pages"
+            "description": "Meetings found, on all pages"
           },
           "next_offset": {
             "anyOf": [

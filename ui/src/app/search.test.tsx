@@ -85,6 +85,37 @@ describe('search', () => {
     expect(transcriptHit).toHaveAttribute('aria-current', 'true')
   })
 
+  it('finds a meeting by its title, its series and its tags, and marks why', async () => {
+    const { user, db } = renderApp()
+    const meeting = db.meetings.find((m) => m.title === 'Vendor demo: document search')
+    if (!meeting) throw new Error('no meeting')
+    db.series.push({ id: 90, name: 'Harbour club', kind: 'other' })
+    db.tags.push(...['Apples', 'Bread', 'Quarterly'].map((name, i) => ({ id: 901 + i, name, color: null })))
+    Object.assign(meeting, { series_id: 90, tagIds: [901, 902, 903] })
+    const found = async (query: string) => {
+      await user.clear(searchBox())
+      await user.type(searchBox(), query)
+      await waitFor(() => expect(window.location.hash).toContain(new URLSearchParams({ q: query }).toString()))
+      const group = await screen.findByRole('region', { name: /^Vendor\s*demo: document search$/ })
+      return { group, marked: () => [...group.querySelectorAll('mark')].map((m) => m.textContent) }
+    }
+    const bySeries = await found('harbour vend')
+    await waitFor(() => expect(bySeries.marked()).toEqual(['Vendor', 'Harbour']))
+    expect(within(bySeries.group).getByText('Series:', { exact: false })).toHaveTextContent('Series: Harbour club')
+    const byTag = await found('quarter')
+    await waitFor(() => expect(byTag.marked()).toEqual(['Quarterly']))
+    // The tag that matches is never one of those only counted.
+    expect(byTag.group).toHaveTextContent('Quarterly, Apples +1')
+    expect(byTag.group).not.toHaveTextContent('Series:')
+    await user.click(within(byTag.group).getByRole('button'))
+    expect(window.location.hash).toBe('#/meetings/3?q=quarter')
+    // Words in two tags are not a phrase: only the note has it.
+    meeting.note = 'Apples bread'
+    const byText = await found('"apples bread"')
+    await waitFor(() => expect(byText.marked()).toEqual(['Apples', 'bread']))
+    expect(byText.group).toHaveTextContent('Apples, Bread +1')
+  })
+
   it('opens a note hit at your notes', async () => {
     const { user } = renderApp('#/?q=dry%20run')
     const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' })

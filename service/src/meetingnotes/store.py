@@ -1918,10 +1918,24 @@ WITH hits (meeting_id, source, sort, ref_id, start_ms) AS (
 _HIT_SOURCES = 5
 
 
+def names_to_search(conn: sqlite3.Connection) -> dict[int, list[str]]:
+    """What each meeting is called and belongs to: its title, its series and its tags."""
+    names = {
+        r["id"]: [n for n in (r["title"], r["series"]) if n]
+        for r in conn.execute(
+            "SELECT m.id, m.title, s.name AS series FROM meetings m LEFT JOIN series s ON s.id = m.series_id"
+        )
+    }
+    for r in conn.execute("SELECT x.meeting_id, t.name FROM meeting_tags x JOIN tags t ON t.id = x.tag_id"):
+        names[r["meeting_id"]].append(r["name"])
+    return names
+
+
 def search(
     conn: sqlite3.Connection,
     match: str,
     *,
+    named: Sequence[int] = (),
     space: str | None = None,
     tag_id: int | None = None,
     status: str | None = None,
@@ -1933,15 +1947,17 @@ def search(
     hits_per_meeting: int = 5,
 ) -> SearchPage:
     """Meetings with a hit, newest first, and their first hits: own note, added notes, combined draft,
-    summary, then transcript in time order. match is an FTS5 expression; build it with core.search,
-    never from user text directly."""
+    summary, then transcript in time order. The meetings in named are found also without a
+    hit. match is an FTS5 expression; build it with core.search, never from user text directly."""
     where, args = _meeting_filters(space, tag_id, status, started_from, started_before, archived, table="m")
     rows = conn.execute(
         _SEARCH_HITS
-        + "SELECT m.*, COUNT(*) AS hit_count FROM hits h JOIN meetings m ON m.id = h.meeting_id"
+        + ", found (meeting_id, hit) AS ("
+        "SELECT meeting_id, 1 FROM hits UNION ALL SELECT value, 0 FROM json_each(?))"
+        " SELECT m.*, SUM(f.hit) AS hit_count FROM found f JOIN meetings m ON m.id = f.meeting_id"
         + (" WHERE " + " AND ".join(where) if where else "")
         + " GROUP BY m.id ORDER BY m.started_at DESC, m.id DESC",
-        (*[match] * _HIT_SOURCES, *args),
+        (*[match] * _HIT_SOURCES, json.dumps(list(named)), *args),
     ).fetchall()
     page = rows[offset : offset + limit]
     counts = {r["id"]: r["hit_count"] for r in page}

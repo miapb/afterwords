@@ -88,6 +88,17 @@
   white-space: nowrap;
 }
 
+/* A series or tags with a match: whole, so the match is never in a part that is cut. */
+.meta > .found {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.found mark {
+  color: var(--text);
+}
+
 .hits {
   display: flex;
   flex-direction: column;
