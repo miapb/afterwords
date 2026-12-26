@@ -7,6 +7,13 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.3.95] - 2026-12-26
+
+### Fixed
+
+- On Windows, "What's new" after an update and the first setup in a new install also open when AfterWords needs a little longer to start.
+- Two people in an imported file or a recording are told apart more often. Before, sound with a higher rate than the app keeps got a little noise when it was converted, and two voices could become one person.
+
 ## [0.3.94] - 2026-12-26
 
 ### Changed
@@ -318,7 +325,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.94...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.95...HEAD
+[0.3.95]: https://github.com/miapb/afterwords/compare/v0.3.94...v0.3.95
 [0.3.94]: https://github.com/miapb/afterwords/compare/v0.3.93...v0.3.94
 [0.3.93]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.3.93
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
