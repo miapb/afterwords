@@ -10,7 +10,7 @@ import argparse
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -18,7 +18,7 @@ from meetingnotes import decisions, store
 from meetingnotes.core.action_items import is_action_heading, is_none_line, match_key, parse_due
 from meetingnotes.core.code_match import plain_text
 
-from meetings import AMI, APART, HERE, INVENTED, Known, Meeting, add_to_app, all_in
+from meetings import AMI, APART, HERE, INVENTED, LONG, Known, Meeting, add_to_app, all_in
 
 # Words that one of the languages has and the others write in another way or seldom.
 _WORDS = {
@@ -32,6 +32,8 @@ _AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und)\b)\s*", re.IGNORECASE)
 # Between the parts of "task - owner - deadline", and the deadlines that can only be read in one way.
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 _ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
+# The day that a deadline is counted back from: "four weeks before 2027-04-22".
+_COUNTED_FROM = re.compile(r"\b(?:weeks?|uker?) (?:before|før)\b[^\d(,;:=]*20\d\d-\d\d-\d\d\b")
 _LABEL = re.compile(r"^[^\W\d]+:\s*")
 _NOTE = re.compile(r"\s*\([^)]*\)$")
 _WORDS_IN_A_NAME = 3
@@ -105,7 +107,7 @@ def what_the_app_shows(meeting: Meeting, body: str) -> tuple[list[Item], list[It
         conn.close()
     return (
         [Item(text, line_of(text, body)) for text in found],
-        [Item(t.task, line_of(t.task, from_action_items(body)), t.owner, t.due_date) for t in tasks],
+        [Item(t.task, line_of(t.task, from_action_items(body), t.owner), t.owner, t.due_date) for t in tasks],
     )
 
 
@@ -118,17 +120,30 @@ def from_action_items(body: str) -> str:
     return "\n".join(lines[next(starts, 0) :])
 
 
-def line_of(text: str, body: str) -> str:
+def line_of(text: str, body: str, owner: str | None = None) -> str:
+    """The line with these words. When there are more, the one that has the owner after the task."""
     key = match_key(text.rstrip("…"))
-    return next((line for line in body.splitlines() if key in match_key(line)), text)
+    lines = [line for line in body.splitlines() if key in match_key(line)]
+    who = people(owner or "")
+    theirs = (line for line in lines if any(people(part) == who for part in parts_of(line)[1:]))
+    return next(theirs, (lines or [text])[0])
 
 
 def judge_owner(entry: Known, items: list[Item]) -> str:
     wanted = frozenset(name.casefold() for name in entry.owner or ())
     given = [people(item.owner) for item in items if item.owner]
+    if shared_out(entry, items):
+        return RIGHT
     if any(g != wanted for g in given):
         return WRONG
     return RIGHT if given else MISSING
+
+
+def shared_out(entry: Known, items: list[Item]) -> bool:
+    """Whether people who share a task got one each: "with Tor - Amina" and "with Amina - Tor"."""
+    wanted = {name.casefold() for name in entry.owner or ()}
+    each = [people(item.owner or "") for item in items]
+    return len(wanted) > 1 and all(len(e) == 1 for e in each) and frozenset().union(*each) == wanted
 
 
 def day_fits(entry: Known, day: str | None) -> bool:
@@ -179,7 +194,7 @@ def due_by_model(entry: Known, line: str, day: date, people_there: frozenset[str
     alone = len(rest) == 1 and people(first) <= people_there
     place = rest[-1] if rest and not alone else ""
     read = parse_due(place, day).date
-    if any(not day_fits(entry, written) for written in _ISO_DAY.findall(place)):
+    if any(not day_fits(entry, written) for written in _ISO_DAY.findall(_COUNTED_FROM.sub("", place))):
         return WRONG
     if entry.due_named_in(place) or (read and day_fits(entry, read.isoformat())):
         return IN_PLACE if entry.dated else None
@@ -200,12 +215,15 @@ def judge(entry: Known, items: list[Item], body: str, day: date, people_there: f
     if not mine:
         there = any(entry.fits(line) for line in body.splitlines())
         return Verdict(entry.what, IN_TEXT if there else GONE)
+    # Each line is held against the owner it should have.
+    apart = shared_out(entry, mine)
+    lines = [(replace(entry, owner=people(item.owner or "")) if apart else entry, item.line) for item in mine]
     return Verdict(
         entry.what,
         FOUND,
         owner=judge_owner(entry, mine) if entry.owner else None,
         due=judge_due(entry, mine) if entry.due else None,
-        owner_by_model=worst([owner_by_model(entry, item.line, people_there) for item in mine])
+        owner_by_model=worst([owner_by_model(known, line, people_there) for known, line in lines])
         if entry.owner
         else None,
         due_by_model=worst([due_by_model(entry, item.line, day, people_there) for item in mine])
@@ -316,7 +334,7 @@ def table(columns: dict[str, dict[str, str]]) -> str:
 def known_meetings() -> dict[str, tuple[str, Meeting]]:
     return {
         meeting.name: (group, meeting)
-        for group, folder in (("invented", INVENTED), ("kept apart", APART), ("AMI", AMI))
+        for group, folder in (("invented", INVENTED), ("long", LONG), ("kept apart", APART), ("AMI", AMI))
         for meeting in all_in(folder)
     }
 

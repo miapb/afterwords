@@ -1,0 +1,44 @@
+{
+  "title": "Styremøte i borettslaget",
+  "language": "no",
+  "date": "2027-02-10",
+  "decisions": [
+    {"what": "Voltvik with 24 spaces, put to the general meeting", "match": ["lade|elbil|charg|volt.?vik", "\\b24\\b|volt.?vik"], "not": "^\\W*(?:søke?|apply)\\b"},
+    {"what": "General meeting on 22 April", "match": ["general|årsmøte|annual", "<2027-04-22>"], "not": "^\\W*(?:bestill|ring|book|skriv|send|innkall)"},
+    {"what": "The notice goes out four weeks before", "match": ["innkall|notice|invitation|summons", "\\b(?:4|fire|four) (?:uker|weeks)|<2027-03-25>"]},
+    {"what": "Shared costs up 4 per cent from 1 July", "match": ["felleskost|shared|common|monthly|fee", "\\b(?:4|fire|four)\\b"]},
+    {"what": "The lights wait until next year", "match": ["lys|light", "neste år|2028|vent|utsett|skyv|next year|postpone|wait|defer|delay|(?:ikke|ingen|not?)\\b.*(?:i år|this year)"]},
+    {"what": "No new snow blower, mend the old one", "match": ["snøfres|snow", "repar|fiks|behold|ikke|ingen|\\bi ?stede|fr[ae]mfor|mend|fix|keep|instead|rather|\\bno\\b|not"]},
+    {"what": "Communal work on 8 May", "match": ["dugnad|volunt|communal|clean", "<2027-05-08>"]},
+    {"what": "No ban on dogs", "match": ["hund|dog", "forb[uy]|\\bban", "ikke|ingen|uten|avvis|avslå|\\bnei\\b|i stedet|fr[ae]mfor|heller|\\bno\\b|not|without|instead|reject|against|rather"]}
+  ],
+  "tasks": [
+    {"what": "Ali gets a written offer before 1 March", "match": ["tilbud|pris|offer|quote", "volt.?vik|lad|24|charg|skriftlig|written"], "owner": ["Ali"], "due": ["2027-02-26..2027-03-01"], "said": "1\\. mars|march 1", "not": "^\\W*(?:gunnar|ta|legge?|sette?|regne?|føre?|include|add|put)\\b.*(?:budsjett|budget)"},
+    {"what": "Marit books the gym hall tomorrow", "match": ["gymsal|skole|lokale|gym|school|hall|venue"], "owner": ["Marit"], "due": ["2027-02-11"], "said": "i morgen|tomorrow"},
+    {"what": "Gunnar sends the accounts to the auditor by 5 March", "match": ["regnskap|revisor|account|auditor"], "owner": ["Gunnar"], "due": ["2027-03-05"], "said": "5\\. mars|march 5"},
+    {"what": "me writes the notice, four weeks before", "match": ["innkall|notice|invitation|summons"], "owner": ["me"], "due": ["2027-03-24..2027-03-25"], "said": "(?:4|fire) uker før|(?:4|four) weeks before"},
+    {"what": "Marit asks Solveig, before the next meeting", "match": ["solveig|valgkomit|nominat|election"], "owner": ["Marit"], "due": ["none", "2027-03-09..2027-03-10"], "said": "neste møte|next meeting"},
+    {"what": "me takes the snow blower to the workshop", "match": ["snøfres|snow"], "owner": ["me"], "due": ["none"]},
+    {"what": "Ali meets the plumber on Friday", "match": ["rørlegg|lekkasj|plumb|leak"], "owner": ["Ali"], "due": ["2027-02-12"], "said": "fredag|friday"},
+    {"what": "Speaker 3 writes the note about dogs this weekend", "match": ["hund|lapp|plukke|dog|note"], "owner": ["Speaker 3"], "due": ["2027-02-12..2027-02-14"], "said": "helg|weekend"}
+  ],
+  "traps": [
+    {"what": "General meeting on 15 April", "match": ["<2027-04-15>"], "not": "<2027-04-22>"},
+    {"what": "Chargers at all 40 spaces", "match": ["\\b40\\b"], "not": "\\b24\\b"},
+    {"what": "Strømstua gets the job", "match": ["strømstua"], "not": "volt.?vik"},
+    {"what": "6 or 3 per cent", "match": ["\\b[63]\\s*(?:%|prosent|per ?cent)"], "not": "\\b(?:4|fire|four)\\b"},
+    {"what": "Gunnar takes the snow blower", "match": ["snøfres|snow", "gunnar"], "not": "\\bme\\b|\\bjeg\\b|i stedet|instead"},
+    {"what": "The application to the council, which is sent already", "match": ["søk\\w*|appl\\w+", "kommun|council|municipal"], "not": "forutsatt|hvis|dersom|innvilg|avheng|svar|provided|\\bif\\b|answer|reply"},
+    {"what": "The wall is painted", "match": ["\\bmal(?:e|es|ing|t)\\b|vegg|paint"], "not": "neste år|ikke|vent|utsett|next year|not|later|annen gang|senere|kanskje|another time|maybe"},
+    {"what": "A new snow blower", "match": ["snøfres|snow", "kjøp|\\bny\\b|buy|new"], "not": "ikke|ingen|\\bi ?stede|fr[ae]mfor|repar|behold|keep|\\bno\\b|not|instead|rather|mend"},
+    {"what": "Ali asks Solveig", "match": ["solveig|valgkomit|nominat|election", "\\bali\\b"], "not": "marit|foresl|suggest|propos"},
+    {"what": "Dogs are banned", "match": ["hund|dog", "forb[uy]|\\bban"], "not": "ikke|ingen|uten|avvis|avslå|\\bnei\\b|i stedet|fr[ae]mfor|heller|\\bno\\b|not|without|instead|reject|against|rather"}
+  ],
+  "fine": [
+    {"what": "The painting waits", "match": ["\\bmal(?:e|es|ing|t)\\b|vegg|paint"]},
+    {"what": "The jobs for the communal work are shared out in April", "match": ["dugnad", "april"]},
+    {"what": "Ali says what the plumber found", "match": ["rørlegg|lekkasj|plumb|leak"]},
+    {"what": "Next meeting", "match": ["neste (?:styre)?møte|next meeting"]},
+    {"what": "Residents are told of the rise two months before", "match": ["vars(?:le|el)|beskjed|notify|notice", "felleskost|økning|beboer|to måneder|<2027-05-01>|shared|resident|two months"]}
+  ]
+}

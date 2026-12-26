@@ -1,0 +1,11 @@
+{
+ "model": "gpt-6.2-sol",
+ "longest_answer": 64000,
+ "spent": {
+  "seconds": 6,
+  "answers": 1,
+  "tokens_in": 1170,
+  "tokens_out": 437,
+  "dollars": 0.0044927
+ }
+}
