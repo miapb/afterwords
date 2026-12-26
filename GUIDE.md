@@ -135,6 +135,10 @@ you record, and folded when you open a meeting that has a summary. Nothing is se
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
 summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
+Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
+gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
+one from your latest meeting that has it. Without a name the summaries say "I". To go back to that, clear
+your name in every meeting that has it.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 

@@ -29,7 +29,7 @@ installed.
 
 | What | Goes to | When |
 | --- | --- | --- |
-| The transcript, the meeting's title, date, length and language, your notes and notes you added from others, as text | The summary engine you chose | When a summary or a comparison is written |
+| The transcript with the names you gave the speakers, the meeting's title, date, length and language, your notes and notes you added from others, as text. Once you have typed your own name in a meeting, new summaries of all your meetings are written from a transcript with your name in it, until you clear it in every meeting that has it | The summary engine you chose | When a summary or a comparison is written |
 | The new summary, as text, and the meeting's language | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |

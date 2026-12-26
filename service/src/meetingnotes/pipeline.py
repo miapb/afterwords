@@ -1,6 +1,7 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
 import json
 import logging
+import re
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -18,6 +19,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
     cut_at_voices,
@@ -434,8 +436,10 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting_date(meeting.started_at),
         meeting.duration_ms,
     )
-    segments = store.get_segments(ctx.conn, meeting_id)
+    segments, own_name = store.segments_by_name(ctx.conn, meeting_id)
     body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
+    if own_name is not None:
+        store.remember_own_name(ctx.conn, meeting_id, own_name)
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -611,6 +615,18 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
 ASK_SEARCH_HITS = 200
 
 
+def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
+    """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
+    one may be one that the person has taken away."""
+    called = " or ".join(
+        f'"{name}"'
+        for name in sorted(store.own_names(conn, meeting_id))
+        if name.casefold() in names.earlier
+        and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
+    )
+    return f"In this summary, {called} is the person who asks.\n\n" if called else ""
+
+
 def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     """Answer the question the running job was queued for, from this meeting only."""
     job = store.latest_job(ctx.conn, meeting_id)
@@ -632,12 +648,13 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
     ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
     engine = engine_for_job(ctx, job, meeting, "ask")
+    written = summary.body_markdown if summary else ""
     request = ask_notes.build_request(
         template,
         question.question,
         store.get_segments(ctx.conn, meeting_id),
         notes=store.get_note(ctx.conn, meeting_id),
-        summary=names.in_text(summary.body_markdown) if summary else "",
+        summary=_who_asks(ctx.conn, meeting_id, names, written) + names.in_text(written),
         history=earlier,
         max_input_chars=engine.input_limit(ask_notes.ANSWER_ROOM),
         ranked=ranked,
