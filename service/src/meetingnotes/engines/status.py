@@ -16,7 +16,7 @@ from meetingnotes import runtime
 from meetingnotes.config import Settings
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, KeyRefused, get_engine
 from meetingnotes.engines import keys as engine_keys
-from meetingnotes.engines.catalog import ModelOffer
+from meetingnotes.engines.catalog import ModelOffer, cloud_refusal, is_ollama_cloud
 from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND, MAX_INPUT_CHARS, SUCCESSORS
 from meetingnotes.engines.claude_api import PROVIDER as CLAUDE_API_PROVIDER
 from meetingnotes.engines.ollama import check_loopback_url
@@ -74,6 +74,8 @@ class EngineStatus:
     key_from_env: bool = False
     base_url: str | None = None
     context_tokens: int | None = None
+    # The key comes from the environment and the person has not chosen this engine in the app yet.
+    needs_choice: bool = False
     # False: the engine's library is not in this app, so it cannot be set up here.
     included: bool = True
     # A newer model to offer instead of the one in use.
@@ -251,6 +253,8 @@ def ollama_status(settings: Settings) -> EngineStatus:
         return _status(settings, "ollama", str(exc))
     if not model:
         return _status(settings, "ollama", "No Ollama model is chosen.")
+    if is_ollama_cloud(model):
+        return _status(settings, "ollama", cloud_refusal(model))
     try:
         names = ollama_models(url)
     except OllamaUnreachable:
@@ -277,12 +281,24 @@ def setting_updates(name: str, changes: dict[str, Any]) -> dict[str, Any]:
     return updates
 
 
+def needs_choice(settings: Settings, name: str) -> bool:
+    """Whether the key comes from the environment and no engine has been chosen in the app yet. Such a key
+    writes no summary by itself."""
+    return (
+        name == "claude_api"
+        and not settings.setup_done
+        and engine_keys.stored_key(name, settings) is None
+        and engine_keys.env_key(name) is not None
+    )
+
+
 def claude_api_status(settings: Settings) -> EngineStatus:
     key_set, problem = engine_keys.key_state("claude_api", settings)
     from_env = not key_set and engine_keys.env_key("claude_api") is not None
     if from_env:
         key_set, problem = True, None
     extra = {"uses_key": True, "key_set": key_set, "key_from_env": from_env}
+    extra["needs_choice"] = from_env and not settings.setup_done
     if not anthropic_sdk_installed():
         reason = "The Claude API-key engine is not installed in this app."
         hint = None if runtime.installed_build() else INSTALL_COMMAND
@@ -310,6 +326,8 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
     extra = {"uses_key": True, "key_set": key_set}
     no_model = None if settings.openai_model.strip() else "No model is chosen."
     if endpoint.is_local:
+        if is_ollama_cloud(settings.openai_model):
+            return _status(settings, "openai", cloud_refusal(settings.openai_model.strip()), **extra)
         # A local server often needs no key.
         if probe and not local_server_reachable(endpoint.url):
             reason = f"No server answers at {endpoint.url}. Start it and try again."

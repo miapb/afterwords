@@ -95,7 +95,8 @@ your notes, and the app shows where that text goes before it is sent.
 
 Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
 the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
-app). Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
+app). It writes no summary with that key by itself until you have chosen Claude, in the setup or in Settings >
+Engines. Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
 leaked key costs no more than that. Delete it there when you stop using the app.
 
 ## Before you record

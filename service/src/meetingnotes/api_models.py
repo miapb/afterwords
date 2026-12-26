@@ -1272,6 +1272,11 @@ class EngineStatus(BaseModel):
     key_from_env: bool | None = Field(
         default=None, description="claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
     )
+    needs_choice: bool | None = Field(
+        default=None,
+        description="claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person"
+        " chooses an engine (completeSetup, or default_engine in updateSettings)",
+    )
     base_url: str | None = Field(default=None, description="openai: the service's base URL, or empty")
     context_tokens: int | None = Field(
         default=None, description="ollama and openai: the model's context window in tokens"

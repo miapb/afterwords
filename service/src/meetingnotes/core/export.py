@@ -189,6 +189,14 @@ def for_file(
     return meeting, FILE_PARTS if chosen is None else chosen
 
 
+def shared_parts(meeting: MeetingExport) -> tuple[Part, ...]:
+    """What a file holds when several meetings are exported at once: the summary alone, as "Full summary"
+    for one meeting. A meeting without one gives the nearest it has, as there."""
+    if (meeting.summary or "").strip():
+        return ("summary",)
+    return ("combined",) if (meeting.combined or "").strip() else ("notes", "other_notes")
+
+
 def choose_parts(parts: Iterable[str] | None) -> tuple[Part, ...]:
     """The chosen parts in their fixed order; None means all of them."""
     if parts is None:

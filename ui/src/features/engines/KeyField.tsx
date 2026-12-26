@@ -115,7 +115,13 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
       <div className={styles.key}>
         <span className={fieldStyles.label}>API key</span>
         <div className={styles.keySaved}>
-          <p className={styles.keySavedText}>{fromEnv ? 'Uses the key in ANTHROPIC_API_KEY.' : 'A key is saved.'}</p>
+          <p className={styles.keySavedText}>
+            {status.needs_choice
+              ? 'Found a key in ANTHROPIC_API_KEY. New meetings use it once you choose this engine.'
+              : fromEnv
+                ? 'Uses the key in ANTHROPIC_API_KEY.'
+                : 'A key is saved.'}
+          </p>
           <Button
             ref={replaceButton}
             size="sm"

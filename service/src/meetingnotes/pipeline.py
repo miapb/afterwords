@@ -96,6 +96,11 @@ NO_ENGINE = (
     "press Retry. The transcript is kept."
 )
 
+KEY_NOT_CHOSEN = (
+    "The Claude key in ANTHROPIC_API_KEY is not used until you choose Claude in the app. In Settings > "
+    "Engines, choose Use as default, then press Retry here. The transcript is kept."
+)
+
 
 def destination_now(settings: Settings, engine: str) -> str:
     from meetingnotes.engines.status import destination_key
@@ -127,6 +132,12 @@ def engine_for_job(
 
         if not included(name):
             raise PipelineError(NO_ENGINE)
+    # A job that names its engine is one the person started: a redo, a question, a comparison.
+    if job is None or job.engine is None:
+        from meetingnotes.engines.status import needs_choice
+
+        if needs_choice(ctx.settings, name):
+            raise PipelineError(KEY_NOT_CHOSEN)
     fixed = job.destination if job is not None else None
     if fixed is not None and destination_now(ctx.settings, name) != fixed:
         log.warning("job %d not sent: the engine's address changed after it was queued", job.id)

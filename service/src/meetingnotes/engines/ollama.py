@@ -87,6 +87,7 @@ class OllamaEngine:
         self.num_ctx = num_ctx
         self.max_input_chars = input_chars(num_ctx)
         self.on_usage: Callable[[CallUsage], None] | None = None
+        self._cloud_check = catalog.CloudCheck()
         self._timeout = httpx.Timeout(timeout_s, connect=5.0)
         # trust_env=False: an HTTP(S)_PROXY setting must not route a transcript through a proxy.
         self._client = client or httpx.Client(timeout=self._timeout, trust_env=False)
@@ -129,6 +130,7 @@ class OllamaEngine:
             "think": False,
             "options": options,
         }
+        self._cloud_check.refuse(self._client, self.base_url, self.model)
         started = time.monotonic()
         response = self._post(body)
         report_usage(self.on_usage, lambda: self._usage(response))

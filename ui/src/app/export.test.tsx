@@ -395,6 +395,7 @@ describe('export settings', () => {
     const section = await screen.findByRole('region', { name: 'Export' })
     const button = within(section).getByRole('button', { name: 'Export' })
     expect(button).toBeDisabled()
+    expect(within(section).getByText(/^Each file holds the summary\. Notes, yours and from others, are only used for a meeting that has no summary/)).toBeInTheDocument()
     const team = db.tags.find((t) => t.name === 'Team')
     if (!team) throw new Error('no tag')
     await waitFor(() => expect(within(section).getByRole('option', { name: 'Team' })).toBeInTheDocument())
