@@ -195,7 +195,7 @@ class Job(BaseModel):
     ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
-        " while the label step fetches the speaker models once, downloading_speech_model while the transcribe"
+        " while the label step fetches the speaker model once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
         " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
         " preparing_transcription while the transcribe step loads the speech model and finds the language"
@@ -1388,13 +1388,13 @@ class SpeakersStatus(BaseModel):
     usable: bool = Field(description="Labelling can run now (the models may still be downloaded first)")
     reason: str | None = Field(description="Why labelling cannot run")
     installed: bool = Field(description="The labelling library is installed")
-    models_present: bool = Field(description="The models are on this PC, so no network is needed")
+    models_present: bool = Field(description="The model is on this PC, so no network is needed")
     model: str
     note: str | None
     download_bytes: int = Field(
         ge=0,
-        description="Bytes the next labelling downloads once from GitHub before it starts; 0 when the models"
-        " are on this PC",
+        description="Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the"
+        " model is on this PC",
     )
 
 

@@ -104,7 +104,7 @@ describe('meeting types', () => {
     await user.clear(text)
     await user.type(text, 'Only the decisions, please.')
     expect(screen.getByText(/There is no section called Action items here/)).toBeInTheDocument()
-    for (const sections of ['Beslutninger og oppgaver', 'Beslut, åtgärder', 'Beslutninger, opgaver', 'Beschlüsse, Aufgaben', 'Avgjersler, oppgåver']) {
+    for (const sections of ['Beslutninger og oppgaver', 'Beslut, åtgärder', 'Beslutninger, opgaver', 'Beschlüsse, Aufgaben', 'Avgjersler, oppgåver', 'Beslut, handlingar', 'Beslutninger, handlinger']) {
       await user.clear(text)
       await user.type(text, sections)
       expect(screen.queryByText(/There is no section called/)).not.toBeInTheDocument()
@@ -114,5 +114,24 @@ describe('meeting types', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete type' }))
     await waitFor(() => expect(db.templates.some((t) => t.own)).toBe(false))
     expect(await screen.findByRole('combobox', { name: 'Meeting type' })).toHaveDisplayValue('General')
+  })
+
+  it.each([
+    ['/settings/types', /^Instructions/],
+    ['/settings/templates', /^Compare and combine notes/],
+  ])('says on %s that emptied instructions are not saved', async (page, label) => {
+    const { db, user } = renderApp(`#${page}`)
+    const text = await screen.findByRole('textbox', { name: label })
+    const before = db.templates.map((t) => t.prompt)
+    await user.clear(text)
+    expect(text).toHaveAccessibleDescription('Empty instructions are not saved. The last saved text is still used.')
+    expect(screen.queryByText(/There is no section called/)).not.toBeInTheDocument()
+    await user.tab()
+    await user.type(text, 'Decisions and action items.')
+    // Nothing was sent when the empty field was left.
+    expect(db.templates.map((t) => t.prompt)).toEqual(before)
+    expect(screen.queryByText(/^Empty instructions/)).not.toBeInTheDocument()
+    await user.tab()
+    await waitFor(() => expect(db.templates.some((t) => t.prompt === 'Decisions and action items.')).toBe(true))
   })
 })

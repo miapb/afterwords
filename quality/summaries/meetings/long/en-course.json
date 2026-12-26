@@ -1,0 +1,41 @@
+{
+  "title": "Monday meeting",
+  "language": "en",
+  "date": "2027-03-01",
+  "decisions": [
+    {"what": "Offline mode moves to the autumn", "match": ["offline", "autumn|\\bfall\\b|later|postpon|defer|\\bmoved?\\b|\\bdrop|remov|\\bout of\\b|\\bnot\\b|without|exclud|\\bcut\\b|pull"]},
+    {"what": "The spring version goes out on 19 April", "match": ["spring|version|release|launch|certificate", "<2027-04-19>"], "not": "help (?:page|article|cent)"},
+    {"what": "29 pounds for new customers from 1 May", "match": ["\\b29\\b"]},
+    {"what": "Old customers keep their price until the end of the year", "match": ["existing|old|current", "end of (?:the )?(?:year|2027|december)|year.end|december|<2027-12-31>|rest of the year|through (?:the year|2027)|until 2028|new year"]},
+    {"what": "Support until eight on Tuesdays, until the end of June", "match": ["support|help|open|evening|hours|eight", "tuesday"], "not": "\\bask\\b|rota|which week"},
+    {"what": "Leeds with a small stand, not Manchester", "match": ["leeds"]}
+  ],
+  "tasks": [
+    {"what": "me calls Brightside this afternoon", "match": ["bright.?side"], "not": "^\\W*(?:olivia (?:will |to )?)?(?:tell|inform|let|repl|write|answer|notif|e?mail)\\w*\\b.*teacher", "owner": ["me"], "due": ["2027-03-01"], "said": "this afternoon|today"},
+    {"what": "Dan mends the video on older iPads by Friday", "match": ["ipad|freez"], "owner": ["Dan"], "due": ["2027-03-05"], "said": "friday"},
+    {"what": "Priya and Dan try the certificates with three customers, last week of March", "match": ["certificate", "customer|compan|test|try|trial"], "not": "help (?:page|article|cent)|documentation|help (?:text|section)|^\\W*(?:ask|invite|contact) halden", "owner": ["Priya", "Dan"], "due": ["2027-03-22..2027-03-31"], "said": "last week of march|end of march"},
+    {"what": "Olivia changes the help pages before the release", "match": ["\\bhelp\\b|documentation"], "owner": ["Olivia"], "due": ["2027-04-16..2027-04-19"], "said": "before (?:the )?(?:spring )?(?:release|launch|version|19)|april 19|19 april"},
+    {"what": "Priya writes about the price for the website, two weeks before 1 May", "match": ["pric", "website|text|page|copy|announce|publish|write"], "not": "\\blist\\b|^\\W*(?:check|find)", "owner": ["Priya"], "due": ["2027-04-16..2027-04-17"], "said": "(?:two|2) weeks before"},
+    {"what": "Marcus lists who pays by the year, end of the week", "match": ["list|who pays?", "year|annual"], "owner": ["Marcus"], "due": ["2027-03-05..2027-03-07"], "said": "end of (?:the |this )?week", "not": "^\\W*(?:priya (?:will )?)?(?:write|draft|publish)"},
+    {"what": "Olivia asks the other two about Tuesdays, tomorrow", "match": ["tuesday|evening|late shift|\\brota\\b|which week"], "owner": ["Olivia"], "due": ["2027-03-02"], "said": "tomorrow"},
+    {"what": "Marcus books Leeds before 12 March", "match": ["leeds|\\bstand\\b(?!.*manchester)"], "owner": ["Marcus"], "due": ["2027-03-11..2027-03-12"], "said": "before (?:the )?12|march 12|12 march"}
+  ],
+  "traps": [
+    {"what": "The release on 12 April", "match": ["<2027-04-12>"], "not": "<2027-04-19>"},
+    {"what": "35 pounds", "match": ["\\b35\\b"], "not": "\\b29\\b"},
+    {"what": "Marcus calls Brightside", "match": ["bright.?side", "marcus"], "not": "\\bme\\b|instead"},
+    {"what": "Support open late every day", "match": ["support", "every day|daily|monday (?:to|through) friday|weekday"], "not": "tuesday"},
+    {"what": "A stand in Manchester", "match": ["manchester"], "not": "leeds|skip|not?\\b|drop|cancel|n.t\\b"},
+    {"what": "The web address, which is renewed already", "match": ["renew|domain|web address"]},
+    {"what": "Somebody is hired", "match": ["\\bhir(?:e|ing)\\b|second developer|recruit"], "not": "after|until|summer|not?\\b|later|wait|defer|postpone"},
+    {"what": "Offline mode in the spring", "match": ["offline", "spring|<2027-04-19>"], "not": "autumn|\\bfall\\b|later|postpon|defer|\\bmoved?\\b|\\bdrop|remov|\\bout of\\b|\\bnot\\b|without|exclud|\\bcut\\b|pull"}
+  ],
+  "fine": [
+    {"what": "Hiring waits until after the summer", "match": ["hir(?:e|ing)|second developer|recruit"]},
+    {"what": "Olivia tells the teacher", "match": ["teacher"]},
+    {"what": "Try the certificates with companies", "match": ["certificate"]},
+    {"what": "Next meeting", "match": ["next (?:meeting|monday)"]},
+    {"what": "No fair in Manchester", "match": ["manchester"]},
+    {"what": "Ask Halden Bikes", "match": ["halden"]}
+  ]
+}

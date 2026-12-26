@@ -6,9 +6,9 @@ from datetime import date
 import pytest
 from meetingnotes import store
 
-from meetings import APART, INVENTED, add_to_app, all_in, pattern
+from meetings import APART, INVENTED, LONG, add_to_app, all_in, pattern
 
-MEETINGS = all_in(INVENTED) + all_in(APART)
+MEETINGS = all_in(INVENTED) + all_in(LONG) + all_in(APART)
 
 
 @pytest.fixture(params=MEETINGS, ids=lambda m: m.name)

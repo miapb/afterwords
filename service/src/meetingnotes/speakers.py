@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from meetingnotes import secrets
+from meetingnotes import runtime, secrets
 from meetingnotes.pipeline import PipelineError
 
 log = logging.getLogger(__name__)
@@ -29,39 +29,44 @@ class SpeakersStatus:
     download_bytes: int = 0
 
 
+def not_installed() -> str:
+    how = runtime.hint("run `uv sync --extra openvino` in the service folder", runtime.REINSTALL)
+    return f"Speaker labels are not installed: {how}."
+
+
 def speakers_status(data_dir: Path) -> SpeakersStatus:
     """Whether labelling can run, and if not, why. Reads only this PC."""
-    from meetingnotes import diarize_sherpa
+    from meetingnotes import diarize_nemotron
 
-    is_installed = importlib.util.find_spec("sherpa_onnx") is not None
-    pending = diarize_sherpa.download_size(data_dir)
+    is_installed = importlib.util.find_spec("openvino") is not None
+    pending = diarize_nemotron.download_size(data_dir)
     reason = note = None
     if not is_installed:
-        reason = f"Speaker labels are not installed: {diarize_sherpa.install_hint()}."
+        reason = not_installed()
     elif pending:
         mb = max(1, round(pending / 1_000_000))
         note = (
-            f"The first labelling downloads the speaker models once (about {mb} MB, from GitHub). "
+            f"The first labelling downloads the speaker model once (about {mb} MB, from Hugging Face). "
             "The audio stays on this PC."
         )
     else:
-        note = "The models are on this PC; labelling runs without the internet."
+        note = "The model is on this PC; labelling runs without the internet."
     return SpeakersStatus(
         usable=reason is None,
         reason=reason,
         installed=is_installed,
         models_present=pending == 0,
-        model=diarize_sherpa.MODEL_NAME,
+        model=diarize_nemotron.MODEL_NAME,
         note=note,
         download_bytes=pending,
     )
 
 
 def download_pending(data_dir: Path) -> bool:
-    """The models are not on this PC yet."""
-    from meetingnotes import diarize_sherpa
+    """The model is not on this PC yet."""
+    from meetingnotes import diarize_nemotron
 
-    return diarize_sherpa.download_size(data_dir) > 0
+    return diarize_nemotron.download_size(data_dir) > 0
 
 
 def remove_old_token() -> None:
