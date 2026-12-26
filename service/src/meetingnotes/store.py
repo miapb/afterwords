@@ -667,14 +667,36 @@ def own_name(conn: sqlite3.Connection) -> str | None:
     return row["display_name"] if row else None
 
 
-def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> list[Segment]:
-    """The segments with the user's own name on their lines, also in a meeting where they have none yet. It
-    stays "me" when someone else in the meeting has that name."""
+def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[Segment], str | None]:
+    """The segments with the user's own name on their lines, also in a meeting where they have none yet, and
+    that name. They stay "me", without a name, when someone else in the meeting has it."""
     segments = get_segments(conn, meeting_id)
-    own = own_name(conn)
-    if own is None or _speaker_named(conn, meeting_id, own) is not None:
-        return segments
-    return [replace(s, speaker=own) if s.speaker == ME_LABEL else s for s in segments]
+    speakers = list_speakers(conn, meeting_id)
+    given = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
+    own = given or own_name(conn)
+    if given or own is None:
+        return segments, given
+    if _speaker_named(conn, meeting_id, own) is not None:
+        return segments, None
+    return [replace(s, speaker=own) if s.speaker == ME_LABEL else s for s in segments], own
+
+
+def remember_own_name(conn: sqlite3.Connection, meeting_id: int, name: str) -> None:
+    """The meeting's summary calls the user by this name, so that it is still them after they correct it or
+    take it away."""
+    row = conn.execute("SELECT id FROM speakers WHERE meeting_id = ? AND is_me = 1", (meeting_id,)).fetchone()
+    if row is not None:
+        _set_alias(conn, meeting_id, name, row["id"])
+
+
+def own_names(conn: sqlite3.Connection, meeting_id: int | None = None) -> set[str]:
+    """The names that summaries called the user by, of one meeting or of all."""
+    rows = conn.execute(
+        "SELECT a.label FROM speaker_aliases a JOIN speakers p ON p.id = a.speaker_id"
+        " WHERE p.is_me = 1 AND (:id IS NULL OR a.meeting_id = :id)",
+        {"id": meeting_id},
+    )
+    return {r["label"] for r in rows if not labels_in(r["label"])}
 
 
 def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
@@ -705,7 +727,9 @@ def speaker_names(conn: sqlite3.Connection, meeting_id: int) -> SpeakerNames:
     # A speaker the meeting has now comes before an old label of the same number.
     names = _aliases(conn, meeting_id) | {s.label: s.display_name or s.label for s in speakers}
     me = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
-    return SpeakerNames(names, me or own_name(conn))
+    others = {s.display_name.casefold() for s in speakers if s.display_name and not s.is_me}
+    earlier = frozenset(name.casefold() for name in own_names(conn, meeting_id)) - others
+    return SpeakerNames(names, me or own_name(conn), earlier)
 
 
 def mentioned_labels(conn: sqlite3.Connection, meeting_id: int) -> list[MentionedLabel]:
@@ -2351,7 +2375,7 @@ def _action_items(conn: sqlite3.Connection, rows: Iterable[sqlite3.Row]) -> list
         if meeting_id not in known:
             names = speaker_names(conn, meeting_id)
             shown = [names.me if s.is_me else s.display_name for s in list_speakers(conn, meeting_id)]
-            known[meeting_id] = names, {name.strip().casefold() for name in shown if name}
+            known[meeting_id] = names, {n.strip().casefold() for n in shown if n} | names.earlier
         items.append(_action_item(row, *known[meeting_id]))
     return items
 
@@ -2669,7 +2693,7 @@ def _update_found(
 
 def _line_starts(conn: sqlite3.Connection) -> frozenset[str]:
     """What an action item of someone the app knows can start with."""
-    return action_items.name_starts(person.name for person in list_people(conn))
+    return action_items.name_starts({person.name for person in list_people(conn)} | own_names(conn))
 
 
 def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | None:

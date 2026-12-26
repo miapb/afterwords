@@ -388,3 +388,60 @@ def test_the_summary_has_the_name_the_person_typed_in_another_meeting(conn, tmp_
     assert (again.id, again.owner, again.done, again.owner_is_participant) == (item.id, "Kari", True, True)
     # The page itself still has "me" where the person gave no name.
     assert {s.speaker for s in store.get_segments(conn, first)} == {"me", "others"}
+
+
+def named_and_summarized(conn, tmp_path, *, room=False):
+    """A meeting where Karri typed their name, and a later one summarized with it."""
+    named = make_meeting(conn, tmp_path / "named")
+    summarized = make_meeting(conn, tmp_path / "summarized")
+    tasks = "- Send it - Karri - not stated\n- Call Ola - Karri og Ola - not stated\n"
+    engine = FakeEngine(reply=f"## Action items\n{tasks}")
+    ctx = make_ctx(conn, engine=engine)
+    for meeting in (named, summarized):
+        run_until_summary(conn, meeting.id, ctx)
+    store.rename_speaker(conn, named.id, "me", "Karri")
+    if room:
+        # Someone else in the room, and their voice was taken for the person's.
+        first, *_ = store.get_segments(conn, summarized.id)
+        store.set_segment_speakers(conn, summarized.id, {first.id: "Speaker 1"})
+    pipeline.summarize(ctx, summarized.id, lambda p: None)
+    return named.id, summarized.id, engine
+
+
+def test_tasks_stay_the_persons_after_they_correct_or_take_away_their_name(conn, tmp_path):
+    named, summarized, _ = named_and_summarized(conn, tmp_path)
+
+    def owners():
+        return [(i.owners, i.owner_is_participant) for i in store.list_action_items(conn)]
+
+    assert owners() == [(["Karri"], True), (["Karri", "Ola"], False)]
+    store.rename_speaker(conn, named, "me", "Kari")
+    assert owners() == [(["Kari"], True), (["Kari", "Ola"], False)]
+    assert len(store.list_action_items(conn, owner="Kari")) == 2
+    # A name in the meeting itself comes first.
+    store.rename_speaker(conn, summarized, "me", "Kari Berg")
+    assert owners()[0] == (["Kari Berg"], True)
+    store.rename_speaker(conn, summarized, "me", None)
+    store.rename_speaker(conn, named, "me", None)
+    assert owners()[0][0] == ["me"]
+    # Someone else who has the name now is that one.
+    store.rename_speaker(conn, summarized, "others", "Karri")
+    assert owners()[0] == (["Karri"], True)
+
+
+def test_a_redo_after_the_name_was_corrected_keeps_the_ticks(conn, tmp_path):
+    named, summarized, _ = named_and_summarized(conn, tmp_path)
+    item = store.list_action_items(conn)[0]
+    store.update_action_item(conn, summarized, item.id, done=True)
+    store.rename_speaker(conn, named, "me", "Kari")
+    tasks = "- Send it - Kari - not stated\n- Send it - Ola - not stated\n"
+    engine = FakeEngine(reply=f"## Action items\n{tasks}")
+    pipeline.summarize(make_ctx(conn, engine=engine), summarized, lambda p: None)
+    assert "] Kari: " in engine.users[0] and "Karri" not in engine.users[0]
+    assert {i.owner: i.done for i in store.list_action_items(conn)} == {"Kari": True, "Ola": False}
+
+
+def test_the_name_is_on_the_own_voice_when_the_voices_in_the_room_are_told_apart(conn, tmp_path):
+    _, _, engine = named_and_summarized(conn, tmp_path, room=True)
+    sent = engine.calls[0][1]
+    assert "] Karri: " in sent and "] Speaker 1: " in sent and "] me: " not in sent
