@@ -52,9 +52,10 @@ split it after the yes. A milestone is a version and holds only agreed work.
 To link a sub-issue, use the `id` that `gh api repos/miapb/afterwords/issues/<number> --jq .id` gives, not the
 number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub_issue_id=<id>`.
 
-Mia follows the work on a private GitHub Project, "AfterWords", that is filled from the issues and pull requests. So
+Mia follows the work on a GitHub Project, "AfterWords", that is filled from the issues and pull requests. So
 keep these right, and Mia sees the right thing: the milestone, the labels `idea`, `needs decision` and `feature`, and
-the `Closes #<issue>` line, which shows that a job is being worked on. Keep nothing on the board only.
+the `Closes #<issue>` line, which shows that a job is being worked on. Keep nothing on the board only,
+and write no private notes there: outsiders may see it.
 
 ## Small jobs together
 
