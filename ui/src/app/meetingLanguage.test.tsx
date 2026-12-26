@@ -7,6 +7,11 @@ import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
+const shell = vi.hoisted(() => ({ canPickFolder: vi.fn(() => false), pickFolder: vi.fn<(start: string | null) => Promise<string | null>>() }))
+vi.mock('../shell/shell', async (original) => ({ ...(await original<typeof import('../shell/shell')>()), ...shell }))
+
+const gone = { has_audio: false, audio_deleted_at: '2026-03-02T09:00:00Z' }
+
 let stop: (() => void) | null = null
 
 afterEach(() => {
@@ -14,14 +19,17 @@ afterEach(() => {
   stop = null
   window.location.hash = ''
   localStorage.clear()
+  shell.canPickFolder.mockReset().mockReturnValue(false)
+  shell.pickFolder.mockReset()
 })
 
 /** The page of an English meeting whose sound is still kept, unless `change` says otherwise. */
-function renderMeeting(change: { has_audio?: boolean; audio_deleted_at?: string } = {}) {
+function renderMeeting(change: Partial<typeof gone> = {}, prepare?: (db: ReturnType<typeof createMockServer>['db']) => unknown) {
   const { server, db } = createMockServer('default')
   const meeting = db.meetings.find((m) => m.id === 1)
   if (!meeting) throw new Error('no meeting')
   Object.assign(meeting, change)
+  prepare?.(db)
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
   window.location.hash = '#/meetings/1'
@@ -112,12 +120,91 @@ describe("changing a meeting's language", () => {
   })
 
   it('says that the recording is gone, and what can still be done', async () => {
-    const { user } = renderMeeting({ has_audio: false, audio_deleted_at: '2026-03-02T09:00:00Z' })
+    const { user, db } = renderMeeting(gone)
     await user.click(await languageButton())
-    const dialog = screen.getByRole('dialog', { name: 'The language can no longer be changed' })
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
     expect(dialog).toHaveTextContent(/AfterWords needs the recording, and that was deleted on/)
+    expect(await within(dialog).findByText(`No backup in ${db.backup.folder} has it.`)).toBeInTheDocument()
     expect(dialog).toHaveTextContent(/correct the summary by hand/)
     expect(within(dialog).queryByRole('button', { name: 'Transcribe again' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('gets the recording back from a backup that still has it', async () => {
+    const { user, lastJob, server } = renderMeeting(gone, (db) => db.backup.sound.push(1))
+    let answer: (() => void) | undefined
+    server.use(http.get('*/meetings/:id/sound-in-backups', () => new Promise<undefined>((resolve) => (answer = () => resolve(undefined))), { once: true }))
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    close.focus()
+    const status = within(dialog).getByRole('status')
+    expect(status).toHaveTextContent('Looking for it in your backups…')
+    await waitFor(() => expect(answer).toBeDefined())
+    answer?.()
+    await waitFor(() => expect(status).toHaveTextContent(/^Your backup of .* still has it \(68\.2 MB\)\. Only this recording is copied back/))
+    // The same button, with the focus kept.
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    expect(dialog).toHaveTextContent(/The recording is deleted again 24 hours after it has been transcribed/)
+    expect(dialog).not.toHaveTextContent(/correct the summary by hand/)
+
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', from_backup: true }))
+    expect(await screen.findByText(/Transcribing again in Norwegian/)).toBeInTheDocument()
+  })
+
+  it('looks in another folder', async () => {
+    shell.canPickFolder.mockReturnValue(true)
+    shell.pickFolder.mockResolvedValue('E:\\old backups')
+    const { user, db, lastJob } = renderMeeting(gone)
+    const before = db.backup.folder
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Look in another folder' }))
+    expect(shell.pickFolder).toHaveBeenCalledWith(before)
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ language: 'no', from_backup: true }))
+    // Where backups go is not changed by it.
+    expect(db.backup.folder).toBe(before)
+  })
+
+  it.each([
+    ['a folder that is not there', 'D:\\unplugged', /The backup folder does not exist\. Connect its drive/, 'Look in another folder'],
+    ['no backup folder', '', /No backup folder is chosen/, 'Choose folder'],
+  ])('says so when there is %s', async (_, folder, text, button) => {
+    shell.canPickFolder.mockReturnValue(true)
+    const { user } = renderMeeting(gone, (db) => (db.backup.folder = folder))
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByText(text)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: button })).toBeInTheDocument()
+  })
+
+  it('says so when the backups could not be looked through', async () => {
+    const { user, server } = renderMeeting(gone)
+    server.use(http.get('*/meetings/:id/sound-in-backups', () => HttpResponse.json({ detail: 'The drive is busy.' }, { status: 503 })))
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Your backups could not be looked through: The drive is busy.')
+    expect(within(dialog).queryByRole('button', { name: 'Transcribe again' })).not.toBeInTheDocument()
+  })
+
+  it('shows why the recording could not be copied back, and tries it again', async () => {
+    const { user, db, lastJob } = renderMeeting(gone)
+    const first = lastJob()
+    if (!first) throw new Error('no job')
+    const error = 'SoundBackError: The recording could not be copied back from the backup: the disk is full.'
+    db.jobs.push({ ...first, id: 900, kind: 'redo', language: 'no', from_backup: true, step: 'transcribe', step_index: 0, state: 'failed', error })
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(status).toHaveTextContent('could not be transcribed again in Norwegian: The recording could not be copied back from the backup: the disk is full.')
+    expect(status).not.toHaveTextContent('SoundBackError')
+    expect(within(status).getByRole('button', { name: 'Retry' })).toBeEnabled()
+    await user.click(await languageButton())
+    expect(screen.getByRole('dialog', { name: 'Change the language' })).toBeInTheDocument()
   })
 
   it('says that a new transcription failed, and tries it again', async () => {

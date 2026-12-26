@@ -827,6 +827,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/meetings/{meeting_id}/sound-in-backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sound In Backups
+         * @description Whether a backup still has the audio of this meeting, for transcribeAgain once the meeting's own
+         *     is deleted. An empty folder is the chosen backup folder.
+         */
+        get: operations["findSoundInBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meetings/{meeting_id}/transcribe-again": {
         parameters: {
             query?: never;
@@ -840,7 +861,8 @@ export interface paths {
          * Transcribe Again
          * @description Queue a new transcription of a processed meeting in the language the person chose, with new
          *     speaker labels and a new summary. The transcript there now stays until the new one is whole, and
-         *     earlier summaries stay as versions. 409 once the audio is deleted.
+         *     earlier summaries stay as versions. 409 once the audio is deleted, unless a backup in
+         *     backup_folder still has it.
          */
         post: operations["transcribeAgain"];
         delete?: never;
@@ -3958,6 +3980,12 @@ export interface components {
              */
             language?: string | null;
             /**
+             * From Backup
+             * @description Whether such a job copies the meeting's audio back from a backup first. Always sent
+             * @default false
+             */
+            from_backup: boolean;
+            /**
              * Can Stop
              * @description Whether stopTranscription can stop this job now. Always sent
              * @default false
@@ -5514,6 +5542,32 @@ export interface components {
              */
             match: boolean;
         };
+        /** SoundInBackup */
+        SoundInBackup: {
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the backup was made
+             */
+            created_at: string;
+            /** Bytes */
+            bytes: number;
+        };
+        /** SoundInBackups */
+        SoundInBackups: {
+            /**
+             * Folder
+             * @description The folder looked in; empty when no backup folder is chosen
+             */
+            folder: string;
+            /**
+             * Folder Problem
+             * @description Why it could not be looked in, as a sentence
+             */
+            folder_problem: string | null;
+            /** @description The newest backup there with this meeting's audio */
+            found: components["schemas"]["SoundInBackup"] | null;
+        };
         /** SourceLevel */
         SourceLevel: {
             /**
@@ -6034,6 +6088,11 @@ export interface components {
              * @description A code from listTranscriptLanguages
              */
             language: string;
+            /**
+             * Backup Folder
+             * @description For a meeting without audio: the folder in which findSoundInBackups found it. The job copies the audio back first
+             */
+            backup_folder?: string | null;
         };
         /** Transcript */
         Transcript: {
@@ -8942,6 +9001,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscriptLanguage"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    findSoundInBackups: {
+        parameters: {
+            query?: {
+                folder?: string;
+            };
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundInBackups"];
                 };
             };
             /** @description Unauthorized */

@@ -25,7 +25,10 @@
   color: var(--muted);
 }
 
-p + .note {
+/* Empty in a browser tab, which has no folder dialog; its space then falls together with the next one. */
+p + .note,
+.look,
+.look + .note {
   margin-top: var(--space-3);
 }
 

@@ -147,8 +147,9 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
     }
   }
   if (job?.state === 'queued') return { kind: 'queued', redo, labels, again }
-  // Nothing is missing, and without the sound nothing can be tried again.
-  if (again != null && job?.state === 'failed' && job.step === 'transcribe' && !meeting.has_audio) return { kind: 'done' }
+  // Nothing is missing, and without the sound nothing can be tried again, unless a backup has it.
+  if (again != null && job?.state === 'failed' && job.step === 'transcribe' && !meeting.has_audio && !job.from_backup)
+    return { kind: 'done' }
   if (meeting.status === 'failed' || job?.state === 'failed') {
     return {
       kind: 'failed',

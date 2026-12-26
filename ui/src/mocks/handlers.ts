@@ -162,7 +162,8 @@ function originOf(value: string): string {
 const problem = (status: number, detail: string) => HttpResponse.json({ detail }, { status })
 const json = (body: JsonBodyType, status = 200) => HttpResponse.json(body, { status })
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z')
-const DAY_MS = 24 * 60 * 60_000
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
 
 const HITS_PER_MEETING = 5
 
@@ -602,7 +603,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   /** The lines stay as they are: the mock has no other language for them. */
   const finishLanguage = (job: Job, language: string) => {
     const meeting = find(job.meeting_id)
-    if (meeting) Object.assign(meeting, { language, status: 'done' })
+    if (!meeting) return
+    Object.assign(meeting, { language, status: 'done' })
+    if (job.from_backup) {
+      const until = new Date(Date.now() + db.settings.audio_retention_hours * HOUR_MS)
+      Object.assign(meeting, { has_audio: true, audio_deleted_at: null, audio_delete_after: iso(until) })
+    }
   }
 
   const finishRedo = (job: Job) => {
@@ -1181,6 +1187,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     backupRule(folder) ??
     (folder.includes('unplugged') ? 'The backup folder does not exist. Connect its drive or choose another folder.' : null)
 
+  /** As the service: the backups in the folder that is used, or in a folder with "old" in its name. */
+  const soundInBackup = (meetingId: number, folder: string) => {
+    const { last, sound } = db.backup
+    if (!last || !(folder === db.backup.folder ? sound.includes(meetingId) : folder.includes('old'))) return null
+    return { created_at: last.created_at, bytes: 71_500_000 }
+  }
+
   /** Moves a running mock backup on by the clock, and ends it when its time is up. */
   const backupStatus = (): BackupStatus => {
     const b = db.backup
@@ -1396,6 +1409,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       can_stop: false,
       stopped: false,
       language: null,
+      from_backup: false,
       ...partial,
     }
     job.can_stop = canStop(job)
@@ -2351,15 +2365,25 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(languages.map(([code, name]) => ({ code, name, usual: inUse.filter((l) => l === code).length > 1 })))
     }),
 
+    http.get(url('/meetings/:id/sound-in-backups'), ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const asked = new URL(request.url).searchParams.get('folder') ?? ''
+      const folder = asked === '' ? db.backup.folder : asked
+      const missing = folder ? backupProblem(folder) : null
+      return json({ folder, folder_problem: missing, found: missing ? null : soundInBackup(m.id, folder) })
+    }),
+
     http.post(url('/meetings/:id/transcribe-again'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const { language } = (await request.json()) as { language: string }
+      const { language, backup_folder: folder } = (await request.json()) as { language: string; backup_folder?: string | null }
       const last = latestJob(m.id)
       if (m.status !== 'done' || last?.state === 'running' || last?.state === 'queued')
         return problem(409, `meeting ${m.id} can be transcribed again once processing is done`)
-      if (!m.has_audio) return problem(409, `meeting ${m.id}: the audio was deleted, so it cannot be transcribed again`)
-      const job = newJob(m.id, { kind: 'redo', language })
+      if (!m.has_audio && !folder) return problem(409, `meeting ${m.id}: the audio was deleted, so it cannot be transcribed again`)
+      if (!m.has_audio && !soundInBackup(m.id, folder ?? '')) return problem(409, 'No backup in that folder has the recording of this meeting.')
+      const job = newJob(m.id, { kind: 'redo', language, from_backup: !m.has_audio })
       m.status = 'processing'
       bump()
       return json(job, 202)

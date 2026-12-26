@@ -1,13 +1,15 @@
 import { useId, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useEngines, useTranscribeAgain, useTranscriptLanguages } from '../../api/queries'
+import { useEngines, useSettings, useSoundInBackups, useTranscribeAgain, useTranscriptLanguages } from '../../api/queries'
 import type { Meeting } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
+import { formatSize } from '../../lib/backup'
 import { cx } from '../../lib/cx'
 import { cloudNotice, findEngine, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
+import { ChooseFolder } from '../settings/ChooseFolder'
 import styles from './MeetingLanguage.module.css'
 import page from './MeetingPane.module.css'
 
@@ -37,27 +39,23 @@ interface Props {
   onClose: () => void
 }
 
-/** Transcribes the meeting again in the language the person picks, or says why that can no longer be done. */
+/** Transcribes the meeting again in the language the person picks. Without its recording that needs a backup
+    that still has it. */
 export function LanguageDialog({ meeting, name, open, onClose }: Props) {
   const [picked, setPicked] = useState('')
+  // Empty is the backup folder; another one can be looked in without changing where backups go.
+  const [folder, setFolder] = useState('')
+  const inBackups = useSoundInBackups(meeting.id, folder, open && !meeting.has_audio)
   const again = useTranscribeAgain(meeting.id)
+  const backup = meeting.has_audio ? undefined : inBackups.data
+  const possible = meeting.has_audio || backup?.found != null
   const close = () => {
     setPicked('')
+    setFolder('')
     again.reset()
     onClose()
   }
-  if (!meeting.has_audio) {
-    return (
-      <Dialog
-        open={open}
-        title="The language can no longer be changed"
-        onClose={close}
-        actions={<Button onClick={close}>Close</Button>}
-      >
-        <SoundGone meeting={meeting} name={name} />
-      </Dialog>
-    )
-  }
+  const start = () => again.mutate({ language: picked, backupFolder: backup?.folder ?? null }, { onSuccess: close })
   return (
     <Dialog
       open={open}
@@ -65,28 +63,76 @@ export function LanguageDialog({ meeting, name, open, onClose }: Props) {
       onClose={close}
       actions={
         <>
-          <Button variant="ghost" onClick={close}>
-            Cancel
+          {/* One button, so that it keeps the focus when a backup is found. */}
+          <Button variant={possible ? 'ghost' : 'secondary'} onClick={close}>
+            {possible ? 'Cancel' : 'Close'}
           </Button>
-          <Button
-            variant="primary"
-            disabled={picked === '' || again.isPending}
-            onClick={() => again.mutate(picked, { onSuccess: close })}
-          >
-            {again.isPending ? 'Starting…' : 'Transcribe again'}
-          </Button>
+          {possible && (
+            <Button variant="primary" disabled={picked === '' || again.isPending} onClick={start}>
+              {again.isPending ? 'Starting…' : 'Transcribe again'}
+            </Button>
+          )}
         </>
       }
     >
-      <p>This meeting was written in {name}. Choose the language that was spoken to have it transcribed again.</p>
-      <LanguageSelect meeting={meeting} open={open} value={picked} onChange={setPicked} />
-      <WhatHappens meeting={meeting} />
+      <p>
+        This meeting was written in {name}.{' '}
+        {meeting.has_audio
+          ? 'Choose the language that was spoken to have it transcribed again.'
+          : `To write it in another language, AfterWords needs the recording, and that was deleted${goneOn(meeting)}.`}
+      </p>
+      {!meeting.has_audio && <InBackups lookup={inBackups} onPick={setFolder} />}
+      {possible && (
+        <>
+          <LanguageSelect meeting={meeting} open={open} value={picked} onChange={setPicked} />
+          <WhatHappens meeting={meeting} />
+        </>
+      )}
       {again.error && (
         <p className={styles.error} role="alert">
           Not started: {errorText(again.error)}
         </p>
       )}
     </Dialog>
+  )
+}
+
+const goneOn = (meeting: Meeting) =>
+  meeting.audio_deleted_at ? ` on ${formatDateTime(new Date(meeting.audio_deleted_at))}` : ''
+
+/** Whether a backup still has the recording, and what else can be done when none has. */
+function InBackups({ lookup, onPick }: { lookup: ReturnType<typeof useSoundInBackups>; onPick: (folder: string) => void }) {
+  const { data, error } = lookup
+  const found = data?.found
+  return (
+    <>
+      <p className={styles.note} role="status">
+        {found
+          ? `Your backup of ${formatDateTime(new Date(found.created_at))} still has it (${formatSize(found.bytes)}). Only this recording is copied back, so everything that is newer than the backup stays as it is.`
+          : data
+            ? (data.folder_problem ??
+              (data.folder
+                ? `No backup in ${data.folder} has it.`
+                : 'No backup folder is chosen, so there is no backup to look in.'))
+            : !error && 'Looking for it in your backups…'}
+      </p>
+      {error && (
+        <p className={styles.error} role="alert">
+          Your backups could not be looked through: {errorText(error)}
+        </p>
+      )}
+      {!found && (data ?? error) && (
+        <>
+          <div className={styles.look}>
+            <ChooseFolder label={data?.folder ? 'Look in another folder' : 'Choose folder'} start={data?.folder ?? ''} onPick={onPick} />
+          </div>
+          <p className={styles.note}>
+            You can still correct the summary by hand, with the pencil beside its date. A recording is kept for at most 24
+            hours, so change a wrong language on the day of the meeting.
+          </p>
+        </>
+      )}
+    </>
   )
 }
 
@@ -129,7 +175,8 @@ function LanguageSelect({ meeting, open, value, onChange }: { meeting: Meeting; 
 function WhatHappens({ meeting }: { meeting: Meeting }) {
   const engines = useEngines()
   const engine = findEngine(engines.data, meeting.engine)
-  const until = meeting.audio_delete_after ? formatDateTime(new Date(meeting.audio_delete_after)) : null
+  const hours = useSettings().data?.audio_retention_hours
+  const until = meeting.has_audio && meeting.audio_delete_after ? formatDateTime(new Date(meeting.audio_delete_after)) : null
   return (
     <>
       <dl className={styles.what}>
@@ -145,23 +192,15 @@ function WhatHappens({ meeting }: { meeting: Meeting }) {
         The transcript you have now stays until the new one is ready. That can take a while.{' '}
         {engine ? (cloudNotice(engine) ?? 'Nothing leaves this PC.') : whereUnchecked(engines) ? WHERE_UNCHECKED : ''}
       </p>
-      {until && <p className={styles.note}>The recording is kept until {until}. After that the language can no longer be changed.</p>}
-    </>
-  )
-}
-
-function SoundGone({ meeting, name }: { meeting: Meeting; name: string }) {
-  const gone = meeting.audio_deleted_at ? formatDateTime(new Date(meeting.audio_deleted_at)) : null
-  return (
-    <>
-      <p>
-        This meeting was written in {name}. To write it in another language, AfterWords needs the recording, and that was
-        deleted{gone ? ` on ${gone}` : ''}.
-      </p>
-      <p className={styles.note}>
-        You can still correct the summary by hand, with the pencil beside its date. A recording is kept for at most 24 hours,
-        so change a wrong language on the day of the meeting.
-      </p>
+      {until && (
+        <p className={styles.note}>The recording is kept until {until}. After that the language can no longer be changed.</p>
+      )}
+      {!meeting.has_audio && hours != null && (
+        <p className={styles.note}>
+          The recording is deleted again {hours === 0 ? 'as soon as' : `${hours} ${hours === 1 ? 'hour' : 'hours'} after`} it has
+          been transcribed.
+        </p>
+      )}
     </>
   )
 }

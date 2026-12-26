@@ -16,6 +16,7 @@ const job = (partial: Partial<Job> = {}): Job => ({
   engine: null,
   with_summary: false,
   applies_choices: false,
+  from_backup: false,
   can_stop: false,
   stopped: false,
   ...partial,
