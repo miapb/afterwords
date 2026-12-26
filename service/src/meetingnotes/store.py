@@ -603,6 +603,15 @@ def rename_speaker(
             "SELECT id, label, is_me FROM speakers WHERE meeting_id = ? AND label = ?", (meeting_id, label)
         ).fetchone()
         other = _speaker_named(conn, meeting_id, display_name) if display_name else None
+        if display_name and display_name.casefold() == ME_LABEL:
+            # What the user is called without a name: it says who it is, also when they have one.
+            own = conn.execute(
+                "SELECT id, label, is_me, display_name FROM speakers WHERE meeting_id = ? AND is_me = 1",
+                (meeting_id,),
+            ).fetchone()
+            if own is not None:
+                other = own
+                display_name = None if own["label"] == label else own["display_name"]
         if row is None:
             if all(m.label != label for m in mentioned_labels(conn, meeting_id)):
                 raise KeyError(f"speaker {label!r}")
@@ -621,8 +630,7 @@ def rename_speaker(
             conn.execute(
                 "UPDATE speakers SET display_name = ?, added = added AND NOT EXISTS"
                 " (SELECT 1 FROM segments WHERE speaker_id = speakers.id) WHERE id = ?",
-                # "me" is what the user is called without a name, not a name.
-                (None if keep["is_me"] and display_name.casefold() == ME_LABEL else display_name, keep["id"]),
+                (display_name, keep["id"]),
             )
             kept = keep["id"]
         else:
@@ -899,11 +907,12 @@ def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str, *, sw
             conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (other, me))
         _make_one(conn, meeting_id, me, voice["id"], label)
         if voice["display_name"]:
-            # A name given to the voice was the user's all along.
-            conn.execute(
-                "UPDATE speakers SET display_name = COALESCE(display_name, ?) WHERE id = ?",
-                (voice["display_name"], me),
-            )
+            # A name given to the voice was the user's all along. One they typed in any meeting comes first:
+            # the name of the latest meeting is theirs everywhere.
+            if own_name(conn) is None:
+                conn.execute(
+                    "UPDATE speakers SET display_name = ? WHERE id = ?", (voice["display_name"], me)
+                )
             _set_alias(conn, meeting_id, voice["display_name"], me)
         _delete_unused_speakers(conn, meeting_id)
         conn.execute("COMMIT")

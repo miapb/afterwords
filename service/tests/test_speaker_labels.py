@@ -749,10 +749,32 @@ def test_a_swap_takes_an_added_voice_along(conn, tmp_path):
     assert (names.person("Speaker 1"), names.person("Speaker 2")) == ("Speaker 3", "me")
 
 
-def test_me_typed_as_the_name_of_a_voice_is_not_the_users_name(conn, tmp_path):
+def test_the_name_of_an_added_voice_does_not_replace_the_one_typed_in_another_meeting(conn, tmp_path):
     meeting, _ = heard_as_two(conn, tmp_path)
+    earlier = store.create_meeting(
+        conn, title="Earlier", space="work", engine="ollama", started_at="2020-01-01T09:00:00+00:00"
+    )
+    store.replace_segments(conn, earlier.id, [Segment(0, 900, "hello", "mic", "me")])
+    store.rename_speaker(conn, earlier.id, "me", "Kari")
+    store.rename_speaker(conn, meeting.id, "Speaker 2", "Nora")
+    store.set_own_speaker(conn, meeting.id, "Speaker 2")
+    assert store.own_name(conn) == "Kari"
+    assert store.speaker_names(conn, meeting.id).person("Nora") == "Kari"
+
+
+@pytest.mark.parametrize("own", [None, "Kari"])
+def test_me_typed_as_the_name_of_a_voice_adds_it_to_the_user(conn, tmp_path, own):
+    meeting, _ = heard_as_two(conn, tmp_path)
+    store.rename_speaker(conn, meeting.id, "me", own)
     store.rename_speaker(conn, meeting.id, "Speaker 2", "Me")
-    assert mic_speakers(conn, meeting) == ["me"] * 3
+    assert mic_speakers(conn, meeting) == [own or "me"] * 3
+    assert store.own_name(conn) == own
+
+
+def test_me_typed_in_the_users_own_field_takes_the_name_away(conn, tmp_path):
+    meeting, _ = heard_as_two(conn, tmp_path)
+    store.rename_speaker(conn, meeting.id, "me", "Kari")
+    store.rename_speaker(conn, meeting.id, "me", "Me")
     assert store.own_name(conn) is None
 
 

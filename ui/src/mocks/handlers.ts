@@ -2247,9 +2247,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         const other = `Speaker ${n}`
         for (const segment of m.segments) if (segment.speaker === me.label) segment.speaker = other
         m.speakers.push({ label: other, display_name: null, is_me: false, added: false, on_mic: true })
+        for (const [label, to] of Object.entries(m.aliases ?? {})) if (to === me.label) m.aliases = { ...m.aliases, [label]: other }
       }
       for (const segment of m.segments) if (segment.speaker === speaker.label) segment.speaker = me.label
-      me.display_name ??= speaker.display_name
+      if (!ownName()) me.display_name = speaker.display_name
       m.speakers = m.speakers.filter((s) => s !== speaker)
       m.aliases = { ...m.aliases, [speaker.label]: me.label }
       bump()
