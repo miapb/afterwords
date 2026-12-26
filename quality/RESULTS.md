@@ -9,21 +9,23 @@ The app keeps sound at 16 kHz. Until now it converted 48 kHz without removing th
 back into the speech as noise (#349). The earlier measurements of the voice model used recordings that came at 16 kHz,
 so they did not show it. "Now" is with the `LowPass` in `recorder/core.py`.
 
-Real voices: 15 people from VCTK (48 kHz, read sentences, CC BY 4.0), put together as talks of up to 75 seconds, two
-people taking turns. 96 of the 105 pairs were run before the time was up.
+Real voices: 15 people from VCTK (48 kHz, read sentences, CC BY 4.0), put together by a one-off script as talks of up
+to 75 seconds, two people taking turns, every one with every other.
 
 | | Before | Now |
 | --- | --- | --- |
-| Two people found, of 96 pairs | 90 | 96 |
-| Two found, and over 90 % of the speech with the right one | 87 | 95 |
-| Speech with the right person | 96.6 % | 99.8 % |
-| One person found, of 13 who talk alone | 13 | 13 |
-| Wrong words of 1,814, ten of the people | 25 | 24 |
+| Two people found, of 105 pairs | 99 | 105 |
+| Two found, and over 90 % of the speech with the right one | 96 | 104 |
+| Speech with the right person | 96.9 % | 99.8 % |
+| One person found, of 15 who talk alone | 15 | 15 |
+| Wrong words of 1,814, ten of the people | 25 | 27 |
 
 - A film with two invented voices, as Windows reads it and started at 36 slightly different moments: both people in
   1 before, in 36 now.
-- An hour of a 48 kHz stereo device takes 9.8 s of one processor core for a track, before 7.5 s. The slowest block of
-  50 ms took 1.7 ms.
+- In ten made-up calls through loudspeakers, the others' voices in the microphone became 57 dB weaker, before 51 dB.
+- An hour of a 48 kHz stereo device takes about 10 s of one processor core for a track, before 7.5 s. The slowest
+  block of 50 ms took a few milliseconds.
+- Two wrong words more of 1,814 mean nothing: with a slightly weaker filter it was one fewer.
 - Read sentences in a quiet room are easier than a meeting. Nothing here says how much a real call gains.
 
 ## 2026-12-26, summaries that say "I"
