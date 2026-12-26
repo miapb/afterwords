@@ -271,6 +271,21 @@ def test_words_that_are_first_names_too_stay_owners():
         assert extract(f"## Aufgaben\n### {name}\n- Testen\n", DAY).items[0].owner == name
 
 
+@pytest.mark.parametrize("name", [
+    "Handlingar", "Uppföljande uppgifter", "Opfølgende opgaver", "Opfølgende handlinger",
+    "Oppfølgende oppgaver", "Handlungsaufgaben", "Folgeaufgaben",
+])
+def test_headings_that_small_models_use_for_the_action_items(name):
+    for heading in (f"# {name}", f"## {name}:", f"**{name}**", f"## **{name}**"):
+        found = extract(f"## Beslut\n- Klart\n\n{heading}\n- Testa - Lena - 2026-12-18\n", DAY)
+        assert [(i.task, i.owner, i.due.date) for i in found.items] == [("Testa", "Lena", date(2026, 12, 18))]
+
+
+@pytest.mark.parametrize("line", ["Inga handlingar", "Ingen opfølgende opgaver", "Keine Handlungsaufgaben"])
+def test_a_line_that_says_there_are_none_of_them_is_not_one(line):
+    assert extract(f"## Aufgaben\n- {line}\n", DAY).items == []
+
+
 def test_an_older_version_reads_a_line_as_it_did():
     # It did not know "owners:", so it saw seven words for the owner, and kept the line whole.
     summary = "## Action items\n- Send it - Owners: Kari, Ola, Per, Anne and Ida - Friday\n"
@@ -346,6 +361,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     known += [
         "## Action items\n### Aufgaben", "## Oppgaver\n### Handlinger", "## Tiltak\n### Oppgåver",
         "## Action items\n**To-do**",
+        "## Action items\n### Handlingar", "## Action items\n**Handlungsaufgaben**",
         "**Action items**\nTo-do:", "# Follow up\n## Zusammenfassung\nText.\n## Aufgaben",
         # The same tasks in both.
         "## Next steps\n- Planen - me - Friday\n- Testen (Verantwortlich: Lena, Frist: Freitag)\n## Aufgaben",
@@ -354,13 +370,16 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     for meeting_id, heading in enumerate(known, start=10):
         add(meeting_id, f"{heading}\n{deleted}")
     add(9, "## Oppgåver\n- Teste - Lena - fredag\n")
+    # What was deleted from the first list stays away, and the ticked one is kept.
+    add(100, f"## Action items\n{earlier}\n## Handlingar\n- Ny - Lena - fredag\n")
+    add_item(4, 100, "Merket", "summary", 1)
     before = {row[0]: tuple(row) for row in old.execute("SELECT * FROM action_items")}
     old.close()
 
     conn = connect(deps.db_path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert store.backfill_action_items(conn) == 9 + len(known)
+    assert store.backfill_action_items(conn) == 10 + len(known)
     assert store.backfill_action_items(conn) == 0
     conn.close()
 
@@ -369,7 +388,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         for item in client.get("/action-items").json():
             found.setdefault(item["meeting_id"], set()).add((item["task"], item["source"], item["done"]))
         # The interface leaves a section out of the summary only when its items are in the list.
-        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in range(1, 10)}
+        sections = {n: client.get(f"/meetings/{n}").json()["summary"] for n in (*range(1, 10), 100)}
     assert found == {
         1: {("Testen", "summary", False), ("Follow-up planen", "summary", False)},
         2: {("Testen", "summary", False)},
@@ -380,6 +399,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
         7: {("Neu", "summary", False)},
         8: {("Send it", "summary", False), ("Testen", "summary", False)},
         9: {("Teste", "summary", False)},
+        100: {("Merket", "summary", True), ("Ny", "summary", False)},
     }
     assert [n for n, section in sections.items() if not section["action_item_lines"]] == [4, 7]
 

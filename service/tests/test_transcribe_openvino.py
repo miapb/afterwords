@@ -733,6 +733,30 @@ def test_lines_know_when_each_of_their_words_was_said(wav):
     ]
 
 
+@pytest.mark.parametrize(
+    ("first", "start_ms"),
+    [
+        # Seconds of noise before the talk: the model counts them as part of the first word.
+        ((0.0, 5.4), 14_900),
+        # Here only the line is said to start early.
+        ((5.2, 5.4), 15_200),
+        # A short lead stays as the model has it, and so does a time that cannot be right.
+        ((0.0, 1.5), 10_000),
+        ((8.2, 8.4), 10_000),
+    ],
+)
+def test_a_line_starts_where_its_first_word_is_said(wav, first, start_ms):
+    pipeline = TimingPipeline(
+        words=[said(" Then", *first), said(" Sunday.", first[1], first[1] + 0.6), said(" Yes.", 8.0, 8.4)],
+        chunks=[[chunk(0.0, 7.0, " Then Sunday."), chunk(8.0, 9.0, " Yes.")]],
+    )
+    lines = make(Factory(pipeline), [(10.0, 19.0)]).transcribe(wav(25), "mic", language="en").segments
+
+    assert [(line.start_ms, line.end_ms) for line in lines] == [(start_ms, 17_000), (18_000, 19_000)]
+    end_ms = 10_000 + round(first[1] * 1000)
+    assert words_of(lines[0])[0] == Word(4, max(10_000 + round(first[0] * 1000), end_ms - 500), end_ms)
+
+
 def test_a_rest_of_a_track_has_its_word_times_on_the_whole_track(wav):
     pipeline = TimingPipeline(words=[said("Yes", 0.1, 0.4)], chunks=[[chunk(0.0, 1.0, "Yes")]])
     transcriber = make(Factory(pipeline), [(1.0, 3.0)])

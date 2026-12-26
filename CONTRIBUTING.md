@@ -14,6 +14,13 @@ few days.
 - **Send a pull request.** For anything larger than a small fix, open an issue first, so we can agree
   on the approach before you spend time on it.
 
+**Before you start,** check that nobody else is on it: look for an open pull request that names the issue,
+or a comment from someone who is taking it. If it is free, comment that you are taking it. If a pull request
+is labelled `handoff` or has been quiet for long, ask there whether you can continue it.
+
+If your change only makes something faster or tidier, open an issue first and say what it improves, with a
+measurement for speed. Some parts will be replaced soon, and we don't want your work to be lost.
+
 ## Set up
 
 You need Windows 10 or 11, or Linux, with [uv](https://docs.astral.sh/uv/) and Node 24. The desktop
