@@ -149,6 +149,69 @@ describe('the decision log on a meeting', () => {
   })
 })
 
+describe('a found line with an answer', () => {
+  const inSeries = (db: ReturnType<typeof createMockServer>['db']) => {
+    db.series.push({ id: 900, name: 'Release', kind: 'other' })
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (meeting) meeting.series_id = 900
+  }
+
+  it('is shown once: in the log, or as not added to it', async () => {
+    const { user } = renderApp('#/meetings/1', inSeries)
+    await openTab(user, 'Decisions')
+    const first = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    expect(within(block()).queryByRole('heading', { name: 'Not added to the log' })).not.toBeInTheDocument()
+    await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
+    await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
+    expect(within(block()).getAllByText(EXPORT_LINE)).toHaveLength(1)
+    // The other line still waits.
+    expect(within(block()).getByRole('heading', { name: 'Found in the summary' })).toBeInTheDocument()
+
+    await user.click(within(block()).getByRole('button', { name: 'Same as before' }))
+    const undo = await within(block()).findByRole('button', { name: `Ask again about: ${MIGRATION_LINE}` })
+    expect(within(block()).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'In the log from this meeting',
+      'Not added to the log',
+    ])
+    expect(within(block()).getAllByText(MIGRATION_LINE)).toHaveLength(1)
+    expect(undo.closest('li')).toHaveTextContent('Same as before')
+
+    await user.click(undo)
+    await within(block()).findByRole('group', { name: MIGRATION_LINE })
+    expect(within(block()).queryByRole('heading', { name: 'Not added to the log' })).not.toBeInTheDocument()
+  })
+
+  it('waits again, in the words of the summary, when its edited decision leaves the log', async () => {
+    const { user } = renderApp('#/meetings/1', inSeries)
+    await openTab(user, 'Decisions')
+    const line = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    await user.click(within(line).getByRole('button', { name: 'Add to the log' }))
+    await user.click(await within(block()).findByRole('button', { name: `Edit: ${EXPORT_LINE}` }))
+    await user.clear(within(block()).getByRole('textbox', { name: 'Decision' }))
+    await user.type(within(block()).getByRole('textbox', { name: 'Decision' }), 'Export waits.')
+    await user.click(within(block()).getByRole('button', { name: 'Save' }))
+    const remove = await within(block()).findByRole('button', { name: 'Remove from the log: Export waits.' })
+    expect(within(block()).queryByText(EXPORT_LINE)).not.toBeInTheDocument()
+    await user.click(remove)
+    await within(block()).findByRole('group', { name: EXPORT_LINE })
+    expect(within(block()).queryByText('Export waits.')).not.toBeInTheDocument()
+  })
+
+  it('stays in sight in a meeting taken out of its series', async () => {
+    const { user, db } = renderApp('#/meetings/1', inSeries)
+    await openTab(user, 'Decisions')
+    const line = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    await user.click(within(line).getByRole('button', { name: 'Add to the log' }))
+    await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
+    await user.click(screen.getByRole('button', { name: 'Series: Release' }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'No series' }))
+    await within(block()).findByText(/^Choose a series/)
+    expect(db.meetings.find((m) => m.id === 1)?.series_id).toBeNull()
+    expect(within(block()).getAllByText(EXPORT_LINE)).toHaveLength(1)
+    expect(within(block()).getByText('In the log of the series the meeting was in before.')).toBeInTheDocument()
+  })
+})
+
 describe('a line that waits', () => {
   it.each([1, 61])('says when the engine has not compared it with every one of %i earlier decisions', async (count) => {
     const { user } = renderApp('#/meetings/1', (db) => {

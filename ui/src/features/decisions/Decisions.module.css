@@ -87,6 +87,16 @@
   padding: 16px 18px;
 }
 
+.leftOut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 18px;
+  color: var(--muted);
+}
+
 .text {
   overflow-wrap: anywhere;
 }
