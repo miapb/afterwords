@@ -234,7 +234,7 @@ export function ActionItemsPage() {
                         setPicked(next)
                       }}
                     />
-                    <span className={styles.selectTask}>{item.task}</span>
+                    <span lang={item.meeting_language ?? undefined} className={styles.selectTask}>{item.task}</span>
                     {ownerOf(item) && <span className={styles.selectOwner}>{ownerOf(item)}</span>}
                   </label>
                 </li>

@@ -63,11 +63,13 @@ function markSearchWords(phrases: readonly Phrase[]) {
 interface Props {
   text: string
   phrases?: readonly Phrase[]
+  /** The language it is written in, for screen readers; null while it is not known. */
+  language?: string | null
   /** Shows a piece of inline code another way, such as a file the text may point at; null keeps it as code. */
   inlineCode?: (code: string) => ReactNode | null
 }
 
-export function MarkdownView({ text, phrases = [], inlineCode }: Props) {
+export function MarkdownView({ text, phrases = [], language, inlineCode }: Props) {
   const rehypePlugins: Options['rehypePlugins'] = phrases.length > 0 ? [markSearchWords(phrases)] : []
   const shown: Components = inlineCode
     ? {
@@ -81,7 +83,7 @@ export function MarkdownView({ text, phrases = [], inlineCode }: Props) {
       }
     : components
   return (
-    <div className={styles.prose}>
+    <div lang={language ?? undefined} className={styles.prose}>
       <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={shown} skipHtml>
         {text}
       </Markdown>

@@ -177,13 +177,12 @@ function CombinedNotes({ meetingId, language, comparison, older, paused, updatin
         // The pencil above does the same for the keyboard.
         <div
           role="group"
-          lang={language ?? undefined}
           aria-labelledby={headingId}
           aria-describedby={readOnly ? noteId : undefined}
           className={cx(head.lead, readOnly ? styles.paused : styles.editable)}
           onClick={editOnClick}
         >
-          <MarkdownView text={older ? comparison.body_markdown : text} />
+          <MarkdownView text={older ? comparison.body_markdown : text} language={language} />
         </div>
       )}
       {readOnly && (

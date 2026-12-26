@@ -89,7 +89,7 @@ describe('the language of a meeting for screen readers', () => {
   })
 
   it('gives each action item the language of its own meeting', async () => {
-    const { db } = renderApp('#/action-items', (d) => {
+    const { db, user } = renderApp('#/action-items', (d) => {
       speak(1, 'no')(d)
       for (const m of d.meetings) if (m.id !== 1) m.language = 'de'
     })
@@ -99,6 +99,14 @@ describe('the language of a meeting for screen readers', () => {
     expect(languageOf(await screen.findByText(mine?.task ?? ''))).toBe('no')
     expect(languageOf(screen.getByText(other?.task ?? ''))).toBe('de')
     expect(languageOf(screen.getAllByText(TITLE).find((el) => el.closest('a')))).toBe('no')
+
+    // Also as the list to select several from.
+    const more = screen.getAllByRole('button', { name: /^More/ })[0]
+    if (!more) throw new Error('no menu')
+    await user.click(more)
+    await user.click(screen.getByRole('menuitem', { name: /^Select/ }))
+    expect(languageOf(screen.getByText(mine?.task ?? ''))).toBe('no')
+    expect(languageOf(screen.getByRole('checkbox', { name: `Select: ${String(mine?.task)}` }))).toBeUndefined()
   })
 
   it('gives each search result the language of its own meeting', async () => {
