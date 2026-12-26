@@ -30,6 +30,7 @@ from meetingnotes import (
     speakers,
     speech_download,
     store,
+    tidy,
     trial_copy,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
@@ -141,6 +142,8 @@ def _open_or_recover(deps: Deps) -> restore.Reason | None:
             if safety.database_damaged(deps.db_path):
                 # Damage in a part that was not read yet; the service would stop on it later.
                 reason = "damaged"
+            else:
+                tidy.rewrite_once(deps)
         except (sqlite3.DatabaseError, safety.UpgradeBackupError, safety.DatabaseTooNewError) as exc:
             reason = restore.why_not_open(deps.data_dir, exc)
             if reason is None:
