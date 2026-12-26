@@ -11,6 +11,7 @@ import numpy as np
 import soundfile as sf
 
 HERE = Path(__file__).parent
+CLEANED = HERE / "cleaned" / "one-room-far.ogg"
 RATE = 48_000
 CALL = ["me-1", "kari-1", "me-2", "ola-1", "me-3", "kari-2", "ola-2", "me-4", "kari-3", "ola-3", "me-5",
         "kari-4", "ola-4", "me-6"]  # fmt: skip
@@ -42,8 +43,8 @@ def room(rng: np.random.Generator, metres: float, direct: float) -> np.ndarray:
     return response / np.sqrt((response**2).sum())
 
 
-def speech(line: str) -> np.ndarray:
-    sound, rate = sf.read(HERE / "speech" / f"{line}.ogg", dtype="float32")
+def load(file: Path) -> np.ndarray:
+    sound, rate = sf.read(file, dtype="float32")
     at = np.arange(0, len(sound), rate / RATE)
     return np.interp(at, np.arange(len(sound)), sound).astype(np.float32)
 
@@ -55,7 +56,7 @@ class Scene:
         """The lines one after the other, those of the people in `mic` into the microphone. The lines in
         `over` begin that many seconds before the one before them ends."""
         texts = json.loads((HERE / "talk.json").read_text(encoding="utf-8"))
-        sounds = {line: speech(line) for line in lines}
+        sounds = {line: load(HERE / "speech" / f"{line}.ogg") for line in lines}
         length = sum(len(s) for s in sounds.values()) / RATE + (len(lines) + 1) * PAUSE_S
         self.mic, self.system = (np.zeros(int(length * RATE), np.float32) for _ in range(2))
         self.people: dict[str, np.ndarray] = {}
@@ -81,6 +82,13 @@ class Scene:
     def noise(self, level: float) -> None:
         """The hiss of a microphone in a quiet office."""
         self.mic += np.random.default_rng(1).normal(0, db(level), len(self.mic)).astype(np.float32)
+
+    def ventilation(self, level: float) -> None:
+        """The air in a room: the deeper, the louder, down to 50 Hz."""
+        notes = np.fft.rfft(np.random.default_rng(4).normal(size=len(self.mic)))
+        notes /= np.sqrt(np.maximum(np.fft.rfftfreq(len(self.mic), 1 / RATE), 50))
+        air = np.fft.irfft(notes, len(self.mic))
+        self.mic += (db(level) * air / np.sqrt((air**2).mean())).astype(np.float32)
 
 
 def call() -> Scene:
@@ -128,6 +136,29 @@ def one_room() -> Scene:
     return scene
 
 
+def one_room_far() -> Scene:
+    """Two people in one room and nobody on the call. Kari sits at the other end, much weaker than the person
+    at the microphone, and the ventilation is on. After a change here, run make_cleaned.py."""
+    scene = Scene([f"norsk-{n}" for n in (*range(1, 7), *range(9, 17), 7, 8)], mic=("me", "kari"))
+    rng = np.random.default_rng(3)
+    near, far = room(rng, 0.6, 3), room(rng, 2.5, 1)
+    scene.mic = filtered(scene.people["me"], near) + db(-15) * filtered(scene.people["kari"], far)
+    scene.ventilation(-46)
+    scene.noise(-66)
+    return scene
+
+
+def one_room_far_cleaned() -> Scene:
+    """The same meeting on a PC that removes noise. It takes Kari's weak voice for noise too and cuts holes
+    in it."""
+    scene = one_room_far()
+    cleaned = load(CLEANED)
+    if len(cleaned) != len(scene.mic):
+        raise SystemExit("one-room-far has changed: run make_cleaned.py again")
+    scene.mic = cleaned
+    return scene
+
+
 def one_after_the_other() -> Scene:
     """The speech model writes these voices without full stops, and puts two people in one line."""
     scene = Scene(["me-1", "joined-1", "joined-2", "me-4", "joined-3", "joined-4", "me-5", "joined-5", "joined-6",
@@ -144,8 +175,8 @@ def norwegian() -> Scene:
 
 SCENES = {
     f.__name__.replace("_", "-"): f
-    for f in (call, quiet_microphone, mostly_listening, loudspeakers, both_at_once, one_room,
-              one_after_the_other, norwegian)
+    for f in (call, quiet_microphone, mostly_listening, loudspeakers, both_at_once, one_room, one_room_far,
+              one_room_far_cleaned, one_after_the_other, norwegian)
 }
 
 

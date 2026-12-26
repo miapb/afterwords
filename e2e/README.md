@@ -52,8 +52,9 @@ The tests in `tests/recordings/` record invented meetings with the real recorder
 was written with what was said. They take as long as the meetings do and need the processor for themselves, so they are
 not part of a pull request. GitHub runs them at night when dev has changed. For a change of the recorder, the
 transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
-recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, how
-many lines have the right name, how long the live text took and how long the rest took after Stop.
+recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, which
+person lost the most, how many lines have the right name, how long the live text took and how long the rest took after
+Stop.
 GitHub's computers are too slow to show the newest words with the app's own speech model, so one test checks that part
 with a small, quick and less exact model (`rig/small-model.ts`).
 
@@ -63,7 +64,7 @@ a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downl
 (about 900 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
 
 ```
-npm run test:recordings              # all of them, about 23 minutes
+npm run test:recordings              # all of them, about 26 minutes
 npm run test:recordings -- -g call   # one
 ```
 
@@ -75,12 +76,20 @@ npm run test:recordings -- -g call   # one
 | `loudspeakers` | No headset: the microphone hears the others through the room |
 | `both-at-once` | On loudspeakers, and people begin before the other has finished |
 | `one-room` | Two people at one microphone, a third on the call |
+| `one-room-far` | Two people in a room with ventilation, one of them far from the microphone and weak. Nobody on the call, in Norwegian |
+| `one-room-far-cleaned` | The same after noise removal, which many PCs and headsets do: it takes the weak voice for noise too |
 | `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
 `scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
-lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. Never add a recording of a real person.
+lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. After a change of `one-room-far`, run
+`scenes/make_cleaned.py`: it removes the noise with [RNNoise](https://github.com/xiph/rnnoise). Never add a recording of
+a real person.
+
+The app loses a lot of `one-room-far-cleaned`: about 40 % of the words, and 70 % of what the weak person says. Its limits
+only say that this must not get much worse, and that the two people still have a name each. When the app gets better at
+it, make them stricter.
 
 The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English one learned from
 [VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh) and before that from
