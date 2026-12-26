@@ -17,9 +17,17 @@ import numpy as np
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
 from meetingnotes.core.merge import moved
+from meetingnotes.core.speech_bass import with_bass
 from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
-from meetingnotes.core.speech_windows import MAX_GAP_S, MAX_WINDOW_S, Region, map_chunks, plan_windows
+from meetingnotes.core.speech_windows import (
+    MAX_GAP_S,
+    MAX_WINDOW_S,
+    Region,
+    clean_regions,
+    map_chunks,
+    plan_windows,
+)
 from meetingnotes.core.word_times import SpokenWord, words_per_line
 from meetingnotes.models import Track
 from meetingnotes.ports import LivePiece, ModelPresence, Progress, TrackTranscript
@@ -765,9 +773,16 @@ def is_said_again(
 
 
 def silero_regions(audio: np.ndarray) -> list[Region]:
+    """Where there is speech, in the sound as it is and with the bass that a phone leaves out."""
     options = SpeechOptions(min_silence_ms=MIN_SILENCE_MS, speech_pad_ms=SPEECH_PAD_MS)
-    stretches = speech_timestamps(speech_probabilities(audio), len(audio), options, SAMPLE_RATE)
-    return [(start / SAMPLE_RATE, end / SAMPLE_RATE) for start, end in stretches]
+    return clean_regions(
+        [
+            (start / SAMPLE_RATE, end / SAMPLE_RATE)
+            for sound in (audio, with_bass(audio))
+            for start, end in speech_timestamps(speech_probabilities(sound), len(sound), options, SAMPLE_RATE)
+        ],
+        len(audio) / SAMPLE_RATE,
+    )
 
 
 def is_repo_id(value: str) -> bool:

@@ -40,7 +40,9 @@ Core Ultra and similar processors. If the model cannot be loaded on that device,
 and the log says so. If the device fails during a run (a driver reset, out of memory), that part is done
 again on the CPU and the next track tries the device again. Voice detection (the Silero VAD model, shipped
 with the package and run by OpenVINO on the CPU) finds the speech first and only speech goes to the model,
-so silent stretches give no invented text. The first load compiles the model for the device; the compiled
+so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
+phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
+speech model never hears that copy. The first load compiles the model for the device; the compiled
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
