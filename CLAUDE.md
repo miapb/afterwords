@@ -67,8 +67,8 @@ number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub
    a time. The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask
    Mia. Merge only when all checks are green, with a merge commit.
 
-Labels for the queue: `ready for dev` (waits for its turn), `needs Mia` (waits for an answer or a step from Mia;
-say which in a comment), `handoff` (stopped half-way).
+Labels for the queue: `ready for dev` (waits for its turn), `needs decision` (waits for an answer or a step from
+Mia; say which in a comment), `handoff` (stopped half-way).
 
 If you stop before the job is done, push the branch, add `handoff`, and comment on the pull request: what is
 done, what is left, the next step, and what to look out for. Whoever continues uses that pull request.
