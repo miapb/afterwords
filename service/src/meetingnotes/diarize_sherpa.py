@@ -1,4 +1,5 @@
-"""Speaker diarization with sherpa-onnx, on the CPU of this PC. Needs no account and no extra install.
+"""Speaker diarization with sherpa-onnx, on the CPU of this PC, for when the person gives a number of people
+that diarize_nemotron.py cannot meet. Finding the number by itself is what it does worst.
 
 The two model files are downloaded once from the sherpa-onnx releases on GitHub (see MODEL_FILES)
 and checked against the sizes and hashes pinned there. The audio goes to the model in memory.
@@ -44,7 +45,6 @@ MODEL_FILES = (
         keep=((EMBEDDING, EMBEDDING),),
     ),
 )
-MODEL_NAME = "pyannote segmentation 3.0 + 3D-Speaker ERes2Net"
 # Higher merges more. Measured on real meetings with 3 and 8 people over a call: 0.7 and 0.8 split
 # each voice into several, 0.9 gave the right count, 0.95 began to merge two people.
 CLUSTER_THRESHOLD = 0.9

@@ -379,7 +379,7 @@ export function App() {
               onOpenDecisions={() => openPage({ view: 'decisions', seriesId: null })}
               standupsOpen={route.view === 'standups'}
               onOpenStandups={() => openPage({ view: 'standups' })}
-              search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
+              search={sidebarOverlay ? <SearchBox {...searchProps} place="side" onShow={sidebarOpen ? null : sidebarToggle.show} /> : null}
               query={q}
               onClearSearch={() => search('')}
               meetings={meetings}

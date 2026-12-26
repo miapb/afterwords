@@ -11,6 +11,9 @@ from meetingnotes.models import Segment
 SpokenWord = tuple[str, float, float]
 # The model counts a pause before a word as part of the word. It was said in the last part of that time.
 LONGEST_WORD_MS = 500
+# A line that starts longer than this before its first word starts too early: the model can count seconds of
+# silence or noise as part of a line.
+LONGEST_LEAD_MS = 1000
 
 
 class Word(NamedTuple):
@@ -35,19 +38,33 @@ def words_per_line(lines: Sequence[str], words: Sequence[SpokenWord]) -> list[li
     return out + [[] for _ in lines[len(out) :]]
 
 
+def _begin_ms(start: float, end: float) -> int:
+    return max(round(start * 1000), round(end * 1000) - LONGEST_WORD_MS)
+
+
+def _are_of(words: Sequence[SpokenWord], text: str) -> bool:
+    return bool(words) and "".join(word[0] for word in words).strip() == text
+
+
+def said_from(words: Sequence[SpokenWord], text: str, start_ms: int, end_ms: int) -> int:
+    """When the line starts: where the model says, or at its first word when that comes much later."""
+    if not _are_of(words, text):
+        return start_ms
+    begin_ms = _begin_ms(*words[0][1:])
+    return begin_ms if start_ms + LONGEST_LEAD_MS < begin_ms < end_ms else start_ms
+
+
 def packed(words: Sequence[SpokenWord], text: str, start_ms: int) -> str | None:
     """For Segment.words, or None when these are not the words of the text. The times count from the
     start of the line, so a line can be moved in time."""
-    said = "".join(word[0] for word in words)
-    if not words or said.strip() != text:
+    if not _are_of(words, text):
         return None
+    said = "".join(word[0] for word in words)
     until = len(said.lstrip()) - len(said)
     out = []
     for word, start, end in words:
         until += len(word)
-        end_ms = round(end * 1000)
-        begin_ms = max(round(start * 1000), end_ms - LONGEST_WORD_MS)
-        out.append(Word(min(max(until, 0), len(text)), begin_ms, end_ms))
+        out.append(Word(min(max(until, 0), len(text)), _begin_ms(start, end), round(end * 1000)))
     return _pack(out, start_ms)
 
 

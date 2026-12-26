@@ -26,11 +26,11 @@ For development, needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 uv sync --all-extras
 ```
 
-The extras are `audio` (recording on Windows; Linux needs no extra), `openvino` (transcription),
+The extras are `audio` (recording on Windows; Linux needs no extra), `openvino` (transcription and speaker labels),
 `claude-api` (the `claude_api` engine, the official `anthropic` SDK), and `secrets`
 (the Windows Credential Manager, or the password store of a Linux desktop; needed for API keys).
-Without them the rest still installs and the tests run. Speaker labels need no extra:
-`sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime) is a plain dependency.
+Without them the rest still installs; some tests need `openvino`. Speaker labels use `openvino` too, and
+`sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime), a plain dependency.
 
 ## Transcription
 
@@ -44,8 +44,9 @@ so silent stretches give no invented text. The first load compiles the model for
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
-which speaker labels use; a model or device that cannot goes on without, and the log says so. For the last
-moment of such a talk the model can make up a line; one that begins after the last word is left out.
+which speaker labels use, and the start of a line that the model puts too long before its first word; a model
+or device that cannot goes on without, and the log says so. For the last moment of such a talk the model can
+make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -154,36 +155,49 @@ cut where the voice changes, if the other voice says at least 3 words that take 
 one is silent (`cut_at_voices` in `core/speakers.py`). A short "yes" stays in the line of the one who talks. Lines from
 before the app kept the time of each word are not cut: they go to the one who says most of them.
 
-Labelling needs no account and no extra install. It runs
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the pyannote segmentation 3.0 model and
-the 3D-Speaker ERes2Net (VoxCeleb) voice model, both converted to ONNX by the sherpa-onnx project.
-The two files (33.4 MB) are downloaded at the first labelling from the sherpa-onnx releases on
-github.com, into `models/speakers` in the data folder; after that labelling runs without the
-internet. The address, size and SHA-256 of each file are fixed in `diarize_sherpa.py`; a file is
-used only after both match, a wrong one is deleted, and only https on `github.com` and its asset host
-`release-assets.githubusercontent.com` is contacted, redirects included. From the segmentation
-archive only `model.onnx` and its `LICENSE` are kept. Each download has a 30-second limit per read
-and 10 minutes in all. Before the models are loaded (once per worker, not at each status check) their
-sizes and SHA-256 are checked again, and a file that differs is deleted and downloaded again in the
-same job. This is on purpose: on some broken model files sherpa-onnx's native code ends the whole
-process instead of raising an error, which would take the worker down. Load and run errors from the
-library are reported in our own words with the error class only. Unlike the summary engines, this
-download honours the system proxy and certificate settings (`HTTPS_PROXY`, `SSL_CERT_FILE`), so it
-works on company networks; TLS verification stays on, and when the secure connection or the proxy
-fails the job says "no secure connection to GitHub; a company network or proxy may be blocking it".
-If the download fails (no internet), the
-label job fails with "Speaker labels need a one-time download of about 33 MB, and it could not be
-fetched: ..." and `retry` (or adding labels again) tries again; nothing else is affected. While it
-downloads, the live job in `GET /events/state` has `activity: "downloading_speaker_model"` and its
-progress is the download's; labelling then counts from 0. `meetingnotes speakers download` fetches
-the files ahead of time. It uses half the logical processors (at least 1, at most 8); the worker's
-lowered priority while recording covers these threads too. The clustering threshold (0.9) found the
-right number of main speakers on two recorded calls with 3 and 8 people, where 0.7 and 0.8 split
-each voice into several. When labels are
-added afterwards, `other_voices` on `POST /meetings/{id}/speaker-labels` gives the number of people
-besides the person: the clustering then looks for exactly that many voices, and the rule that folds
-short fragments into "others" is skipped (migration 022 keeps the number on the meeting). Licences
-of the package and both models: `THIRD_PARTY.md` at the repo root.
+Labelling needs no account. It runs
+[NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) with OpenVINO on
+the processor (`diarize_nemotron.py`, `core/voices.py`). The model finds out how many people there are, up
+to eight. Its weights (one file, 120 MB) are downloaded once, while the first meeting with labels is transcribed, from
+[onnx-community](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX) on Hugging Face, into
+`models/speakers` in the data folder; after that labelling runs without the internet. The graph file
+ships with the app, as OpenVINO reads the published one without an error and then finds the wrong voices:
+`scripts/speaker_model_graph.py` says what is changed and makes it again.
+
+The model cannot be told how many people there were. When `other_voices` or `room_voices` gives a
+number (migration 022 keeps it on the meeting):
+
+- The model found more: those who spoke least are taken for the voice it found most likely in the same
+  moments.
+- The model found fewer, or the number is above eight: the earlier model takes over, which looks for
+  exactly that many (`diarize_sherpa.py`). It is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with
+  pyannote segmentation 3.0 and the 3D-Speaker ERes2Net (VoxCeleb) voice model, two files (33.4 MB)
+  downloaded from the sherpa-onnx releases on github.com the first time it is needed. By itself it is
+  worse at finding out the number, so it is not used for that.
+- The rule that folds short fragments into "others" is skipped.
+
+With more than eight people and no number given, some share a label.
+
+The address, size and SHA-256 of each file are fixed in the two modules; a file is used only after both
+match, a wrong one is deleted, and only https on the hosts in `modelfiles.py` is contacted, redirects
+included: `github.com` with its asset host, and `huggingface.co` with Hugging Face's download hosts under
+`hf.co`, which differ by region. Each download has a 30-second limit per read and 10 minutes in all, or
+40 for the 120 MB file. Before a model is loaded its files are checked again, and a file that differs is
+deleted and downloaded again in the same job. This is on purpose: native code can end the whole process on
+a broken model file instead of raising an error, which would take the worker down. Load and run errors
+from the libraries are reported in our own words with the error class only. Unlike the summary engines,
+these downloads honour the system proxy and certificate settings (`HTTPS_PROXY`, `SSL_CERT_FILE`), so
+they work on company networks; TLS verification stays on, and when the secure connection or the proxy
+fails the job says "no secure connection to Hugging Face; a company network or proxy may be blocking it".
+If the download fails (no internet), the label job fails with "Speaker labels need a one-time download of
+about 120 MB, and it could not be fetched: ..." and `retry` (or adding labels again) tries again; nothing
+else is affected. While it downloads, the live job in `GET /events/state` has
+`activity: "downloading_speaker_model"` and its progress is the download's; labelling then counts from 0.
+The earlier model's download
+shows no activity: the progress waits meanwhile. `meetingnotes speakers download` fetches the new model's
+file ahead of time. Labelling uses half the logical
+processors (at least 1, at most 8); the worker's lowered priority while recording covers these threads
+too. Licences: `THIRD_PARTY.md` at the repo root. How well it works is measured in `quality/`.
 
 The track goes to the model as 16 kHz mono in memory, loaded whole (a 2-hour track is about 460 MB as
 32-bit floats; `speaker_labels_max_minutes` bounds it). Another model can be added behind the `Diarizer`
@@ -203,6 +217,10 @@ When it runs:
   a model error) or is skipped (no computer audio, longer than
   `speaker_labels_max_minutes`), the meeting is still transcribed and summarized and the reason is
   shown on it (`labels_state`, `labels_reason`).
+- The model's one-time download starts in the background with the transcription. The label step of a first
+  processing waits for it for at most 3 minutes, then skips the labels; the download goes on while the
+  worker runs, and the next meeting uses it. A label job waits for as long as it takes. A download that was
+  cut off by closing the app starts again from the beginning.
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
   `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
   own job (`kind: "label"`): it labels the lines in place (a line keeps its id, and one that is cut
@@ -987,7 +1005,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | --- | --- | --- |
 | `default_space` | `personal` | `work` or `personal` for new meetings |
 | `default_engine` | `claude_api` | `claude_api`, `openai` or `ollama` |
-| `label_speakers_default` | `false` | Speaker labels for new meetings (see Speaker labels) |
+| `label_speakers_default` | `true` | Speaker labels for new meetings (see Speaker labels). Off until 0.4.0: `false` in a file without `labels_from_start` is from then and counts as not chosen |
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
