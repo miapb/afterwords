@@ -22,8 +22,8 @@ meeting on GitHub's processors, first at f4c5f0a (run 51925246551) and then with
   Now "me" is right in the invented meetings, but for one question about a student, and in six of the nine AMI tasks.
   The other three, in one meeting, were for everyone.
 - **The fewer tasks are mostly tasks that the app does not show.** Three summaries of the last run have their list under
-  "Handlingar", "Opfølgende opgaver" and "Handlungsaufgaben", which the app does not know (#334). With those nine it is
-  114.
+  "Handlingar", "Opfølgende opgaver" and "Handlungsaufgaben", which the app does not know (#334). With those eight it is
+  113, with the owner right for 93 of them.
 
 ## 2026-12-25, seven languages
 
