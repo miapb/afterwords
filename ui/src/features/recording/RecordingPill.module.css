@@ -225,10 +225,9 @@
   width: max-content;
   max-width: 360px;
   padding: 6px 12px;
-  border: 1px solid var(--divider);
   border-radius: var(--radius-menu);
-  background: var(--bg);
-  color: var(--danger-text);
+  background: var(--warm-tint);
+  color: var(--warm-text);
   font-size: var(--fs-label);
   transform: translateX(-50%);
 }
@@ -254,19 +253,17 @@
   max-width: 360px;
   margin: 0;
   padding: 6px 12px;
-  border: 1px solid var(--divider);
   border-radius: var(--radius-menu);
-  background: var(--bg);
-  color: var(--muted);
+  background: var(--warm-tint);
+  color: var(--warm-text);
   font-size: var(--fs-label);
 }
 
-/* A thing to act on, unlike the quiet hint. */
+/* Has a button beside its text. */
 .warning {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text);
 }
 
 .dismiss {

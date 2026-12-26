@@ -141,6 +141,18 @@
   color: var(--text);
 }
 
+/* Red is for what failed, or can lose something now. */
+.failed {
+  padding: 10px 14px;
+  border-radius: var(--radius-box);
+  background: var(--warm-tint);
+  color: var(--warm-text);
+}
+
+.failed .problem {
+  color: var(--warm-text);
+}
+
 .stop {
   margin-top: 10px;
 }

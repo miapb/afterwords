@@ -89,6 +89,8 @@
   --live: #e5484d;
   --wave-mine: #8fa4ff;
   --danger-text: #c62828;
+  /* Filled, under --on-accent. */
+  --danger: #c62828;
   --backdrop: rgba(18, 19, 24, 0.3);
 }
 
@@ -123,6 +125,8 @@
     --ok-text: #8fe0ae;
     --live: #ff5f57;
     --danger-text: #ff8a80;
+    /* Filled, under --on-accent. */
+    --danger: #d13438;
     --backdrop: rgba(0, 0, 0, 0.5);
   }
 }
@@ -157,5 +161,7 @@
   --ok-text: #8fe0ae;
   --live: #ff5f57;
   --danger-text: #ff8a80;
+  /* Filled, under --on-accent. */
+  --danger: #d13438;
   --backdrop: rgba(0, 0, 0, 0.5);
 }

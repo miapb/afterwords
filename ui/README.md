@@ -99,6 +99,14 @@ after a change to a screen the guide shows, and commit the pictures.
 | `src/mocks` | Invented sample data and MSW handlers, used by mock mode and the tests |
 | `src/styles` | Design tokens (`tokens.css`), global rules, shared input styles |
 
+## Buttons and red
+
+- In a dialog, a small window or a form, Cancel comes first and one filled button stands last, to the right:
+  `primary`, or `danger` when it deletes or throws away. A button that only opens such a question is `dangerText`.
+  `src/styles/buttonOrder.test.ts` checks it.
+- A red box (`--warm-tint` with `--warm-text`) is for what failed, or can lose something now, and says so in words.
+  A reminder or a tip gets a quiet box (`--field`). `src/styles/red.test.ts` has the list.
+
 ## Side panes
 
 The meeting list (240 to 480 px) and the transcript drawer beside the page (300 to 640 px) are resized

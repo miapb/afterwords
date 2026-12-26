@@ -114,6 +114,7 @@ describe('the app against the mock service', () => {
     expect(
       within(status).getByText('The summary could not be written: Ollama is not running at http://127.0.0.1:11434.'),
     ).toBeInTheDocument()
+    expect(status).toHaveClass('failed')
     await user.click(within(status).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 3).at(-1)?.state).toBe('running'))
   })

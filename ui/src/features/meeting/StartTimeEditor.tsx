@@ -50,11 +50,11 @@ export function StartTimeEditor({ startedAt, onSave }: Props) {
           if (e.key === 'Escape') setDraft(null)
         }}
       />
-      <Button size="sm" type="submit" variant="accent" disabled={!parsed}>
-        Save
-      </Button>
       <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
         Cancel
+      </Button>
+      <Button size="sm" type="submit" variant="primary" disabled={!parsed}>
+        Save
       </Button>
     </form>
   )

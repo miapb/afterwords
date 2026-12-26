@@ -396,9 +396,6 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
         {read}
       </span>
       <div className={styles.formActions}>
-        <Button size="sm" type="submit" variant="primary" disabled={saving}>
-          {saving ? 'Saving…' : submitLabel}
-        </Button>
         <div className={floating.anchor} ref={cancelAnchor}>
           <Button
             ref={cancelButton}
@@ -412,7 +409,7 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
             Cancel
           </Button>
           {discarding && (
-            <Popover label="Discard these notes?" anchor={cancelAnchor} trigger={cancelButton} onClose={() => setDiscarding(false)}>
+            <Popover label="Discard these notes?" anchor={cancelAnchor} trigger={cancelButton} align="end" onClose={() => setDiscarding(false)}>
               <div className={bar.confirm}>
                 <p className={bar.confirmTitle}>Discard these notes?</p>
                 <p className={bar.confirmText}>What you wrote here is not saved.</p>
@@ -436,6 +433,9 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
             </Popover>
           )}
         </div>
+        <Button size="sm" type="submit" variant="primary" disabled={saving}>
+          {saving ? 'Saving…' : submitLabel}
+        </Button>
       </div>
     </form>
   )

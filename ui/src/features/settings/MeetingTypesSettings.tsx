@@ -8,6 +8,7 @@ import { Field } from '../../components/Field'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { TypeSelect } from '../meetingTypes/TypeSelect'
+import { cx } from '../../lib/cx'
 import styles from './SettingsPage.module.css'
 import { TemplateForm } from './TemplateForm'
 
@@ -102,7 +103,7 @@ function NewType({ from, onCancel, onMade }: { from: Template; onCancel: () => v
           Not added: {errorText(create.error)}
         </p>
       )}
-      <div className={styles.formActions}>
+      <div className={cx(styles.formActions, styles.formEnd)}>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
