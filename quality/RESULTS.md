@@ -3,6 +3,28 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-26, summaries that say "I"
+
+The app now asks for the first person about whoever recorded, after the transcript (#328). qwen3:14b wrote every
+meeting on GitHub's processors, first at f4c5f0a (run 51925246551) and then with other words at b8d10c4 (run
+51934515689). "Before" is the same meetings in the sections below. The two runs of each meeting are taken together.
+
+| | Before | First words | Words now |
+| --- | --- | --- | --- |
+| Tasks found, invented and long | 118 of 152 | 113 of 152 | 105 of 152 |
+| Owner right in the app | 99 of 118 | 89 of 113 | 85 of 105 |
+| Tasks given to "me", AMI, one run | 1 | 17 | 9 |
+
+- **Nearly every summary says "I" now**, or "jeg", "jag" and "ich", and none says "the person who recorded". Three of
+  34 still have "me" in the middle of one sentence. Before, that was common.
+- **The first words gave "me" the tasks of others.** They ended with 'write "me"' about the owner, and the model did so
+  for tasks that were for everyone or for nobody. One summary also copied the example "I suggested moving the date".
+  Now "me" is right in the invented meetings, but for one question about a student, and in six of the nine AMI tasks.
+  The other three, in one meeting, were for everyone.
+- **The fewer tasks are mostly tasks that the app does not show.** Three summaries of the last run have their list under
+  "Handlingar", "Opfølgende opgaver" and "Handlungsaufgaben", which the app does not know (#334). With those nine it is
+  114.
+
 ## 2026-12-25, seven languages
 
 Measured with `run.py` and `languages.py` (#218): read sentences from FLEURS, 20 minutes in each language, on a
