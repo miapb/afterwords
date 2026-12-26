@@ -1,7 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
+import { useCreateMeeting, useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
 import type { RecordAs } from '../api/types'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
@@ -14,10 +14,11 @@ import type { SetupNote } from '../features/home/FirstHome'
 import { MeetingPane } from '../features/meeting/MeetingPane'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
 import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
+import { quickCompares } from '../features/meeting/quickCompares'
 import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/pendingDeletesContext'
 import { RecordButton } from '../features/recording/RecordButton'
 import { RecordingPill } from '../features/recording/RecordingPill'
-import { barFloats } from '../features/recording/recorderKind'
+import { barFloats, isRecording } from '../features/recording/recorderKind'
 import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { WhatsNew } from '../features/updates/ReleaseNotes'
@@ -85,6 +86,7 @@ export function App() {
   // Settings keep their menu there: it is the only way between the sections.
   const folded = foldChoice && !sidebarOverlay && route.view !== 'settings'
   const { start: startRecorder } = useRecordingControls()
+  const compareNotes = useCreateMeeting()
   const [importFile, setImportFile] = useState<string | null>(null)
   // An overlay left open must not come back by itself when the window narrows again.
   if (sidebarWanted && !sidebarOverlay) setSidebarOpen(false)
@@ -268,16 +270,43 @@ export function App() {
   }
   // The setup screen stays calm; a recording that runs anyway keeps its controls.
   const recorderShown = !showSetup || recording?.active === true
+  // Why an earlier start failed is old news once a recording runs, also one started from the tray.
+  const recordingRuns = isRecording(live)
+  const startFailed = startRecorder.isError
+  const forgetStart = startRecorder.reset
+  useEffect(() => {
+    if (recordingRuns && startFailed) forgetStart()
+  }, [recordingRuns, startFailed, forgetStart])
+  // Only what is over: a start still under way has to be able to say that it failed.
+  const forgetFailures = () => {
+    if (startRecorder.isError) startRecorder.reset()
+    if (compareNotes.isError) compareNotes.reset()
+  }
   // As New recording itself: only with the service in touch, a microphone, and nothing recording.
   const canRecord =
     recorderShown && live.link === 'fresh' && micAvailable !== false && !startRecorder.isPending && !(recording?.active === true && recording.state !== 'stopped')
   const startRecording = (how?: RecordAs) => {
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
+    forgetFailures()
     // No questions first: title, type, engine and speaker labels can all be changed on the meeting.
     startRecorder.mutate(how, { onSuccess: (status) => status.meeting_id != null && openMeeting(status.meeting_id) })
   }
+  const startComparing = () => {
+    forgetFailures()
+    // Starts at once, like a recording: the title can be changed on the page.
+    compareNotes.mutate(
+      { title: 'Notes comparison' },
+      {
+        onSuccess: (meeting) => {
+          quickCompares.add(meeting.id)
+          openMeeting(meeting.id, { tab: 'others', line: null })
+        },
+      },
+    )
+  }
   const startImport = () => {
+    forgetFailures()
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
     // The desktop window asks for the file first; a browser tab has only the typed path.
@@ -305,15 +334,21 @@ export function App() {
     navigate(settingsRoute(section))
   }
   const recordButton = (place: 'side' | 'bar') =>
-    recorderShown && route.view !== 'settings' ? (
+    route.view !== 'settings' ? (
       <RecordButton
         live={live}
         place={place}
+        offersRecording={recorderShown}
         onStart={startRecording}
         starting={startRecorder.isPending}
         startError={startRecorder.error}
-        onDismissError={startRecorder.reset}
+        onDismissError={forgetFailures}
         onOpenSettings={openSettings}
+        onImport={startImport}
+        onCreated={(id) => openMeeting(id)}
+        onCompare={startComparing}
+        comparing={compareNotes.isPending}
+        compareError={compareNotes.error}
       />
     ) : null
   const menuAway = sidebarOverlay ? !sidebarOpen : folded
@@ -344,8 +379,6 @@ export function App() {
               leaving={leaving}
               onClose={() => setSidebarOpen(false)}
               onFold={sidebarOverlay || inBar ? null : () => fold(true, SIDEBAR_SHOW_ID)}
-              onRecord={canRecord ? () => startRecording() : null}
-              onImport={startImport}
               recordButton={menuAway ? null : recordButton('side')}
               handle={
                 !sidebarOverlay && !leaving ? (

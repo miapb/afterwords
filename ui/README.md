@@ -156,7 +156,7 @@ transcript, and the combined summary is the latest version, edits included. See 
 
 ## Compare notes
 
-"Compare notes" in the New meeting menu needs no meeting: it makes one without a recording, called
+"Compare notes", behind the arrow beside New recording, needs no meeting: it makes one without a recording, called
 "Notes comparison", at once and opens its Combined summary tab with the form for pasted notes open until two
 sets are in. From there it is the same compare as below.
 

@@ -8,7 +8,7 @@
   flex: none;
 }
 
-/* Quieter than New meeting above it: the red dot says what it does. */
+/* Quiet while it can't record: then it only says why, or opens the other ways. */
 .button {
   display: flex;
   align-items: center;
@@ -29,6 +29,12 @@ button.button:hover:enabled {
   background: linear-gradient(var(--hover), var(--hover)), var(--field);
 }
 
+.button.primary,
+button.button.primary:hover:enabled {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 /* One button in two parts: the wide one starts at once, the arrow asks what kind of meeting it is. */
 .split {
   position: relative;
@@ -37,22 +43,49 @@ button.button:hover:enabled {
   gap: 1px;
 }
 
-/* In the side menu, the menu gets the width of the whole button, so a long series name wraps instead of
+.whole {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.whole > .under > button {
+  flex: 1;
+}
+
+/* Tall enough to show the ways without a recording under the series and types. */
+.split [role='menu'] {
+  max-height: calc(100vh - 130px);
+}
+
+/* In the side menu, the menu is as wide as the whole button, so a long series name wraps instead of
    leaving the window. */
 .split > .under {
   position: static;
 }
 
 .under > [role='menu'] {
+  width: 100%;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 
+.fill {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.form {
+  width: 280px;
+  /* The title bar, which it opens from in the desktop window, lets nothing be marked. */
+  user-select: text;
+}
+
 .main {
+  min-width: 0;
   border-radius: var(--radius-row) 0 0 var(--radius-row);
 }
 
-.as {
+.arrow {
   padding: 0 11px;
   border-radius: 0 var(--radius-row) var(--radius-row) 0;
 }
@@ -68,12 +101,25 @@ button.button:hover:enabled {
   font-weight: 500;
 }
 
+.place:not(.inBar) .button {
+  min-width: 0;
+  padding: 0 11px;
+}
+
+/* On two lines in a narrow side menu. */
+.place:not(.inBar) .words {
+  min-width: 0;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+
 .dot {
   flex: none;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--live);
+  background: currentcolor;
 }
 
 .error {

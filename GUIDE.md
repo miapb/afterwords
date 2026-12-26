@@ -6,9 +6,9 @@ invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, New recording, Meetings, Action items, the list of recent
+- **Side menu** on the left: New recording, Meetings, Action items, the list of recent
   meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
-  once a series is a standup. The button beside New meeting hides the menu.
+  once a series is a standup. The button beside New recording hides the menu.
 - **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
   decisions to go through and your open action items.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
@@ -75,8 +75,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 ## Record a meeting
 
 1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
-   the window. **New meeting**, then **Record now** does the same. The arrow beside New recording starts
-   the next meeting of a series, or a meeting of one type, see "Meeting types" below.
+   the window. The arrow beside it starts the next meeting of a series, or a meeting of one type, see
+   "Meeting types" below.
    Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
@@ -97,9 +97,11 @@ or longer, more so while other heavy programs run. **Stop transcribing** on the 
 off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
-The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
-**Notes only**, a meeting without a recording, and **From an audio file**: a WAV, MP3, FLAC, OGG, M4A or
-MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+The first recording downloads the speech model (about 830 MB) if you have not done it during the setup.
+
+The arrow beside **New recording** also has **Notes without a recording** and **From an audio file**: a WAV,
+MP3, FLAC, OGG, M4A or MP4 file, such as a recording from your phone or a call that was saved as a film.
+While a recording runs, they are under **Add notes or a file** in the side menu. On Linux, M4A and MP4
 need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
@@ -174,7 +176,7 @@ A meeting without a type is General.
    words are shown beside each one when there is a recording.
 4. Choose **Update combined summary with your choices**.
 
-**Compare notes** in the **New meeting** menu does the same without a recording, for two or more sets of
+**Compare notes** behind the arrow beside **New recording** does the same without a recording, for two or more sets of
 pasted notes.
 
 ![The combined summary of a meeting](docs/images/combined-summary.png)

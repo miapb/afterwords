@@ -46,8 +46,8 @@ const others = () => screen.getByRole('region', { name: 'Notes from others' })
 describe('a meeting without a recording', () => {
   it('is made from the sidebar and shows only what such a meeting has', async () => {
     const { user, db } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
-    await user.click(screen.getByRole('menuitem', { name: /^Notes only/ }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Notes without a recording' }))
     const dialog = screen.getByRole('dialog', { name: 'New meeting without a recording' })
     await user.click(within(dialog).getByRole('button', { name: 'Create' }))
     expect(within(dialog).getByText('Give the meeting a title.')).toBeInTheDocument()
@@ -71,7 +71,7 @@ describe('a meeting without a recording', () => {
 describe('compare notes without a meeting', () => {
   it('starts at once on the Compare tab with the form open until two sets are pasted', async () => {
     const { user, db } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
     expect(await screen.findByRole('heading', { name: 'Notes comparison', level: 1 })).toBeInTheDocument()
     const created = db.meetings.find((m) => m.title === 'Notes comparison')
@@ -93,7 +93,7 @@ describe('compare notes without a meeting', () => {
 
   it('closes the form on cancel and gives back the Add notes button', async () => {
     const { user } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
     await screen.findByRole('heading', { name: 'Notes comparison', level: 1 })
     const form = await within(others()).findByRole('form', { name: 'Notes from person 1' })
