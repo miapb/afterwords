@@ -3,6 +3,84 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-26, the language of a meeting with poor sound
+
+Two Norwegian calls came out as Swedish and Icelandic (#353). The language was decided once, from the first 15
+seconds of speech. Now it is heard in stretches from all of the recording, and their halves when they differ. The
+speech model mixes up Norwegian, Swedish, Danish, Icelandic and Faroese, so one of these that is new to the person
+counts only when three votes and three fifths of the sound heard as one of the five agree on it. That holds in the
+same way for each of the five. The finished transcript goes by the whole recording, also when there was live text in
+another language.
+
+200 invented meetings of 90 seconds: read sentences from FLEURS and, for Faroese, from Ravnursson (both CC BY 4.0),
+and for 34 of the 54 Norwegian ones people talking, from NB Samtale (CC0). They sound as over loudspeakers: only
+300 to 3,400 Hz, a room, noise 5 dB below the speech, and moments that drop out. The shipped speech model on a
+processor heard stretches of 15 or 30 seconds, and the app's own rule read its answers. The table is for the finished
+transcript, where the same rule holds with and without live text.
+
+| Right with poor sound | Before: the first 15 seconds | Now, meetings in Norwegian and English before | Now, no meetings before | Now, meetings in the same language before |
+| --- | --- | --- | --- | --- |
+| Norwegian | 46 of 54 | 52 of 54 | 51 of 54 | 52 of 54 |
+| Swedish | 21 of 27 | 26 of 27 | 26 of 27 | 27 of 27 |
+| Danish | 22 of 28 | 25 of 28 | 27 of 28 | 28 of 28 |
+| Icelandic | 20 of 22 | 22 of 22 | 22 of 22 | 22 of 22 |
+| Finnish | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| English | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
+| German | 9 of 14 | 14 of 14 | 14 of 14 | 14 of 14 |
+| Dutch | 7 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| French | 8 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| Faroese | 0 of 10 | 0 of 10 | 0 of 10 | 2 of 10 |
+
+- **With poor sound the model guesses, and it shows.** With good sound a stretch and each half of it get the same
+  language. With poor sound the halves of a Norwegian stretch are heard as Swedish, English or Icelandic.
+- **No Norwegian meeting comes out as Icelandic** in the finished transcript for somebody with Norwegian meetings, not
+  one of the 54. With two votes instead of three, 1 of 29 recordings of only 30 seconds did.
+- **What is new to somebody is a little harder.** For somebody with only Swedish meetings, 49 of 54 Norwegian ones
+  are right. For somebody with only Danish or Icelandic ones, 26 of 27 Swedish ones are. The three Danish meetings that
+  went wrong were heard in stretches of 15 seconds, and had no three votes for Danish.
+- **The rule was checked on meetings it was not made from.** It was chosen on 151 of these, and then tried on the
+  other 49, in Norwegian (19), Swedish, Danish and Icelandic (10 each). Each was tried for people who have meetings only
+  in the other languages. An earlier rule of the same day let Icelandic count only for somebody with Icelandic meetings
+  or with none in the five, asked for two thirds of the sound, and kept the language of the live text more easily.
+  With live text, 32 of 40 tries in Swedish were right with it and 40 of 40 now, in Danish also 32 and 40, in Icelandic
+  0 and 40, and in Norwegian 54 of 57 both times. Two of the ten Swedish meetings have just enough votes, three fifths.
+  The step from two votes to three, for the short recordings, came after these 49 had been looked at.
+- **Faroese is never heard.** The speech model takes it for Icelandic, English or German.
+- **A model made only for languages did not help.** SpeechBrain's (ECAPA-TDNN, VoxLingua107, Apache 2.0, 85 MB) was
+  right for 218 of 220 stretches with good sound. With this poor sound it called most of them Norwegian: right were 0 of
+  30 German stretches, 1 of 30 French and 12 of 30 Swedish ones.
+
+Measuring also found a crash (#357): asked for one token with word times, the engine ended the process on one of
+these stretches.
+
+**Not measured:** real calls, meetings in two languages, and calls with only short, single words. The stretches were
+cut at fixed times, so speech that voice detection misses with such sound (#394) is not in these numbers.
+
+## 2026-12-26, voices after the sound is converted to 16 kHz
+
+The app keeps sound at 16 kHz. Until now it converted 48 kHz without removing the tones above 8 kHz, which then fold
+back into the speech as noise (#349). The earlier measurements of the voice model used recordings that came at 16 kHz,
+so they did not show it. "Now" is with the `LowPass` in `recorder/core.py`.
+
+Real voices: 15 people from VCTK (48 kHz, read sentences, CC BY 4.0), put together by a one-off script as talks of up
+to 75 seconds, two people taking turns, every one with every other.
+
+| | Before | Now |
+| --- | --- | --- |
+| Two people found, of 105 pairs | 99 | 105 |
+| Two found, and over 90 % of the speech with the right one | 96 | 104 |
+| Speech with the right person | 96.9 % | 99.8 % |
+| One person found, of 15 who talk alone | 15 | 15 |
+| Wrong words of 1,814, ten of the people | 25 | 27 |
+
+- A film with two invented voices, as Windows reads it and started at 36 slightly different moments: both people in
+  1 before, in 36 now.
+- In ten made-up calls through loudspeakers, the others' voices in the microphone became 57 dB weaker, before 51 dB.
+- An hour of a 48 kHz stereo device takes about 10 s of one processor core for a track, before 7.5 s. The slowest
+  block of 50 ms took a few milliseconds.
+- Two wrong words more of 1,814 mean nothing: with a slightly weaker filter it was one fewer.
+- Read sentences in a quiet room are easier than a meeting. Nothing here says how much a real call gains.
+
 ## 2026-12-26, summaries that say "I"
 
 The app now asks for the first person about whoever recorded, after the transcript (#328). qwen3:14b wrote every

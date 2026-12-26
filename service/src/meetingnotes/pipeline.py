@@ -9,6 +9,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import soundfile as sf
+
 from meetingnotes import coderepos, decisions, meeting_types, runtime, standups, store, usage
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
@@ -178,18 +180,37 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
     ctx.transcriber.prepare(on_progress)
 
+    # Only a transcriber that can follow a recording can also start inside a track.
+    follows = isinstance(ctx.transcriber, LiveTranscriber)
+    known = store.known_languages(ctx.conn, meeting_id)
     language = meeting.language
     if not language:
-        language = normalize_language(ctx.transcriber.detect_meeting_language(list(existing.values())))
+        language = normalize_language(
+            ctx.transcriber.detect_meeting_language(list(existing.values()), known)
+        )
         store.update_meeting(ctx.conn, meeting_id, language=language)
+    elif follows and all(sf.info(str(path)).subtype == "PCM_16" for path in existing.values()):
+        # Found from the first words, while recording or before the transcription was stopped. A file that
+        # was brought in with another kind of samples was heard as a whole.
+        # Imported here: live imports this module.
+        from meetingnotes.live import heard_language
+
+        # The first words have no say in it: the same rule as without live text.
+        heard = heard_language(ctx.transcriber, existing, known) or language
+        # It may have been stopped meanwhile.
+        on_progress(0.0)
+        if heard != language:
+            log.info("meeting %d is in another language than its first words, written again", meeting_id)
+            # The lines from while recording stay until all of a track is written in its place.
+            store.forget_live_transcript(ctx.conn, meeting_id)
+            store.update_meeting(ctx.conn, meeting_id, language=heard)
+            language = heard
 
     if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
         # Now, so that the label step need not wait for it. By now the speech model is mostly here.
         ctx.diarizer.fetch_ahead()
 
     hotwords = store.get_words(ctx.conn)
-    # Only a transcriber that can follow a recording can also start inside a track.
-    follows = isinstance(ctx.transcriber, LiveTranscriber)
     live = store.live_transcript(ctx.conn, meeting_id) if follows else None
     done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
     count = len(existing)

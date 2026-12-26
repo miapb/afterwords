@@ -64,6 +64,12 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   written a second time as your words.
 - When two people speak right after each other, the line is cut where the voice changes, so each person's
   words have their own name. This goes for meetings transcribed from this version on.
+- Two people in an imported file or a recording are told apart more often. Converting the sound no longer adds
+  a little noise that could make two voices one.
+- A meeting with poor sound is less often written in the wrong language, such as a Norwegian one in Swedish.
+  The app listens for the language again while you record and when the recording ends, and writes the text
+  again when its first guess was wrong. When it is hard to tell, it goes by the languages of your last
+  meetings.
 - The transcript has far fewer lines that nobody said, such as "Thank you." at the end, only dots, or words
   from your word list during loud music.
 - A line after a silence no longer stands some seconds too early in the transcript.
@@ -98,6 +104,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - **Test** for a summary service no longer says "Works" while a field shows a value that was not saved. A
   service you add yourself no longer gets the name of the one you clicked before it, and the model list
   stays open while the address is saved.
+- An API key that the service refuses no longer counts as "Ready". The setup and the settings say that it was
+  refused, until a new key is saved or **Test** works.
 - Another speech model typed under Settings > Transcription > Advanced can be downloaded, and two downloads
   of the same model no longer get in each other's way on Windows.
 - A participant's name that is corrected right after it was typed is kept, also on a slow PC.
@@ -105,7 +113,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - On Linux, the steps for Ollama are now those for Linux.
 - Smaller things: Ctrl+K and / find the search box in a narrow window too. Tags in the search results can be
   read beside a full date. The button on the start page is easier to read in dark mode. Settings say what is
-  still used when a tag's name is refused or instructions are emptied.
+  still used when a tag's name is refused or instructions are emptied. The meeting page writes out every
+  language, such as "Swedish" and not "sv".
 
 ### Security
 

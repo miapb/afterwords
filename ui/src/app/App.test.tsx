@@ -76,6 +76,15 @@ describe('the app against the mock service', () => {
     expect(window.location.hash).toBe('#/meetings/1')
   })
 
+  it('shows the language of a meeting by its name, also one the app is not made for', async () => {
+    const { db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    meeting.language = 'is'
+    expect(await screen.findByText('Icelandic')).toBeInTheDocument()
+    expect(screen.queryByText('is')).toBeNull()
+  })
+
   it('opens on the summary and shows one part at a time, switched with the tabs or the arrow keys', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     const summary = await screen.findByRole('tab', { name: 'Summary' })
