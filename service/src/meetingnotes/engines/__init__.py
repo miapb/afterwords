@@ -30,7 +30,7 @@ class EngineConfigError(EngineError, ValueError):
 
 class KeyRefused(EngineError):
     """The service does not accept the key at all. Not for a service that could not be reached, nor for a
-    key that is good but may not do this one thing."""
+    good key that may not list the models."""
 
 
 class AnswerCutOff(EngineError):

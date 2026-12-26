@@ -1124,7 +1124,7 @@ export interface MockEngines {
 }
 
 const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
-const KEY_REFUSED = 'The key was refused. Save the key again, or press Test if this one should work.'
+const KEY_REFUSED = 'The key was refused. Check it and save a new one, or press Test if this one should work.'
 
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {

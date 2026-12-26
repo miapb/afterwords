@@ -758,6 +758,26 @@ def test_a_key_from_the_environment_is_not_remembered_as_refused(fake_keyring, m
     assert engine_status.engine_status(Settings(), "claude_api").usable and fake_keyring == {}
 
 
+def test_what_is_left_of_a_removed_key_says_nothing_about_another(fake_keyring, monkeypatch):
+    # The key's entry was deleted by hand in the credential store, and the one beside it was left.
+    settings = Settings(openai_base_url=LOCAL, openai_model="m")
+    for name in ("claude_api", "openai"):
+        fake_keyring[("MeetingNotes", f"{engine_keys.secret_name(name, settings)}:refused")] = "yes"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
+    assert engine_status.claude_api_status(settings).usable
+    assert engine_status.openai_status(settings).usable
+
+
+def test_a_refused_key_of_a_server_on_this_pc_is_not_ready(fake_keyring, monkeypatch, service_answers):
+    settings = Settings(openai_base_url=LOCAL, openai_model="m")
+    monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
+    engine_keys.save_key("openai", settings, KEY)
+    service_answers(REFUSED)
+    engine_status.run_test(settings, "openai")
+    assert not engine_status.openai_status(settings).usable
+
+
 def test_a_key_that_may_not_list_the_models_is_not_refused():
     message = "You have insufficient permissions for this operation. Missing scopes: api.model.read."
     engine = openai(lambda r: httpx.Response(401, json={"error": {"message": message}}))

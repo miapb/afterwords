@@ -51,7 +51,7 @@ CONTEXT_TOKENS = {
     "openai": lambda s: s.openai_context_tokens,
 }
 KEY_CHECKED_LATER = "Test checks the key and your credit."
-KEY_REFUSED = "The key was refused. Save the key again, or press Test if this one should work."
+KEY_REFUSED = "The key was refused. Check it and save a new one, or press Test if this one should work."
 
 
 @dataclass(frozen=True)
@@ -294,7 +294,7 @@ def claude_api_status(settings: Settings) -> EngineStatus:
             reason = "ANTHROPIC_API_KEY is set but does not look like an API key."
             return _status(settings, "claude_api", reason, **extra)
         return _status(settings, "claude_api", "No Claude API key is set.", **extra)
-    if engine_keys.was_refused("claude_api", settings):
+    if not from_env and engine_keys.was_refused("claude_api", settings):
         return _status(settings, "claude_api", KEY_REFUSED, **extra)
     return _status(settings, "claude_api", None, KEY_CHECKED_LATER, offer=model_offer(settings), **extra)
 
@@ -314,7 +314,7 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
         if probe and not local_server_reachable(endpoint.url):
             reason = f"No server answers at {endpoint.url}. Start it and try again."
             return _status(settings, "openai", reason, **extra)
-        refused = KEY_REFUSED if engine_keys.was_refused("openai", settings) else None
+        refused = KEY_REFUSED if key_set and engine_keys.was_refused("openai", settings) else None
         return _status(settings, "openai", refused or no_model, **extra)
     # The key first: the models are listed with it.
     if problem:

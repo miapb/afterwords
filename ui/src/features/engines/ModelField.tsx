@@ -1,6 +1,7 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { errorText } from '../../api/errors'
-import { useEngineModels } from '../../api/queries'
+import { keys, useEngineModels } from '../../api/queries'
 import type { EngineModel, EngineStatus } from '../../api/types'
 import combobox from '../../components/NameCombobox.module.css'
 import { Icon } from '../../components/Icon'
@@ -32,6 +33,12 @@ export function ModelField({ status, onSave }: Props) {
   const query = useEngineModels(status, possible && asked)
   const models = query.data?.models ?? []
   const failed = query.data?.reason ?? (query.error ? errorText(query.error) : null)
+  const queryClient = useQueryClient()
+  const reason = query.data?.reason
+  // The service may have refused the key just now, and the engine is not ready then.
+  useEffect(() => {
+    if (reason) void queryClient.invalidateQueries({ queryKey: keys.engines })
+  }, [reason, queryClient])
   const [draft, setDraft] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
   // It is about what was typed, and a saved value never has one.

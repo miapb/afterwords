@@ -71,7 +71,11 @@ const DEFAULT_CONTEXT_TOKENS = 32_768
 const MIN_CONTEXT_TOKENS = 4096
 
 /** The fields, key and test of one engine; the same in Settings and in the first-run setup. */
-export function EngineSetup({ status }: { status: EngineStatus }) {
+export function EngineSetup({ status, onChecking }: {
+  status: EngineStatus
+  /** A new key is being checked, or that is over: until then the engine only looks ready. */
+  onChecking?: (checking: boolean) => void
+}) {
   // One polite live line per engine. A field error already shows under its field, so it is only read out.
   const [message, setMessage] = useState<{ text: string; failed: boolean; quiet?: boolean } | null>(null)
   const announce = (text: string, failed = false, quiet = false) => setMessage({ text, failed, quiet })
@@ -185,8 +189,13 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
           void queryClient.invalidateQueries({ queryKey: keys.engines })
           return true
         }
+        onChecking?.(true)
         storeEngine(queryClient, saved)
-        await checkKey(saved)
+        try {
+          await checkKey(saved)
+        } finally {
+          onChecking?.(false)
+        }
         return true
       },
       () => false,
@@ -201,9 +210,9 @@ export function EngineSetup({ status }: { status: EngineStatus }) {
     try {
       const list = await queryClient.query({ ...engineModels(saved), staleTime: 0 })
       if (list.reason) {
-        // The service may have refused the key, and the engine is not ready then.
-        void queryClient.invalidateQueries({ queryKey: keys.engines })
         announce(`Key saved, but the check failed: ${list.reason}`, true)
+        // The service may have refused the key, and the engine is not ready then.
+        await queryClient.invalidateQueries({ queryKey: keys.engines })
         return
       }
       const now = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === saved.name)
