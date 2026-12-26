@@ -1,0 +1,27 @@
+name: Temporary look at the sound of a film
+on:
+  push:
+    branches: [test/film-sound]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen --extra audio
+      - run: |
+          export MEETINGNOTES_DATA_DIR="$RUNNER_TEMP/data"
+          uv run --frozen python ../packaging/trial/ref/imp.py "$(cygpath -w "$(realpath ../packaging/trial/teams.mp4)")" "$(cygpath -w "$(realpath ../packaging/trial/phone.m4a)")"
+          uv run --frozen python ../packaging/trial/ref/compare.py "$MEETINGNOTES_DATA_DIR"
