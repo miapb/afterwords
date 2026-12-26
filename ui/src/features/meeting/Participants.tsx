@@ -128,6 +128,7 @@ function AddPerson({ meetingId }: { meetingId: number }) {
         aria-label="Add a participant"
         placeholder="Add a participant"
         value={name}
+        data-unsaved={name.trim() ? '' : undefined}
         maxLength={100}
         // Not disabled, which would drop the focus before the next name.
         readOnly={add.isPending}

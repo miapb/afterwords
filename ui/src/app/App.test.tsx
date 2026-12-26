@@ -363,6 +363,24 @@ describe('the app against the mock service', () => {
     expect(screen.queryByRole('dialog', { name: 'Participants' })).not.toBeInTheDocument()
   })
 
+  it('keeps a box open while it holds a name that is not saved yet', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const tags = await screen.findByRole('button', { name: /^Tags: / })
+    await user.click(screen.getByRole('button', { name: /^Participants: / }))
+    const box = screen.getByRole('dialog', { name: 'Participants' })
+    const add = within(box).getByRole('textbox', { name: 'Add a participant' })
+    await user.type(add, 'Zara')
+    await user.tab()
+    tags.focus()
+    await screen.findByRole('button', { name: /^Tags: / })
+    expect(add).toHaveValue('Zara')
+    expect(box).toBeInTheDocument()
+    await user.type(add, '{Enter}')
+    await waitFor(() => expect(add).toHaveValue(''))
+    tags.focus()
+    await waitFor(() => expect(box).not.toBeInTheDocument())
+  })
+
   it('goes on to the next tag when one is taken away with the keyboard', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     const pills = await screen.findByRole('list', { name: 'Tags' })
