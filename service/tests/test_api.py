@@ -1,8 +1,12 @@
+import functools
+import http.client
 import io
 import json
 import logging
+import os
 import shutil
 import socket
+import struct
 import threading
 import time
 from types import SimpleNamespace
@@ -567,13 +571,37 @@ def test_the_live_state_uses_the_shared_connection_on_the_loop_only(deps, monkey
     assert threads["active_jobs"] == threads["create_notes_meeting"]
 
 
-def test_who_asks_before_the_service_has_started_waits_and_is_not_refused():
-    # The desktop app is told the port before the service has started, and its window asks at once.
-    sock = api.bind_loopback("127.0.0.1", 0)
-    try:
-        socket.create_connection(sock.getsockname(), timeout=5).close()
-    finally:
-        sock.close()
+@pytest.mark.parametrize("cut_off", [False, True], ids=["closed", "cut off"])
+def test_who_asks_while_the_service_starts_is_answered_also_after_others_gave_up(deps, monkeypatch, cut_off):
+    monkeypatch.setenv(api.TOKEN_ENV, TOKEN)
+    monkeypatch.setattr(api, "create_app", functools.partial(api.create_app, run_jobs=False))
+    answers = []
+
+    def run(server, sock):
+        # The desktop app was just told the port, and its window asks at once.
+        port = sock.getsockname()[1]
+        for _ in range(5):
+            gave_up = socket.create_connection(("127.0.0.1", port), timeout=5)
+            gave_up.sendall(b"GET /events/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            if cut_off:
+                linger = struct.pack("hh" if os.name == "nt" else "ii", 1, 0)
+                gave_up.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+            gave_up.close()
+        waits = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        waits.request("GET", "/health", headers={"Authorization": f"Bearer {TOKEN}"})
+        service = threading.Thread(target=api._run_uvicorn, args=(server, sock))
+        service.start()
+        try:
+            answers.append(waits.getresponse().status)
+            later = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            later.request("GET", "/health", headers={"Authorization": f"Bearer {TOKEN}"})
+            answers.append(later.getresponse().status)
+        finally:
+            server.should_exit = True
+            service.join(20)
+
+    api.serve(deps, out=io.StringIO(), run=run)
+    assert answers == [200, 200]
 
 
 def test_a_restarted_service_gets_its_port_back_but_never_one_in_use():
