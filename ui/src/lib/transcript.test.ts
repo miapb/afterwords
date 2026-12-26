@@ -27,10 +27,36 @@ describe('paragraphs', () => {
     ])
   })
 
-  it('starts a new paragraph when one would get too long', () => {
-    const long = 'x'.repeat(250)
+  it('starts a new piece at the end of a sentence once one has gone on for 10 seconds', () => {
+    const result = paragraphs([
+      line(1, 0, 4000, 'Me', 'The oven comes on Thursday.'),
+      line(2, 4000, 9900, 'Me', 'Then we need the flour,'),
+      line(3, 10_000, 14_000, 'Me', 'enough for a week.'),
+      line(4, 14_100, 18_000, 'Me', 'I will order it (today.)'),
+      line(5, 18_000, 23_900, 'Me', 'The shelves can wait.'),
+      line(6, 24_100, 27_000, 'Me', 'Nobody needs them yet.'),
+    ])
+    expect(result.map((p) => [p.start_ms, p.lines.map((l) => l.id)])).toEqual([
+      [0, [1, 2, 3]],
+      [14_100, [4, 5]],
+      [24_100, [6]],
+    ])
+  })
+
+  it('starts a new piece when one gets too long, also inside a sentence', () => {
+    const long = 'x'.repeat(140)
     const result = paragraphs([line(1, 0, 1000, 'Me', long), line(2, 1000, 2000, 'Me', long), line(3, 2000, 3000, 'Me', long)])
     expect(result.map((p) => p.lines.length)).toEqual([2, 1])
+  })
+
+  it('leaves the pieces that are there as they are when more is said', () => {
+    const lines = Array.from({ length: 40 }, (_, i) => line(i + 1, i * 3000, i * 3000 + 2900, 'Me', i % 3 ? 'and so on' : 'Said.'))
+    const starts = (some: readonly Line[]) => paragraphs(some).map((p) => p.start_ms)
+    const all = starts(lines)
+    for (let said = 1; said < lines.length; said++) {
+      const soFar = starts(lines.slice(0, said))
+      expect(soFar).toEqual(all.slice(0, soFar.length))
+    }
   })
 
   it('treats lines without a speaker as one speaker and joins overlapping lines', () => {
