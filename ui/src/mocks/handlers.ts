@@ -1647,8 +1647,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.post(url('/meetings/import'), async ({ request }) => {
       const body = (await request.json()) as ImportAudio
       const name = body.path.split(/[\\/]/).at(-1) ?? ''
-      if (!/\.(wav|mp3|flac|ogg)$/i.test(name)) {
-        return problem(409, 'Only WAV, MP3, FLAC, OGG files can be imported. Convert the file to MP3 or WAV first.')
+      if (!/\.(wav|mp3|flac|ogg|m4a|mp4)$/i.test(name)) {
+        return problem(409, 'Only WAV, MP3, FLAC, OGG, M4A, MP4 files can be imported. Convert the file to MP3 or WAV first.')
       }
       const id = db.nextId++
       db.meetings.push({

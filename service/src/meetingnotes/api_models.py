@@ -541,7 +541,7 @@ class NewMeeting(Request):
 
 class ImportAudio(Request):
     path: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)] = Field(
-        description="Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed"
+        description="Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed"
     )
     title: Title | None = Field(default=None, description="null uses the file's name")
     started_at: AwareDatetime | None = Field(
