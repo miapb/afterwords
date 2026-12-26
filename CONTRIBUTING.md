@@ -75,11 +75,13 @@ Both build on this file.
 - Branch from `dev` and open the pull request against `dev`. `main` holds released versions.
 - Name the branch `<type>/<short-name>`: the type is the Conventional Commits type of the change,
   and the short name is a few lowercase words joined by hyphens, for example `fix/flaky-decisions-test`
-  or `feat/meeting-tags`. Add the issue number when there is one: `fix/16-auto-update`.
+  or `feat/meeting-tags`. Add the issue number when there is one: `fix/16-auto-update`. Leave it out when
+  several issues share the branch.
   Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`.
   Branches made by tools keep their own names (`dependabot/...`, `claude/...`).
 - The branch is deleted when its pull request is merged, so start each change from a fresh `dev`.
-- Keep one change per pull request, and say what it changes for the person using the app.
+- Keep one change per pull request, and say what it changes for the person using the app. A few tiny fixes,
+  tests or texts in the same part may share one: give each its own commit, and each issue its own "Closes #" line.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example
   `fix(export): keep line breaks in notes`.
 - New dependencies need a reason in the pull request, and a licence that the installer may ship

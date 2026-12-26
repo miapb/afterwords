@@ -36,8 +36,9 @@ names still needs a yes. When you doubt whether a fix is clear, ask.
 - **Feature:** a parent issue, labelled `feature`. It is something people would see as one thing, too big for
   one pull request. It says why, what is in it and what is not, without a "Done when" list. Don't build from it:
   take one of its issues, or split it first. Close it with its last issue.
-- **Issue:** one job and one pull request, with a "Done when" list. Make it a sub-issue of its feature, or let
-  it stand alone. Sub-issues have no sub-issues.
+- **Issue:** one job, with a "Done when" list. It gets a pull request of its own, or shares one with other small
+  jobs (see "Small jobs together"). Make it a sub-issue of its feature, or let it stand alone. Sub-issues have no
+  sub-issues.
 - **Task:** a checkbox in a "Done when" list, never an issue of its own.
 
 Kinds: `bug`, `enhancement`, `upkeep` (people using the app don't notice it) and `research`. Research ends with
@@ -51,7 +52,32 @@ split it after the yes. A milestone is a version and holds only agreed work.
 To link a sub-issue, use the `id` that `gh api repos/miapb/afterwords/issues/<number> --jq .id` gives, not the
 number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub_issue_id=<id>`.
 
+Mia follows the work on a private GitHub Project, "AfterWords", that is filled from the issues and pull requests. So
+keep these right, and Mia sees the right thing: the milestone, the labels `idea`, `needs decision` and `feature`, and
+the `Closes #<issue>` line, which shows that a job is being worked on. Keep nothing on the board only.
+
+## Small jobs together
+
+Every pull request costs Mia attention and a turn for `dev`, so small jobs in the same area share one. An area is
+`ui/`, `service/`, `packaging/`, `e2e/`, the workflows, or the texts.
+
+- **Together,** when none of them needs Mia's yes: tests, guides and other documents, upkeep and tiny clear fixes.
+- **On its own:** a bigger change, anything that needs Mia's yes, a database migration, and anything that could lose
+  or change what people have saved. The same goes when you doubt it.
+- Give each job its own commit, so that it can be undone alone, and each issue its own `Closes #<issue>` line in
+  the description. Add that line before you start the job: it shows that the job is taken. Name the branch
+  `<type>/<few-words>`. Describe a chore without an issue in one line in the description.
+- Stop at about five jobs, or sooner when the changes no longer read easily in one go.
+- When one job holds up the rest, take it out, with its `Closes #` line, and give it its own pull request.
+- One session has the pull request. Before you start a small job, look for an open draft in the same area. If it is
+  someone else's, ask the coordinator who takes the job; without one, ask Mia.
+- The review comes after the last job. Once it has started, add no more jobs.
+
+People from outside may go on sending one pull request for each change.
+
 ## One job, from start to finish
+
+For small jobs that share a pull request, do steps 1, 4 and 5 for each job, and the others once.
 
 1. **Issue.** Each job has one, with a "Done when" list that can be checked, in the app where people notice the
    change; add the list when it is missing. Search first. If the issue is unclear, ask before you build. A pure chore needs no issue.
@@ -61,7 +87,7 @@ number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub
    Mia.
 2. **Branch** from a fresh `dev`, named `<type>/<issue>-<few-words>`.
 3. **Draft pull request** against `dev` with the first commit, with `Closes #<issue>`. It shows that the job is
-   taken. Keep one job per pull request, and split a big one.
+   taken. Split a big job, and put small ones together as described above.
 4. **Build** what the issue says and nothing else. A fault you find on the way gets its own issue. Write a test
    that fails without the change.
 5. **Check** with the commands in `CONTRIBUTING.md` for the parts you changed, and add a file in
