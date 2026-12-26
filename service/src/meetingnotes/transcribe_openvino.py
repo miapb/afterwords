@@ -4,9 +4,10 @@ import logging
 import os
 import re
 import threading
+import time
 import zlib
-from collections.abc import Callable, Iterator
-from itertools import groupby, zip_longest
+from collections.abc import Callable, Iterator, Sequence
+from itertools import groupby, pairwise, zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
 from unicodedata import normalize
@@ -14,7 +15,7 @@ from unicodedata import normalize
 import numpy as np
 
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
-from meetingnotes.core.language import normalize_language
+from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.core.speech_timestamps import SpeechOptions, speech_timestamps
@@ -41,9 +42,14 @@ FALLBACK_DEVICE = "CPU"
 # How much of a recording is looked through for speech before the model's first download.
 EARLY_SPEECH_S = 120.0
 # Language is detected from up to this many windows of speech per track. Each costs a full pass of the
-# model (about 17 s on a processor with 4 cores), so it ends once two of them agree.
+# model (about 17 s on a processor with 4 cores), so it ends once two of them agree on a language that is
+# no surprise, or three on another. When there are few, their halves are heard too: with poor sound they
+# differ from the whole.
 DETECT_WINDOWS = 3
-AGREEING_VOTES = 2
+DETECT_AT_MOST = 6
+NO_DOUBT_VOTES = 3
+# Shorter pieces say little about the language.
+SHORTEST_HALF_S = 3.0
 # Two short greetings are not enough to agree on.
 AGREEING_SPEECH_S = 15.0
 # Pauses shorter than this stay inside a region, so a region ends only at a real pause.
@@ -167,8 +173,8 @@ class OpenVinoTranscriber:
         with self._lock:
             self._download_progress = on_progress
 
-    def detect_meeting_language(self, paths: list[Path]) -> str:
-        """The language with the most detected speech across the tracks."""
+    def detect_meeting_language(self, paths: list[Path], known: Sequence[str] = ()) -> str:
+        """The language heard across the tracks, in stretches from all of the recording."""
         self._start_call()
         self._found.clear()
         heard: list[list[tuple[np.ndarray, float]]] = []
@@ -178,8 +184,7 @@ class OpenVinoTranscriber:
                 continue
             windows = self._found[file_key(path)] = self._windows(audio)
             heard.append(detection_samples(audio, windows))
-        votes = self._votes(in_turn(heard))
-        language = max(votes, key=lambda k: votes[k]) if votes else self._settings.default_language
+        language = settle(self._hear(in_turn(heard), known), known) or self._settings.default_language
         log.info("meeting language %s from %d tracks", language, len(paths))
         return language
 
@@ -207,8 +212,7 @@ class OpenVinoTranscriber:
         elif windows is None:
             windows = self._windows(audio)
         if language is None:
-            votes = self._votes(detection_samples(audio, windows))
-            language = max(votes, key=lambda k: votes[k]) if votes else fallback
+            language = settle(self._hear(detection_samples(audio, windows))) or fallback
         language = normalize_language(language)
         if not windows:
             return empty_transcript(track, language, on_progress)
@@ -227,7 +231,14 @@ class OpenVinoTranscriber:
         )
         return TrackTranscript(track=track, language=language, segments=segments)
 
-    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
+    def live_language(
+        self,
+        tracks: list[tuple[np.ndarray, float]],
+        speech_s: float,
+        known: Sequence[str] = (),
+        current: str | None = None,
+        slow_pass_s: float | None = None,
+    ) -> str | None:
         heard = [
             detection_samples(audio, self._raised_windows(audio, gain))
             for audio, gain in tracks
@@ -236,8 +247,10 @@ class OpenVinoTranscriber:
         samples = in_turn(heard)
         if not samples or sum(seconds for _, seconds in samples) < speech_s:
             return None
-        votes = self._votes(samples)
-        return max(votes, key=lambda k: votes[k]) if votes else None
+        # A first guess that the person has not used before is no more to be expected than any other.
+        expected = [current] if current and (not known or current in known) else known
+        votes = self._hear(samples, expected, slow_pass_s)
+        return settle(votes, known, current) if votes else None
 
     def transcribe_next(
         self,
@@ -311,19 +324,51 @@ class OpenVinoTranscriber:
         log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
         return windows
 
-    def _votes(self, samples: list[tuple[np.ndarray, float]]) -> dict[str, float]:
-        votes: dict[str, float] = {}
-        counted = 0
-        for audio, seconds in samples:
-            # The language token comes before any text, so one new token is enough.
-            answer = self._generate(audio, {"task": "transcribe", "max_new_tokens": 1})
-            language = language_code(answer.language)
-            if language:
-                counted += 1
-                votes[language] = votes.get(language, 0.0) + seconds
-            if len(votes) == 1 and counted >= AGREEING_VOTES and sum(votes.values()) >= AGREEING_SPEECH_S:
+    def _hear(
+        self,
+        samples: list[tuple[np.ndarray, float]],
+        expected: Sequence[str] = (),
+        slow_pass_s: float | None = None,
+    ) -> list[Vote]:
+        """The language of each stretch, until there is no doubt or none are left. When a pass takes longer
+        than slow_pass_s, only as many as it takes for two to agree. For settle that is too few for a
+        neighbour of the person's own language, so that waits for the finished transcript."""
+        votes: list[Vote] = []
+        slow = False
+        samples = samples[:DETECT_AT_MOST]
+        for sample in samples:
+            began = time.perf_counter()
+            votes += self._vote(*sample)
+            slow = slow_pass_s is not None and time.perf_counter() - began > slow_pass_s
+            languages = {language for language, _ in votes}
+            no_surprise = slow or not expected or languages <= set(expected)
+            if (
+                len(languages) == 1
+                and len(votes) >= (AGREEING_VOTES if no_surprise else NO_DOUBT_VOTES)
+                and sum(seconds for _, seconds in votes) >= AGREEING_SPEECH_S
+            ):
+                return votes
+        for audio, seconds in sorted(samples, key=lambda s: -s[1]):
+            likeliest = settle(votes)
+            if (
+                slow
+                or len(votes) >= DETECT_AT_MOST
+                or likeliest is None
+                or likeliest in expected
+                or agree(votes, likeliest, least=NO_DOUBT_VOTES)
+            ):
                 break
+            if seconds >= 2 * SHORTEST_HALF_S:
+                for half in np.array_split(audio, 2):
+                    votes += self._vote(half, seconds / 2)
         return votes
+
+    def _vote(self, audio: np.ndarray, seconds: float) -> list[Vote]:
+        # The language token comes before any text, so one new token is enough. With word times the engine
+        # can crash on it, which ends the whole process, so they are off here.
+        answer = self._generate(audio, {"task": "transcribe", "max_new_tokens": 1, "word_timestamps": False})
+        language = language_code(answer.language)
+        return [(language, seconds)] if language else []
 
     def _run(
         self,
@@ -631,10 +676,14 @@ def file_key(path: Path) -> FileKey:
 
 
 def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np.ndarray, float]]:
-    """The audio of the first windows and how long each window is, to detect the language from."""
+    """The audio of some windows and how long each window is, to detect the language from: the longest one
+    of each part of the track, as what is said at its start may be only a greeting."""
     # Longer audio with one new token never finishes: the pipeline cannot move past its first 30 s.
     most = round(MAX_WINDOW_S * SAMPLE_RATE)
-    return [(window_audio(audio, w)[:most], w[1] - w[0]) for w in windows[:DETECT_WINDOWS]]
+    parts = min(DETECT_WINDOWS, len(windows))
+    ends = [round(i * len(windows) / parts) for i in range(parts + 1)] if parts else []
+    chosen = [max(windows[a:b], key=lambda w: w[1] - w[0]) for a, b in pairwise(ends)]
+    return [(window_audio(audio, w)[:most], min(w[1] - w[0], MAX_WINDOW_S)) for w in chosen]
 
 
 def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarray, float]]:

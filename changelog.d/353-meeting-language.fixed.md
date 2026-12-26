@@ -1,0 +1,1 @@
+A meeting with poor sound is less often written in the wrong language, such as a Norwegian one in Swedish or Icelandic. The app listens for the language again while you record and once more when the recording ends, and writes the text again when its first guess was wrong. When it is hard to tell, it goes by the languages of your last meetings.

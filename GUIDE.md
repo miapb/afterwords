@@ -82,7 +82,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
 3. Read along in the transcript panel if you want. The words show up a few seconds after they are said,
-   written on your PC. The newest ones are grey, as they can still change. On a PC without fast graphics
+   written on your PC. The newest ones are grey, as they can still change. When the app finds that it took
+   the language for another one, it writes all of the text again. On a PC without fast graphics
    the text comes about half a minute behind instead, and a PC that cannot keep up stops trying and writes
    the rest after the meeting. To save power, or if your calls stutter, turn off **Transcribe while
    recording** in Settings > Transcription. Until the speech model is on your PC there is no live text, so

@@ -73,10 +73,13 @@ change. Live text and the voice labels hear the microphone the same way (`load_t
 hour of a call on loudspeakers, and while recording about a quarter of one core. `quality/echo.py` measures
 how well it works.
 
-The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
-ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
-full pass of the model, 3 to 17 seconds on GitHub's 4-core machines. Until the first progress the live job
-has `activity: "preparing_transcription"` and `progress_known` is false.
+The language is heard from up to three stretches of speech per track, from all of it and the tracks in turn.
+It ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs, or three for a
+language the person's last 20 meetings are not in: each costs a full pass of the model, 3 to 17 seconds on
+GitHub's 4-core machines. Without that, and with few stretches, their halves are heard too: with good sound
+they agree with the whole, with poor sound the model guesses. `settle` in `core/language.py` weighs the
+answers, and the languages of the last meetings go first when they differ. Until the first progress the live
+job has `activity: "preparing_transcription"` and `progress_known` is false.
 
 `POST /meetings/{id}/stop-transcription` stops the transcribe step of a meeting's first processing, or
 takes it out of the queue: the job fails at once with `stopped: true`, and the worker leaves it at its next
@@ -94,6 +97,12 @@ while recording. When a track is 3 minutes behind and gets no closer for 2 minut
 times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
 says which of these it is.
 
+The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
+recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
+lines go and are written again from the start. Only a PC that is fast enough for the newest words does that. The
+transcribe step hears the language of the whole recording once more, on every PC; when it is another one, it
+starts from the beginning, and the lines from while recording stay until a whole track is there instead.
+
 What was said after the last finished line is written again every 2 seconds while somebody speaks, with the
 same model: the newest words. They go into `live_newest`, never into `segments`, so the transcript, search,
 summaries and exports do not have them, and a trigger deletes them when the recording ends. The state
@@ -109,6 +118,7 @@ Measured without the newest words on the processor of GitHub's 4-core Windows ma
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
 most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
 11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
+Since then the language is heard once more after the stop, which adds two passes of the model or more.
 
 The interface offers two models by name (`ui/src/lib/speechModels.ts`). Measured on the processor of
 GitHub's Windows machines with 4 minutes each of AMI (English meeting) and FLEURS (Norwegian, read), single

@@ -50,8 +50,9 @@ class FakeTranscriber:
     def prepare(self, on_progress=None):
         pass
 
-    def detect_meeting_language(self, paths):
+    def detect_meeting_language(self, paths, known=()):
         self.detect_calls.append([p.name for p in paths])
+        self.known = list(known)
         return self.language
 
     def transcribe(self, audio_path, track, *, language=None, hotwords=None, on_progress=None):
