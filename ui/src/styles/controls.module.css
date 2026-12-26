@@ -144,6 +144,11 @@
     color: FieldText;
   }
 
+  .select option {
+    background: Field;
+    color: FieldText;
+  }
+
   .select:focus-visible {
     outline-color: Highlight;
   }
