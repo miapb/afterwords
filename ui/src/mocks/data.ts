@@ -99,6 +99,8 @@ export interface MockMeeting {
   other_voices?: number | null
   room_voices?: number | null
   has_audio: boolean
+  audio_delete_after?: string | null
+  audio_deleted_at?: string | null
   tagIds: number[]
   series_id?: number | null
   type_id?: number | null
@@ -1509,6 +1511,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       labels_state: labelled ? 'done' : null,
       labels_reason: null,
       has_audio: m.has_audio ?? false,
+      audio_delete_after: m.has_audio && m.status === 'done' ? iso(new Date(start.getTime() + (m.duration_ms ?? 0) + 24 * HOUR)) : null,
       recorded: m.recorded ?? true,
       note: m.note ?? '',
       otherNotes: (others ?? []).map(([author, body]) => ({

@@ -173,7 +173,8 @@ class Job(BaseModel):
     step_index: int | None = Field(description="0-based position of step in the pipeline; null if unknown")
     step_count: int
     kind: JobKind = Field(
-        description="redo: a summary redo of a processed meeting; label: speaker labels added to one;"
+        description="redo: a summary redo of a processed meeting, or the whole of it transcribed again when"
+        " language is set; label: speaker labels added to one;"
         " compare: compare and combine the meeting's notes (one step, compare); ask: answer one question"
         " about the meeting (one step, ask; it does not change the meeting's status); code_insights: write"
         " code insights from its code matches (one step, code_insights; like ask). Only process jobs"
@@ -208,6 +209,11 @@ class Job(BaseModel):
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
         " scheme://host:port. Null when not known",
+    )
+    language: str | None = Field(
+        default=None,
+        description="The language the person chose for a redo job that transcribes the meeting again"
+        " (transcribeAgain). Null for other jobs. Always sent",
     )
     can_stop: bool = Field(
         default=False, description="Whether stopTranscription can stop this job now. Always sent"
@@ -843,6 +849,16 @@ class AddSpeakerLabels(Request):
         description="How many people shared the person's microphone, besides them; null lets the labelling"
         " find out",
     )
+
+
+class TranscriptLanguage(BaseModel):
+    code: str
+    name: str = Field(description="In English")
+    usual: bool = Field(description="Several of the person's other meetings are in it")
+
+
+class TranscribeAgain(Request):
+    language: str = Field(description="A code from listTranscriptLanguages", max_length=20)
 
 
 class SpeakerAdd(Request):

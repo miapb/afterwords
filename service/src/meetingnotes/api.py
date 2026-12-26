@@ -59,6 +59,7 @@ from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
+from meetingnotes.core.language import transcribed_languages
 from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
@@ -1145,8 +1146,9 @@ def create_app(
     )
     async def stop_transcription(meeting_id: m.DbId) -> m.Job:
         """Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
-        retryMeeting starts the transcription again from its beginning. 409 when it is not being
-        transcribed (see can_stop on its job)."""
+        retryMeeting starts the transcription again from its beginning. A meeting that was being
+        transcribed again (transcribeAgain) keeps the transcript it had, and that job is gone. 409 when it
+        is not being transcribed (see can_stop on its job)."""
         meeting_or_404(meeting_id)
         try:
             job = jobqueue.stop_transcription(conn(), meeting_id)
@@ -1964,6 +1966,40 @@ def create_app(
     async def list_speakers(meeting_id: m.DbId) -> list[m.Speaker]:
         meeting_or_404(meeting_id)
         return _speakers(conn(), meeting_id)
+
+    @app.get(
+        "/meetings/{meeting_id}/transcript-languages",
+        operation_id="listTranscriptLanguages",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def transcript_languages(meeting_id: m.DbId) -> list[m.TranscriptLanguage]:
+        """The languages a meeting can be transcribed in, by name."""
+        meeting_or_404(meeting_id)
+        usual = store.known_languages(conn(), meeting_id)
+        return [
+            m.TranscriptLanguage(code=code, name=name, usual=code in usual)
+            for code, name in sorted(transcribed_languages().items(), key=lambda item: item[1])
+        ]
+
+    @app.post(
+        "/meetings/{meeting_id}/transcribe-again",
+        operation_id="transcribeAgain",
+        tags=["transcript"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def transcribe_again(meeting_id: m.DbId, body: m.TranscribeAgain) -> m.Job:
+        """Queue a new transcription of a processed meeting in the language the person chose, with new
+        speaker labels and a new summary. The transcript there now stays until the new one is whole, and
+        earlier summaries stay as versions. 409 once the audio is deleted."""
+        meeting_or_404(meeting_id)
+        try:
+            job = jobqueue.transcribe_again(conn(), meeting_id, body.language, settings=deps.settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d queued to be transcribed again as job %d", meeting_id, job.id)
+        return _job(job)
 
     @app.post(
         "/meetings/{meeting_id}/speaker-labels",

@@ -283,8 +283,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     series_id: m.series_id ?? null,
     type_id: typeOf(m),
     summary_type_id: summaryTypeOf(m),
-    audio_delete_after: null,
-    audio_deleted_at: null,
+    audio_delete_after: m.audio_delete_after ?? null,
+    audio_deleted_at: m.audio_deleted_at ?? null,
     tags: db.tags
       .filter((t) => m.tagIds.includes(t.id))
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -531,7 +531,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     job.step === 'label' && !db.speakerModelsPresent
 
   const canStop = (job: Job) =>
-    job.kind === 'process' && job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
+    job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
 
   /** Moves running mock jobs along: process jobs loop through their steps, redo jobs finish. */
   const advanceJobs = () => {
@@ -570,6 +570,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (elapsed >= REDO_MS) {
           if (job.kind === 'label') finishLabels(job)
           else finishRedo(job)
+          if (job.language) finishLanguage(job, job.language)
         }
         continue
       }
@@ -596,6 +597,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       job.progress = preparing ? 0 : (elapsed % STEP_MS) / STEP_MS
       job.can_stop = canStop(job)
     }
+  }
+
+  /** The lines stay as they are: the mock has no other language for them. */
+  const finishLanguage = (job: Job, language: string) => {
+    const meeting = find(job.meeting_id)
+    if (meeting) Object.assign(meeting, { language, status: 'done' })
   }
 
   const finishRedo = (job: Job) => {
@@ -1388,6 +1395,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       applies_choices: false,
       can_stop: false,
       stopped: false,
+      language: null,
       ...partial,
     }
     job.can_stop = canStop(job)
@@ -2056,7 +2064,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const job = ownJob(m.id)
       if (!job || !canStop(job)) return problem(409, `meeting ${m.id} is not being transcribed`)
       Object.assign(job, { state: 'failed', stopped: true, can_stop: false, error: 'Stopped by you. The recording is kept.' })
-      m.status = 'failed'
+      // As the service: a meeting that was being transcribed again is as before, and that job is gone.
+      if (job.language) db.jobs.splice(db.jobs.indexOf(job), 1)
+      m.status = job.language ? 'done' : 'failed'
       bump()
       return json(job)
     }),
@@ -2078,6 +2088,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         step_index: last.step_index,
         step_count: last.step_count,
         engine: last.engine,
+        language: last.language,
         // A retry is the person's own choice, so it goes where the engine points now.
         destination: destinationKey(db.settings, db.engines, last.engine ?? m.engine),
       })
@@ -2327,6 +2338,31 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       m.speakers = m.speakers.filter((s) => s !== speaker)
       if (lines.length > 0 && !m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false, on_mic: false })
       return json(m.speakers)
+    }),
+
+    http.get(url('/meetings/:id/transcript-languages'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const inUse = db.meetings.filter((other) => other !== m && other.status === 'done').map((other) => other.language)
+      const languages = [
+        ['da', 'Danish'], ['nl', 'Dutch'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['is', 'Icelandic'],
+        ['no', 'Norwegian'], ['es', 'Spanish'], ['sv', 'Swedish'],
+      ] as const
+      return json(languages.map(([code, name]) => ({ code, name, usual: inUse.filter((l) => l === code).length > 1 })))
+    }),
+
+    http.post(url('/meetings/:id/transcribe-again'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const { language } = (await request.json()) as { language: string }
+      const last = latestJob(m.id)
+      if (m.status !== 'done' || last?.state === 'running' || last?.state === 'queued')
+        return problem(409, `meeting ${m.id} can be transcribed again once processing is done`)
+      if (!m.has_audio) return problem(409, `meeting ${m.id}: the audio was deleted, so it cannot be transcribed again`)
+      const job = newJob(m.id, { kind: 'redo', language })
+      m.status = 'processing'
+      bump()
+      return json(job, 202)
     }),
 
     http.post(url('/meetings/:id/speaker-labels'), async ({ params, request }) => {

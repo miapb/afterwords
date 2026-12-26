@@ -3,6 +3,50 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-26, the language of a meeting with poor sound
+
+Two Norwegian calls came out as Swedish and Icelandic (#353). The language was decided once, from the first 15
+seconds of speech. 49 invented meetings of 90 seconds, with the shipped speech model and the app's own code on a
+processor: Norwegian from NB Samtale (CC0, people talking), the others read sentences from FLEURS. Each is heard
+twice, as it is and as over loudspeakers: only 300 to 3,400 Hz, a room, noise 5 dB below the speech, and moments
+that drop out. The person's last meetings were in Norwegian and English.
+
+| Right with poor sound | Norwegian | Swedish | Danish | English | German | Icelandic |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before: once, from the first words | 11 of 16 | 9 of 10 | 8 of 10 | 6 of 6 | 4 of 4 | 3 of 3 |
+| Now: first words | 12 of 16 | 9 of 10 | 7 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
+| Now: at the end, while recording | 15 of 16 | 9 of 10 | 9 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
+| Now: finished transcript | 16 of 16 | 8 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
+
+With good sound all of them are right each time, before and now, except the three Icelandic ones: see below.
+Finished transcript with poor sound, for people with other meetings before:
+
+| Last meetings in | Norwegian | Swedish | Danish | English | German | Icelandic |
+| --- | --- | --- | --- | --- | --- | --- |
+| Norwegian and English | 16 of 16 | 8 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
+| None yet | 13 of 16 | 10 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 3 of 3 |
+| English | 12 of 16 | 10 of 10 | 9 of 10 | 6 of 6 | 4 of 4 | 3 of 3 |
+| Swedish | 10 of 16 | 10 of 10 | 10 of 10 | 6 of 6 | 4 of 4 | 0 of 3 |
+
+- **With poor sound the model guesses, and it shows.** With good sound a stretch and each half of it get the same
+  language. With poor sound the halves of a Norwegian stretch are heard as Swedish, English or Icelandic. So the
+  halves are heard too when there are few stretches, and unless two thirds of the sound agree, the languages of the
+  person's last meetings go first.
+- **Listening again seldom makes a right language wrong.** For the person with Norwegian and English meetings and poor
+  sound it changed a right language to a wrong one 5 times in 136, and a wrong one to the right one 11 times. Two of the
+  49 meetings were right at first and wrong in the end, both Swedish; eight went the other way. With good sound it
+  changed nothing in 146 times.
+- **The price:** those two Swedish meetings end as Norwegian. And somebody with only Swedish meetings who has a Norwegian
+  one with poor sound gets the right language 10 times of 16, against 11 before.
+- **Icelandic is never chosen for somebody with Norwegian, Swedish or Danish meetings** and none in Icelandic, not
+  even with good sound: the model says it for the others too often. Somebody with Icelandic meetings, or none at
+  all yet, does get it.
+
+Measuring also found a crash (#357): asked for one token with word times, the engine ended the process on one of
+these stretches.
+
+**Not measured:** real calls, meetings in two languages, and calls with only short, single words.
+
 ## 2026-12-26, summaries that say "I"
 
 The app now asks for the first person about whoever recorded, after the transcript (#328). qwen3:14b wrote every

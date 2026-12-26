@@ -1,0 +1,1 @@
+A meeting that was written in the wrong language can be written again: choose the language on the meeting's page while its recording is still kept. The transcript and the summary are then written again. Your notes and ticked tasks stay, and names you gave stay with the same voice.
