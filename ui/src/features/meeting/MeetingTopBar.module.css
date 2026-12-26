@@ -107,7 +107,8 @@
 
 .cloud {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   height: 32px;
@@ -206,6 +207,15 @@
   justify-content: flex-end;
   gap: 4px;
   margin-top: 6px;
+}
+
+.cloud svg {
+  flex: none;
+}
+
+.cloudText {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Beside the drawer the bar is short; the cloud notice keeps its icon and its title. */
