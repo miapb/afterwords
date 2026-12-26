@@ -720,79 +720,62 @@ def test_the_api_says_how_the_live_transcript_comes_along(tmp_path, monkeypatch)
         client.post("/recording/stop")
 
 
+def follow(live, clock, recording, seconds, **sound):
+    """The recording goes on for this long, on a PC that is fast enough for the newest words."""
+    for _ in range(seconds // 5):
+        recording.add(5, **sound)
+        clock.t += 5
+        while live.step():
+            pass
+
+
 def test_a_language_found_wrong_from_the_first_words_is_put_right_while_recording(conn, recording):
-    transcriber = FakeLive(language="sv")
-    live = LiveTranscript(make_ctx(conn, transcriber))
-    recording.add(25)
-    while live.step():
-        pass
-    assert store.get_meeting(conn, recording.meeting.id).language == "sv"
+    clock, transcriber = FakeClock(), FakeLive(language="sv")
+    live = watch(conn, transcriber, clock)
+    follow(live, clock, recording, 25)
+    heard = [current for _, _, current in transcriber.asked]
+    assert heard == [None] * len(heard) and store.get_meeting(conn, recording.meeting.id).language == "sv"
+    listened = transcriber.asked[-1][0]
     lines = recording.lines
     # Heard again when the recording is twice as long, over all of it, and the lines are written once more.
     transcriber.language = "no"
-    recording.add(20)
-    while live.step():
-        pass
-    assert len(transcriber.asked) == 1 and recording.lines[: len(lines)] == lines
-    recording.add(5)
     transcriber.pieces.clear()
-    while live.step():
-        pass
-    assert transcriber.asked[-1] == (50.0, [], "sv")
+    follow(live, clock, recording, 30)
+    assert transcriber.asked[len(heard) :] == [(2 * listened, [], "sv")]
     assert store.get_meeting(conn, recording.meeting.id).language == "no"
-    assert transcriber.pieces[0][2] == "no"
+    assert max(seconds for _, seconds, language in transcriber.pieces if language == "no") >= 2 * listened
     starts = [start for start, _ in recording.lines]
     assert starts[: len(lines)] == [start for start, _ in lines] and len(starts) == len(set(starts))
 
-
 def test_the_language_is_heard_again_only_until_it_is_sure(conn, recording):
-    transcriber = FakeLive()
-    live = LiveTranscript(make_ctx(conn, transcriber))
-    for _ in range(60):
-        recording.add(15)
-        while live.step():
-            pass
-    assert [current for _, _, current in transcriber.asked[1:]] == ["no"] * 5
-    lines = recording.lines
-    assert len(lines) == len(set(lines))
+    clock, transcriber = FakeClock(), FakeLive()
+    live = watch(conn, transcriber, clock)
+    follow(live, clock, recording, 900)
+    again = [heard for heard, _, current in transcriber.asked if current]
+    # Twice as much each time, in pieces of a minute when it is long.
+    assert again == [30.0, 60.0, 120.0, 60.0, 60.0]
+    assert len(recording.lines) == len(set(recording.lines))
 
-
-def test_a_language_found_late_is_heard_again_at_once(conn, recording):
-    transcriber = FakeLive(language="sv")
-    live = LiveTranscript(make_ctx(conn, transcriber))
+def test_a_language_found_late_is_heard_again(conn, recording):
+    clock, transcriber = FakeClock(), FakeLive(language="sv")
+    live = watch(conn, transcriber, clock)
     # The worker was busy with the meeting before. Only the first two minutes are listened to at first.
     recording.add(400)
     live.step()
+    assert transcriber.asked == [(120.0, [], None)]
     transcriber.language = "no"
-    while live.step():
-        pass
-    assert [heard for heard, _, _ in transcriber.asked] == [120.0, 60.0]
+    follow(live, clock, recording, 20)
     assert store.get_meeting(conn, recording.meeting.id).language == "no"
-
 
 def test_a_silent_start_does_not_count_as_heard(conn, recording):
-    transcriber = FakeLive(language="sv")
-    live = LiveTranscript(make_ctx(conn, transcriber))
-    for _ in range(20):
-        recording.add(20, mic=0.0)
-        live.step()
-    skipped = recording.done.mic_ms / 1000
-    recording.add(30)
-    while live.step():
-        pass
-    assert store.get_meeting(conn, recording.meeting.id).language == "sv"
-    listened, asked = 430 - skipped, len(transcriber.asked)
-    transcriber.language = "no"
-    recording.add(listened - 5)
-    while live.step():
-        pass
-    assert len(transcriber.asked) == asked
-    recording.add(5)
-    while live.step():
-        pass
-    assert len(transcriber.asked) == asked + 1
-    assert store.get_meeting(conn, recording.meeting.id).language == "no"
-
+    clock, transcriber = FakeClock(), FakeLive()
+    live = watch(conn, transcriber, clock)
+    follow(live, clock, recording, 400, mic=0.0)
+    follow(live, clock, recording, 300)
+    first = max(heard for heard, _, current in transcriber.asked if not current)
+    again = [heard for heard, _, current in transcriber.asked if current]
+    # Twice as much as at first, and once more later: only what was listened to counts.
+    assert again == [2 * first, 60.0]
 
 def test_a_worker_that_came_back_leaves_the_language_for_the_end(conn, recording):
     recording.add(25)
@@ -808,16 +791,21 @@ def test_a_worker_that_came_back_leaves_the_language_for_the_end(conn, recording
 
 
 def test_a_slow_pc_does_not_hear_the_language_again_while_recording(conn, recording):
-    transcriber = FakeLive()
-    live = LiveTranscript(make_ctx(conn, transcriber))
-    recording.add(25)
-    while live.step():
-        pass
-    live._pace.keeps_up = False
-    recording.add(30)
-    while live.step():
-        pass
-    assert len(transcriber.asked) == 1
+    clock = FakeClock()
+    transcriber = FakeLive(language="sv")
+
+    def slow():
+        clock.t += 17
+        recording.add(17)
+
+    transcriber.on_pass = transcriber.on_language = slow
+    live = watch(conn, transcriber, clock)
+    recording.add(3)
+    while clock.t < 400:
+        if not live.step():
+            clock.t += 1
+            recording.add(1)
+    assert [current for _, _, current in transcriber.asked] == [None]
 
 
 def test_the_finished_transcript_is_in_the_language_of_the_whole_recording(conn, recording):

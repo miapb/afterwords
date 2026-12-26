@@ -99,7 +99,7 @@ says which of these it is.
 
 The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
 recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
-lines go and are written again from the start. A PC that is too slow for the newest words does not do that. The
+lines go and are written again from the start. Only a PC that is fast enough for the newest words does that. The
 transcribe step hears the language of the whole recording once more, on every PC; when it is another one, it
 starts from the beginning, and the lines from while recording stay until a whole track is there instead.
 
@@ -118,6 +118,7 @@ Measured without the newest words on the processor of GitHub's 4-core Windows ma
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
 most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
 11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
+Since then the language is heard once more after the stop, which adds two passes of the model or more.
 
 The interface offers two models by name (`ui/src/lib/speechModels.ts`). Measured on the processor of
 GitHub's Windows machines with 4 minutes each of AMI (English meeting) and FLEURS (Norwegian, read), single

@@ -71,6 +71,8 @@ class NewestPace:
         self.due_at = 0.0
         # False when this PC is too slow for them, for now.
         self.keeps_up = True
+        # True once this PC has shown that it is fast enough for them.
+        self.quick = False
         self._looked_at = 0.0
         self._spent_s = 0.0
         self._first = True
@@ -105,7 +107,8 @@ class NewestPace:
             return
         self._spent_s += took_s
         self.due_at = self._looked_at + max(NEWEST_EVERY_S, NEWEST_REST * self._spent_s)
-        if took_s <= SLOW_PASS_S:
+        self.quick = took_s <= SLOW_PASS_S
+        if self.quick:
             self.keeps_up, self._slow, self._pauses = True, 0, 0
             return
         self._slow += 1
@@ -202,7 +205,7 @@ class LiveTranscript:
             self._find_language(transcriber, meeting, paths, position)
             language = store.get_meeting(conn, meeting.id).language
             position = self._position(meeting)
-        elif self._pace.keeps_up and self._language_due(max(recorded.values(), default=0.0)):
+        elif self._pace.quick and self._language_due(max(recorded.values(), default=0.0)):
             language = self._hear_language_again(transcriber, meeting, paths, language)
             position = self._position(meeting)
         words = store.get_words(conn)
@@ -323,7 +326,7 @@ class LiveTranscript:
         self._language_s = max(recorded_s(path) for path in paths.values()) - self._language_from
         store.set_live_busy(conn, meeting.id, True)
         known = store.known_languages(conn, meeting.id)
-        heard = heard_language(transcriber, paths, known, language, self._language_from)
+        heard = heard_language(transcriber, paths, known, language, self._language_from, SLOW_PASS_S)
         store.set_live_busy(conn, meeting.id, False)
         if heard == language:
             return language
@@ -356,6 +359,7 @@ def heard_language(
     known: Sequence[str],
     current: str,
     from_s: float = 0.0,
+    slow_pass_s: float | None = None,
 ) -> str:
     """The language of a recording, or of one so far, by pieces from all of it after from_s. current is what
     its first words sounded like, and stays unless the pieces say something else for sure."""
@@ -375,7 +379,7 @@ def heard_language(
             levels[track] = max(levels.get(track, 0.0), loud_level(audio))
             pieces.append((track, audio))
     heard = [(audio, gain_for(levels[track])) for track, audio in pieces]
-    return normalize_language(transcriber.live_language(heard, 0.0, known, current) or current)
+    return normalize_language(transcriber.live_language(heard, 0.0, known, current, slow_pass_s) or current)
 
 
 def recorded_s(path: Path) -> float:
