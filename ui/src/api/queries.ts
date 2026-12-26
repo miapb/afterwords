@@ -1335,7 +1335,8 @@ export function useRecordingControls() {
   const start = useMutation({
     // The service takes engine and speaker labels from the settings.
     mutationFn: (how: RecordAs | undefined) => api((c) => c.POST('/recording/start', { body: how ?? {} })),
-    onSuccess: settle,
+    // The meeting opens as soon as the recording runs.
+    onSuccess: () => void settle(),
   })
   const pause = useMutation({ mutationFn: () => api((c) => c.POST('/recording/pause')), onSuccess: settle })
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
