@@ -15,7 +15,10 @@ interface Props {
   children: ReactNode
 }
 
-/** A small non-modal dialog under its trigger. Focus starts on the element marked data-autofocus. */
+/**
+ * A small non-modal dialog under its trigger. Focus starts on the element marked data-autofocus, and the dialog
+ * closes when the focus goes on to the page, which it would otherwise cover.
+ */
 export function Popover({ label, anchor, trigger, onClose, align = 'start', className, children }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   useOutsideClose(true, anchor, () => {
@@ -31,6 +34,33 @@ export function Popover({ label, anchor, trigger, onClose, align = 'start', clas
       ref.current?.querySelector<HTMLElement>('input, button, textarea, select')
     first?.focus()
   }, [])
+
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+  useEffect(() => {
+    // After the field that was left has saved: focusin comes when every focusout is done.
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof Node && !anchor.current?.contains(event.target)) onCloseRef.current()
+    }
+    // With the focus on the trigger, or on nothing because what had it is gone.
+    const onKeyDown = (event: KeyboardEvent) => {
+      const at = document.activeElement
+      const near = at === document.body || (anchor.current?.contains(at) && !ref.current?.contains(at))
+      // A confirm dialog that lies over it closes first.
+      if (event.key !== 'Escape' || event.defaultPrevented || !near || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      onCloseRef.current()
+      trigger.current?.focus()
+    }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [anchor, trigger])
 
   return (
     <div
