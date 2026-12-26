@@ -104,8 +104,11 @@ test('a shared item is found under each of its people, and an unsure owner can s
 
   // Nothing is lost in the list, so the summary leaves the section to it.
   await app.go('/meetings/1')
-  await expect(page.getByText('Rent a van').first()).toBeVisible()
+  await expect(page.getByText('Bread.')).toBeVisible()
   await expect(page.getByText('Rent a van - the design team - Friday')).toBeHidden()
+  await page.getByRole('tab', { name: /^Action items/ }).click()
+  await expect(page.getByText('Rent a van')).toBeVisible()
+  await page.getByRole('tab', { name: 'Summary', exact: true }).click()
   app.summaries.summary = `## Summary\nBread.\n\n## Action items\n${actions}\n- Call the baker - Ola or Kari - Friday\n`
   await app.api('POST', '/meetings/1/summaries', {})
   await expect(page.getByText('Call the baker - Ola or Kari - Friday')).toBeVisible({ timeout: 30_000 })

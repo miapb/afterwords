@@ -102,18 +102,19 @@ async function watch(app: App, started: number, seconds: number) {
 }
 
 /** Adds a row to the table on the page of the run on GitHub. */
-function tabulate(result: { scene: string; mic: Track; system: Track; people: { right: number }; live: ReturnType<typeof judgeLive>; readyAfter: number; slow: boolean }) {
+function tabulate(result: { scene: string; mic: Track; system: Track; people: ReturnType<typeof judgePeople>; live: ReturnType<typeof judgeLive>; readyAfter: number; slow: boolean }) {
   const file = process.env.GITHUB_STEP_SUMMARY
   if (!file) return
   if (!existsSync(file) || statSync(file).size === 0) {
-    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Right name', 'Live text: microphone, computer', 'Its middle word behind, and 9 of 10 words: microphone, computer', 'Ready after Stop']
+    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Person with the most lost', 'Right name', 'Live text: microphone, computer', 'Its middle word behind, and 9 of 10 words: microphone, computer', 'Ready after Stop']
     appendFileSync(file, `| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n`)
   }
   const percent = (share: number) => `${Math.round(share * 100)} %`
   const words = ({ lost, added }: Track) => `${percent(lost)}, ${percent(added)}`
   const { scene, mic, system, people, live, readyAfter, slow } = result
+  const worst = Object.entries(people.lost).reduce((a, b) => (b[1] > a[1] ? b : a))
   const seconds = ({ middle, most }: { middle?: number; most?: number }) => (middle === undefined ? (slow ? 'too slow' : 'nothing') : `${Math.round(middle)} s (${Math.round(most!)} s)`)
-  appendFileSync(file, `| ${[scene, words(mic), words(system), percent(people.right), `${percent(live.mic.shown)}, ${percent(live.system.shown)}`, `${seconds(live.mic)}, ${seconds(live.system)}`, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
+  appendFileSync(file, `| ${[scene, words(mic), words(system), `${worst[0]}, ${percent(worst[1])}`, percent(people.right), `${percent(live.mic.shown)}, ${percent(live.system.shown)}`, `${seconds(live.mic)}, ${seconds(live.system)}`, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
 }
 
 /** Records one scene from the first to the last word, with these settings, and judges what was written. */
