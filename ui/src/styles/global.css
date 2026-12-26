@@ -141,6 +141,41 @@ mark {
   cursor: row-resize;
 }
 
+/* A contrast theme takes away fills and swaps the colours for the reader's own. What only a fill told
+   gets the theme's colours for something chosen, and buttons get an edge. */
+@media (forced-colors: active) {
+  /* An outline takes no room, and the focus ring wins over it. */
+  button:where(:not([role='tab'], [role^='menuitem'], [aria-current])) {
+    outline: 1px solid ButtonBorder;
+    outline-offset: -1px;
+  }
+
+  button:is(:disabled, [aria-disabled='true']) {
+    color: GrayText;
+    outline-color: GrayText;
+  }
+
+  :is(a, button):is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+
+  :is(a, button):is([aria-current]:not([aria-current='false']), [aria-pressed='true']) * {
+    color: inherit !important;
+  }
+
+  :is(a, button):is([aria-current]:not([aria-current='false']), [aria-pressed='true']) mark {
+    background: none;
+    text-decoration: underline;
+  }
+
+  :is(a, button):is([aria-current]:not([aria-current='false']), [aria-pressed='true']):focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
+
 /* Printing shows only the sheet a print action put in the page. */
 .print-sheet {
   display: none;
