@@ -674,7 +674,8 @@ def test_labelling_again_with_nobody_else_in_the_room_takes_the_found_ones_back(
 def test_a_name_given_to_the_users_voice_becomes_theirs(conn, tmp_path):
     meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS))
     store.rename_speaker(conn, meeting.id, "Speaker 1", "Nora")
-    store.set_own_speaker(conn, meeting.id, "Speaker 1", swap=True)
+    store.clear_own_speaker(conn, meeting.id)
+    store.set_own_speaker(conn, meeting.id, "Speaker 1")
     assert mic_speakers(conn, meeting) == ["Speaker 2", "Nora", "Speaker 2"]
 
 
@@ -682,7 +683,8 @@ def test_the_name_in_a_summary_goes_with_the_lines_when_another_voice_is_the_use
     meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS))
     store.remember_own_name(conn, meeting.id, "Ola")
     assert store.speaker_names(conn, meeting.id).person("Ola") == "me"
-    store.set_own_speaker(conn, meeting.id, "Speaker 1", swap=True)
+    store.clear_own_speaker(conn, meeting.id)
+    store.set_own_speaker(conn, meeting.id, "Speaker 1")
     assert store.own_names(conn, meeting.id) == set()
     assert store.speaker_names(conn, meeting.id).person("Ola") == "Ola"
 
@@ -734,7 +736,21 @@ def test_labelling_again_after_adding_a_voice_keeps_the_user_and_tells_the_voice
     assert mic_speakers(conn, meeting) == ["me", "Speaker 3", "me"]
 
 
-def test_a_swap_takes_an_added_voice_along(conn, tmp_path):
+def test_someone_else_taken_for_the_user_gets_the_lines_and_the_user_stays(conn, tmp_path):
+    meeting, _ = heard_as_two(conn, tmp_path)
+    store.rename_speaker(conn, meeting.id, "me", "Kari")
+    store.clear_own_speaker(conn, meeting.id)
+    assert mic_speakers(conn, meeting) == ["Speaker 3", "Speaker 2", "Speaker 3"]
+    own = store.list_speakers(conn, meeting.id)[0]
+    assert (own.is_me, own.display_name, own.on_mic) == (True, "Kari", False)
+    with pytest.raises(ValueError, match="no lines"):
+        store.clear_own_speaker(conn, meeting.id)
+    # Pressed by mistake, the new voice is the user again.
+    store.set_own_speaker(conn, meeting.id, "Speaker 3")
+    assert mic_speakers(conn, meeting) == ["Kari", "Speaker 2", "Kari"]
+
+
+def test_someone_else_taken_for_the_user_takes_an_added_voice_along(conn, tmp_path):
     lines = [
         Segment(0, 900, "one", "mic", "me"),
         Segment(1000, 1900, "two", "mic", "Speaker 1"),
@@ -743,7 +759,8 @@ def test_a_swap_takes_an_added_voice_along(conn, tmp_path):
     meeting = meeting_with_audio(conn, tmp_path / "a")
     store.replace_segments(conn, meeting.id, lines)
     store.set_own_speaker(conn, meeting.id, "Speaker 1")
-    store.set_own_speaker(conn, meeting.id, "Speaker 2", swap=True)
+    store.clear_own_speaker(conn, meeting.id)
+    store.set_own_speaker(conn, meeting.id, "Speaker 2")
     assert mic_speakers(conn, meeting) == ["Speaker 3", "Speaker 3", "me"]
     names = store.speaker_names(conn, meeting.id)
     assert (names.person("Speaker 1"), names.person("Speaker 2")) == ("Speaker 3", "me")
@@ -847,7 +864,8 @@ def test_a_wrong_guess_of_who_the_user_is_can_be_corrected_and_stays_so(conn, tm
     diarizer = TrackDiarizer(mic=ROOM_TURNS)
     meeting = room_meeting(conn, tmp_path, diarizer)
     store.rename_speaker(conn, meeting.id, "me", "Nora")
-    store.set_own_speaker(conn, meeting.id, "Speaker 1", swap=True)
+    store.clear_own_speaker(conn, meeting.id)
+    store.set_own_speaker(conn, meeting.id, "Speaker 1")
     # A new number for the other one: "Speaker 1" in the summary was the user all along.
     assert mic_speakers(conn, meeting) == ["Speaker 2", "Nora", "Speaker 2"]
     assert store.speaker_names(conn, meeting.id).in_text("Speaker 1 agreed") == "Nora agreed"

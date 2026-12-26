@@ -874,12 +874,34 @@ export interface paths {
         put?: never;
         /**
          * Set Own Speaker
-         * @description Says that a voice from the person's microphone is the person. Its lines become theirs, or the
-         *     two trade lines with swap. The summary is not changed. 409 for a voice that is not on the
-         *     microphone, or while the meeting is being processed.
+         * @description Says that a voice from the person's microphone is the person: its lines become theirs. The
+         *     summary is not changed. 409 for a voice that is not on the microphone, or while the meeting is
+         *     being processed.
          */
         post: operations["setOwnSpeaker"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/own-speaker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Own Speaker
+         * @description Says that the lines shown as the person's are someone else's: they go to a new speaker, and the
+         *     person has none until a voice is said to be them. The summary is not changed. 409 when they have
+         *     no lines from the microphone, or while the meeting is being processed.
+         */
+        delete: operations["clearOwnSpeaker"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5246,15 +5268,6 @@ export interface components {
              */
             outcome: ("same" | "ignored") | null;
         };
-        /** SetOwnSpeaker */
-        SetOwnSpeaker: {
-            /**
-             * Swap
-             * @description false: the person was heard as two voices, and this one's lines are added to theirs. true: someone else was taken for the person, and gets the lines that were theirs
-             * @default false
-             */
-            swap: boolean;
-        };
         /** SettingsOut */
         SettingsOut: {
             /** Default Space */
@@ -9092,11 +9105,65 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["SetOwnSpeaker"] | null;
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
             };
         };
+    };
+    clearOwnSpeaker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

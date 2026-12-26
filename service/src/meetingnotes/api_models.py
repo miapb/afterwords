@@ -853,14 +853,6 @@ class SpeakerRename(Request):
     display_name: SpeakerName | None = Field(description="null goes back to the label")
 
 
-class SetOwnSpeaker(Request):
-    swap: bool = Field(
-        default=False,
-        description="false: the person was heard as two voices, and this one's lines are added to theirs."
-        " true: someone else was taken for the person, and gets the lines that were theirs",
-    )
-
-
 # Spaces
 
 

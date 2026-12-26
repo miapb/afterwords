@@ -104,7 +104,8 @@
   color: var(--text);
 }
 
-.own {
+.own,
+.notOwn {
   height: 28px;
   padding: 0 8px;
   border: 0;
@@ -115,35 +116,13 @@
   white-space: nowrap;
 }
 
-.own:hover {
-  background: var(--hover);
-}
-
-.choices {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.choice {
-  display: grid;
-  gap: 2px;
-}
-
-.choiceLabel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.choiceHint {
-  padding-left: 28px;
+.notOwn {
   color: var(--muted);
+}
+
+.own:hover,
+.notOwn:hover {
+  background: var(--hover);
 }
 
 .error {

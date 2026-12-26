@@ -188,13 +188,17 @@ def test_api_says_which_voice_is_the_user(deps):
         url = f"/meetings/{meeting.id}/speakers"
         assert client.post(f"{url}/Speaker 7/own").status_code == 404
         assert client.post(f"{url}/me/own").status_code == 409
-        joined = client.post(f"{url}/Speaker 1/own", json={"swap": False}).json()
+        joined = client.post(f"{url}/Speaker 1/own").json()
         assert [s["label"] for s in joined] == ["me", "Speaker 2"]
-        swapped = client.post(f"{url}/Speaker 2/own", json={"swap": True}).json()
-        assert [(s["label"], s["is_me"], s["on_mic"]) for s in swapped] == [
-            ("me", True, True),
+        own = f"/meetings/{meeting.id}/own-speaker"
+        cleared = client.delete(own).json()
+        assert [(s["label"], s["is_me"], s["on_mic"]) for s in cleared] == [
+            ("me", True, False),
+            ("Speaker 2", False, True),
             ("Speaker 3", False, True),
         ]
+        assert client.delete(own).status_code == 409
+        assert client.delete("/meetings/99/own-speaker").status_code == 404
 
 
 def test_api_plays_a_clip_of_a_speaker_while_the_audio_is_kept(tmp_path, monkeypatch):

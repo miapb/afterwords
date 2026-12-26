@@ -142,9 +142,10 @@ fails). Most of the size is one file, the 645 MB encoder.
 
 Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
 transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
-"me". `POST /meetings/{id}/speakers/{label}/own` with `{"swap": true}` corrects it, and labelling again keeps
-the correction. Without `swap` it adds the voice to "me", for someone heard as two people; labelling again can
-tell the two apart again. The rest of the microphone's voices are others in the room,
+"me". `POST /meetings/{id}/speakers/{label}/own` adds another voice to "me", for someone heard as two people;
+labelling again can tell the two apart again. When someone else was taken for the person,
+`DELETE /meetings/{id}/own-speaker` gives those lines to a new speaker first, and labelling again keeps that
+correction. The rest of the microphone's voices are others in the room,
 and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me"
 (the call is taken out of that track first, see Transcription, so this is for what is left of it).
 `room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds

@@ -872,12 +872,10 @@ def clear_speaker_labels(conn: sqlite3.Connection, meeting_id: int) -> int:
     return len(labels)
 
 
-def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str, *, swap: bool = False) -> None:
-    """Say that a voice on the microphone is the user. Its lines become the user's, for when labelling
-    heard the user as two people. With swap the two trade lines, for when it took someone else for the
-    user: who had the user's lines gets a number nobody had, so a text that speaks of either is not given
-    the wrong person's name. The user's name stays the user's. KeyError without such a speaker;
-    ValueError when none of the speaker's lines are on the microphone."""
+def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> None:
+    """Say that a voice on the microphone is the user: its lines become theirs. The user's name stays the
+    user's. KeyError without such a speaker; ValueError when none of the speaker's lines are on the
+    microphone."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         speakers = {
@@ -895,16 +893,6 @@ def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str, *, sw
         if label in (ME_LABEL, OTHERS_LABEL) or own is None or not on_mic:
             raise ValueError("only a voice heard on your microphone can be you")
         me = own["id"]
-        if swap:
-            taken = used_labels(conn, meeting_id) | set(speakers)
-            numbers = (f"{SPEAKER_PREFIX}{n}" for n in itertools.count(1))
-            fresh = next(number for number in numbers if number not in taken)
-            other = conn.execute(
-                "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, 0)", (meeting_id, fresh)
-            ).lastrowid
-            conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (other, me))
-            # What texts call the voice of those lines, a label or a name, is not the user any more.
-            conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (other, me))
         _make_one(conn, meeting_id, me, voice["id"], label)
         if voice["display_name"]:
             # A name given to the voice was the user's all along. One they typed in any meeting comes first:
@@ -915,6 +903,35 @@ def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str, *, sw
                 )
             _set_alias(conn, meeting_id, voice["display_name"], me)
         _delete_unused_speakers(conn, meeting_id)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def clear_own_speaker(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """Say that the user's lines are someone else's, when labelling took that one for the user. They go to a
+    new speaker with a number nobody had, so a text that speaks of someone is not given the wrong person's
+    name. The user stays in the meeting, with their name. ValueError when they have no lines on the
+    microphone."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = conn.execute(
+            "SELECT id FROM speakers WHERE meeting_id = ? AND is_me = 1 AND EXISTS"
+            " (SELECT 1 FROM segments WHERE speaker_id = speakers.id AND track = 'mic')",
+            (meeting_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("you have no lines from your microphone in this meeting")
+        taken = used_labels(conn, meeting_id) | {s.label for s in list_speakers(conn, meeting_id)}
+        numbers = (f"{SPEAKER_PREFIX}{n}" for n in itertools.count(1))
+        fresh = next(number for number in numbers if number not in taken)
+        other = conn.execute(
+            "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, 0)", (meeting_id, fresh)
+        ).lastrowid
+        conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (other, row["id"]))
+        # What texts call the voice of those lines, a label or a name, is not the user any more.
+        conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (other, row["id"]))
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")
