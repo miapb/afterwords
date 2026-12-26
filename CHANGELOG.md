@@ -17,6 +17,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   instructions of each and makes your own types.
 - **Since last time**, at the top of a meeting in a series and while it is recorded: action items still
   open from its earlier meetings, to tick there, and decisions to go through. Nothing is sent for it.
+- **From an audio file** also takes M4A and MP4: a recording from an iPhone or Android phone, or a call that
+  was saved as a film. On Linux, that needs the program ffmpeg.
 - The arrow beside **New recording** also records the next meeting straight into a series.
 - Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings, but its
   decision log goes with it.

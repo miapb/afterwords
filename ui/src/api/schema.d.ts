@@ -104,9 +104,10 @@ export interface paths {
         /**
          * Import Audio
          * @description An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a
-         *     recording. The answer comes when the copy is done, which takes seconds for an hour of sound.
-         *     409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,
-         *     empty or longer than 8 hours.
+         *     recording. The answer comes when the copy is done: seconds for an hour of sound, up to a
+         *     minute for M4A and MP4.
+         *     409 with a plain sentence when the file is missing, not WAV, MP3, FLAC, OGG, M4A or MP4,
+         *     unreadable, empty or longer than 8 hours, or when this PC has nothing to decode M4A and MP4 with.
          */
         post: operations["importAudio"];
         delete?: never;
@@ -3788,7 +3789,7 @@ export interface components {
         ImportAudio: {
             /**
              * Path
-             * @description Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed
+             * @description Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed
              */
             path: string;
             /**
