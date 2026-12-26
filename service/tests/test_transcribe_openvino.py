@@ -1073,6 +1073,53 @@ def test_accents_written_in_two_ways_are_the_same_word():
     assert only_listed_words("Årsm\u00f8te", "A\u030arsm\u00f8te, KPI")
 
 
+def lines(*texts, start=0.0):
+    """One second for each line."""
+    return [chunk(start + i, start + i + 1, text) for i, text in enumerate(texts)]
+
+
+@pytest.mark.parametrize("words", [[], ["KPI"]])
+def test_a_line_over_and_over_is_heard_again_from_its_first_repeat(wav, words):
+    pipeline = FakePipeline(
+        chunks=[lines("So.", "Umbrella!", *[" umbrella"] * 8), lines("The numbers are in.", "Good.")]
+    )
+    transcriber = make(Factory(pipeline), [(20.0, 30.0)])
+    result = transcriber.transcribe(wav(40), "mic", language="en", hotwords=words)
+    assert [(s.start_ms, s.text) for s in result.segments] == [
+        (20_000, "So."),
+        (21_000, "Umbrella!"),
+        (22_000, "The numbers are in."),
+        (23_000, "Good."),
+    ]
+    assert [n for n, _ in pipeline.calls] == [10 * RATE, 8 * RATE]
+    assert "hotwords" not in pipeline.calls[1][1]
+
+
+def test_a_line_that_somebody_says_many_times_stays(wav):
+    three, six = lines("No.", "No.", "No.", "Why?"), lines(*["No."] * 6)
+    pipeline = FakePipeline(chunks=[three, six, six[:5]])
+    transcriber = make(Factory(pipeline), [(0.0, 6.0), (20.0, 26.0)])
+    result = transcriber.transcribe(wav(40), "mic", language="en")
+    assert [s.text for s in result.segments] == ["No.", "No.", "No.", "Why?", *["No."] * 6]
+    # Heard again once, not once for each line.
+    assert len(pipeline.calls) == 3
+
+
+def test_a_model_that_keeps_getting_stuck_is_not_asked_for_ever(wav):
+    pipeline = FakePipeline(chunks=[lines(*[text] * 30) for text in "abcdefghij"])
+    transcriber = make(Factory(pipeline), [(0.0, 30.0)])
+    result = transcriber.transcribe(wav(30), "mic", language="en")
+    assert len(pipeline.calls) == 1 + transcribe_openvino.MAX_CHECKS
+    assert [s.text for s in result.segments[:5]] == ["a", "b", "c", "d", "e"]
+
+
+def test_repeats_at_the_very_end_are_not_heard_again(wav):
+    stuck = [chunk(0, 5.8, "Thank you."), *[chunk(5.8, 6.0, "Thank you.")] * 5]
+    pipeline = FakePipeline(chunks=[stuck])
+    make(Factory(pipeline), [(0.0, 6.0)]).transcribe(wav(6), "mic", language="en")
+    assert len(pipeline.calls) == 1
+
+
 def test_a_loop_without_hotwords_is_kept_and_runs_to_the_window_end(wav):
     loop = ", ".join(["Term1"] * 60)
     pipeline = FakePipeline(chunks=[[chunk(0.5, -1.0, loop)]])

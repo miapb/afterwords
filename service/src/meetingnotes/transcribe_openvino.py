@@ -76,6 +76,8 @@ HOTWORD_TOKENS = 150
 WORD_TIME_REFUSALS = 3
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
+# The same line so many times in a row is hardly ever what somebody said.
+STUCK_LINES = 4
 # An ordinary word that joins the word list to see whether listed words were really said.
 EXTRA_WORD = "umbrella"
 # How far the times of a line can be off: the model often rounds them to whole seconds and more.
@@ -404,6 +406,7 @@ class OpenVinoTranscriber:
                 lines = self._lines(audio, window, without_words(kwargs), at_position)
             elif "hotwords" in kwargs:
                 lines = self._without_invented(lines, audio, window, kwargs, at_position)
+            lines = self._without_repeats(lines, audio, window, kwargs, at_position)
             yield from without_afterword(lines, window, len(audio) / SAMPLE_RATE)
 
     def _lines(
@@ -466,6 +469,34 @@ class OpenVinoTranscriber:
                     run = self._lines(audio, (start, end), without_words(kwargs), at_position)
             kept += run
         return kept
+
+    def _without_repeats(
+        self,
+        lines: list[RawSegment],
+        audio: np.ndarray,
+        window: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """The lines, with the talk itself instead of one line over and over.
+
+        The model can get stuck on a line and write it until the window ends, also while other things are
+        said. From the first repeat on, the window is heard again. When that gives the same line over and over
+        too, somebody said it, or the model can do no better, and the lines stay."""
+        kept: list[RawSegment] = []
+        stuck_on: list[str] = []
+        for _ in range(MAX_CHECKS):
+            at = first_repeat(lines)
+            if at is None or words_in(lines[at].text) == stuck_on:
+                break
+            start = lines[at].start
+            if window[1] - start < SHORTEST_STRETCH_S:
+                break
+            self._warn_once("stuck", "openvino wrote the same line over and over, heard again from there")
+            stuck_on = words_in(lines[at].text)
+            kept += lines[:at]
+            lines = self._lines(audio, (start, window[1]), without_words(kwargs), at_position)
+        return kept + lines
 
     def _hotwords(self, words: list[str]) -> str | None:
         words = unique_words(words)
@@ -736,6 +767,17 @@ def token_count(tokenizer: Any, text: str) -> int:
 def is_repetitive(text: str) -> bool:
     data = text.encode("utf-8")
     return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
+
+
+def first_repeat(lines: list[RawSegment]) -> int | None:
+    """Where a line is said again that stands there STUCK_LINES times in a row or more."""
+    at = 0
+    for said, run in groupby(lines, lambda line: words_in(line.text)):
+        count = len(list(run))
+        if said and count >= STUCK_LINES:
+            return at + 1
+        at += count
+    return None
 
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:
