@@ -28,8 +28,9 @@ model ran on a processor. "Found" is the share of the speech that reaches the sp
   English, German, Dutch and French, with only 300 to 3,400 Hz: 86 to 100 % found before, 100 % now. The worst
   recording of each language was at 0 to 100 % before, and at 94 % or more now.
 - **With good sound nothing changes.** Headsets: 24 % of the own words and 27 % of the other person's are wrong, before
-  and now. Over a loudspeaker: 27 % and 26 %, before and now. In five recordings of real meetings and speeches of five
-  minutes the same stretches are found, but for 0.2 seconds.
+  and now. Over a loudspeaker: 27 % and 26 %, before and now. Single calls go up or down by at most 4 words. In five
+  minutes each of three real meetings, a speech in parliament and read sentences the same stretches are found, but
+  for 0.2 seconds.
 - **Hardly more words that nobody said.** 25 kinds of real noise (ESC-50, two minutes each) and 11 pieces of music
   without a voice, as they are and 20 dB lower, two hours in all: 27 words before, 35 now. Most are "Hva?" for a cough,
   a sneeze, a siren or a crying baby. With only 300 to 3,400 Hz, one hour: 0 before, 5 now. Silence, hiss, a fan,
