@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from meetingnotes.core.action_items import match_key
+from meetingnotes.core.ask import STOP_WORDS
 from meetingnotes.core.code_match import BULLET
 
 Part = Literal["done", "next", "blocker"]
@@ -12,9 +13,18 @@ PARTS: tuple[Part, ...] = ("done", "next", "blocker")
 MAX_ITEMS = 80
 MAX_TEXT_CHARS = 500
 MAX_PERSON_CHARS = 100
-# Two updates are about the same thing when half of the shorter one's words are shared.
+# Two updates are about the same thing when more than this share of all their topic words is in both.
 _RELATED = 0.5
-_MIN_SHARED = 2
+# Words that say how the work goes, not what it is. Nearly every update has some, in English and Norwegian.
+_PROGRESS_WORDS = frozenset(
+    """
+    again carry continue continued continues continuing finish finished finishing go goes going keep keeping
+    keeps look looking more further start started starting still today tomorrow wait waiting work worked
+    working yesterday
+    begynner begynte dag ferdig fortsatt fortsette fortsetter gjør går holder igjen jobbe jobber jobbet mer
+    morgen ser starter startet vente venter videre
+    """.split()
+)
 
 STANDUP_TEMPLATE = """\
 You are reading the transcript of a standup meeting and listing each person's update.
@@ -76,9 +86,17 @@ def parse(answer: str) -> list[Update]:
     return list(found.values())
 
 
+def _topics(text: str) -> set[str]:
+    """What an update is about: its words without the filler words and those that only say how it goes."""
+    small = STOP_WORDS | _PROGRESS_WORDS
+    return {w for w in match_key(text).split() if w not in small and (len(w) > 1 or w.isdigit())}
+
+
 def related(a: str, b: str) -> bool:
-    ours, theirs = set(match_key(a).split()), set(match_key(b).split())
-    shared = len(ours & theirs)
-    if not shared or shared < min(_MIN_SHARED, len(ours), len(theirs)):
-        return False
-    return shared / min(len(ours), len(theirs)) >= _RELATED
+    """Whether two updates are the same task or blocker said again: more than half of what the two are about
+    is in both. Rather no than yes, since a wrong "Also said" makes someone look stuck."""
+    ours, theirs = _topics(a), _topics(b)
+    if not ours or not theirs:
+        # Nothing but small words, such as "Still waiting": only the same words again.
+        return not ours and not theirs and bool(match_key(a)) and match_key(a) == match_key(b)
+    return len(ours & theirs) / len(ours | theirs) > _RELATED

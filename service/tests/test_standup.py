@@ -57,8 +57,8 @@ def test_related_needs_shared_words_not_just_one():
         ("Jobber videre med innlogging", "Jobber videre med fakturaeksport"),
         ("Fortsetter med testing av betaling", "Fortsetter med testing av eksport"),
         ("Error messages in the checkout", "Error messages in the search"),
-        ("Go on with the keyboard order in the date picker", "Go on with the contrast faults in the date picker"),
-        ("Waiting for the test database", "Write the script that moves the test database to the new server"),
+        ("Go on with the keyboard order in the date picker", "Go on with the contrast in the date picker"),
+        ("Waiting for the test database", "Write the script that moves the test database to a new server"),
         ("Still waiting", "Still working"),
     ],
 )

@@ -1,0 +1,1 @@
+The standup log marks a line "Also said" only when the person said the same task or blocker on an earlier day. Before, lines that shared small words such as "go on with the" counted as the same, so nearly every line was marked.
