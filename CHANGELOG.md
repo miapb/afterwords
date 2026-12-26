@@ -7,6 +7,100 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+### Added
+
+- **Meeting types**: General, Standup, 1-1, Retro, Project status and Customer meeting. The type decides
+  the sections of the summary. Pick it with the arrow beside **New recording**, when you import an audio
+  file, or under a meeting's title. A series remembers its type. Settings > Meeting types changes the
+  instructions of each and makes your own types.
+- **Since last time**, at the top of a meeting in a series and while it is recorded: action items still
+  open from its earlier meetings, to tick there, and decisions to go through. Nothing is sent for it.
+- The arrow beside **New recording** also records the next meeting straight into a series.
+- Settings > **Series** renames and deletes meeting series. Deleting one keeps its meetings, but its
+  decision log goes with it.
+- After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows it again.
+
+### Changed
+
+- **Label speakers** is on from the start, so a meeting with several people shows who said what. After this
+  update it is on for you too, also if you had turned it off. Turn it off in Settings > Speaker labels, or
+  for one meeting beside its transcript.
+- Speaker labels use a new voice model, NVIDIA Nemotron 3 Diarization. It is better at finding out how many
+  people talked, also in one room, and takes about a tenth of the time. It runs on this PC and is downloaded
+  once (120 MB), with the next meeting that gets labels. If that takes more than about 3 minutes, the summary
+  comes without speakers and you can add them later. The earlier model is still used for more than eight
+  people, or when you say there were more than were found.
+- While you record, the words show up a few seconds after they are said, not half a minute. The newest ones
+  are grey, as they can still change. A PC that is too slow for it works as before.
+- The transcript comes in shorter pieces, about every 10 seconds, each with its own time.
+- New summaries say "I" about you. Once you have typed your own name in a meeting, they use that name in
+  every meeting, and the summary engine you chose gets it with the transcript.
+- New summaries in a standup series use the sections of the Standup type. To go back, set the series to
+  General in Settings > Series; its meetings then no longer go into the standup log.
+- The instructions for the summary moved from Settings > Templates to Settings > Meeting types.
+- With your own Claude key, a new install uses Claude Sonnet 5.6. If Sonnet 5.5 writes your summaries, the
+  side menu offers the newer model once, at the same price per token. Nothing changes unless you say yes.
+- After you change to another summary service outside your PC, the new one no longer gets earlier decisions
+  from meetings that only the old one read. A new decision that may be about one of those waits on the
+  Decisions tab.
+- In meetings where you changed or deleted an action item before this update, the Summary tab can now also
+  show the action items as the summary wrote them. Your changes to the list are kept.
+
+### Removed
+
+- faster-whisper for transcription and pyannote for speaker labels, which the installed app never included.
+  If one of them was chosen, the built-in one is used, and a Hugging Face token saved for pyannote is deleted
+  from the PC.
+
+### Fixed
+
+- In a call on loudspeakers, or with a headset that lets sound through, what the others say is no longer
+  written a second time as your words.
+- When two people speak right after each other, the line is cut where the voice changes, so each person's
+  words have their own name. This goes for meetings transcribed from this version on.
+- The transcript has far fewer lines that nobody said, such as "Thank you." at the end, only dots, or words
+  from your word list during loud music.
+- A line after a silence no longer stands some seconds too early in the transcript.
+- When a headset is unplugged during a recording, nothing the others say is lost while AfterWords closes it.
+- A transcript is now written on cloud PCs with the newest Intel Xeon processors.
+- A model on your own PC now writes the summary in the language of the meeting. Small models often answered
+  in English after a Norwegian meeting.
+- Choosing another summary service no longer keeps the context size of the one before, which could make the
+  summary of a long meeting fail or miss a part.
+- Comparing long notes, and long answers under Ask or Code, stop with "cut off" far less often.
+- **Quit** also saves a summary you are editing, and asks first when it could not be saved. The text also
+  stays when you go to another meeting and come back.
+- After you choose the latest version of a summary, an edit and **Redo summary** show the new text.
+- Action items and decisions are found in German, Swedish and Danish summaries, and action items in Nynorsk
+  ones and under more headings. Meetings you already have get theirs too.
+- Action items keep shared owners and teams, such as Ola og Kari or the design team, and a deadline without
+  a set day, such as Friday or week 2.
+- When several action items have the same words, a tick stays with the right one after the summary is redone
+  or changed. If the app can't tell which one it was, the ticked one stays in the list, marked "No longer in
+  the summary".
+- In a series with more than 60 decisions, a new meeting is compared with the newest decisions and those it
+  is most likely about, not with the 60 oldest. New decisions go into the log by themselves again.
+- With a summary service outside your PC, a decision you added to the log yourself no longer stops new ones
+  from going in by themselves.
+- The rest of the app no longer waits while a search runs.
+- **Test** for a summary service no longer says "Works" while a field shows a value that was not saved. A
+  service you add yourself no longer gets the name of the one you clicked before it, and the model list
+  stays open while the address is saved.
+- Another speech model typed under Settings > Transcription > Advanced can be downloaded, and two downloads
+  of the same model no longer get in each other's way on Windows.
+- A participant's name that is corrected right after it was typed is kept, also on a slow PC.
+- On Windows, "What's new" and the first setup also open when AfterWords needs a little longer to start.
+- On Linux, the steps for Ollama are now those for Linux.
+- Smaller things: Ctrl+K and / find the search box in a narrow window too. Tags in the search results can be
+  read beside a full date. The button on the start page is easier to read in dark mode. Settings say what is
+  still used when a tag's name is refused or instructions are emptied.
+
+### Security
+
+- A key is only saved for the service you see when you save it.
+
 ## [0.3.1] - 2026-12-24
 
 ### Fixed
@@ -237,7 +331,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/miapb/afterwords/compare/v0.1.2...v0.2.0
