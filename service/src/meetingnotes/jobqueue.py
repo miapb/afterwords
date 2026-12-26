@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from meetingnotes import priority, store
 from meetingnotes.config import Settings
@@ -41,6 +42,7 @@ from meetingnotes.pipeline import (
     check_draft_not_edited,
     cleanup,
     destination_now,
+    has_sound,
     iso,
     track_paths,
 )
@@ -402,20 +404,35 @@ def redo_summary(
 
 
 def transcribe_again(
-    conn: sqlite3.Connection, meeting_id: int, language: str, *, settings: Settings | None = None
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    language: str,
+    *,
+    sound_from: Path | None = None,
+    settings: Settings | None = None,
 ) -> Job:
-    """Queue a job that transcribes a processed meeting again in the language the person chose, while its
-    audio is still kept, and writes the summary again; earlier summaries stay as versions."""
+    """Queue a job that transcribes a processed meeting again in the language the person chose, and writes
+    the summary again; earlier summaries stay as versions. Once the meeting's audio is deleted, that needs
+    sound_from: the folder with a backup that still has it (see sound_back.find_sound)."""
     if not can_transcribe(language):
         raise ValueError(f"the speech model cannot write the language {language[:20]!r}")
     meeting = store.get_meeting(conn, meeting_id)
     _check_recorded(meeting.recorded, meeting_id, "nothing to transcribe")
     _check_processed(conn, meeting_id, "can be transcribed again")
-    if meeting.audio_deleted_at or not any(p.is_file() for p in track_paths(meeting.audio_dir).values()):
+    if has_sound(meeting):
+        sound_from = None
+    elif sound_from is None:
         raise ValueError(f"meeting {meeting_id}: the audio was deleted, so it cannot be transcribed again")
     destination = fixed_destination(conn, meeting_id, None, settings)
     with store.transaction(conn):
-        job = store.enqueue_job(conn, meeting_id, kind="redo", language=language, destination=destination)
+        job = store.enqueue_job(
+            conn,
+            meeting_id,
+            kind="redo",
+            language=language,
+            destination=destination,
+            sound_from=str(sound_from) if sound_from else None,
+        )
         store.update_meeting(conn, meeting_id, status="queued")
     return job
 

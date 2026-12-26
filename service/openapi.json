@@ -4112,13 +4112,89 @@
         }
       }
     },
+    "/meetings/{meeting_id}/sound-in-backups": {
+      "get": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Sound In Backups",
+        "description": "Whether a backup still has the audio of this meeting, for transcribeAgain once the meeting's own\nis deleted. An empty folder is the chosen backup folder.",
+        "operationId": "findSoundInBackups",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "default": "",
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundInBackups"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/transcribe-again": {
       "post": {
         "tags": [
           "transcript"
         ],
         "summary": "Transcribe Again",
-        "description": "Queue a new transcription of a processed meeting in the language the person chose, with new\nspeaker labels and a new summary. The transcript there now stays until the new one is whole, and\nearlier summaries stay as versions. 409 once the audio is deleted.",
+        "description": "Queue a new transcription of a processed meeting in the language the person chose, with new\nspeaker labels and a new summary. The transcript there now stays until the new one is whole, and\nearlier summaries stay as versions. 409 once the audio is deleted, unless a backup in\nbackup_folder still has it.",
         "operationId": "transcribeAgain",
         "parameters": [
           {
@@ -14140,6 +14216,12 @@
             "title": "Language",
             "description": "The language the person chose for a redo job that transcribes the meeting again (transcribeAgain). Null for other jobs. Always sent"
           },
+          "from_backup": {
+            "type": "boolean",
+            "title": "From Backup",
+            "description": "Whether such a job copies the meeting's audio back from a backup first. Always sent",
+            "default": false
+          },
           "can_stop": {
             "type": "boolean",
             "title": "Can Stop",
@@ -17752,6 +17834,65 @@
         ],
         "title": "SnippetPart"
       },
+      "SoundInBackup": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the backup was made"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "bytes"
+        ],
+        "title": "SoundInBackup"
+      },
+      "SoundInBackups": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder looked in; empty when no backup folder is chosen"
+          },
+          "folder_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Problem",
+            "description": "Why it could not be looked in, as a sentence"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoundInBackup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest backup there with this meeting's audio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "folder_problem",
+          "found"
+        ],
+        "title": "SoundInBackups"
+      },
       "SourceLevel": {
         "properties": {
           "level": {
@@ -18938,6 +19079,19 @@
             "maxLength": 20,
             "title": "Language",
             "description": "A code from listTranscriptLanguages"
+          },
+          "backup_folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Folder",
+            "description": "For a meeting without audio: the folder in which findSoundInBackups found it. The job copies the audio back first"
           }
         },
         "additionalProperties": false,

@@ -94,6 +94,13 @@ until then the meeting is as it was, also after a failure. A stop takes the job 
 of those that stood at the same time, so labelling finds the names again. Lines get new ids, never one that a
 line had before, so an answer or a comparison that points to an old line shows none.
 
+Once the audio is deleted, `GET /meetings/{id}/sound-in-backups` says which backup in a folder still has it
+(`sound_back.py`: `backup.json` lists it, and the meeting with that id was made at the same second), and the same
+job with a `backup_folder` copies it back first, from the newest backup whose files match their size and hash.
+The files get their names after the meeting has a new delete time, so audio that came back never stays for good.
+Until then a stop, a failure or a full disk leaves the meeting without audio, as it was. Half a copy left by a
+process that ended is deleted when the worker starts.
+
 While a meeting records, the worker transcribes it between its jobs (`live.py`, setting `live_transcript`,
 OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or

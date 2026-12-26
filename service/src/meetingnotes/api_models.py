@@ -215,6 +215,10 @@ class Job(BaseModel):
         description="The language the person chose for a redo job that transcribes the meeting again"
         " (transcribeAgain). Null for other jobs. Always sent",
     )
+    from_backup: bool = Field(
+        default=False,
+        description="Whether such a job copies the meeting's audio back from a backup first. Always sent",
+    )
     can_stop: bool = Field(
         default=False, description="Whether stopTranscription can stop this job now. Always sent"
     )
@@ -857,8 +861,35 @@ class TranscriptLanguage(BaseModel):
     usual: bool = Field(description="Several of the person's other meetings are in it")
 
 
+def _absolute_folder(value: str) -> str:
+    if value and not Path(value).is_absolute():
+        raise _plain("Write the folder's full path, such as D:\\Backups.")
+    return value
+
+
+BackupFolder = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
+]
+
+
 class TranscribeAgain(Request):
     language: str = Field(description="A code from listTranscriptLanguages", max_length=20)
+    backup_folder: BackupFolder | None = Field(
+        default=None,
+        description="For a meeting without audio: the folder in which findSoundInBackups found it. The job"
+        " copies the audio back first",
+    )
+
+
+class SoundInBackup(BaseModel):
+    created_at: datetime = Field(description="When the backup was made")
+    bytes: int
+
+
+class SoundInBackups(BaseModel):
+    folder: str = Field(description="The folder looked in; empty when no backup folder is chosen")
+    folder_problem: str | None = Field(description="Why it could not be looked in, as a sentence")
+    found: SoundInBackup | None = Field(description="The newest backup there with this meeting's audio")
 
 
 class SpeakerAdd(Request):
@@ -1736,15 +1767,6 @@ class CodeInsightQueued(BaseModel):
 # Backup
 
 
-def _absolute_folder(value: str) -> str:
-    if value and not Path(value).is_absolute():
-        raise _plain("Write the folder's full path, such as D:\\Backups.")
-    return value
-
-
-BackupFolder = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
-]
 BackupPhase = Literal["database", "files", "finishing"]
 BackupEveryDays = Literal[0, 1, 7]
 

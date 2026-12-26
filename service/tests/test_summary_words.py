@@ -376,7 +376,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     old.close()
 
     conn = connect(deps.db_path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 37
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.backfill_action_items(conn) == 10 + len(known)
     assert store.backfill_action_items(conn) == 0
