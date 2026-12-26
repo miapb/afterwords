@@ -139,6 +139,72 @@ CASES = {
         "| Website - order new pictures | Lars | Friday |",
         0,
     ),
+    "someone else with the same day": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday",
+        1,
+    ),
+    "someone else, when nothing is the same": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Monday",
+        "- Send the offer - Lars - Wednesday\n- Send the offer - Ida - Monday",
+        1,
+    ),
+    "someone else under the same topic": (
+        "### Budget\n- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Monday",
+        "### Budget\n- Send the offer - Lars - Monday\n- Send the offer - Ida - Friday",
+        1,
+    ),
+    "someone else, where another ticked one could be it too": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday\n"
+        "### Budget\n- Send the offer - not stated - Friday [x]",
+        "- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday",
+        2,
+    ),
+    "someone else in its place": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Ida - Friday [x]\n- Send the offer - Lars - Friday",
+        0,
+    ),
+    "two people who changed days and places": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Ola - Monday",
+        "- Send the offer - Ola Nordmann - Friday\n- Send the offer - Kari Berg - Monday [x]",
+        0,
+    ),
+    "two names as headings that changed days and places": (
+        "### Kari\n- Send the offer - Friday [x]\n### Ola\n- Send the offer - Monday",
+        "### Ola\n- Send the offer - Friday\n### Kari\n- Send the offer - Monday [x]",
+        0,
+    ),
+    "a heading that became a full name": (
+        "### Kari\n- Send the offer - Friday [x]\n### Ola\n- Send the offer - Monday",
+        "### Ola\n- Send the offer - Friday\n### Kari Berg\n- Send the offer - Monday [x]",
+        0,
+    ),
+    "one person's under two topics that changed days and places": (
+        "### Budget\n- Send the offer - Kari - Friday [x]\n### Hiring\n- Send the offer - Kari - Monday",
+        "### Hiring\n- Send the offer - Kari - Friday\n### Budget\n- Send the offer - Kari - Monday [x]",
+        0,
+    ),
+    "a first name before the hyphen that some models write": (
+        "- Send the offer - Anne - Friday [x]",
+        "- Send the offer - Anne\u2011Marie - Friday\n- Send the offer - Anne - Monday [x]",
+        0,
+    ),
+    "a first name that starts another one": (
+        "- Send the offer - Anne - Friday [x]",
+        "- Send the offer - Anne-Marie - Friday\n- Send the offer - Anne - Monday [x]",
+        0,
+    ),
+    "one owner more": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Lars - Friday\n- Send the offer - Ida og Kari - Friday [x]",
+        0,
+    ),
+    "a last name alone": (
+        "- Send the offer - Kari Berg - Friday [x]\n- Send the offer - Lars - Monday",
+        "- Send the offer - Lars - Monday\n- Send the offer - Berg - Tuesday [x]",
+        0,
+    ),
     "a line under another heading, in another place": (
         "- Send the offer - Lars - Monday\n### Kari\n- Send the offer - not stated - Friday [x]",
         "### Sales\n- Send the offer - not stated - Friday [x]\n- Send the offer - Lars - Tuesday\n"
@@ -232,13 +298,14 @@ def test_an_item_that_was_gone_comes_back_only_as_itself(conn):
     assert ticks(conn, meeting.id) == [False, True]
 
 
-def test_an_item_that_was_gone_is_not_the_one_of_another_label(conn):
+@pytest.mark.parametrize("mine, others, new", [("Kari", "Lars", "Ida"), ("Budget", "Hiring", "Money")])
+def test_an_item_that_was_gone_is_not_the_one_of_another_label(conn, mine, others, new):
     meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
     line = "- Fill in the survey - not stated - Friday"
-    write(conn, meeting.id, f"### Kari\n{line}\n### Lars\n{line}")
+    write(conn, meeting.id, f"### {mine}\n{line}\n### {others}\n{line}")
     tick(conn, meeting.id, [True, False])
-    write(conn, meeting.id, f"### Lars\n{line}")
-    write(conn, meeting.id, f"### Lars\n{line}\n### Ida\n{line}")
+    write(conn, meeting.id, f"### {others}\n{line}")
+    write(conn, meeting.id, f"### {others}\n{line}\n### {new}\n{line}")
     assert ticks(conn, meeting.id) == [False, False]
     assert ticks(conn, meeting.id, in_summary=0) == [True]
 
@@ -282,6 +349,53 @@ def test_an_item_that_the_person_changed_goes_to_no_other_task(conn, owner, afte
     store.update_action_item(conn, meeting.id, items(conn, meeting.id)[0].id, owner="Kari")
     write(conn, meeting.id, after)
     assert [(i.owner, i.due_text, i.in_summary) for i in items(conn, meeting.id)] == wanted
+
+
+def test_an_item_that_was_gone_does_not_make_another_one_of_several(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, "- Send the offer - Ola - Monday\n- Send the offer - Kari - Friday")
+    tick(conn, meeting.id, [True, True])
+    write(conn, meeting.id, "- Send the offer - Kari - Friday")
+    write(conn, meeting.id, "- Send the offer - Ida - Friday\n- Send the offer - Lars - Monday")
+    assert ticks(conn, meeting.id) == [True, False]
+    assert ticks(conn, meeting.id, in_summary=0) == [True]
+
+
+def test_a_task_under_someones_name_is_for_the_owner_on_its_line(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    write(conn, meeting.id, "### Kari\n- Send the offer - Ola - Friday\n- Send the offer - Lars - Friday")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, "### Kari\n- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday")
+    assert ticks(conn, meeting.id) == [False, False]
+
+
+def test_a_label_tells_whose_a_task_is_when_the_app_knows_the_name(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    for name in ("Kari", "Lars", "Ida"):
+        store.add_speaker(conn, meeting.id, name)
+    write(conn, meeting.id, "### Kari\n- Send the offer - Friday\n### Lars\n- Send the offer - Friday")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, "### Lars\n- Send the offer - Friday\n### Ida\n- Send the offer - Friday")
+    assert ticks(conn, meeting.id) == [False, False]
+
+
+def test_a_label_tells_whose_a_task_is_when_its_line_has_no_name(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    lars = "### Lars\n- Send the offer - by mail - Friday\n"
+    write(conn, meeting.id, f"### Kari\n- Send the offer - by mail - Friday\n{lars}")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, f"{lars}### Kari\n- Send the offer - to the customer - Friday")
+    assert ticks(conn, meeting.id) == [False, True]
+
+
+def test_an_item_that_was_given_to_someone_else_by_hand_is_theirs(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, "- Send the offer - Kari - Friday\n- Send the offer - Lars - Friday")
+    store.update_action_item(conn, meeting.id, items(conn, meeting.id)[0].id, done=True, owner="Ida")
+    write(conn, meeting.id, "- Send the offer - Lars - Friday\n- Send the offer - Ida - Friday")
+    assert [(i.owner, i.done) for i in items(conn, meeting.id)] == [("Lars", False), ("Ida", True)]
 
 
 def test_the_row_of_a_table_is_compared_by_what_the_summary_said(conn):
