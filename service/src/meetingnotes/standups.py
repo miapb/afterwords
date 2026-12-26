@@ -161,7 +161,8 @@ def standup_log(conn: sqlite3.Connection) -> list[SeriesLog]:
         " FROM series s WHERE s.kind = 'standup' ORDER BY s.name"
     ).fetchall():
         rows = conn.execute(
-            "SELECT e.id, e.meeting_id, m.title, m.text_language, m.language, e.said_on, e.person, e.part, e.text"
+            "SELECT e.id, e.meeting_id, m.title, m.text_language, m.language,"
+            " e.said_on, e.person, e.part, e.text"
             " FROM standup_entries e JOIN meetings m ON m.id = e.meeting_id"
             " WHERE m.series_id = ? ORDER BY e.said_on, e.id",
             (series_id,),
