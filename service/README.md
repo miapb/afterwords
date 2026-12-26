@@ -1058,8 +1058,7 @@ The tests use fakes for audio devices, transcription and summary engines: they r
 no service and download no model.
 
 `uv run pytest -q -n 4 --dist loadgroup` runs them four at a time, as CI does, which takes much less time.
-Tests that use the same thing on the machine, such as a real sound server, share an `xdist_group` mark, so
-they still run one after another.
+The tests that need a real sound server share an `xdist_group` mark, so they still run one after another.
 
 ## Known limits
 

@@ -367,11 +367,11 @@ def test_an_error_answer_or_status_is_not_passed_on(conn, logseq, client):
 
 def test_a_server_that_is_not_running_says_how_to_start_it():
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
+        s.bind(("127.0.0.1", 0))  # kept until the end, so nothing else can answer there
         port = s.getsockname()[1]
-    with LogseqClient(f"http://127.0.0.1:{port}", TOKEN) as client:
-        with pytest.raises(LogseqError, match="Start Logseq and turn on its API server") as info:
-            logseq_api.open_graph(client)
+        with LogseqClient(f"http://127.0.0.1:{port}", TOKEN) as client:
+            with pytest.raises(LogseqError, match="Start Logseq and turn on its API server") as info:
+                logseq_api.open_graph(client)
     assert TOKEN not in str(info.value)
 
 
@@ -446,10 +446,10 @@ def test_cli_status_is_read_only_and_says_yes_or_no(ready, logseq, capsys, caplo
 
 def test_cli_status_when_the_server_is_down(deps):
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
+        s.bind(("127.0.0.1", 0))  # kept until the end, so nothing else can answer there
         port = s.getsockname()[1]
-    deps.settings.logseq_api_url = f"http://127.0.0.1:{port}"
-    code, out = run(deps, "logseq", "status")
+        deps.settings.logseq_api_url = f"http://127.0.0.1:{port}"
+        code, out = run(deps, "logseq", "status")
     assert code == 1 and "does not answer" in out and "Chosen graph:  none" in out
 
 
