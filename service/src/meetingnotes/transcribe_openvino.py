@@ -331,7 +331,8 @@ class OpenVinoTranscriber:
         slow_pass_s: float | None = None,
     ) -> list[Vote]:
         """The language of each stretch, until there is no doubt or none are left. When a pass takes longer
-        than slow_pass_s, only as many as it takes for two to agree."""
+        than slow_pass_s, only as many as it takes for two to agree. For settle that is too few for a
+        neighbour of the person's own language, so that waits for the finished transcript."""
         votes: list[Vote] = []
         slow = False
         samples = samples[:DETECT_AT_MOST]

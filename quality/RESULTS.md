@@ -16,7 +16,7 @@ another language.
 and for 34 of the 54 Norwegian ones people talking, from NB Samtale (CC0). They sound as over loudspeakers: only
 300 to 3,400 Hz, a room, noise 5 dB below the speech, and moments that drop out. The shipped speech model on a
 processor heard stretches of 15 or 30 seconds, and the app's own rule read its answers. The table is for the finished
-transcript, and is the same with and without live text.
+transcript, where the same rule holds with and without live text.
 
 | Right with poor sound | Before: the first 15 seconds | Now, meetings in Norwegian and English before | Now, no meetings before | Now, meetings in the same language before |
 | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ transcript, and is the same with and without live text.
 - **With poor sound the model guesses, and it shows.** With good sound a stretch and each half of it get the same
   language. With poor sound the halves of a Norwegian stretch are heard as Swedish, English or Icelandic.
 - **No Norwegian meeting comes out as Icelandic** in the finished transcript for somebody with Norwegian meetings, not
-  one of the 54. With two votes instead of three, 2 of 58 recordings of only 30 seconds did.
+  one of the 54. With two votes instead of three, 1 of 29 recordings of only 30 seconds did.
 - **What is new to somebody is a little harder.** For somebody with only Swedish meetings, 49 of 54 Norwegian ones
   are right. For somebody with only Danish or Icelandic ones, 26 of 27 Swedish ones are. The three Danish meetings that
   went wrong were heard in stretches of 15 seconds, and had no three votes for Danish.
@@ -44,6 +44,7 @@ transcript, and is the same with and without live text.
   or with none in the five, asked for two thirds of the sound, and kept the language of the live text more easily.
   With live text, 32 of 40 tries in Swedish were right with it and 40 of 40 now, in Danish also 32 and 40, in Icelandic
   0 and 40, and in Norwegian 54 of 57 both times. Two of the ten Swedish meetings have just enough votes, three fifths.
+  The step from two votes to three, for the short recordings, came after these 49 had been looked at.
 - **Faroese is never heard.** The speech model takes it for Icelandic, English or German.
 - **A model made only for languages did not help.** SpeechBrain's (ECAPA-TDNN, VoxLingua107, Apache 2.0, 85 MB) was
   right for 218 of 220 stretches with good sound. With this poor sound it called most of them Norwegian: right were 0 of
