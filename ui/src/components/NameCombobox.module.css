@@ -73,10 +73,13 @@
 
 /* The option that Enter takes. */
 @media (forced-colors: active) {
-  .active,
-  .active .from {
+  .active {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+
+  .active * {
+    color: inherit !important;
   }
 }

@@ -47,11 +47,19 @@ test('a contrast theme shows whether a panel is open, and gives buttons an edge'
   expect((await look(ask)).outlineStyle).toBe('solid')
 })
 
-test('a contrast theme shows a tick', async ({ app }) => {
+test('a contrast theme shows a tick and a chosen option', async ({ app }) => {
   await app.go('/settings/transcription')
   const box = app.page.getByRole('main').getByRole('checkbox').first()
-  await expect(box).toBeVisible()
   await box.setChecked(true)
   const tick = await box.evaluate((element) => getComputedStyle(element, '::before').backgroundColor)
   expect((await look(box)).backgroundColor).not.toBe(tick)
+
+  await app.go('/settings/appearance')
+  const dark = app.page.getByRole('radio', { name: 'Dark' })
+  await dark.check()
+  // The dot is drawn in the background, with one colour for the dot and one around it.
+  const drawn = await dark.evaluate((element) => getComputedStyle(element).backgroundImage)
+  expect(new Set(drawn.match(/rgba?\([^)]*\)/g)).size).toBe(2)
+  const around = drawn.match(/rgba?\([^)]*\)/g)?.at(-1)
+  expect(around).not.toBe(await app.page.evaluate(() => getComputedStyle(document.body).backgroundColor))
 })

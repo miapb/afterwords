@@ -136,6 +136,18 @@
     outline-offset: -1px;
   }
 
+  /* Its chevron is a picture, which goes with the fill. */
+  .select {
+    --muted: FieldText;
+    forced-color-adjust: none;
+    background-color: Field;
+    color: FieldText;
+  }
+
+  .select:focus-visible {
+    outline-color: Highlight;
+  }
+
   .check::before {
     forced-color-adjust: none;
     background: HighlightText;
