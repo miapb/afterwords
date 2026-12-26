@@ -15,6 +15,7 @@ from unicodedata import normalize
 import numpy as np
 
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
+from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_bass import with_bass
@@ -489,7 +490,8 @@ class OpenVinoTranscriber:
         kept: list[RawSegment] = []
         checks = 0
         for at, run in enumerate(runs):
-            end = runs[at + 1][0].start if at + 1 < len(runs) else window[1]
+            after = runs[at + 1][0] if at + 1 < len(runs) else None
+            end = after.start if after else window[1]
             # What stands in the last moment of a window after such lines is made up too.
             to_the_end = window[1] - end < SHORTEST_STRETCH_S
             if to_the_end:
@@ -497,14 +499,14 @@ class OpenVinoTranscriber:
             if (
                 len(run) >= STUCK_LINES
                 and words_in(run[0].text)
-                # Lines of only listed words were looked at already.
-                and not only_listed_words(run[0].text, kwargs.get("hotwords", ""))
                 and end - run[1].start >= SHORTEST_STRETCH_S
                 and checks < MAX_CHECKS
             ):
                 checks += 1
                 again = self._lines(audio, (run[1].start, end), without_words(kwargs), at_position)
-                if says_more(again, run[0].text):
+                # The next line can begin before its time, and is not lost.
+                known = run[0].text if to_the_end or not after else f"{run[0].text} {after.text}"
+                if says_more(again, known):
                     self._warn_once("stuck", "openvino wrote one line over and over, that part written again")
                     # Two lines that begin together are of the same sound.
                     kept += (run[:1] if run[0].start < run[1].start else []) + again
@@ -785,11 +787,13 @@ def is_repetitive(text: str) -> bool:
     return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
 
 
-def says_more(lines: list[RawSegment], text: str) -> bool:
-    """Whether the lines have NEW_WORDS other words than this text or more, and no line over and over."""
-    runs = [(said, len(list(run))) for said, run in groupby(words_in(line.text) for line in lines)]
-    others = {word for said, _ in runs for word in said} - set(words_in(text))
-    return len(others) >= NEW_WORDS and all(count < STUCK_LINES for said, count in runs if said)
+def says_more(lines: list[RawSegment], known: str) -> bool:
+    """Whether the lines have NEW_WORDS words or more that the known text lacks, and no line over and over.
+    Credits that the model makes up are left out of the transcript later."""
+    texts = [words_in(line.text) for line in lines if not is_invented_credit(line.text)]
+    over_and_over = any(said and len(list(run)) >= STUCK_LINES for said, run in groupby(texts))
+    new = {word for said in texts for word in said} - set(words_in(known))
+    return len(new) >= NEW_WORDS and not over_and_over
 
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:

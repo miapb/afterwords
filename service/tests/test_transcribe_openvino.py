@@ -1113,12 +1113,23 @@ def test_a_model_that_is_stuck_to_the_end_is_heard_to_the_end(wav):
 
 
 @pytest.mark.parametrize(
-    "again", [[], ["No."], ["No."] * 5, ["Now it is."], ["He said no to us."] * 4], ids=str
+    "again",
+    [
+        [],
+        ["No."],
+        ["No."] * 5,
+        ["Now it is."],
+        ["He said no to us."] * 4,
+        # The next line, a little before its time.
+        ["No.", "Okay, then we go on."],
+        ["Undertekster av Amara.org-samfunnet"],
+    ],
+    ids=str,
 )
 def test_a_line_that_somebody_says_many_times_stays(wav, again):
-    pipeline = FakePipeline(chunks=[lines("Why?", *["No."] * 6, "Okay."), lines(*again)])
+    pipeline = FakePipeline(chunks=[lines("Why?", *["No."] * 6, "Okay, then we go on."), lines(*again)])
     result = make(Factory(pipeline), [(0.0, 10.0)]).transcribe(wav(10), "mic", language="en")
-    assert [s.text for s in result.segments] == ["Why?", *["No."] * 6, "Okay."]
+    assert [s.text for s in result.segments] == ["Why?", *["No."] * 6, "Okay, then we go on."]
     assert len(pipeline.calls) == 2
 
 
