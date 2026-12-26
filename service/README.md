@@ -376,6 +376,10 @@ change, whichever process writes: the worker as it transcribes or summarizes, th
 saved. Deleting a meeting removes its rows too. Earlier summary versions stay in the index but are
 never shown as hits. Renaming a speaker changes nothing in the index; hits show the current name.
 
+A meeting is also found by its title, the name of its series and its tags, when these have all the words
+together. They are read at each search, without an index. A word in a name and another in the text are not
+one match. A meeting found only by its names comes back without hits.
+
 How a query is read: it is cut into words (letters and digits); every word must be found, and each
 matches as the start of a word too (`møt` finds `møtet`), so results come while typing. Words in
 double quotes must stand together, and there only the last one matches as a start (`"nytt ta"` finds

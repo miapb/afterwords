@@ -79,13 +79,24 @@
 }
 
 /* On a line of its own when it does not fit beside the time, and cut only when it does not fit there either. */
-.meta > .name {
+.meta > .tags {
   flex: 0 1 auto;
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A series or tags with a match: whole, so the match is never in a part that is cut. */
+.meta > .found {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.found mark {
+  color: var(--text);
 }
 
 .hits {

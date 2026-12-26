@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useRef, useState, type KeyboardEvent } from 'react'
 import { useSearch, useSeries } from '../../api/queries'
 import type { MeetingsQuery, SearchHit, SearchMeeting } from '../../api/types'
 import { Button } from '../../components/Button'
@@ -145,8 +145,10 @@ function Result({ result, phrases, seriesName, now, selected, selectedFocus, onO
   const matches = (name: string) => matchSpans(name, phrases).length > 0
   // The tags that match come first, so they are not among the ones that are only counted.
   const matching = meeting.tags.filter((t) => matches(t.name))
-  const tags = [...matching, ...meeting.tags.filter((t) => !matching.includes(t))]
-  const tagNames = tagText(tags, Math.max(MAX_TAGS, matching.length))
+  const others = tagText(
+    meeting.tags.filter((t) => !matching.includes(t)),
+    Math.max(0, MAX_TAGS - matching.length),
+  )
   return (
     <section aria-labelledby={headingId} className={styles.group}>
       <button
@@ -164,39 +166,49 @@ function Result({ result, phrases, seriesName, now, selected, selectedFocus, onO
           <span>{formatTime(started)}</span>
           {meeting.archived && <span>Archived</span>}
           {seriesName && matches(seriesName) && (
-            <span className={styles.name}>
+            <span className={styles.found}>
               Series: <Marked parts={markWords(seriesName, phrases)} />
             </span>
           )}
-          {tagNames && (
-            <span className={styles.name}>
-              <Marked parts={markWords(tagNames, phrases)} />
+          {matching.length > 0 ? (
+            <span className={styles.found}>
+              {matching.map((tag, i) => (
+                <Fragment key={tag.id}>
+                  {i > 0 && ', '}
+                  <Marked parts={markWords(tag.name, phrases)} />
+                </Fragment>
+              ))}
+              {others && (others.startsWith(' +') ? others : `, ${others}`)}
             </span>
+          ) : (
+            others && <span className={styles.tags}>{others}</span>
           )}
         </span>
       </button>
-      <ul className={styles.hits}>
-        {hits.map((hit) => {
-          const focus = hitFocus(hit)
-          const current = selectedFocus?.tab === focus.tab && selectedFocus.line === focus.line
-          return (
-            <li key={`${hit.source}-${String(hit.segment_id ?? hit.note_id ?? hit.comparison_id)}`}>
-              <button
-                type="button"
-                data-search-result
-                className={cx(styles.hit, current && styles.selected, 'press')}
-                aria-current={current ? 'true' : undefined}
-                onClick={() => onOpen(meeting.id, focus)}
-              >
-                <HitSource hit={hit} />
-                <span className={styles.snippet}>
-                  <Marked parts={hit.snippet} />
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      {hits.length > 0 && (
+        <ul className={styles.hits}>
+          {hits.map((hit) => {
+            const focus = hitFocus(hit)
+            const current = selectedFocus?.tab === focus.tab && selectedFocus.line === focus.line
+            return (
+              <li key={`${hit.source}-${String(hit.segment_id ?? hit.note_id ?? hit.comparison_id)}`}>
+                <button
+                  type="button"
+                  data-search-result
+                  className={cx(styles.hit, current && styles.selected, 'press')}
+                  aria-current={current ? 'true' : undefined}
+                  onClick={() => onOpen(meeting.id, focus)}
+                >
+                  <HitSource hit={hit} />
+                  <span className={styles.snippet}>
+                    <Marked parts={hit.snippet} />
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {more > 0 && (
         <p className={styles.moreHits}>
           <span className="num">{more}</span> more {more === 1 ? 'match' : 'matches'} in this meeting

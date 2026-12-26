@@ -109,6 +109,11 @@ describe('search', () => {
     expect(byTag.group).not.toHaveTextContent('Series:')
     await user.click(within(byTag.group).getByRole('button'))
     expect(window.location.hash).toBe('#/meetings/3?q=quarter')
+    // Words in two tags are not a phrase: only the note has it.
+    meeting.note = 'Apples bread'
+    const byText = await found('"apples bread"')
+    await waitFor(() => expect(byText.marked()).toEqual(['Apples', 'bread']))
+    expect(byText.group).toHaveTextContent('Apples, Bread +1')
   })
 
   it('opens a note hit at your notes', async () => {
