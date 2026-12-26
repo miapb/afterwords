@@ -68,7 +68,8 @@ a model that suits. **Another service** takes the address of any service that an
 **Test** asks the model for one word, to check the key, the model and your credit.
 
 The first screen can also download the speech model (about 830 MB), so your first meeting does not have
-to wait for it.
+to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
+**Label speakers**.
 
 ## Record a meeting
 
@@ -279,8 +280,9 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 ## Good to know
 
 - A transcript has mistakes. Read a summary before you send it to others.
-- **Label speakers** tells the other participants apart, on the call and in the room with you. It is
-  optional, takes extra time and can mix people up. It finds out how many people there were, up to
+- **Label speakers** tells the other participants apart, on the call and in the room with you. It is on
+  from the start, takes a little extra time and can mix people up. To turn it off for new meetings, use
+  Settings > **Speaker labels**. It finds out how many people there were, up to
   eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
   number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
   wrong, open **Participants** and choose **This is me** beside your own.

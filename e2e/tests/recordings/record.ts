@@ -120,8 +120,7 @@ function tabulate(result: { scene: string; mic: Track; system: Track; people: Re
 /** Records one scene from the first to the last word, with these settings, and judges what was written. */
 export async function recordScene(app: App, sound: Sound, name: string, settings = {}) {
   const scene = mix(app, name)
-  // Off as the app comes, because the models are a download.
-  await app.api('PATCH', '/settings', { label_speakers_default: true, ...settings })
+  await app.api('PATCH', '/settings', settings)
   const id = await startRecording(app)
   const panel = app.page.getByRole('button', { name: 'Transcript', exact: true })
   if ((await panel.getAttribute('aria-pressed')) === 'false') await panel.click()

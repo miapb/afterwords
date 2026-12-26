@@ -1,10 +1,11 @@
 import { useId } from 'react'
 import { errorText } from '../../api/errors'
-import { useDownloadSpeechModel, useSpeechModel } from '../../api/queries'
+import { useDownloadSpeechModel, useSpeakersStatus, useSpeechModel } from '../../api/queries'
 import type { SetupStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { ProgressBar } from '../../components/ProgressBar'
+import { speakerDownloadMb } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
 import { downloadedText } from '../../lib/status'
 import styles from './FirstRun.module.css'
@@ -16,6 +17,7 @@ export function SpeechModelDownload({ setup }: { setup: SetupStatus }) {
   const known = setup.speech_model as SetupStatus['speech_model'] | undefined
   const model = useSpeechModel(known !== undefined).data ?? known
   const download = useDownloadSpeechModel()
+  const speakerMb = speakerDownloadMb(useSpeakersStatus().data)
   if (!model) return null
   const problem = download.error ? errorText(download.error) : model.error
   const bytes = downloadedText(model.progress ?? null, model.download_bytes)
@@ -55,6 +57,12 @@ export function SpeechModelDownload({ setup }: { setup: SetupStatus }) {
             </div>
           )}
         </>
+      )}
+      {speakerMb && (
+        <p className={styles.speechText}>
+          To show who says what, a speaker model (about {speakerMb} MB, from Hugging Face) is downloaded with your first meeting. The audio stays on
+          this PC.
+        </p>
       )}
     </section>
   )
