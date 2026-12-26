@@ -134,7 +134,8 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     if words not in (NYNORSK, LATER_WORDS):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
-        assert empty <= {"ordinal_pattern", "part_of_today", "period_pattern"}
+        # English has no article that can be "it".
+        assert empty <= {"it", "ordinal_pattern", "part_of_today", "period_pattern"}
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():
@@ -473,6 +474,40 @@ def read_by_0_3_1(conn, meeting_id, body, *rows):
             (meeting_id, position, task, owner, due, done, summary.id, match_key(task)),
         )
     return summary
+
+
+def test_an_older_meeting_gets_the_date_of_a_deadline_in_more_words(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    started = "2026-12-03T12:00:00+00:00"
+    meeting = store.create_notes_meeting(
+        conn, title="Sync", space="work", engine="claude_api", started_at=started
+    )
+    body = "## Action items\n- Send TASK-A - Kari - next Wednesday\n- Book TASK-B - Ola - last week of March"
+    rows = ("Send TASK-A", "Kari", "next Wednesday", 1), ("Book TASK-B", "Ola", "last week of March", 0)
+    read_by_0_3_1(conn, meeting.id, body, *rows)
+    # The person's own words, which are left alone.
+    conn.execute("UPDATE action_items SET edited = 1, owner = 'Per' WHERE task = 'Book TASK-B'")
+    assert store.backfill_action_items(conn) == 1
+    assert {(i.task, i.owner, i.due_text, i.due_date, i.done) for i in items(conn, meeting.id)} == {
+        ("Send TASK-A", "Kari", "next Wednesday", "2026-12-09", True),
+        ("Book TASK-B", "Per", "last week of March", None, False),
+    }
+    conn.close()
+
+
+def test_a_tick_finds_its_deadline_in_more_words_after_a_redo(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    started = "2026-12-03T12:00:00+00:00"
+    meeting = store.create_notes_meeting(
+        conn, title="Sync", space="work", engine="claude_api", started_at=started
+    )
+    read_by_0_3_1(conn, meeting.id, "## Action items", ("Send TASK-A", "Kari", "next Wednesday", 1))
+    body = "## Action items\n- Send TASK-A - Kari - Friday\n- Send TASK-A - Kari - next Wednesday"
+    store.add_summary(conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body)
+    assert {(i.due_text, i.done) for i in items(conn, meeting.id)} == {
+        ("Friday", False), ("next Wednesday", True)
+    }
+    conn.close()
 
 
 def test_an_older_meeting_with_a_named_speaker_and_an_item_typed_in(tmp_path, monkeypatch, caplog):

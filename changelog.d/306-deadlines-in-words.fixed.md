@@ -1,0 +1,1 @@
+Action items now get a date for more deadlines in words, such as "next Wednesday", "last week of March", "first half of May" and "two weeks before 1 May". When "next Friday" could be this week's or the week after's, it still has no date.

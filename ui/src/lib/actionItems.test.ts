@@ -102,6 +102,9 @@ describe('several owners', () => {
     expect(filterItems(voices, 'all', UNNAMED_VOICES)).toHaveLength(voices.length)
     // Andra is a first name too.
     expect(ownersOf([item({ id: 1, owner: 'Andra' })])).toEqual(['Andra'])
+    // Some models write another hyphen, which looks the same.
+    const hyphens = ['Anne-Marie', 'Anne\u2011Marie', 'Anne\u2010Marie'].map((owner, id) => item({ id, owner }))
+    expect(ownersOf(hyphens)).toEqual(['Anne-Marie'])
   })
 })
 
@@ -130,6 +133,12 @@ describe('people to pick', () => {
     // Whoever has an item in a meeting can be picked there too.
     expect(here(2)).toEqual(['Mia', 'Kari', 'Nora'])
     expect(pick(1).filter((p) => p.from)).toEqual([{ name: 'Nora', from: expect.stringMatching(/^Meeting 2, .*2031/) as string }])
+  })
+
+  it('offers someone once when their name has another hyphen in an older meeting', () => {
+    const pick = peoplePicker([person('Anne-Marie', [2]), person('Anne\u2011Marie', [1], true)], [])
+    expect(pick(1)).toEqual([{ name: 'Anne-Marie' }])
+    expect(pick(2)).toEqual([{ name: 'Anne-Marie' }])
   })
 })
 

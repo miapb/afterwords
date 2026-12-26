@@ -6,12 +6,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from meetingnotes.core.action_items import match_key
+from meetingnotes.core.code_match import plain_hyphens
 from meetingnotes.core.speakers import SPEAKER_PREFIX
 from meetingnotes.core.summary_words import pattern
 from meetingnotes.models import ME_LABEL
 
 # "Speaker 1/2" and "Speaker 1-3" are several people; a name for the first would be wrong.
-_LABEL = r"(?<!\w)speaker[ \u00a0](\d{1,4})(?!\w|[/–-]\d)"
+_LABEL = r"(?<!\w)speaker[ \u00a0](\d{1,4})(?!\w|[/–‐‑-]\d)"
 _SEPARATOR = r"\s*(?:,(?:\s*(?:and|og|&)(?=\s))?|/|&|(?<=\s)(?:and|og)(?=\s))\s*"
 _ONE = re.compile(_LABEL, re.IGNORECASE)
 _SEVERAL = re.compile(f"{_LABEL}(?:{_SEPARATOR}{_LABEL})+", re.IGNORECASE)
@@ -21,7 +22,7 @@ _ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
 @dataclass(frozen=True)
 class SpeakerNames:
     """names maps a label ("Speaker 4") to what is shown for it; me is the user's own name, if given, and
-    earlier what the summary may call them besides, in small letters."""
+    earlier what the summary may call them besides, in small letters and with plain hyphens."""
 
     names: Mapping[str, str] = field(default_factory=dict)
     me: str | None = None
@@ -49,9 +50,12 @@ class SpeakerNames:
             return text
         return _ONE.sub(self._name, _SEVERAL.sub(self._names, text))
 
+    def is_earlier(self, name: str) -> bool:
+        return plain_hyphens(name).strip().casefold() in self.earlier
+
     def person(self, name: str) -> str:
         """A field that holds a person: also "me", which in running text is only a word."""
-        if name.strip().casefold() in self.earlier:
+        if self.is_earlier(name):
             return self.me or ME_LABEL
         if self.me and _ME.fullmatch(name.strip()):
             return self.me

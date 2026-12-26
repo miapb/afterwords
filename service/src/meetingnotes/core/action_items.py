@@ -13,14 +13,17 @@ from functools import lru_cache
 
 from meetingnotes.core.code_match import (
     BULLET,
+    PSEUDO_LEVEL,
     SummaryLine,
+    as_read,
     is_known_section,
+    plain_hyphens,
     plain_text,
     section_kind,
     summary_lines,
     without_note,
 )
-from meetingnotes.core.summary_words import LANGUAGES, VERSION, every, numbered, pattern
+from meetingnotes.core.summary_words import LANGUAGES, NONE_SENTENCES, VERSION, every, numbered, pattern
 
 MAX_TASK_CHARS = 500
 MAX_FIELD_CHARS = 100
@@ -73,7 +76,7 @@ _LIST_MARK = re.compile(r"^\s*(?:[-*+•]\s+|#+\s+)?")
 _ROW_NUMBER = re.compile(r"^#?(\d{1,3})[.)]?$")
 _LAST_BRACKET = re.compile(r"\(([^()]*)\)\.?$")
 # Signs that say nothing in a summary, as they stand inside [...] in a pattern.
-_LAYOUT = r"""*_`#\[\](){}|\-–—:;,.…!'"“”„«»‘’<>\\•"""
+_LAYOUT = r"""*_`#\[\](){}|\-‐‑–—:;,.…!'"“”„«»‘’<>\\•"""
 _LABEL_HASHES = re.compile(r"^\s*#+\s*|\s*#+\s*$")
 # A group label that names a time, a reason or a sentence is not an owner.
 _NOT_AN_OWNER = re.compile(rf"[.,;!?]|^(?:{pattern('not_owner_pattern')})\b", re.IGNORECASE)
@@ -87,7 +90,19 @@ _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
+_GERMAN_THE = frozenset({"das", "den", "der"})
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
+_ARTICLES = frozenset(every("articles"))
+_IT = frozenset(every("it"))
+# A space, and what a name can stand in: "the 'Spring' plan", but not "A-Team" or "part a, b and c".
+_TO_NEXT_WORD = re.compile(r"\s+[\"'“”„‘’«»(]*")
+# German "an den Kunden" is "to the customer", and "Review section 2 a with the board" has a section "2 a".
+_BEFORE = {
+    "an": re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}|8|1[18]\b"),
+    "a": re.compile(
+        r"(?!(?:with|for|from|to|by|before|until|the|this|next|today|tomorrow)\b(?![-‐‑]))[^\Waeio]|one\b|eu"
+    ),
+}
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
@@ -95,6 +110,11 @@ _MORE_SHAPES = 3
 # week 53.
 _ANY_DAY = date(2020, 1, 6)
 _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
+_NONE_SENTENCE = re.compile("|".join(words.pattern for words in NONE_SENTENCES))
+# The first version of the words that knows whole sentences that say so.
+_WHOLE_SENTENCES = 4
+# The first version from which "### Follow-up" under the action items is a part of them.
+_INNER_HEADINGS = 4
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -124,6 +144,9 @@ class ExtractedItem:
     read_from: str = field(default="", compare=False)
     # What the line itself has as its owner, sure or not, whatever the label over it.
     named: str | None = field(default=None, compare=False)
+    # The end of the task when it stands where the owner should: "de Vries" in "Testing - de Vries - Monday",
+    # where nobody knows the name. Empty for "Testing - not stated".
+    maybe_owner: str | None = field(default=None, compare=False)
 
     @property
     def first_part(self) -> str:
@@ -160,6 +183,23 @@ def match_key(task: str) -> str:
     """The task as it is compared across summary versions: case, marks, spacing and punctuation dropped."""
     text = unicodedata.normalize("NFKC", task).casefold()
     return " ".join(re.findall(r"\w+", text))
+
+
+def without_articles(task: str) -> tuple[str, frozenset[str]]:
+    """The match_key without "the" and "a", and those left out that can also be "it": "Send den til Ola" is
+    not "Send det til Ola". Inside the task a capital makes it a name: "Book room A" is not "Book a room"."""
+    text = unicodedata.normalize("NFKC", task)
+    words = list(re.finditer(r"\w+", text))
+    kept: list[str] = []
+    left_out: set[str] = set()
+    for place, (word, after) in enumerate(zip(words, [*words[1:], None], strict=True)):
+        said = word[0].casefold() if place == 0 and word[0].istitle() else word[0]
+        is_article = said in _ARTICLES and after and _TO_NEXT_WORD.fullmatch(text[word.end() : after.start()])
+        if is_article and (said not in _BEFORE or _BEFORE[said].match(text, after.start())):
+            left_out.add(said)
+        else:
+            kept.append(said.casefold())
+    return " ".join(kept), _IT & left_out
 
 
 def extract(
@@ -206,11 +246,16 @@ def _ends_section(line, level: int, version: int) -> bool:
     # Sub-headings group the items (often by owner); a heading as high, or a known section, ends it.
     if line.heading is None or line.level is None:
         return False
-    return (
-        line.level <= level
-        or is_known_section(line.heading, version)
-        or is_action_heading(line.heading, version)
-    )
+    if is_action_heading(line.heading, version):
+        # "# Follow-up" can be the title of the whole summary, with "## Action items" as one part of it.
+        return line.level <= level or level == 1 or version < _INNER_HEADINGS
+    return line.level <= level or is_known_section(line.heading, version)
+
+
+def _is_about_the_group(line: SummaryLine, level: int, has_text: bool) -> bool:
+    """Whether "To-dos" under the label "Kari" is still about Kari. A bold line or "To-dos:" has no level of
+    its own, so after a task of Kari's, or "None", it can just as well be about everyone."""
+    return line.level > level and not (has_text and line.level == PSEUDO_LEVEL)
 
 
 def _section_items(
@@ -222,9 +267,14 @@ def _section_items(
     head = ""
     in_table = False
     indent: int | None = None
-    # The group label above the items since it, and where they start in items.
+    # The group label above the items since it with its level, and where they start in items.
     label: str | None = None
+    level = 0
     group_start = 0
+    # The first item since the last heading: under "Kari" and then "To-dos", it is not the group's first.
+    part_start = 0
+    # Whether anything but headings stands under the label yet.
+    has_text = False
     # The lines whose owner is only the first word of their sentence.
     said: set[int] = set()
 
@@ -241,18 +291,31 @@ def _section_items(
         if others - said and not known:
             return
         kept = others - said if known else others
-        items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
+        items[part_start:] = [
+            item if item.line in kept else replace(item, owner=owner) for item in items[part_start:]
+        ]
 
     for line in lines:
-        raw = line.text
+        raw = as_read(line.text, version)
         if line.heading is not None and not line.fenced:
             close_group()
-            label = _label_text(raw)
-            group_start = len(items)
             in_table = False
+            part_start = len(items)
+            if is_action_heading(line.heading, version):
+                indent = None
+                if label and _is_about_the_group(line, level, has_text):
+                    continue
+                # "Follow-up" is no one's name.
+                label = None
+            else:
+                label = _label_text(raw)
+            level = line.level
+            group_start = part_start
+            has_text = False
             continue
         row = _TABLE_ROW.match(raw)
         was_table, in_table = in_table, bool(row)
+        has_text = has_text or bool(raw.strip())
         if not raw.strip() or line.fenced:
             continue
         if row:
@@ -261,7 +324,7 @@ def _section_items(
             cells = _cells(row.group(1))
             if not was_table:
                 columns, head = _columns(cells, version), raw.strip()
-            elif columns and (item := _table_item(cells, columns, day, people)):
+            elif columns and (item := _table_item(cells, columns, day, people, version)):
                 read_from = f"{label or ''}\n{head}\n{raw.strip()}"
                 items.append(replace(item, line=line.index, read_from=read_from))
             continue
@@ -276,7 +339,7 @@ def _section_items(
             text = bullet.group(1)
         else:
             text = raw.strip()
-        if is_none_line(text) or (_is_sample(text) and version >= _MORE_SHAPES):
+        if is_none_line(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
         read = _read_line(text, people, version)
         # A plain sentence such as "These were agreed:" is not an item.
@@ -285,7 +348,8 @@ def _section_items(
             read_from = f"{label or ''}\n{text}"
             items.append(
                 ExtractedItem(
-                    read.task, read.owner, read.due, due, line.index, read_from, read.owner or read.unsure
+                    read.task, read.owner, read.due, due, line.index, read_from,
+                    read.owner or read.unsure, read.in_task,
                 )
             )
             if read.said:
@@ -329,6 +393,7 @@ def _is_day_alone(text: str, day: date) -> bool:
     if "~" in text:
         # Struck out.
         return False
+    text = plain_hyphens(text)
     value = _BY.sub("", _simple(text))
     if value in _WHOLE_DAYS or _simple(text) in _WHOLE_DAYS:
         return True
@@ -346,19 +411,33 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
         return False
     # The words of the group label above, until an item under it has them.
     waiting = label = Counter()
+    level = 0
+    has_text = False
     columns: list[str] | None = None
     # The number that the last label, line and table row had.
     last_label = last_line = last_row = 0
     stands_in = False
+    is_empty = not any(line.index in pages for line in lines)
     for line in lines:
-        text = _LIST_MARK.sub("", line.text)
+        text = _LIST_MARK.sub("", plain_hyphens(line.text))
         if line.heading is not None and not line.fenced:
+            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
+            columns = None
+            is_inner = is_action_heading(line.heading) and _is_bare_heading(line)
+            if is_inner and label:
+                if _is_about_the_group(line, level, has_text):
+                    continue
+                if line.level > level:
+                    # The list does not say that these stand under someone.
+                    return False
             if waiting:
                 return False
-            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
-            waiting = label = _words_said(text)
-            columns = None
+            level = line.level
+            label = Counter() if is_inner else _words_said(text)
+            waiting = label
+            has_text = False
             continue
+        has_text = has_text or bool(line.text.strip())
         text, last_line = _without_place(_LIST_NUMBER, text, last_line)
         row = _TABLE_ROW.match(text)
         if not row:
@@ -381,7 +460,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
             waiting = Counter()
             stands_in = True
         elif _words(text) and not _is_sample(text):
-            if _words_said(text):
+            if _words_said(text) and not (is_empty and is_none_line(text)):
                 return False
             # "None" is what the empty list says too.
             stands_in = True
@@ -413,7 +492,8 @@ def _words_said(text: str) -> Counter[str]:
     said = Counter()
     for part in _DASH.split(text):
         part = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))
-        if not is_none_line(part):
+        # "No decisions yet" on the line of a task, under it or over it is about that task.
+        if not is_none_line(part, _WHOLE_SENTENCES - 1):
             said += _words(part)
     return said
 
@@ -431,13 +511,14 @@ def _is_first_name(name: str, whole: str) -> bool:
 
 
 def may_be_same(owner: str, other: str) -> bool:
-    """Whether two owners share a person, as far as their names tell: "Kari" and "Kari Berg", or "Ola" and
-    "Kari og Ola"."""
-    return any(
-        _is_first_name(name, whole) or _is_first_name(whole, name)
-        for name in _AND.split(owner) if name
-        for whole in _AND.split(other) if whole
+    """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
+    "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
+    names, others = (
+        [set(re.findall(r"[\w'-]+", plain_hyphens(name.casefold().replace("’", "'"))))
+         for name in _AND.split(who)]
+        for who in (owner, other)
     )
+    return any(one <= two or two <= one for one in names if one for two in others if two)
 
 
 def _label_text(raw: str) -> str:
@@ -459,7 +540,7 @@ def _label_owner(label: str, people: frozenset[str]) -> str | None:
         return None
     if simple in MISSING or _NOT_AN_OWNER.search(label):
         return None
-    if parse_due(label, _ANY_DAY).date is not None or _WEEKDAY_ONLY.match(simple):
+    if _clear_due(label, _ANY_DAY).date is not None or _WEEKDAY_ONLY.match(simple):
         return None
     return sure_owner(label, people)
 
@@ -479,14 +560,14 @@ def _columns(heads: list[str], version: int) -> list[str]:
 
 
 def _table_item(
-    cells: list[str], columns: list[str], day: date, people: frozenset[str]
+    cells: list[str], columns: list[str], day: date, people: frozenset[str], version: int
 ) -> ExtractedItem | None:
     if len(cells) != len(columns):
         text = " | ".join(c for c in cells if c)
         return ExtractedItem(_clip(text, MAX_TASK_CHARS), None, None, Due(None)) if text else None
     fields = {name: cell for name, cell in zip(columns, cells, strict=True) if name}
     task = fields["task"]
-    if not task or is_none_line(task):
+    if not task or is_none_line(task, version):
         return None
     owner = sure_owner(fields.get("owner", ""), people)
     due_text = _present(fields.get("due", ""))
@@ -495,9 +576,19 @@ def _table_item(
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
 
 
-def is_none_line(text: str) -> bool:
+def is_none_line(text: str, version: int = VERSION) -> bool:
+    """Whether it says that there are none, as an earlier version of the words would tell."""
     simple = _simple(text)
-    return simple in MISSING or bool(_NONE_LINE.match(simple))
+    if simple in MISSING or _NONE_LINE.match(simple):
+        return True
+    if version < _WHOLE_SENTENCES:
+        return False
+    # Also "None - not stated - not stated" and "No tasks were assigned - not stated - not stated".
+    parts = _SEPARATOR.split(" ".join(plain_hyphens(text).split()))
+    said = [part for part in map(_simple, parts) if part not in MISSING]
+    if len(said) == 1:
+        return bool(_NONE_LINE.match(said[0]) or _NONE_SENTENCE.fullmatch(said[0]))
+    return not said
 
 
 @dataclass(frozen=True)
@@ -507,15 +598,17 @@ class _Line:
     due: str | None = None
     # What stands where the owner should, when it is not sure that it is one.
     unsure: str | None = None
+    # The same, when it is still in the task because it can be a part of it. Empty when it says nobody.
+    in_task: str | None = None
     # Not in any of the shapes with an owner or a deadline.
     sentence: bool = False
     # The owner is only what the sentence starts with.
     said: bool = False
 
 
-def name_starts(names: Iterable[str]) -> frozenset[str]:
+def name_starts(names: Iterable[str], version: int = VERSION) -> frozenset[str]:
     """What a line about one of these people can start with: the whole name, and the first name."""
-    whole = {" ".join(name.split()) for name in names}
+    whole = {" ".join(as_read(name, version).split()) for name in names}
     first = {name.split()[0] for name in whole if name}
     # A whole name can be of any kind, such as "Kari (Sales)" and "de Vries".
     return frozenset(
@@ -539,7 +632,10 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
         elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people)):
             # "Kari sends the offer - Friday".
             line = replace(first, due=line.due)
-    return line or _Line(_clip(plain, MAX_TASK_CHARS), sentence=len(parts) == 1)
+    if line:
+        return line
+    in_task = "" if len(parts) == 2 and _is_missing(parts[1]) else None
+    return _Line(_clip(plain, MAX_TASK_CHARS), in_task=in_task, sentence=len(parts) == 1)
 
 
 def _was_found(owner: str, due: str, version: int) -> bool:
@@ -628,7 +724,8 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
-            return _in_order(before_last, "", last, people) if closed else None
+            line = _in_order(before_last, "", last, people) if closed else None
+            return replace(line, in_task=middle) if line and _may_be_name(middle) else line
         return _in_order(*parts, people)
     if (
         is_known(middle, people)
@@ -687,7 +784,7 @@ def _runs_forward(first: str, last: str) -> bool:
     span."""
     if re.fullmatch(r"\d{1,2}\.\d{1,2}", first) and re.search(r"[^\W\d_]", last):
         return False
-    start, end = (parse_due(day, _ANY_DAY).date for day in (first, last))
+    start, end = (_clear_due(day, _ANY_DAY).date for day in (first, last))
     if not start or not end:
         return True
     if _HAS_YEAR.search(first) and _HAS_YEAR.search(last):
@@ -742,7 +839,7 @@ def _is_clear_day(value: str) -> bool:
     # The end of "(Monday - Friday)" is not one either.
     whole = value.count("(") == value.count(")") and len(value.split()) <= MAX_DUE_WORDS
     bare = _simple(without_note(value) or value)
-    return whole and parse_due(value, _ANY_DAY).date is not None and not _MAYBE_A_DAY.match(bare)
+    return whole and _clear_due(value, _ANY_DAY).date is not None and not _MAYBE_A_DAY.match(bare)
 
 
 def _is_day_span(value: str) -> bool:
@@ -771,11 +868,13 @@ def sure_owner(value: str, people: frozenset[str] = frozenset()) -> str | None:
 
 def people_in(owner: str, people: Collection[str] = ()) -> list[str]:
     """The people of an owner, each alone: "Kari og Ola" is two. What someone typed can be any text, and
-    there only a comma is sure to be between two. people are names of any kind, in small letters."""
-    if owner.strip().casefold() in people:
+    there only a comma is sure to be between two. people are names of any kind, in small letters and with
+    plain hyphens."""
+    is_known = lambda name: plain_hyphens(name).casefold() in people  # noqa: E731
+    if is_known(owner.strip()):
         return [owner.strip()]
     names = _AND.split(owner.strip())
-    if all(name.casefold() in people or _is_person(name) for name in names):
+    if all(is_known(name) or _is_person(plain_hyphens(name)) for name in names):
         return names
     return [name for part in owner.split(",") if (name := part.strip())]
 
@@ -808,6 +907,17 @@ def _is_name(value: str) -> bool:
     return 0 < len(words) <= 3 and all(
         w[0].isupper() and re.sub(r"[.'’-]", "", w).isalpha() for w in words
     )
+
+
+def _may_be_name(value: str) -> bool:
+    """ "de Vries": a name after words that names can start with, but not "marketing", nor "der Einkauf",
+    which is German for "the purchase"."""
+    words = value.split()
+    if words and words[0] in _GERMAN_THE:
+        return False
+    while words and words[0] in _NAME_PARTICLES:
+        del words[0]
+    return bool(words) and _is_name(" ".join(words))
 
 
 def _present(value: str) -> str | None:
@@ -908,6 +1018,26 @@ _TIME = re.compile(rf",?\s+(?:{pattern('time_pattern')})$")
 _NEXT_WEEK = re.compile(rf"^(?:{pattern('next_week_pattern')})$")
 _THIS_WEEK = re.compile(rf"^(?:{pattern('this_week_pattern')})$")
 _END_OF_MONTH = re.compile(rf"^(?:{pattern('end_of_month_pattern')})$")
+# Deadlines in more words, for _worded_due.
+_WEEKDAYS_OR = rf"({_WEEKDAY})(?:\s+(?:{pattern('or_pattern')})\s+({_WEEKDAY}))?"
+_DAY_OF_NEXT_WEEK = re.compile(
+    rf"^(?:(?:{pattern('next_week_pattern')}),?\s+(?:(?:{_any('by')})\s+)?{_WEEKDAYS_OR}"
+    rf"|{_WEEKDAYS_OR},?\s+(?:{pattern('next_week_pattern')}))$"
+)
+# "In the first half of May"; what else goes before a day is gone by then.
+_IN = r"(?:(?:in|at|i|ved)\s+)?(?:(?:the|den)\s+)?"
+_FIRST_HALF = re.compile(rf"^{_IN}(?:{pattern('first_half_pattern')})\s+({_MONTH})$")
+_LAST_WEEK = re.compile(rf"^{_IN}(?:{pattern('last_week_pattern')})\s+({_MONTH})$")
+_MONTH_IS_OVER = re.compile(rf"^(?:bevor\s+(?:der\s+)?)?({_MONTH})\s+(?:{pattern('is_over_pattern')})$")
+_THIS_MONTH_IS_OVER = re.compile(rf"^(?:bevor\s+)?(?:{pattern('month_is_over_pattern')})$")
+# Not "the evening before 17 December".
+_PART_OF_DAY = re.compile(
+    rf"^{_IN}(?:{pattern('part_of_day_pattern')})\s+(?:den\s+)?((?:\d|{_MONTH}|{_WEEKDAY}).*)$"
+)
+_EARLIER = re.compile(
+    rf"^(\d{{1,2}}|{'|'.join(_NUMBERS)})\s+({_any('day_unit')}|{_any('week_unit')})\s+"
+    rf"(?:{pattern('earlier_pattern')})\s+(.+)$"
+)
 _WHOLE_DAYS = {
     word: days
     for days, field in enumerate(("today", "tomorrow", "day_after_tomorrow"))
@@ -919,6 +1049,43 @@ _RELATIVE_DAYS = _WHOLE_DAYS | dict.fromkeys(every("part_of_today"), 0)
 def parse_due(text: str | None, day: date) -> Due:
     """The date a deadline names, when that is clear. Weekdays and weeks are counted from the meeting's
     day and marked approximate; anything else, such as "soon" or 3/4, gets no date."""
+    due = _clear_due(text, day)
+    if due.date or not text:
+        return due
+    found = _worded_due(text, day)
+    return Due(found, approximate=found is not None)
+
+
+def _worded_due(text: str, day: date) -> date | None:
+    """The date of a deadline in more words, such as "the first half of May". They don't help to tell which
+    part of a line is the deadline, so that lines are taken apart as before."""
+    value = _simple(without_note(text) or text)
+    while (stripped := _PREFIX.sub("", value)) != value:
+        value = stripped
+    if _NEXT_WEEKDAY.match(value) and (match := _WEEKDAY_ONLY.match(value)):
+        coming = _coming(match[1], day)
+        # On a Thursday, "next Wednesday" is the coming one, which is in the week after too. "Next Friday"
+        # could be tomorrow or that of the week after, so it gets no date.
+        return coming if coming.isocalendar()[:2] != day.isocalendar()[:2] else None
+    if match := _DAY_OF_NEXT_WEEK.match(value):
+        # The last of "Monday or Tuesday".
+        last = max(_WEEKDAYS[name] for name in match.groups() if name)
+        return day + timedelta(days=7 - day.weekday() + last)
+    if match := _FIRST_HALF.match(value):
+        return _soonest(day, lambda year: date(year, _MONTHS[match[1]], 15))
+    if match := _LAST_WEEK.match(value) or _MONTH_IS_OVER.match(value):
+        return _end_of(match[1], day)
+    if _THIS_MONTH_IS_OVER.match(value):
+        return day.replace(day=monthrange(day.year, day.month)[1])
+    if match := _PART_OF_DAY.match(value):
+        return _clear_due(match[1], day).date
+    if (match := _EARLIER.match(value)) and (then := _clear_due(match[3], day).date):
+        found = then - _span_of(match[1], match[2])
+        return found if found >= day else None
+    return None
+
+
+def _clear_due(text: str | None, day: date) -> Due:
     if not text:
         return Due(None)
     # "Friday (tentative)" is Friday.
@@ -951,8 +1118,7 @@ def parse_due(text: str | None, day: date) -> Due:
         if _NEXT_WEEKDAY.match(value):
             # The coming one or the one in the week after: either could be meant.
             return Due(None)
-        ahead = (_WEEKDAYS[match[1]] - day.weekday() - 1) % 7 + 1
-        return Due(day + timedelta(days=ahead), approximate=True)
+        return Due(_coming(match[1], day), approximate=True)
     if _NEXT_WEEK.match(value) or _NEXT_WEEK.match(whole):
         return Due(day + timedelta(days=7 - day.weekday() + 4), approximate=True)
     if _THIS_WEEK.match(value):
@@ -961,23 +1127,34 @@ def parse_due(text: str | None, day: date) -> Due:
         return Due(day.replace(day=monthrange(day.year, day.month)[1]), approximate=True)
     # Also as it was written: "inden for to uger" starts with a word that goes before a day too.
     if match := _IN_SPAN.match(value) or _IN_SPAN.match(whole):
-        count = int(match[1]) if match[1].isdigit() else _NUMBERS[match[1]]
-        unit = 7 if match[2] in _WEEK_UNITS else 1
-        return Due(day + timedelta(days=count * unit), approximate=True)
+        return Due(day + _span_of(match[1], match[2]), approximate=True)
     if match := _WEEK_NUMBER.match(value):
         friday = _soonest(day, lambda year: _friday(year, int(match[1])))
         return Due(friday, approximate=friday is not None)
     if match := _END_OF.match(value):
-        month = _MONTHS[match[1]]
-        last = _soonest(day, lambda year: date(year, month, monthrange(year, month)[1]))
-        return Due(last, approximate=True)
+        return Due(_end_of(match[1], day), approximate=True)
     if _BEFORE_CHRISTMAS.match(whole):
         return Due(_soonest(day, lambda year: date(year, 12, 23), past_days=0), approximate=True)
     # "Monday morning" and "10 January at 12" are more than the day alone.
     if (without_time := _TIME.sub("", value)) != value:
-        due = parse_due(without_time, day)
+        due = _clear_due(without_time, day)
         return replace(due, approximate=due.date is not None)
     return Due(None)
+
+
+def _coming(weekday: str, day: date) -> date:
+    """The first such day after this one."""
+    return day + timedelta(days=(_WEEKDAYS[weekday] - day.weekday() - 1) % 7 + 1)
+
+
+def _span_of(count: str, unit: str) -> timedelta:
+    number = int(count) if count.isdigit() else _NUMBERS[count]
+    return timedelta(days=number * (7 if unit in _WEEK_UNITS else 1))
+
+
+def _end_of(name: str, day: date) -> date | None:
+    month = _MONTHS[name]
+    return _soonest(day, lambda year: date(year, month, monthrange(year, month)[1]))
 
 
 def _friday(year: int, week: int) -> date | None:
