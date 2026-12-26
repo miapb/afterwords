@@ -50,6 +50,7 @@ from meetingnotes.ports import (
     FetchedDiarizer,
     LiveTranscriber,
     Progress,
+    SpeakerTurn,
     SummaryEngine,
     TrackTranscript,
     Transcriber,
@@ -178,7 +179,11 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
+    job = store.latest_job(ctx.conn, meeting_id, with_side_jobs=False)
     ctx.transcriber.prepare(on_progress)
+    if job is not None and job.language:
+        _transcribe_again(ctx, meeting, existing, job, job.language, on_progress)
+        return
 
     # Only a transcriber that can follow a recording can also start inside a track.
     follows = isinstance(ctx.transcriber, LiveTranscriber)
@@ -242,6 +247,56 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     store.update_meeting(ctx.conn, meeting_id, audio_delete_after=iso(delete_after))
     store.forget_live_transcript(ctx.conn, meeting_id)
     on_progress(1.0)
+
+
+def _transcribe_again(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    tracks: dict[Track, Path],
+    job: Job,
+    language: str,
+    on_progress: Progress,
+) -> None:
+    """The whole recording in the language the person chose. Nothing of the meeting changes until all of it
+    is written, so a stop or a failure leaves it as it was."""
+    if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
+        ctx.diarizer.fetch_ahead()
+    hotwords = store.get_words(ctx.conn)
+    written: list[TrackTranscript] = []
+    for i, (track, path) in enumerate(tracks.items()):
+
+        def track_progress(p: float, i: int = i) -> None:
+            on_progress((i + min(max(p, 0.0), 1.0)) / len(tracks))
+
+        written.append(
+            ctx.transcriber.transcribe(
+                path, track, language=language, hotwords=hotwords, on_progress=track_progress
+            )
+        )
+    with store.transaction(ctx.conn):
+        # It may have been stopped since the last word.
+        on_progress(1.0)
+        lines = merge_tracks([_labelled_as_before(ctx.conn, meeting.id, track) for track in written])
+        store.replace_segments(ctx.conn, meeting.id, lines)
+        store.forget_live_transcript(ctx.conn, meeting.id)
+        delete_after = ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours)
+        store.update_meeting(
+            ctx.conn, meeting.id, language=language, audio_delete_after=iso(delete_after)
+        )
+        # Together with the lines: from here on a stop would leave an old summary with a new transcript.
+        store.update_job(ctx.conn, job.id, step="label", progress=0.0)
+    log.info("meeting %d transcribed again in %s: %d segments", meeting.id, language, len(lines))
+
+
+def _labelled_as_before(conn: sqlite3.Connection, meeting_id: int, track: TrackTranscript) -> TrackTranscript:
+    """The lines with the speakers of those that stood at the same time before. Labelling keeps a name with
+    the voice whose lines have it."""
+    before = store.get_segments(conn, meeting_id, track=track.track, raw_labels=True)
+    speakers = assign_speakers(
+        track.segments, [SpeakerTurn(s.start_ms, s.end_ms, s.speaker) for s in before if s.speaker]
+    )
+    lines = [replace(s, speaker=speaker) for s, speaker in zip(track.segments, speakers, strict=True)]
+    return replace(track, segments=lines)
 
 
 def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:

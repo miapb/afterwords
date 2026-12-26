@@ -15,6 +15,8 @@ _NORDIC = ("no", "sv", "da", "is", "fo")
 # The app is not made for these two. Somebody who has meetings in another of the family, and none in these, is
 # never taken to have one: the speech model says them too often when it is unsure.
 _RARELY_MEANT = ("is", "fo")
+# Can be asked for in instructions, but the speech model does not have them.
+_NOT_TRANSCRIBED = ("ku", "nn", "se", "ti")
 # This many votes, with this much of the sound behind them, are no guess (measured, see quality/RESULTS.md).
 AGREEING_VOTES = 2
 AGREEING_SHARE = 2 / 3
@@ -79,6 +81,15 @@ _NAMED = [(code, re.compile(pattern)) for code, _, pattern in _patterns()]
 def normalize_language(code: str) -> str:
     code = code.strip().lower()
     return _ALIASES.get(code, code)
+
+
+def transcribed_languages() -> dict[str, str]:
+    """The languages the speech model can write, by code, with their names in English."""
+    return {code: name for code, name in _NAMES.items() if code not in _NOT_TRANSCRIBED}
+
+
+def can_transcribe(code: str) -> bool:
+    return code in transcribed_languages()
 
 
 def language_name(code: str) -> str:

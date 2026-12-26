@@ -37,6 +37,8 @@ ROUTES = [
     ("GET", "/recording/status"),
     ("POST", "/meetings/1/speaker-labels"),
     ("DELETE", "/meetings/1/speaker-labels"),
+    ("GET", "/meetings/1/transcript-languages"),
+    ("POST", "/meetings/1/transcribe-again"),
     ("GET", "/speakers"),
     ("PUT", "/speakers/token"),
     ("DELETE", "/speakers/token"),

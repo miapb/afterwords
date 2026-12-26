@@ -77,7 +77,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
 
 _JOB_COLUMNS = (
     "id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind", "with_summary",
-    "destination", "compare_choices",
+    "destination", "compare_choices", "language",
 )
 
 
@@ -413,12 +413,10 @@ def replace_segments(
     conn: sqlite3.Connection, meeting_id: int, segments: list[Segment], *, track: str | None = None
 ) -> None:
     """Replace the meeting's segments (or one track's), creating speakers for new labels."""
-    conn.execute("BEGIN")
-    try:
-        if track:
-            conn.execute("DELETE FROM segments WHERE meeting_id = ? AND track = ?", (meeting_id, track))
-        else:
-            conn.execute("DELETE FROM segments WHERE meeting_id = ?", (meeting_id,))
+    with transaction(conn):
+        # Deleted after the new ones are in, as SQLite gives the ids of the last lines out again: an answer
+        # that points to an old line would then point to a new one.
+        last = conn.execute("SELECT COALESCE(MAX(id), 0) FROM segments").fetchone()[0]
         speaker_ids = {
             r["label"]: r["id"]
             for r in conn.execute("SELECT id, label FROM speakers WHERE meeting_id = ?", (meeting_id,))
@@ -435,10 +433,11 @@ def replace_segments(
                 " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (meeting_id, speaker_ids.get(s.speaker), s.start_ms, s.end_ms, s.text, s.track, s.words),
             )
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
-        raise
+        old = "DELETE FROM segments WHERE meeting_id = ? AND id <= ?"
+        if track:
+            conn.execute(f"{old} AND track = ?", (meeting_id, last, track))
+        else:
+            conn.execute(old, (meeting_id, last))
 
 
 def get_segments(
@@ -1845,16 +1844,17 @@ def enqueue_job(
     compare_base: Comparison | None = None,
     destination: str | None = None,
     compare_choices: str | None = None,
+    language: str | None = None,
 ) -> Job:
     _check_engine(engine)
     base_id, base_draft = (compare_base.id, draft_hash(compare_base)) if compare_base else (None, None)
     cur = conn.execute(
         "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind, with_summary,"
-        " compare_base_id, compare_base_draft, destination, compare_choices)"
-        " VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)",
+        " compare_base_id, compare_base_draft, destination, compare_choices, language)"
+        " VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             meeting_id, step, now_iso(), engine, kind, int(with_summary), base_id, base_draft, destination,
-            compare_choices,
+            compare_choices, language,
         ),
     )
     return get_job(conn, cur.lastrowid)

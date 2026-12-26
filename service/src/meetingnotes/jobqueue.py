@@ -19,6 +19,7 @@ from meetingnotes.core.compare import (
     choices_to_json,
     label_notes,
 )
+from meetingnotes.core.language import can_transcribe
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
 from meetingnotes.live import LiveTranscript
@@ -207,7 +208,7 @@ class JobRunner:
                 self._run_step(job, step, steps, index)
         except JobStopped:
             self._rollback()
-            if step == "transcribe":
+            if step == "transcribe" and job.kind == "process":
                 # Stopped as it finished: the audio is still needed to start again.
                 with contextlib.suppress(KeyError):
                     store.update_meeting(conn, job.meeting_id, audio_delete_after=None)
@@ -341,19 +342,15 @@ def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None =
 
 
 def can_stop(job: Job | None) -> bool:
-    """Only a meeting's first processing, and only until its transcript is there: the later steps are
-    short, or an engine that has been sent the text already."""
-    return (
-        job is not None
-        and job.kind == "process"
-        and job.step == "transcribe"
-        and job.state in ("queued", "running")
-    )
+    """Only until the transcript is there: the later steps are short, or an engine that has been sent the
+    text already."""
+    return job is not None and job.step == "transcribe" and job.state in ("queued", "running")
 
 
 def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
     """The job fails with STOPPED at once; the worker leaves it at its next report of progress. The
-    audio stays, since only a finished transcription sets when it may go. `retry` starts it again."""
+    audio stays, since only a finished transcription sets when it may go. `retry` starts it again. A
+    meeting that was being transcribed again is as before, so nothing is left of that job."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         store.get_meeting(conn, meeting_id)
@@ -361,7 +358,11 @@ def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
         if job is None or not can_stop(job):
             raise ValueError(f"meeting {meeting_id} is not being transcribed")
         job = store.update_job(conn, job.id, state="failed", error=STOPPED)
-        store.update_meeting(conn, meeting_id, status="failed")
+        if job.kind == "process":
+            store.update_meeting(conn, meeting_id, status="failed")
+        else:
+            store.delete_job(conn, job.id)
+            store.update_meeting(conn, meeting_id, status="done")
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -395,6 +396,25 @@ def redo_summary(
         )
         chosen = {} if type_id is None else {"type_id": type_id}
         store.update_meeting(conn, meeting_id, status="queued", **chosen)
+    return job
+
+
+def transcribe_again(
+    conn: sqlite3.Connection, meeting_id: int, language: str, *, settings: Settings | None = None
+) -> Job:
+    """Queue a job that transcribes a processed meeting again in the language the person chose, while its
+    audio is still kept, and writes the summary again; earlier summaries stay as versions."""
+    if not can_transcribe(language):
+        raise ValueError(f"the speech model cannot write the language {language[:20]!r}")
+    meeting = store.get_meeting(conn, meeting_id)
+    _check_recorded(meeting.recorded, meeting_id, "nothing to transcribe")
+    _check_processed(conn, meeting_id, "can be transcribed again")
+    if meeting.audio_deleted_at or not any(p.is_file() for p in track_paths(meeting.audio_dir).values()):
+        raise ValueError(f"meeting {meeting_id}: the audio was deleted, so it cannot be transcribed again")
+    destination = fixed_destination(conn, meeting_id, None, settings)
+    with store.transaction(conn):
+        job = store.enqueue_job(conn, meeting_id, kind="redo", language=language, destination=destination)
+        store.update_meeting(conn, meeting_id, status="queued")
     return job
 
 
