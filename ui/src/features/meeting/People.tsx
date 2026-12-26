@@ -117,7 +117,7 @@ function OwnVoiceDialog({ meetingId, speaker, onClose }: { meetingId: number; sp
     {
       swap: true,
       label: 'Swap it with my lines',
-      hint: 'Someone else was taken for you. The lines that are yours now go to a new speaker. Write the summary again afterwards, so that it has the right person too.',
+      hint: 'Someone else was taken for you. What stands as your lines goes to a new speaker. Redo the summary afterwards, so that it has the right person too.',
     },
   ]
   return (
