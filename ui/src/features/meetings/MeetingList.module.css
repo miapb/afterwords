@@ -3,9 +3,9 @@
   /* A share of its own, so tags dragged tall do not take all of a low window. */
   flex: 1 1 120px;
   flex-direction: column;
-  /* The tags give way before the meetings do, down to LIST_MIN in tagsHeight.ts; in the lowest windows
-     the meetings give way too, so that Settings stays in sight. */
-  min-height: clamp(0px, 100vh - 530px, 120px);
+  /* The tags give way before the meetings do, down to LIST_MIN in tagsHeight.ts. With less room than that the
+     whole side menu scrolls. */
+  min-height: 120px;
   margin: 0 -16px 0 -14px;
 }
 

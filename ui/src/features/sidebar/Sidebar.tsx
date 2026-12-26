@@ -122,137 +122,141 @@ export function Sidebar(props: Props) {
   if (props.settingsSection != null)
     return (
       <nav {...frame}>
-        <button type="button" className={cx(styles.navRow, styles.backRow, 'press')} onClick={props.onLeaveSettings}>
-          <span className={styles.rowLead}>
-            <Icon name="back" size={16} />
-            Back to meetings
-          </span>
-        </button>
-        <p className={styles.settingsTitle}>Settings</p>
-        <SettingsNav
-          current={props.settingsSection}
-          absent={archiving ? [] : ['old-meetings']}
-          onOpen={props.onSettingsSection}
-        />
+        <div className={styles.content}>
+          <button type="button" className={cx(styles.navRow, styles.backRow, 'press')} onClick={props.onLeaveSettings}>
+            <span className={styles.rowLead}>
+              <Icon name="back" size={16} />
+              Back to meetings
+            </span>
+          </button>
+          <p className={styles.settingsTitle}>Settings</p>
+          <SettingsNav
+            current={props.settingsSection}
+            absent={archiving ? [] : ['old-meetings']}
+            onOpen={props.onSettingsSection}
+          />
+        </div>
         {props.handle}
       </nav>
     )
 
   return (
     <nav {...frame}>
-      {/* The desktop window says the name in its top bar. */}
-      {!isTauri() && <span className={styles.brand}>{APP_NAME}</span>}
+      <div className={styles.content}>
+        {/* The desktop window says the name in its top bar. */}
+        {!isTauri() && <span className={styles.brand}>{APP_NAME}</span>}
 
-      <div className={styles.startBlock}>
-        <div className={styles.startRow}>
-          <StartMeeting
-            onRecord={props.onRecord}
-            onImport={props.onImport}
-            onCreated={(id) => props.onOpen(id)}
-            onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
-          />
-          {props.onFold && (
-            <button
-              id={SIDEBAR_FOLD_ID}
-              type="button"
-              className={cx(styles.foldButton, 'press')}
-              aria-label="Hide the side menu"
-              title="Hide the side menu"
-              onClick={props.onFold}
-            >
-              <Icon name="sidebar" size={18} />
-            </button>
+        <div className={styles.startBlock}>
+          <div className={styles.startRow}>
+            <StartMeeting
+              onRecord={props.onRecord}
+              onImport={props.onImport}
+              onCreated={(id) => props.onOpen(id)}
+              onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
+            />
+            {props.onFold && (
+              <button
+                id={SIDEBAR_FOLD_ID}
+                type="button"
+                className={cx(styles.foldButton, 'press')}
+                aria-label="Hide the side menu"
+                title="Hide the side menu"
+                onClick={props.onFold}
+              >
+                <Icon name="sidebar" size={18} />
+              </button>
+            )}
+          </div>
+          {props.recordButton}
+        </div>
+
+        {props.search}
+
+        <div className={styles.nav}>
+          <button
+            type="button"
+            className={cx(styles.navRow, props.meetingsOpen && styles.navRowOn, 'press')}
+            aria-current={props.meetingsOpen ? 'page' : undefined}
+            onClick={props.onOpenMeetings}
+          >
+            <span>Meetings</span>
+          </button>
+          <ActionItemsEntry open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
+          <DecisionLogEntry open={props.decisionsOpen} onOpen={props.onOpenDecisions} />
+          <StandupLogEntry open={props.standupsOpen} onOpen={props.onOpenStandups} />
+        </div>
+
+        <div className={styles.rule} />
+
+        <div className={styles.listHead}>
+          {/* With a choice of lists the title is the button, so it is not said twice. */}
+          {(searching || shownItems.length === 0) && <span className={styles.listTitle}>{listTitle}</span>}
+          {shownItems.length > 0 && (
+            <Menu
+              align={searching ? 'end' : 'start'}
+              label="Meetings shown"
+              buttonLabel={`Meetings shown: ${shownLabel}`}
+              buttonClassName={cx(styles.spaceButton, !searching && styles.titleButton)}
+              button={
+                <>
+                  <span>{shownLabel}</span>
+                  <Icon name="chevron" size={12} />
+                </>
+              }
+              items={shownItems}
+            />
           )}
         </div>
-        {props.recordButton}
-      </div>
 
-      {props.search}
-
-      <div className={styles.nav}>
-        <button
-          type="button"
-          className={cx(styles.navRow, props.meetingsOpen && styles.navRowOn, 'press')}
-          aria-current={props.meetingsOpen ? 'page' : undefined}
-          onClick={props.onOpenMeetings}
-        >
-          <span>Meetings</span>
-        </button>
-        <ActionItemsEntry open={props.actionItemsOpen} onOpen={props.onOpenActionItems} />
-        <DecisionLogEntry open={props.decisionsOpen} onOpen={props.onOpenDecisions} />
-        <StandupLogEntry open={props.standupsOpen} onOpen={props.onOpenStandups} />
-      </div>
-
-      <div className={styles.rule} />
-
-      <div className={styles.listHead}>
-        {/* With a choice of lists the title is the button, so it is not said twice. */}
-        {(searching || shownItems.length === 0) && <span className={styles.listTitle}>{listTitle}</span>}
-        {shownItems.length > 0 && (
-          <Menu
-            align={searching ? 'end' : 'start'}
-            label="Meetings shown"
-            buttonLabel={`Meetings shown: ${shownLabel}`}
-            buttonClassName={cx(styles.spaceButton, !searching && styles.titleButton)}
-            button={
-              <>
-                <span>{shownLabel}</span>
-                <Icon name="chevron" size={12} />
-              </>
-            }
-            items={shownItems}
+        {searching ? (
+          <SearchResults
+            q={query}
+            query={filtersToQuery(filters)}
+            filtered={filters.tagId != null || filters.archived}
+            archiving={archiving && !filters.archived}
+            selectedId={props.selectedId}
+            selectedFocus={props.selectedFocus}
+            onOpen={props.onOpen}
+            onClear={props.onClearSearch}
+          />
+        ) : (
+          <MeetingList
+            meetings={props.meetings}
+            archivedCount={props.archivedCount}
+            onShowArchived={() => showArchived(true)}
+            filters={filters}
+            liveJobs={props.liveJobs}
+            recording={props.recording}
+            selectedId={props.selectedId}
+            onSelect={(id) => props.onOpen(id)}
           />
         )}
+
+        {tags.data && tagCounts && (
+          <SideTags
+            tags={tags.data}
+            counts={tagCounts}
+            activeId={filters.tagId}
+            onPick={(tagId) => onFiltersChange({ ...filters, tagId })}
+            searching={searching}
+          />
+        )}
+
+        <UpdateReady />
+        <ModelOffer />
+        <BackupReminder />
+
+        <button
+          type="button"
+          className={cx(styles.navRow, styles.settingsRow, 'press')}
+          onClick={onOpenSettings}
+        >
+          <span className={styles.rowLead}>
+            <Icon name="settings" size={16} />
+            Settings
+          </span>
+        </button>
       </div>
-
-      {searching ? (
-        <SearchResults
-          q={query}
-          query={filtersToQuery(filters)}
-          filtered={filters.tagId != null || filters.archived}
-          archiving={archiving && !filters.archived}
-          selectedId={props.selectedId}
-          selectedFocus={props.selectedFocus}
-          onOpen={props.onOpen}
-          onClear={props.onClearSearch}
-        />
-      ) : (
-        <MeetingList
-          meetings={props.meetings}
-          archivedCount={props.archivedCount}
-          onShowArchived={() => showArchived(true)}
-          filters={filters}
-          liveJobs={props.liveJobs}
-          recording={props.recording}
-          selectedId={props.selectedId}
-          onSelect={(id) => props.onOpen(id)}
-        />
-      )}
-
-      {tags.data && tagCounts && (
-        <SideTags
-          tags={tags.data}
-          counts={tagCounts}
-          activeId={filters.tagId}
-          onPick={(tagId) => onFiltersChange({ ...filters, tagId })}
-          searching={searching}
-        />
-      )}
-
-      <UpdateReady />
-      <ModelOffer />
-      <BackupReminder />
-
-      <button
-        type="button"
-        className={cx(styles.navRow, styles.settingsRow, 'press')}
-        onClick={onOpenSettings}
-      >
-        <span className={styles.rowLead}>
-          <Icon name="settings" size={16} />
-          Settings
-        </span>
-      </button>
       {props.handle}
     </nav>
   )

@@ -33,6 +33,8 @@ Object.assign(HTMLDialogElement.prototype, {
   },
 })
 
+Object.assign(HTMLElement.prototype, { showPopover: () => undefined, hidePopover: () => undefined })
+
 Element.prototype.scrollIntoView = () => undefined
 
 // Tests talk to the MSW mock service, never to a configured one.

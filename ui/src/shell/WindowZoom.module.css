@@ -1,0 +1,15 @@
+/* Over everything in the window, and in nobody's way. */
+.note {
+  position: fixed;
+  inset: calc(var(--titlebar-h) + 12px) auto auto 50%;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-menu);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform: translateX(-50%);
+}

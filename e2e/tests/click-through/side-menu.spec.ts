@@ -69,3 +69,41 @@ test('long lists scroll by themselves, and the window never does', async ({ app 
     expect(scrolled, place).toEqual([0, 0, 0, 0])
   }
 })
+
+test.describe('in a low window, or at a large size', () => {
+  // The smallest window at normal size, and one of 1280 by 820 at 150 and at 175 %, and one a little lower than the first start.
+  for (const [width, height] of [[720, 600], [853, 547], [731, 468], [1280, 770]] as const) {
+    test(`everything in the side menu can be reached, ${width} by ${height}`, async ({ app }) => {
+      const { page } = app
+      const series = await app.newSeries('Shop standup', 'Standup')
+      await app.api('PUT', '/meetings/5/series', { series_id: series.id })
+      await page.setViewportSize({ width, height })
+      await app.go('/')
+      const menu = page.locator('#sidebar')
+      if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Show the side menu' }).first().click()
+      await expect(menu.getByText('Back up your meetings')).toBeVisible()
+      await expect(menu.getByRole('button', { name: 'Standup log' })).toBeVisible()
+      const field = page.getByPlaceholder('Search all meetings')
+      if (!(await field.isVisible())) await page.getByRole('button', { name: 'Search all meetings' }).click()
+      await field.fill('oven')
+      const results = page.getByRole('list', { name: 'Search results' })
+      await results.getByRole('button').last().click({ trial: true })
+      expect((await results.locator('xpath=..').boundingBox())!.height, 'room for the results').toBeGreaterThan(80)
+      await field.fill('')
+      const tag = menu.getByRole('button', { name: /^Weekly/ }).last()
+      await expect(tag).toBeVisible()
+      await tag.click()
+      await expect(tag).toHaveAttribute('aria-pressed', 'true')
+      await tag.click()
+      const list = menu.locator('[data-side-list]')
+      expect((await list.boundingBox())!.height, 'room for the meetings').toBeGreaterThanOrEqual(120)
+      await list.getByText('Weekly sync').last().click({ trial: true })
+      const settings = menu.getByRole('button', { name: 'Settings', exact: true })
+      await menu.getByRole('button', { name: 'New meeting', exact: true }).hover()
+      await page.mouse.wheel(0, 1000)
+      await expect.poll(async () => Math.ceil((await settings.boundingBox())!.y + (await settings.boundingBox())!.height)).toBeLessThanOrEqual(height)
+      await settings.click()
+      await expect(page).toHaveURL(/#\/settings/)
+    })
+  }
+})

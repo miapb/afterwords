@@ -1,13 +1,22 @@
-/* All text starts 8 px inside the padding; filled rows and pills hang 4 px past it on both sides. */
 .sidebar {
   display: flex;
-  flex-direction: column;
   flex: none;
-  gap: 18px;
   width: var(--sidebar-width);
   min-height: 0;
-  padding: 22px 16px 12px 14px;
   background: var(--side);
+}
+
+/* All text starts 8 px inside the padding; filled rows and pills hang 4 px past it on both sides.
+   The lists give way first. When that is not enough, as in a low window or at a large size, the whole menu scrolls. */
+.content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 22px 16px 12px 14px;
+  overflow-y: auto;
 }
 
 @media (max-width: 819px) {
@@ -139,13 +148,22 @@
 
 .tags {
   display: flex;
-  /* In a low window the tags and the list give way together. */
+  /* In a low window the tags and the list give way together, until each has its least height. */
   flex: 0 1 auto;
   min-height: 30px;
   flex-direction: column;
   gap: 2px;
   margin: -8px -4px;
   overflow: hidden;
+}
+
+/* TAGS_OPEN_MIN in tagsHeight.ts: the heading and one tag. */
+.tagsOpen {
+  min-height: 62px;
+}
+
+.tagsOpen:has(.tagsMore) {
+  min-height: 94px;
 }
 
 .tagsTitle {
