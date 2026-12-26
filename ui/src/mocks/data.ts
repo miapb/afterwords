@@ -175,7 +175,7 @@ export interface MockDb {
   jobStarted: Map<number, number>
   settings: Settings
   engines: MockEngines
-  /** Whether the built-in speaker models were downloaded already. */
+  /** Whether the built-in speaker model was downloaded already. */
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
   speechModelPresent: boolean

@@ -14,6 +14,7 @@ from meetingnotes.core.word_times import packed
 from meetingnotes.db.connection import connect, migrate
 from meetingnotes.jobqueue import JobRunner
 from meetingnotes.models import Segment, job_steps
+from meetingnotes.pipeline import PipelineError
 from meetingnotes.ports import SpeakerTurn
 from meetingnotes.speakers import SpeakersUnavailableError
 
@@ -678,6 +679,21 @@ def test_the_call_on_loudspeakers_does_not_take_the_place_of_someone_in_the_room
     meeting = room_meeting(conn, tmp_path, diarizer, call=call, levels=(0.3, 0.1, 0.2), room_voices=1)
     assert [c for c in diarizer.calls if c[0] == "mic.wav"] == [("mic.wav", 2), ("mic.wav", 3)]
     assert mic_speakers(conn, meeting) == ["me", "me", "Speaker 2"]
+
+
+def test_the_first_answer_stays_when_the_second_look_at_the_microphone_fails(conn, tmp_path):
+    call = [Segment(2400, 4600, "yes, let us", "system")]
+
+    def mic(speakers):
+        if speakers == 2:
+            return ROOM_TURNS
+        raise PipelineError("the other model could not be downloaded")
+
+    diarizer = TrackDiarizer(mic=mic, system=[SpeakerTurn(2400, 4600, "SPEAKER_00")])
+    meeting = room_meeting(conn, tmp_path, diarizer, call=call, levels=(0.3, 0.1, 0.2), room_voices=1)
+    assert meeting.labels_state == "done"
+    assert ("system", "Speaker 1") in speakers_of(conn, meeting.id)
+    assert mic_speakers(conn, meeting) == ["me"] * 3
 
 
 def test_a_wrong_guess_of_who_the_user_is_can_be_corrected_and_stays_so(conn, tmp_path):

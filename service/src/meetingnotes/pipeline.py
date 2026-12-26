@@ -322,8 +322,13 @@ def _room_voices(
     if echoes and count is not None:
         # The call took the place of someone in the room; look for that many more.
         more = count + len(echoes)
-        pieces, found = _found_voices(diarizer, path, mic, more, lambda p: on_progress(1.0))
-        echoes = echoed_voices(pieces, found, call)
+        try:
+            pieces, found = _found_voices(diarizer, path, mic, more, lambda p: on_progress(1.0))
+        except PipelineError as exc:
+            # That can need another model, and its download can fail: the first answer is still right.
+            log.warning("no second look at the microphone: %s", type(exc).__name__)
+        else:
+            echoes = echoed_voices(pieces, found, call)
     # A line of the call stays the person's own, as it is without labels.
     heard = [None if voice in echoes else voice for voice in found]
     in_room = fill_gaps(heard)
