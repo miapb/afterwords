@@ -330,7 +330,7 @@ class Batch:
     ) -> None:
         self.conn = conn
         self.target = target
-        # Unnamed parts stay unnamed: a file leaves the transcript out, Logseq goes by its setting.
+        # Unnamed parts stay unnamed: a file then holds the summary, and Logseq goes by its setting.
         self.parts = None if parts is None else export.choose_parts(parts)
         self.logseq_content = logseq_content
         self.root = _writing_folder(folder) if target == "file" else folder
@@ -341,7 +341,10 @@ class Batch:
         try:
             space = store.get_meeting(self.conn, meeting_id).space
             if self.target == "file":
-                replaced = export_file(self.conn, meeting_id, self.root, self.parts).replaced
+                parts = self.parts
+                if parts is None:
+                    parts = export.shared_parts(load_finished(self.conn, meeting_id))
+                replaced = export_file(self.conn, meeting_id, self.root, parts).replaced
             else:
                 replaced = export_logseq(
                     self.conn, meeting_id, self.root, self.parts, self.logseq_content

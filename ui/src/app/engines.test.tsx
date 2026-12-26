@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { QueryClient } from '@tanstack/react-query'
 import { delay, http, HttpResponse } from 'msw'
@@ -160,6 +160,32 @@ describe('the key field', () => {
     expect(within(section).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
     await user.click(within(section).getByRole('button', { name: 'Save a key' }))
     expect(within(section).getByLabelText('New API key')).toHaveFocus()
+  })
+
+  it('does not call Claude the default until it is chosen, when the key comes from the environment', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.setupDone = false
+    db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
+    db.settings = { ...db.settings, default_engine: 'claude_api' }
+    const section = await card('Claude (API key)')
+    expect(within(section).getByText('Found a key in ANTHROPIC_API_KEY. New meetings use it once you choose this engine.')).toBeInTheDocument()
+    expect(within(section).queryByText('Default')).not.toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Use Claude (API key) as default' }))
+    expect(await within(section).findByText('Default')).toBeInTheDocument()
+    expect(await within(section).findByText('Uses the key in ANTHROPIC_API_KEY.')).toBeInTheDocument()
+  })
+
+  it('does not say that a recording is sent to Claude before it is chosen', async () => {
+    const { db } = renderApp('default', '#/settings')
+    db.engines.setupDone = false
+    db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
+    // The engines are known from here on, so the meeting's first picture is its last.
+    expect(await within(await card('Claude (API key)')).findByText(/^Found a key in ANTHROPIC_API_KEY/)).toBeInTheDocument()
+    act(() => {
+      window.location.hash = '#/meetings/1'
+    })
+    expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
+    expect(screen.queryByText('Sent to api.anthropic.com')).not.toBeInTheDocument()
   })
 
   it('removes the key only after the confirmation, and gives focus back on Cancel', async () => {

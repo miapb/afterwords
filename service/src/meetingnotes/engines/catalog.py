@@ -5,6 +5,8 @@ import logging
 import re
 from dataclasses import dataclass
 
+import httpx
+
 from meetingnotes.config import Settings
 from meetingnotes.engines import EngineError, KeyRefused, get_engine
 from meetingnotes.engines import keys as engine_keys
@@ -12,6 +14,7 @@ from meetingnotes.engines import keys as engine_keys
 log = logging.getLogger(__name__)
 
 LIST_TIMEOUT_S = 15.0
+TAGS_TIMEOUT_S = 5.0
 MAX_NAME_CHARS = 200
 OPENAI_HOST = "api.openai.com"
 # What we suggest per service, best first; only a model the service lists is suggested. Checked against
@@ -111,14 +114,48 @@ def from_openai_list(items: list, host: str) -> list[ModelChoice]:
     return list(choices.values())
 
 
+def is_ollama_cloud(name: str) -> bool:
+    """Ollama's cloud models run on its servers, and the engines on this PC promise that the text stays."""
+    return name.strip().lower().endswith(("-cloud", ":cloud"))
+
+
+def cloud_refusal(name: str) -> str:
+    return f"The model {name} runs on Ollama's servers, not on this PC. Choose another model."
+
+
+class CloudCheck:
+    """For an engine that keeps the text on this PC: refuses a model that Ollama passes on to its own
+    servers. Its name says so, or, for a copy under another name, Ollama's list does."""
+
+    def __init__(self) -> None:
+        self._listed = False
+
+    def refuse(self, client: httpx.Client, root: str, model: str) -> None:
+        """Raises before any text is sent. Another program than Ollama has no such list, and when the list
+        can't be read the call itself says what is wrong."""
+        if is_ollama_cloud(model):
+            raise EngineError(cloud_refusal(model))
+        if self._listed:
+            return
+        try:
+            data = client.get(f"{root}/api/tags", timeout=TAGS_TIMEOUT_S).json()
+        except (httpx.HTTPError, ValueError):
+            return
+        items = data.get("models") if isinstance(data, dict) else None
+        names = {model.lower(), f"{model.lower()}:latest"}
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict) and item.get("remote_host") and str(item.get("name")).lower() in names:
+                raise EngineError(cloud_refusal(model))
+        self._listed = True
+
+
 def from_ollama_tags(items: list) -> list[ModelChoice]:
     choices = []
     for item in items:
         name = item.get("name") if isinstance(item, dict) else None
         if not _is_id(name) or _NOT_CHAT.search(name):
             continue
-        # Ollama's cloud models run on its servers, and this engine promises that the text stays here.
-        if item.get("remote_host") or name.endswith(("-cloud", ":cloud")):
+        if item.get("remote_host") or is_ollama_cloud(name):
             continue
         choices.append(ModelChoice(name, name, recommended=name == RECOMMENDED_OLLAMA))
     return choices

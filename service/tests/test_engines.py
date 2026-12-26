@@ -34,9 +34,44 @@ def ok_reply(content="Notes"):
     )
 
 
-def ollama(handler, *, model="qwen3:8b", url="http://127.0.0.1:11434", **kwargs):
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+def ollama(handler, *, model="qwen3:8b", url="http://127.0.0.1:11434", tags=None, **kwargs):
+    def answer(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": tags or []})
+        return handler(request)
+
+    client = httpx.Client(transport=httpx.MockTransport(answer))
     return OllamaEngine(url, model, client=client, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("model", "tags"),
+    [
+        ("large:120b-cloud", []),
+        ("Large:Cloud", []),
+        # A copy of a cloud model under a name of its own.
+        ("mine", [{"name": "mine:latest", "remote_host": "https://ollama.com:443"}]),
+    ],
+)
+def test_ollama_sends_nothing_to_a_model_on_its_own_servers(model, tags):
+    calls = []
+    engine = ollama(lambda r: calls.append(r) or ok_reply(), model=model, tags=tags)
+    with pytest.raises(EngineError, match="runs on Ollama's servers, not on this PC"):
+        engine.complete("s", "u")
+    assert calls == []
+
+
+def test_ollama_still_answers_when_its_model_list_does_not():
+    def handler(request):
+        return httpx.Response(500) if request.url.path == "/api/tags" else ok_reply("Notes")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert OllamaEngine("http://127.0.0.1:11434", "m", client=client).complete("s", "u") == "Notes"
+
+
+def test_ollama_uses_a_model_on_this_pc_beside_one_in_the_cloud():
+    tags = [{"name": "mine:latest"}, {"name": "other:latest", "remote_host": "https://ollama.com:443"}]
+    assert ollama(lambda r: ok_reply("Notes"), model="mine", tags=tags).complete("s", "u") == "Notes"
 
 
 def test_ollama_posts_system_and_user_messages_with_num_ctx():
