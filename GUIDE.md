@@ -127,9 +127,9 @@ where you want it.
 
 If a meeting was written in the wrong language, click the language beside the date, or choose **Change
 language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
-again. Your notes, the title, the tags, the names you gave the speakers and the tasks you ticked or changed
-stay, and the summary you had is kept as an earlier version. This needs the recording, which is deleted 24
-hours after it is transcribed, or sooner if you chose so in Settings > Audio.
+again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
+same voice, and the summary you had is kept as an earlier version. This needs the recording, which is deleted
+24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.

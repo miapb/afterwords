@@ -104,7 +104,7 @@ function LanguageSelect({ meeting, open, value, onChange }: { meeting: Meeting; 
   return (
     <div className={styles.field}>
       <label htmlFor={id}>Language spoken</label>
-      <select id={id} className={controls.select} value={value} disabled={all.length === 0} onChange={(e) => onChange(e.target.value)}>
+      <select id={id} className={controls.select} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="" disabled>
           Choose a language
         </option>
@@ -137,8 +137,8 @@ function WhatHappens({ meeting }: { meeting: Meeting }) {
         <dd>The transcript, the summary, and the tasks and decisions in it.</dd>
         <dt>Stays</dt>
         <dd>
-          Your notes, the title and tags, the names you gave the speakers, and tasks you ticked, changed or added. The summary
-          you have now is kept as an earlier version.
+          Your notes, the title and tags, and tasks you ticked, changed or added. Names you gave stay with the same voice.
+          The summary you have now is kept as an earlier version.
         </dd>
       </dl>
       <p className={styles.note}>

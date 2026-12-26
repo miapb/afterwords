@@ -222,7 +222,9 @@ class JobRunner:
         except BaseException:
             # Ctrl+C or a supervised stop is not a crash: give the attempt back, the step runs again.
             self._rollback()
-            store.update_job(conn, job.id, attempts=job.attempts - 1)
+            # Gone when the person stopped it in the same moment.
+            with contextlib.suppress(KeyError):
+                store.update_job(conn, job.id, attempts=job.attempts - 1)
             raise
 
     def _was_stopped(self, job: Job) -> bool:

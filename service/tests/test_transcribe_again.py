@@ -184,6 +184,19 @@ def test_a_stop_as_the_last_word_is_written_still_leaves_it_as_it_was(conn, tmp_
     assert said(conn, meeting.id) == lines
 
 
+def test_an_interrupt_after_a_stop_is_passed_on(conn, tmp_path):
+    ctx, meeting = swedish_meeting(conn, tmp_path)
+
+    def interrupted(track):
+        jobqueue.stop_transcription(conn, meeting.id)
+        raise KeyboardInterrupt
+
+    ctx.transcriber.hook = interrupted
+    jobqueue.transcribe_again(conn, meeting.id, "no")
+    with pytest.raises(KeyboardInterrupt):
+        runner(ctx).run_next()
+
+
 def test_it_cannot_be_stopped_once_the_new_transcript_is_in(conn, tmp_path, monkeypatch):
     """That would leave the old summary beside it."""
     ctx, meeting = swedish_meeting(conn, tmp_path)
@@ -251,16 +264,30 @@ def test_names_stay_when_the_voices_cannot_be_found_again(conn, tmp_path):
     assert [s for s, _ in said(conn, meeting.id)] == ["me", "Kim", "Speaker 2"]
 
 
-def test_the_sound_is_kept_while_it_waits_and_a_day_after(conn, tmp_path):
+def test_the_sound_is_kept_while_it_waits_but_goes_when_it_was_to_go(conn, tmp_path):
     ctx, meeting = swedish_meeting(conn, tmp_path)
     jobqueue.transcribe_again(conn, meeting.id, "no")
     ctx.now.moment += timedelta(days=3)
     assert store.meetings_with_audio_due(conn, ctx.now().isoformat()) == []
     runner(ctx).run_next()
     after = store.get_meeting(conn, meeting.id)
-    assert (after.language, after.audio_deleted_at) == ("no", None)
-    due = [ctx.now() + timedelta(hours=h) for h in (23, 25)]
-    assert [len(store.meetings_with_audio_due(conn, moment.isoformat())) for moment in due] == [0, 1]
+    assert (after.status, after.language) == ("done", "no")
+    # The person was told that date, and the last step keeps to it.
+    assert after.audio_delete_after == meeting.audio_delete_after
+    assert after.audio_deleted_at is not None
+
+
+def test_a_track_whose_sound_is_gone_keeps_its_lines(conn, tmp_path):
+    """Such as one that was damaged in a crash, or deleted while a player held the other one open."""
+    ctx, meeting = swedish_meeting(conn, tmp_path)
+    (tmp_path / "a" / "mic.wav").unlink()
+    jobqueue.transcribe_again(conn, meeting.id, "no")
+    runner(ctx).run_next()
+    assert said(conn, meeting.id) == [
+        ("me", "hej allihop"),
+        ("others", "vi ses i morgen"),
+        ("others", "høres bra ut"),
+    ]
 
 
 def test_it_is_refused_when_there_is_nothing_to_transcribe(conn, tmp_path):

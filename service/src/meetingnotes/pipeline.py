@@ -276,16 +276,17 @@ def _transcribe_again(
     with store.transaction(ctx.conn):
         # It may have been stopped since the last word.
         on_progress(1.0)
-        lines = merge_tracks([_labelled_as_before(ctx.conn, meeting.id, track) for track in written])
-        store.replace_segments(ctx.conn, meeting.id, lines)
+        for track in written:
+            # A track whose sound is gone keeps its lines.
+            lines = merge_tracks([_labelled_as_before(ctx.conn, meeting.id, track)])
+            store.replace_segments(ctx.conn, meeting.id, lines, track=track.track)
         store.forget_live_transcript(ctx.conn, meeting.id)
-        delete_after = ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours)
-        store.update_meeting(
-            ctx.conn, meeting.id, language=language, audio_delete_after=iso(delete_after)
-        )
+        # The sound goes when it was to go before: the person was told until when it is kept.
+        store.update_meeting(ctx.conn, meeting.id, language=language)
         # Together with the lines: from here on a stop would leave an old summary with a new transcript.
         store.update_job(ctx.conn, job.id, step="label", progress=0.0)
-    log.info("meeting %d transcribed again in %s: %d segments", meeting.id, language, len(lines))
+    count = sum(len(track.segments) for track in written)
+    log.info("meeting %d transcribed again in %s: %d segments", meeting.id, language, count)
 
 
 def _labelled_as_before(conn: sqlite3.Connection, meeting_id: int, track: TrackTranscript) -> TrackTranscript:
