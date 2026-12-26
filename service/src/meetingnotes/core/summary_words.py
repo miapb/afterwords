@@ -31,6 +31,8 @@ class Words:
     # "(Owner: Kari, Deadline: Friday)" and the columns of a table.
     owner_label: str = ""
     due_label: str = ""
+    # Before what more can be said of a task, on a line under it.
+    detail_label: str = ""
     task_column: str = ""
     owner_column: str = ""
     due_column: str = ""
@@ -39,6 +41,11 @@ class Words:
     # "No action items were agreed": the first word, and those that may follow it.
     none: str = ""
     none_rest: str = ""
+    # What a task can have or not and still be the same: "the" and "a". Not what can be more than that, such
+    # as German "des" and "dem", which also say whose it is or who gets it.
+    articles: str = ""
+    # Those of them that can also be "it" or "them".
+    it: str = ""
     # Words that make an owner unsure.
     unsure_pattern: str = ""
     # Between two owners, and a group of people as the owner.
@@ -100,6 +107,9 @@ ENGLISH = Words(
     other="summary | overview | participants",
     owner_label="owner | responsible",
     due_label="deadline | due | due date",
+    detail_label="""description | detail | details | context | background | note | notes | comment |
+        comments | priority | status | goal | purpose | reason | location | objective | scope |
+        deliverable | deliverables | dependencies""",
     task_column="task | action | action item | item | what",
     owner_column="owner | responsible | who",
     due_column="deadline | due | due date | when",
@@ -108,6 +118,7 @@ ENGLISH = Words(
     none="none | no | nothing | not stated",
     none_rest="""action items | action item | actions | tasks | follow-ups | follow-up | next steps |
         were agreed | agreed | stated | mentioned | identified | was | were""",
+    articles="the | a | an",
     unsure_pattern="probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or",
     and_pattern="and",
     team_pattern=r"every(?:one|body)|all(?: of us)?|(?:the )?(?:\w+ )?(?:team|group|department)",
@@ -163,6 +174,8 @@ NORWEGIAN = Words(
     other="sammendrag | oppsummering | overblikk | deltakere",
     owner_label="ansvarlig | eier",
     due_label="frist | tidsfrist",
+    detail_label="""beskrivelse | detaljer | kontekst | bakgrunn | notat | notater | merknad | kommentar |
+        prioritet | status | mål | formål | begrunnelse | sted | omfang | leveranse | avhengigheter""",
     task_column="oppgave | tiltak | aksjonspunkt | hva",
     owner_column="ansvarlig | eier | hvem",
     due_column="frist | tidsfrist | når",
@@ -171,6 +184,8 @@ NORWEGIAN = Words(
     none="ingen | ikke oppgitt",
     none_rest="""tiltak | aksjonspunkter | oppgaver | handlingspunkter | oppfølgingspunkter | gjøremål |
         ble avtalt | avtalt | nevnt | oppgitt | identifisert | ble""",
+    articles="en | ei | ein | et | eit | den | det | de",
+    it="den | det | de",
     unsure_pattern=r"trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|ikke|eller",
     and_pattern="og",
     team_pattern=(
@@ -227,6 +242,7 @@ NYNORSK = Words(
     topic="emne | diskusjonspunkt | hovudpunkt | hovudtema | diskuterte tema | drøfting",
     other="samandrag | oversyn | deltakarar",
     owner_label="ansvarleg | ansvarlege | eigar | eigarar",
+    detail_label="skildring | detaljar | føremål | grunngjeving",
     task_column="oppgåve | kva",
     owner_column="ansvarleg | eigar | kven",
     missing="""ikkje oppgitt | ikkje oppgjeve | ikkje gitt opp | ikkje nemnt | ikkje nemnd |
@@ -277,6 +293,8 @@ SWEDISH = Words(
     other="sammanfattning | översikt | deltagare",
     owner_label="ansvarig | ägare",
     due_label="deadline | tidsfrist | slutdatum | förfallodatum | senast",
+    detail_label="""beskrivning | detaljer | sammanhang | bakgrund | anteckning | anteckningar | kommentar |
+        prioritet | status | mål | syfte | plats | omfattning | leverans | beroenden""",
     task_column="uppgift | åtgärd | åtgärdspunkt | handlingspunkt | aktivitet | att göra | vad",
     owner_column="ansvarig | ägare | vem",
     due_column="deadline | tidsfrist | slutdatum | förfallodatum | senast | när",
@@ -289,6 +307,8 @@ SWEDISH = Words(
     none_rest="""åtgärder | åtgärdspunkter | uppgifter | handlingspunkter | aktionspunkter | nästa steg |
         beslut | överenskomna | bestämdes | beslutades | fattades | fattade | togs | avtalades | nämndes |
         nämnda | identifierades | identifierade | angavs | angivna | att göra""",
+    articles="en | ett | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart|oklar|osäkert|osäker|"
         r"föresl\S*|inte|eller"
@@ -353,6 +373,8 @@ DANISH = Words(
     other="resumé | opsummering | sammenfatning | sammendrag | overblik | deltagere | deltakere",
     owner_label="ansvarlig | ejer",
     due_label="deadline | frist | tidsfrist | forfaldsdato | senest",
+    detail_label="""beskrivelse | detaljer | kontekst | baggrund | note | noter | bemærkning | kommentar |
+        prioritet | status | mål | formål | sted | omfang | leverance | afhængigheder""",
     task_column="opgave | handlingspunkt | aktionspunkt | hvad",
     owner_column="ansvarlig | ejer | hvem",
     due_column="deadline | frist | tidsfrist | forfaldsdato | senest | hvornår",
@@ -362,6 +384,8 @@ DANISH = Words(
     none_rest="""handlingspunkter | handlinger | opgaver | aktionspunkter | tiltag | næste skridt |
         beslutninger | aftalt | blev aftalt | blev truffet | truffet | nævnt | angivet | identificeret |
         blev | at gøre""",
+    articles="en | et | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|uklart|usikkert|usikker|foresl\S*|"
         r"ikke|eller"
@@ -427,6 +451,8 @@ GERMAN = Words(
     owner_label="""verantwortlich | verantwortliche | verantwortlicher | verantwortliche person |
         zuständig | zuständige person""",
     due_label="deadline | frist | termin | fällig | fällig am | fällig bis | bis",
+    detail_label="""beschreibung | details | kontext | hintergrund | notiz | notizen | anmerkung | kommentar |
+        priorität | status | ziel | zweck | begründung | ort | umfang | ergebnis | abhängigkeiten""",
     task_column="aufgabe | maßnahme | massnahme | aktion | aktionspunkt | was",
     owner_column="""verantwortlich | verantwortliche | verantwortlicher | verantwortliche person |
         zuständig | zuständige person | wer""",
@@ -439,6 +465,8 @@ GERMAN = Words(
         nächsten schritte | nächste schritte | weiteren schritte | zu tun | entscheidungen | beschlüsse |
         konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt |
         erwähnt | besprochen | wurden | wurde""",
+    articles="die | das | den | ein | eine | einen",
+    it="die | das | den",
     unsure_pattern=(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"
@@ -502,7 +530,9 @@ LATER_WORDS = Words(
 
 LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS)
 CODES = frozenset({"en", "no", "sv", "da", "de"})
-VERSION = max(words.version for words in LANGUAGES)
+# From version 4 on, a task can have its owner and deadline on lines under it. Only then are the words in
+# detail_label read, so they have no version of their own.
+VERSION = max(4, *(words.version for words in LANGUAGES))
 
 
 def every(field: str, version: int = VERSION) -> tuple[str, ...]:

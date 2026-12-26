@@ -1,0 +1,1 @@
+Action items that have their owner and deadline on lines of their own under the task are now read as one item. Before, the list showed "Owner: Kari" as a task, or the task without its owner. Meetings you already have are read again once after the update.

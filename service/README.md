@@ -729,7 +729,18 @@ label becomes the owner of the items under it when it is an owner as above, not 
 (`Other`, `Annet`) or a time (`Next week`), and none of the items is someone else's. When the app
 knows the person on the label, the items that name nobody are theirs in any case. `Kari gets the
 list` under `Ola` is Ola's when the app knows an Ola; under a topic such as `Budget` it is Kari's. A
-label is never made a task.
+label is made a task only when it has its owner or deadline under it.
+
+The owner and the deadline can also stand on lines of their own under the task, as `Owner: Kari` and
+`Deadline: Friday`, on one line or two. The task is then a point, or a line in bold or a heading
+(`1. **Book the room**`) with these before any other point. What the task's own line says goes
+first. Such a line in bold is no label, so one under `### Kari` is Kari's when it has no owner
+itself. `Description: the big one` beside them (a word of `detail_label`) is no task, and as it is
+not in the list, the section stays shown. It also does when a task in bold has other tasks after it
+as points, which can be parts of it. Under a heading or a line in bold, an owner or a deadline alone
+with other points after it is of the whole group, and is read as any other line. So are lines beside
+the points, no further in than these, unless the first point of the group has its own right after
+it: else `**Owner:** Lars` can be over the next points, or of all of those before it.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
@@ -745,17 +756,22 @@ text such as `next month`, gets no date.
 When a summary is redone, its items are matched to the stored ones (`core/same_items.py`): first
 those from the very same line under the same label, and then those with the same task text (case,
 marks of punctuation and spacing aside). Among several of these the ones that have the most in
-common go together: the owner or the label, which count most, the deadline, the rest of the line,
-and the place among them when there are as many as before. "Kari" and "Kari Berg" can be the same,
-and an owner that the app is not sure of counts too; what neither of them says does not. When
-several are as likely, their order decides if there are as many items as tasks. Otherwise an item
-that is done or edited is matched to none of them, since a tick on the wrong task is worse than one
-too few. One that is no longer in the summary comes back when its task does, but among others with
-that task only if the owner or the label is the same too. A matched item keeps its tick and takes
-the new task, owner and deadline. An item that is gone is removed when it was open and kept with
-`in_summary: false` when it was done. Items added by hand, and items whose task, owner or deadline
-was edited, are never changed or removed by a redo; an edited one still matches its old task, so it
-is not added twice. Moving a meeting to another start time reads the relative deadlines again.
+common go together: the owner or the label, which count most, the day, the rest of the line, and the
+place among them when there are as many as before. "Kari" and "Kari Berg" can be the same, and an
+owner that the app is not sure of counts too; what neither of them says does not. When several are
+as likely, their order decides if there are as many items as tasks. Otherwise an item that is done
+or edited is matched to none of them, since a tick on the wrong task is worse than one too few. Nor
+does it go to a task of someone else when several items had its words, unless that task stands in
+its place. "Testing - de Vries - Monday" and "Testing - not stated" are compared as the task
+"Testing", since a name that the app does not know can also be a part of the task; two different
+ones after the same word stay two tasks. "Send the report" and "Send a report" are the same when the
+person and the day are too, and that person has it only once among those that are left. One that is
+no longer in the summary comes back when its task does, but among others with that task only if the
+owner or the label is the same too. A matched item keeps its tick and takes the new task, owner and
+deadline. An item that is gone is removed when it was open and kept with `in_summary: false` when it
+was done. Items added by hand, and items whose task, owner or deadline was edited, are never changed
+or removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
+meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
@@ -774,9 +790,11 @@ summary is read once more at the next start, both as that version did and as the
 item that the earlier reading did not have is added. One that it had gets the task, owner and
 deadline that the app reads now, unless the person changed it or it would then say less than before;
 when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
-that the line itself names. Nothing is removed, and ticks stay. When several lines gave the same
-task and it can't be told which of them was deleted, the meeting is left as it is, and its summary
-goes on showing its own lines.
+that the line itself or a line under it names. Ticks stay, and nothing is removed but this: what the
+earlier reading made of a line such as `Owner: Kari` gives way to the task that the line is under,
+if the person changed or deleted none of that task's lines and ticked none of those under it. When
+several lines gave the same task and it can't be told which of them was deleted, the meeting is left
+as it is, and its summary goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in

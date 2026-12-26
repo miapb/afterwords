@@ -63,6 +63,14 @@ def _label(field: str, version: int) -> re.Pattern:
 
 _OWNER_LABEL = _label("owner_label", VERSION)
 _DUE_LABEL = _label("due_label", VERSION)
+_TASK_LABEL = _label("task_column", VERSION)
+# Between "Owner: Kari" and "Deadline: Friday" on one line.
+_BETWEEN_LABELS = re.compile(
+    rf"(?:\s+[-–—|]\s+|\s*[,;]\s*)(?=(?:{_any('owner_label')}|{_any('due_label')})\s*:)", re.IGNORECASE
+)
+_DETAIL_LABEL = _label("detail_label", VERSION)
+# "Action item 1", with the task itself in a line under it.
+_NUMBERED_TASK = re.compile(rf"(?:(?:{_any('task_column')})\s+)?#?\d+", re.IGNORECASE)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 # Also of two after each other, as around an empty cell.
 _DASH = re.compile(r"(?<!\S)[-–—|](?!\S)")
@@ -87,10 +95,24 @@ _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
+_GERMAN_THE = frozenset({"das", "den", "der"})
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
+_ARTICLES = frozenset(every("articles"))
+_IT = frozenset(every("it"))
+# A space, and what a name can stand in: "the 'Spring' plan", but not "A-Team" or "part a, b and c".
+_TO_NEXT_WORD = re.compile(r"\s+[\"'“”„‘’«»(]*")
+# German "an den Kunden" is "to the customer", and "Review section 2 a with the board" has a section "2 a".
+_BEFORE = {
+    "an": re.compile(r"[aeiouhAEIOUH]|[A-Z]{2}|8|1[18]\b"),
+    "a": re.compile(
+        r"(?!(?:with|for|from|to|by|before|until|the|this|next|today|tomorrow)\b(?![-‐‑]))[^\Waeio]|one\b|eu"
+    ),
+}
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
+# The first version that takes the owner and the deadline on the lines under a task as the task's.
+_LINES_UNDER = 4
 # A day that says nothing, to find out whether a text names a date at all. Its year has a 29 February and a
 # week 53.
 _ANY_DAY = date(2020, 1, 6)
@@ -124,6 +146,11 @@ class ExtractedItem:
     read_from: str = field(default="", compare=False)
     # What the line itself has as its owner, sure or not, whatever the label over it.
     named: str | None = field(default=None, compare=False)
+    # The lines under it that have its owner and deadline.
+    lines_under: tuple[int, ...] = field(default=(), compare=False)
+    # The end of the task when it stands where the owner should: "de Vries" in "Testing - de Vries - Monday",
+    # where nobody knows the name. Empty for "Testing - not stated".
+    maybe_owner: str | None = field(default=None, compare=False)
 
     @property
     def first_part(self) -> str:
@@ -144,10 +171,11 @@ class Extraction:
         """The line ranges (start, end exclusive) of the sections that the list can stand in for: those that
         say nothing that the page does not say with the items. pages has the items that a line can be, by the
         line's number; shown gives a line as the page shows it."""
+        under = {at: pages[item.line] for item in self.items for at in item.lines_under}
         return [
             (lines[0].index, lines[-1].index + 1)
             for lines in self.sections
-            if _is_on_page([replace(line, text=shown(line.text)) for line in lines], pages)
+            if _is_on_page([replace(line, text=shown(line.text)) for line in lines], pages, under)
         ]
 
 
@@ -160,6 +188,23 @@ def match_key(task: str) -> str:
     """The task as it is compared across summary versions: case, marks, spacing and punctuation dropped."""
     text = unicodedata.normalize("NFKC", task).casefold()
     return " ".join(re.findall(r"\w+", text))
+
+
+def without_articles(task: str) -> tuple[str, frozenset[str]]:
+    """The match_key without "the" and "a", and those left out that can also be "it": "Send den til Ola" is
+    not "Send det til Ola". Inside the task a capital makes it a name: "Book room A" is not "Book a room"."""
+    text = unicodedata.normalize("NFKC", task)
+    words = list(re.finditer(r"\w+", text))
+    kept: list[str] = []
+    left_out: set[str] = set()
+    for place, (word, after) in enumerate(zip(words, [*words[1:], None], strict=True)):
+        said = word[0].casefold() if place == 0 and word[0].istitle() else word[0]
+        is_article = said in _ARTICLES and after and _TO_NEXT_WORD.fullmatch(text[word.end() : after.start()])
+        if is_article and (said not in _BEFORE or _BEFORE[said].match(text, after.start())):
+            left_out.add(said)
+        else:
+            kept.append(said.casefold())
+    return " ".join(kept), _IT & left_out
 
 
 def extract(
@@ -225,8 +270,11 @@ def _section_items(
     # The group label above the items since it, and where they start in items.
     label: str | None = None
     group_start = 0
+    label_rank = (0, False)
     # The lines whose owner is only the first word of their sentence.
     said: set[int] = set()
+    under = _lines_under(lines, people) if version >= _LINES_UNDER else {}
+    with_a_task = {at for of_task in under.values() for at in of_task.places}
 
     def close_group() -> None:
         group = items[group_start:]
@@ -243,14 +291,22 @@ def _section_items(
         kept = others - said if known else others
         items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
 
-    for line in lines:
-        raw = line.text
-        if line.heading is not None and not line.fenced:
-            close_group()
-            label = _label_text(raw)
-            group_start = len(items)
-            in_table = False
+    for place, line in enumerate(lines):
+        if place in with_a_task:
             continue
+        raw = line.text
+        of_task = under.get(place)
+        is_heading = line.heading is not None and not line.fenced
+        if is_heading:
+            # "**Book the room**" with its owner under it is a task, and can stand under "### Kari".
+            rank = (line.level or 0, bool(_LIST_NUMBER.match(raw)))
+            if not of_task or label is None or rank <= label_rank:
+                close_group()
+                label, label_rank = None if of_task else _label_text(raw), rank
+                group_start = len(items)
+            in_table = False
+            if not of_task:
+                continue
         row = _TABLE_ROW.match(raw)
         was_table, in_table = in_table, bool(row)
         if not raw.strip() or line.fenced:
@@ -265,9 +321,9 @@ def _section_items(
                 read_from = f"{label or ''}\n{head}\n{raw.strip()}"
                 items.append(replace(item, line=line.index, read_from=read_from))
             continue
-        bullet = BULLET.match(raw)
+        bullet = None if is_heading else BULLET.match(raw)
         if bullet:
-            depth = len(raw) - len(raw.lstrip())
+            depth = _depth(raw)
             if indent is None:
                 indent = depth
             if depth > indent + 1:
@@ -275,23 +331,180 @@ def _section_items(
                 continue
             text = bullet.group(1)
         else:
-            text = raw.strip()
+            text = _label_text(raw) if is_heading else raw.strip()
         if is_none_line(text) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
         read = _read_line(text, people, version)
+        lines_under: tuple[int, ...] = ()
+        if of_task:
+            read = of_task.added_to(read, people)
+            text = "\n".join([f"**{text}**" if is_heading else f"- {text}", *of_task.texts])
+            lines_under = of_task.lines
         # A plain sentence such as "These were agreed:" is not an item.
-        if read.task and (bullet or not read.sentence):
+        if read.task and (bullet or of_task or not read.sentence):
             due = parse_due(read.due, day)
             read_from = f"{label or ''}\n{text}"
             items.append(
                 ExtractedItem(
-                    read.task, read.owner, read.due, due, line.index, read_from, read.owner or read.unsure
+                    read.task, read.owner, read.due, due, line.index, read_from,
+                    read.owner or read.unsure, lines_under, read.in_task,
                 )
             )
             if read.said:
                 said.add(line.index)
     close_group()
     return items
+
+
+# A task with its owner and deadline on lines of their own:
+#   1. **Book the room**
+#      - Owner: Kari
+#      - Deadline: Friday
+
+
+@dataclass(frozen=True)
+class _Under:
+    owner: str
+    due: str
+    # These lines as they stand, without what lays them out, and their numbers in the summary.
+    texts: tuple[str, ...]
+    lines: tuple[int, ...]
+    # The places in the section of all lines that say more of the task and are no items.
+    places: tuple[int, ...]
+
+    def added_to(self, read: "_Line", people: frozenset[str]) -> "_Line":
+        """What the task's own line says goes before what is under it."""
+        task = _TASK_LABEL.sub("", read.task)
+        named = "" if read.said else read.owner
+        owner, due = named or self.owner or read.owner or read.unsure or "", read.due or self.due
+        # Without the one of the two that is a sentence.
+        for parts in ((owner, due), (owner, ""), ("", due)):
+            if line := _in_order(task, *parts, people):
+                return replace(line, said=read.said and not self.owner)
+        return read
+
+
+def _depth(raw: str) -> int:
+    return len(raw) - len(raw.lstrip())
+
+
+def _without_marks(raw: str) -> str:
+    """A line without its bullet and what lays it out."""
+    bullet = BULLET.match(raw)
+    return plain_text(bullet.group(1) if bullet else raw).strip()
+
+
+def _labelled_parts(raw: str) -> dict[str, str]:
+    """The owner and the deadline of a line that has nothing else: "Owner: Kari, Deadline: Friday"."""
+    found: dict[str, str] = {}
+    for part in _BETWEEN_LABELS.split(_without_marks(raw)):
+        for name, label in (("owner", _OWNER_LABEL), ("due", _DUE_LABEL)):
+            if (match := label.match(part)) and name not in found:
+                found[name] = part[match.end() :].strip()
+                break
+        else:
+            return {}
+    return found
+
+
+def _lines_under(lines: list[SummaryLine], people: frozenset[str]) -> dict[int, _Under]:
+    """The tasks of a section that have their owner or deadline on lines under them, by their place in it."""
+    found: dict[int, _Under] = {}
+    last = -1
+    # Whether such lines can be no further in than their task. The first point of each group tells.
+    is_even: bool | None = None
+    for place, line in enumerate(lines):
+        if place <= last or not line.text.strip():
+            continue
+        if line.heading is not None:
+            is_even = None
+        elif is_even is None and (BULLET.match(line.text) or _labelled_parts(line.text)):
+            is_even = _is_even(lines, place)
+        if under := _under(lines, place, people, bool(is_even)):
+            found[place] = under
+            last = under.places[-1]
+    return found
+
+
+def _is_even(lines: list[SummaryLine], place: int) -> bool:
+    """Whether a point has its owner or deadline right after it, no further in than itself. When the first one
+    has not, such a line can be over the points after it, or of all points before it."""
+    if _is_part(lines[place]):
+        return False
+    depth = _depth(lines[place].text)
+    for line in lines[place + 1 :]:
+        if line.heading is not None or not line.text.strip() or abs(_depth(line.text) - depth) > 1:
+            return False
+        if not _DETAIL_LABEL.match(_without_marks(line.text)):
+            return bool(_labelled_parts(line.text))
+    return False
+
+
+def _is_part(line: SummaryLine) -> bool:
+    """An owner, a deadline or a word on a task, and no task itself."""
+    return bool(_labelled_parts(line.text) or _DETAIL_LABEL.match(_without_marks(line.text)))
+
+
+def _under(
+    lines: list[SummaryLine], place: int, people: frozenset[str], is_even: bool
+) -> _Under | None:
+    """What stands under a point, or under a line in bold or a heading that is a task and no label of a group:
+    it has its owner or deadline before any other point. Lines that are no further in than a point are of it
+    only with is_even, and only right after it."""
+    task = lines[place]
+    is_heading = task.heading is not None
+    if task.fenced or not (is_heading or BULLET.match(task.text)) or _is_part(task):
+        return None
+    name = _label_text(task.text)
+    if is_heading and (
+        not name or name in people or _simple(name) in _GENERIC_LABELS or _NUMBERED_TASK.fullmatch(name)
+    ):
+        return None
+    depth = _depth(task.text)
+    parts: dict[str, str] = {}
+    of_parts: list[SummaryLine] = []
+    places: list[int] = []
+    # How far in the last line is that has neither, since the ones further in are about that line.
+    other: int | None = None
+    is_right_after = is_even
+    is_group = False
+    for at, line in enumerate(lines[place + 1 :], start=place + 1):
+        if not line.text.strip():
+            is_right_after = False
+            continue
+        if line.heading is not None or line.fenced or _TABLE_ROW.match(line.text):
+            # "### Marketing" with "**Book the room**" under it.
+            is_group = is_heading and (line.level or 0) > (task.level or 0)
+            break
+        here = _depth(line.text)
+        is_further_in = here > depth + 1
+        if not is_heading and not is_further_in and (not is_right_after or here < depth):
+            break
+        is_of_other = other is not None and here > other + 1
+        said = {} if is_of_other else _labelled_parts(line.text)
+        if said.keys() & parts.keys():
+            return None
+        if said:
+            parts |= said
+            of_parts.append(line)
+            places.append(at)
+        elif is_of_other or _DETAIL_LABEL.match(_without_marks(line.text)):
+            places.append(at)
+            other = other if is_of_other else here
+        elif is_further_in and not is_heading:
+            # A point under a point is no item.
+            other, is_right_after = here, False
+        else:
+            is_group = is_heading
+            break
+    if not parts or (is_group and len(parts) == 1):
+        # "Owner: Kari" can also be of the group: all points after it.
+        return None
+    texts = tuple(f"- {_without_marks(line.text)}" for line in of_parts)
+    return _Under(
+        parts.get("owner", ""), parts.get("due", ""), texts, tuple(line.index for line in of_parts),
+        tuple(places),
+    )
 
 
 # What the list says of a section's lines
@@ -339,8 +552,11 @@ def _is_day_alone(text: str, day: date) -> bool:
     return any(written.match(value) for written in (_ISO, _DAY_MONTH, _MONTH_DAY, _DOTTED, _SLASHED))
 
 
-def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -> bool:
-    """Whether the page says all that a section says, with the items of its lines."""
+def _is_on_page(
+    section: list[SummaryLine], pages: Mapping[int, list[OnPage]], under: Mapping[int, list[OnPage]]
+) -> bool:
+    """Whether the page says all that a section says, with the items of its lines, and in under of the lines
+    that say more of an item."""
     head, *lines = section
     if not _is_bare_heading(head):
         return False
@@ -350,14 +566,17 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     # The number that the last label, line and table row had.
     last_label = last_line = last_row = 0
     stands_in = False
+    # Whether the last heading or line in bold is a task itself.
+    is_task_over = False
     for line in lines:
         text = _LIST_MARK.sub("", line.text)
-        if line.heading is not None and not line.fenced:
+        if line.heading is not None and not line.fenced and line.index not in pages:
             if waiting:
                 return False
             text, last_label = _without_place(_LIST_NUMBER, text, last_label)
             waiting = label = _words_said(text)
             columns = None
+            is_task_over = False
             continue
         text, last_line = _without_place(_LIST_NUMBER, text, last_line)
         row = _TABLE_ROW.match(text)
@@ -374,9 +593,15 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
                 if name in _NUMBER_HEADS:
                     cells[i], last_row = _without_place(_ROW_NUMBER, cells[i].strip(), last_row)
             text = " | ".join(cells)
-        if line.index in pages:
+        of_items = under if line.index in under else pages
+        if line.index in of_items:
             said = _words_said(text)
-            if not any(item.says(said, label) for item in pages[line.index]):
+            if not any(item.says(said, label) for item in of_items[line.index]):
+                return False
+            if line.heading is not None:
+                is_task_over = True
+            elif is_task_over and line.index not in under:
+                # The points after "**Release**, Owner: Kari, Deadline: Friday" can be parts of it, and hers.
                 return False
             waiting = Counter()
             stands_in = True
@@ -411,10 +636,13 @@ def _words_said(text: str) -> Counter[str]:
     if (inside := _LAST_BRACKET.search(text)) and len(parts := _BRACKET_SEPARATOR.split(inside[1])) > 1:
         text = " - ".join([text[: inside.start()], *parts])
     said = Counter()
-    for part in _DASH.split(text):
-        part = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))
-        if not is_none_line(part):
-            said += _words(part)
+    # Also of "**Owner:** Kari".
+    for between_dashes in _DASH.split(re.sub(r"\*+|__+", "", text)):
+        for part in _BETWEEN_LABELS.split(between_dashes.strip()):
+            for label in (_TASK_LABEL, _OWNER_LABEL, _DUE_LABEL):
+                part = label.sub("", part)
+            if not is_none_line(part):
+                said += _words(part)
     return said
 
 
@@ -431,13 +659,15 @@ def _is_first_name(name: str, whole: str) -> bool:
 
 
 def may_be_same(owner: str, other: str) -> bool:
-    """Whether two owners share a person, as far as their names tell: "Kari" and "Kari Berg", or "Ola" and
-    "Kari og Ola"."""
-    return any(
-        _is_first_name(name, whole) or _is_first_name(whole, name)
-        for name in _AND.split(owner) if name
-        for whole in _AND.split(other) if whole
+    """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
+    "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
+    names, others = (
+        # "‐" and "‑" are hyphens too, and some models write them.
+        [set(re.findall(r"[\w'-]+", re.sub("[‐‑]", "-", name.casefold().replace("’", "'"))))
+         for name in _AND.split(who)]
+        for who in (owner, other)
     )
+    return any(one <= two or two <= one for one in names if one for two in others if two)
 
 
 def _label_text(raw: str) -> str:
@@ -507,6 +737,8 @@ class _Line:
     due: str | None = None
     # What stands where the owner should, when it is not sure that it is one.
     unsure: str | None = None
+    # The same, when it is still in the task because it can be a part of it. Empty when it says nobody.
+    in_task: str | None = None
     # Not in any of the shapes with an owner or a deadline.
     sentence: bool = False
     # The owner is only what the sentence starts with.
@@ -539,7 +771,10 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
         elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people)):
             # "Kari sends the offer - Friday".
             line = replace(first, due=line.due)
-    return line or _Line(_clip(plain, MAX_TASK_CHARS), sentence=len(parts) == 1)
+    if line:
+        return line
+    in_task = "" if len(parts) == 2 and _is_missing(parts[1]) else None
+    return _Line(_clip(plain, MAX_TASK_CHARS), in_task=in_task, sentence=len(parts) == 1)
 
 
 def _was_found(owner: str, due: str, version: int) -> bool:
@@ -628,7 +863,8 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
-            return _in_order(before_last, "", last, people) if closed else None
+            line = _in_order(before_last, "", last, people) if closed else None
+            return replace(line, in_task=middle) if line and _may_be_name(middle) else line
         return _in_order(*parts, people)
     if (
         is_known(middle, people)
@@ -808,6 +1044,17 @@ def _is_name(value: str) -> bool:
     return 0 < len(words) <= 3 and all(
         w[0].isupper() and re.sub(r"[.'’-]", "", w).isalpha() for w in words
     )
+
+
+def _may_be_name(value: str) -> bool:
+    """ "de Vries": a name after words that names can start with, but not "marketing", nor "der Einkauf",
+    which is German for "the purchase"."""
+    words = value.split()
+    if words and words[0] in _GERMAN_THE:
+        return False
+    while words and words[0] in _NAME_PARTICLES:
+        del words[0]
+    return bool(words) and _is_name(" ".join(words))
 
 
 def _present(value: str) -> str | None:
