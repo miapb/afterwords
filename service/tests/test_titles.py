@@ -35,6 +35,9 @@ def test_only_the_title_a_recording_starts_with_is_a_default():
         ("NONE – the summary does not say.", None),
         ("None, the summary does not say", None),
         ("NONE\n\nThe summary does not say.", None),
+        ("Short talk with speaker 1", None),
+        ("Speaker 12 and the budget", None),
+        ("New speakers for the stage", "New speakers for the stage"),
         ("None of the offers fit", "None of the offers fit"),
         ("Nonetheless we go on", "Nonetheless we go on"),
         ("", None),
@@ -160,11 +163,11 @@ def test_the_log_says_why_there_is_no_title_and_not_what_was_answered(conn, tmp_
     assert "Secret" not in caplog.text.replace(SECRET_SUMMARY, "")
 
 
-def test_an_unclear_meeting_is_to_get_a_careful_title():
+def test_an_unclear_summary_is_to_be_named_after_what_it_has():
     """Asked for NONE as soon as the subject was unclear, engines left such meetings with only a date."""
     request = " ".join(titles.TITLE_SYSTEM.split())
-    assert "A careful title is still better than none" in request
-    assert "Only if the summary gives neither something that was touched on nor a name" in request
+    touched, names = request.index("that was touched on, as in"), request.index("The names of the others")
+    assert touched < names < request.index("If the summary has neither a subject") < request.index("NONE")
 
 
 def test_the_summary_is_told_the_title_only_when_the_person_gave_one(conn, tmp_path):
