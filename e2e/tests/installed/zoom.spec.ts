@@ -31,8 +31,9 @@ test('Ctrl with +, - and 0 changes the size, which is kept after Quit', async ({
 
 test('the small recording window keeps its size', async ({ app, sound: _ }) => {
   const { page } = app
-  for (const _press of [1, 2, 3]) await page.keyboard.press('Control++')
-  await expect(page.getByRole('status').filter({ hasText: 'Size 150%' })).toHaveCount(1)
+  // One step: GitHub's screen is 1024 wide, which has no room for 150 %, and hides the side menu at 125 %.
+  await page.keyboard.press('Control++')
+  await expect(page.getByRole('status').filter({ hasText: 'Size 110%' })).toHaveCount(1)
   await startRecording(app)
   await page.getByRole('button', { name: 'Minimize' }).click()
   const widths = () => Promise.all(page.context().pages().filter((other) => other !== page).map((other) => other.evaluate(() => window.innerWidth)))
