@@ -423,9 +423,9 @@ def transcribe_again(
     _check_recorded(meeting.recorded, meeting_id, "nothing to transcribe")
     _check_processed(conn, meeting_id, "can be transcribed again")
     last = store.latest_job(conn, meeting_id, with_side_jobs=False)
-    if last is not None and last.sound_from and not last.sound_copied and sound_from is None:
+    if last is not None and last.sound_from and not last.sound_copied:
         # It failed, and can have left one of the tracks.
-        sound_from = Path(last.sound_from)
+        sound_from = sound_from or Path(last.sound_from)
     elif has_sound(meeting):
         sound_from = None
     elif sound_from is None:

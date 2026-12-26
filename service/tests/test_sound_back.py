@@ -351,7 +351,7 @@ def test_a_copy_that_another_program_holds_goes_when_it_can(app, db, backups, mo
     assert not app.audio_dir_for(meeting.id).exists()
 
 
-@pytest.mark.parametrize("then", ["retry", "ask again"])
+@pytest.mark.parametrize("then", ["retry", "ask again", "ask with the folder"])
 def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backups, monkeypatch, then):
     meeting, _, _ = without_sound(app, db, backups)
     replace_file, unlink = sound_back.replace_file, Path.unlink
@@ -379,7 +379,7 @@ def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backup
     if then == "retry":
         jobqueue.retry(db, meeting.id)
     else:
-        jobqueue.transcribe_again(db, meeting.id, "no")
+        jobqueue.transcribe_again(db, meeting.id, "no", sound_from=backups if "folder" in then else None)
     app.job_runner(db).run_next()
     assert set(sound_of(app, meeting)) == {"mic.wav", "system.wav"}
     assert store.get_meeting(db, meeting.id).language == "no"
