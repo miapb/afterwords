@@ -5,11 +5,13 @@ import styles from './MeetingPane.module.css'
 
 interface Props {
   title: string
+  /** The meeting's, so that a screen reader says the title in its own language. */
+  language: string | null
   onSave: (title: string) => Promise<unknown>
 }
 
 /** The title is plain text until clicked; Enter saves, Escape goes back. A failed save keeps the text. */
-export function TitleEditor({ title, onSave }: Props) {
+export function TitleEditor({ title, language, onSave }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
@@ -61,7 +63,7 @@ export function TitleEditor({ title, onSave }: Props) {
     return (
       <h1 id="meeting-title" className={styles.title}>
         <button type="button" className={styles.titleButton} onClick={() => setDraft(title)} title="Edit the title">
-          {title}
+          <span lang={language ?? undefined}>{title}</span>
         </button>
       </h1>
     )

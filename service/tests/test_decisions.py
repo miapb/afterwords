@@ -394,6 +394,20 @@ def test_a_series_without_decisions_exports_a_document_that_says_so(deps, tmp_pa
         assert text_out == "# Board: decisions\n\nNo decisions yet.\n"
 
 
+def test_waiting_and_logged_decisions_carry_the_language_of_their_meeting(deps):
+    first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00", language="no")
+    second = add_meeting(deps, SECOND, "2026-12-04T09:00:00+00:00")
+    with client_for(deps) as client:
+        pending = client.get("/decisions/pending").json()
+        assert [(p["meeting_id"], p["language"]) for p in pending] == [(second, None), (first, "no")]
+        series = client.post("/series", json={"name": "Customer"}).json()["id"]
+        client.put(f"/meetings/{first}/series", json={"series_id": series})
+        body = {"kind": "agreed", "text": "Delivery by 20 December."}
+        client.post(f"/meetings/{first}/decisions", json=body)
+        logged = client.get(f"/series/{series}/decisions").json()[0]["versions"][0]
+        assert logged["meeting_language"] == "no"
+
+
 def test_meetings_with_decisions_nobody_answered_are_listed_until_they_are(deps):
     first = add_meeting(deps, FIRST, "2026-11-20T09:00:00+00:00", title="Older")
     second = add_meeting(deps, SECOND, "2026-12-04T09:00:00+00:00", title="Newer")

@@ -55,6 +55,7 @@ export function CompareResult({ detail, liveJob, version, paused, ref }: Props) 
         <>
           <CombinedNotes
             meetingId={meetingId}
+            language={detail.meeting.language}
             comparison={shown}
             older={older}
             paused={paused}
@@ -93,6 +94,7 @@ export function CompareResult({ detail, liveJob, version, paused, ref }: Props) 
 
 interface CombinedProps {
   meetingId: number
+  language: string | null
   comparison: Comparison
   older: boolean
   paused: boolean
@@ -101,7 +103,7 @@ interface CombinedProps {
   meta: ReactNode
 }
 
-function CombinedNotes({ meetingId, comparison, older, paused, updating, meta }: CombinedProps) {
+function CombinedNotes({ meetingId, language, comparison, older, paused, updating, meta }: CombinedProps) {
   const readOnly = older || paused
   const drafts = useCombinedDrafts()
   const key = combinedKey(meetingId, comparison.id)
@@ -175,6 +177,7 @@ function CombinedNotes({ meetingId, comparison, older, paused, updating, meta }:
         // The pencil above does the same for the keyboard.
         <div
           role="group"
+          lang={language ?? undefined}
           aria-labelledby={headingId}
           aria-describedby={readOnly ? noteId : undefined}
           className={cx(head.lead, readOnly ? styles.paused : styles.editable)}

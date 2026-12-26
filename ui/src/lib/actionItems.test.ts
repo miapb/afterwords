@@ -22,6 +22,7 @@ const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   meeting_title: 'Weekly sync',
   meeting_started_at: '2026-12-01T09:00:00Z',
   meeting_space: 'work',
+  meeting_language: null,
   ...fields,
 })
 

@@ -1895,6 +1895,7 @@ class ActionItem(BaseModel):
     meeting_title: str
     meeting_started_at: datetime
     meeting_space: SpaceName
+    meeting_language: str | None = Field(description="A code such as no; null while it is not known")
     position: int = Field(description="Order within the meeting: the summary's order, then the rest")
     task: str
     owner: str | None = Field(
@@ -2007,6 +2008,7 @@ class StandupEntry(BaseModel):
     id: DbId
     meeting_id: DbId
     meeting_title: str
+    meeting_language: str | None = Field(description="A code such as no; null while it is not known")
     said_on: date
     person: str
     part: StandupPart
@@ -2038,6 +2040,9 @@ class DecisionVersion(BaseModel):
     number: int = Field(description="Of its decision")
     series_id: DbId = Field(description="Of its decision; another than the meeting's after a move")
     meeting_title: str | None = Field(default=None, description="null without a meeting")
+    meeting_language: str | None = Field(
+        default=None, description="null without a meeting, or while it is not known"
+    )
 
 
 class Decision(BaseModel):
@@ -2092,6 +2097,7 @@ class RecordDecisionByHand(Request):
 class PendingDecisions(BaseModel):
     meeting_id: DbId
     title: str
+    language: str | None = Field(description="A code such as no; null while it is not known")
     started_at: datetime
     series_id: DbId | None
     count: int = Field(description="Found decisions nobody has said anything about yet")

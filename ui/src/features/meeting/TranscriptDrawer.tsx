@@ -138,6 +138,7 @@ function Content({
           <LiveLines
             snapshot={snapshot}
             segments={transcript.data?.segments ?? []}
+            language={meeting.language}
             revision={transcript.data?.revision ?? 0}
             searchPhrases={searchPhrases}
           />
@@ -156,7 +157,7 @@ function Content({
         ) : (
           <>
             {unfinished && <p className={styles.note}>The rest of the recording is still to be transcribed.</p>}
-            <Lines segments={transcript.data.segments} focusLine={focusLine} searchPhrases={searchPhrases} />
+            <Lines segments={transcript.data.segments} language={meeting.language} focusLine={focusLine} searchPhrases={searchPhrases} />
           </>
         )}
       </div>
@@ -168,9 +169,10 @@ function Content({
 function LiveLines({
   snapshot,
   segments,
+  language,
   revision,
   searchPhrases,
-}: Pick<Props, 'snapshot' | 'searchPhrases'> & { segments: readonly Line[]; revision: number }) {
+}: Pick<Props, 'snapshot' | 'searchPhrases'> & { segments: readonly Line[]; language: string | null; revision: number }) {
   // A new line comes with the snapshot that no longer has its words as the newest, but is fetched after
   // it. Until it is here the words stay, or they would be gone for a moment.
   const [newest, setNewest] = useState(snapshot?.recording.live_newest)
@@ -196,7 +198,7 @@ function LiveLines({
   return (
     <>
       <p className={styles.note}>{liveNote(snapshot?.recording)}</p>
-      {lines.length > 0 && <Lines segments={lines} focusLine={null} searchPhrases={searchPhrases} />}
+      {lines.length > 0 && <Lines segments={lines} language={language} focusLine={null} searchPhrases={searchPhrases} />}
       <div ref={end} />
     </>
   )
@@ -204,10 +206,12 @@ function LiveLines({
 
 function Lines({
   segments,
+  language,
   focusLine,
   searchPhrases,
 }: {
   segments: readonly Line[]
+  language: string | null
   focusLine: number | null
   searchPhrases: readonly Phrase[]
 }) {
@@ -239,7 +243,7 @@ function Lines({
               )}
               <span className={cx(styles.time, 'num')}>{formatTimestamp(group.start_ms)}</span>
             </div>
-            <div className={styles.text}>
+            <div lang={language ?? undefined} className={styles.text}>
               {group.lines.map((line, j) => (
                 <Fragment key={line.id}>
                   {j > 0 && ' '}

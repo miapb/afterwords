@@ -2425,7 +2425,8 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
 
 
 _ACTION_ITEM_SELECT = (
-    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space"
+    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space,"
+    " g.language AS meeting_language"
     " FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
 )
 

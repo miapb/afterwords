@@ -190,7 +190,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
       ) : (
         shown && (
           // The pencil above does the same for the keyboard.
-          <div className={cx(head.lead, canEdit && styles.editable)} onClick={editOnClick}>
+          <div lang={meeting.language ?? undefined} className={cx(head.lead, canEdit && styles.editable)} onClick={editOnClick}>
             <MarkdownView text={text} phrases={searchPhrases} />
           </div>
         )

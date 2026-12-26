@@ -2413,6 +2413,11 @@ export interface components {
             /** Meeting Space */
             meeting_space: string;
             /**
+             * Meeting Language
+             * @description A code such as no; null while it is not known
+             */
+            meeting_language: string | null;
+            /**
              * Position
              * @description Order within the meeting: the summary's order, then the rest
              */
@@ -3445,6 +3450,11 @@ export interface components {
              * @description null without a meeting
              */
             meeting_title?: string | null;
+            /**
+             * Meeting Language
+             * @description null without a meeting, or while it is not known
+             */
+            meeting_language?: string | null;
         };
         /** DecisionVersionPatch */
         DecisionVersionPatch: {
@@ -4520,6 +4530,11 @@ export interface components {
             meeting_id: number;
             /** Title */
             title: string;
+            /**
+             * Language
+             * @description A code such as no; null while it is not known
+             */
+            language: string | null;
             /**
              * Started At
              * Format: date-time
@@ -5668,6 +5683,11 @@ export interface components {
             meeting_id: number;
             /** Meeting Title */
             meeting_title: string;
+            /**
+             * Meeting Language
+             * @description A code such as no; null while it is not known
+             */
+            meeting_language: string | null;
             /**
              * Said On
              * Format: date

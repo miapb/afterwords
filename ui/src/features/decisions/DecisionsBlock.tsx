@@ -108,6 +108,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                     <li key={line.key} className={styles.card}>
                       <FoundLine
                         line={line}
+                        language={meeting.language}
                         decisions={decisions}
                         busy={busy}
                         onRecord={
@@ -165,7 +166,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                 <ul className={styles.cards}>
                   {leftOut.map((line) => (
                     <li key={line.key} className={cx(styles.card, styles.leftOut)}>
-                      <p className={styles.text}>{line.text}</p>
+                      <p lang={meeting.language ?? undefined} className={styles.text}>{line.text}</p>
                       <div className={styles.actions}>
                         <span className={styles.pill} data-kind="dropped">
                           {OUTCOME_WORDS[line.outcome]}
@@ -255,6 +256,8 @@ function About({ decisions, about, kind, onChange }: AboutProps) {
 
 interface FoundProps {
   line: FoundDecision
+  /** The meeting's. */
+  language: string | null
   decisions: readonly Decision[]
   busy: boolean
   onRecord: (body: RecordDecision) => void
@@ -263,7 +266,7 @@ interface FoundProps {
   onSetAside: (outcome: 'same' | 'ignored') => void
 }
 
-function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: FoundProps) {
+function FoundLine({ line, language, decisions, busy, onRecord, withAbout, onSetAside }: FoundProps) {
   const suggested = decisions.find((d) => d.id === line.suggestion?.decision_id)
   const [picked, setChoice] = useState<{ about: number | null; kind: DecisionKind } | null>(null)
   // A pick of a decision that has since left the log falls back to the suggestion.
@@ -273,7 +276,7 @@ function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: F
 
   return (
     <div className={styles.line} role="group" aria-label={line.text} tabIndex={-1} data-line="found" data-key={line.key}>
-      <p className={styles.text}>{line.text}</p>
+      <p lang={language ?? undefined} className={styles.text}>{line.text}</p>
       {suggested && (
         <p className={styles.muted}>
           Looks {LOOKS[line.suggestion?.kind ?? 'changed']} {decisionName(suggested)}
@@ -326,7 +329,7 @@ function Recorded({ version, elsewhere, busy, onRemove, onText, done }: Recorded
         {editing ? (
           <TextEditor text={version.text} busy={busy} onCancel={() => close('')} onSave={(text) => onText(text, () => close(`Saved: ${text}`))} />
         ) : (
-          <p className={styles.cardText}>{version.text}</p>
+          <p lang={version.meeting_language ?? undefined} className={styles.cardText}>{version.text}</p>
         )}
         <div className={styles.cardMeta}>
           <span className={styles.pill} data-kind={version.kind}>

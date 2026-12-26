@@ -402,6 +402,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       meeting_title: m.title,
       meeting_started_at: m.started_at,
       meeting_space: m.space,
+      meeting_language: m.language,
     }
   }
 
@@ -2523,6 +2524,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
             const entries = logged.map((e, i) => ({
               ...e,
               meeting_title: find(String(e.meeting_id))?.title ?? '',
+              meeting_language: find(String(e.meeting_id))?.language ?? null,
               also_on:
                 e.part === 'done'
                   ? []
@@ -2558,6 +2560,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           .map((m) => ({
             meeting_id: m.id,
             title: m.title,
+            language: m.language,
             started_at: m.started_at,
             series_id: m.series_id ?? null,
             count: meetingDecisions(m).found.filter((line) => !line.outcome).length,
@@ -2634,6 +2637,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         decision_id: decision.id,
         meeting_id: m.id,
         meeting_title: m.title,
+        meeting_language: m.language,
         kind: body.kind,
         text: body.text,
         person: body.person ?? null,
