@@ -282,7 +282,7 @@ def test_headings_that_small_models_use_for_the_action_items(name):
 
 @pytest.mark.parametrize("line", ["Inga handlingar", "Ingen opfølgende opgaver", "Keine Handlungsaufgaben"])
 def test_a_line_that_says_there_are_none_of_them_is_not_one(line):
-    assert extract(f"## Handlingar\n- {line}\n", DAY).items == []
+    assert extract(f"## Aufgaben\n- {line}\n", DAY).items == []
 
 
 def test_an_older_version_reads_a_line_as_it_did():

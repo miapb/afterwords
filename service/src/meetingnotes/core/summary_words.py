@@ -490,6 +490,7 @@ GERMAN = Words(
 # found depends on the words it had.
 LATER_WORDS = Words(
     version=3,
+    # "Handlingar" is also the papers for a Swedish meeting, but models write it over the tasks.
     action="""handlingspunkt | handlingsliste | neste skritt | aksjonspunkt | handlingar |
         uppföljande uppgifter | opfølgende opgaver | opfølgende handlinger | oppfølgende oppgaver |
         handlungsaufgaben | folgeaufgaben""",
