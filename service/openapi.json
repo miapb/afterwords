@@ -4394,7 +4394,7 @@
           "transcript"
         ],
         "summary": "Set Own Speaker",
-        "description": "Says that a voice from the person's microphone is the person, when labelling took someone\nelse in the room for them: the two trade lines. The summary is not changed. 409 for a voice\nthat is not on the microphone, or while the meeting is being processed.",
+        "description": "Says that a voice from the person's microphone is the person: its lines become theirs. The\nsummary is not changed. 409 for a voice that is not on the microphone, or while the meeting is\nbeing processed.",
         "operationId": "setOwnSpeaker",
         "parameters": [
           {
@@ -4429,6 +4429,85 @@
                     "$ref": "#/components/schemas/Speaker"
                   },
                   "title": "Response Setownspeaker"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/own-speaker": {
+      "delete": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Clear Own Speaker",
+        "description": "Says that the lines shown as the person's are someone else's: they go to a new speaker, and the\nperson has none until a voice is said to be them. The summary is not changed. 409 when they have\nno lines from the microphone, or while the meeting is being processed.",
+        "operationId": "clearOwnSpeaker",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Speaker"
+                  },
+                  "title": "Response Clearownspeaker"
                 }
               }
             }
