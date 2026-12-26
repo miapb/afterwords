@@ -79,7 +79,7 @@
 }
 
 /* On a line of its own when it does not fit beside the time, and cut only when it does not fit there either. */
-.meta > .tags {
+.meta > .name {
   flex: 0 1 auto;
   max-width: 100%;
   min-width: 0;

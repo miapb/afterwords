@@ -627,8 +627,8 @@ export interface paths {
         put?: never;
         /**
          * Search
-         * @description Meetings whose transcript, latest summary or note has every word, newest first, with the
-         *     same filters as listMeetings.
+         * @description Meetings whose transcript, latest summary or note has every word, or whose title, series and
+         *     tags have them all together, newest first, with the same filters as listMeetings.
          */
         post: operations["searchMeetings"];
         delete?: never;
@@ -5070,7 +5070,7 @@ export interface components {
             meeting: components["schemas"]["Meeting"];
             /**
              * Hits
-             * @description The first hits: own note, added notes, combined draft, summary, then transcript in time order
+             * @description The first hits: own note, added notes, combined draft, summary, then transcript in time order. Empty when only the meeting's title, series or tags match
              */
             hits: components["schemas"]["SearchHit"][];
             /**
@@ -5133,7 +5133,7 @@ export interface components {
             meetings: components["schemas"]["SearchMeeting"][];
             /**
              * Total
-             * @description Meetings with a hit, on all pages
+             * @description Meetings found, on all pages
              */
             total: number;
             /**

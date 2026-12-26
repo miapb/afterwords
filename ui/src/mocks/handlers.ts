@@ -1586,7 +1586,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           const speaker = m.speakers.find((x) => x.label === segment.speaker)?.display_name ?? segment.speaker
           hits.push({ source: 'transcript', snippet: snippet(segment.text, phrases), segment_id: segment.id, start_ms: segment.start_ms, speaker })
         }
-        if (hits.length > 0) found.push({ meeting: meetingOut(m), hits: hits.slice(0, HITS_PER_MEETING), hit_count: hits.length })
+        const series = db.series.find((x) => x.id === m.series_id)
+        const names = [m.title, series?.name ?? '', ...db.tags.filter((t) => m.tagIds.includes(t.id)).map((t) => t.name)]
+        const named = phrases.every((phrase) => names.some((name) => matches(name, [phrase])))
+        if (hits.length > 0 || named) found.push({ meeting: meetingOut(m), hits: hits.slice(0, HITS_PER_MEETING), hit_count: hits.length })
       }
       const page = found.slice(offset, offset + limit)
       const end = offset + page.length
