@@ -4,7 +4,7 @@ import { useTheme } from '../../app/useTheme'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { formatClock } from '../../lib/format'
-import { saveProblemText } from '../../lib/status'
+import { saveProblemText, stopProblemText } from '../../lib/status'
 import { openMainWindow } from '../../shell/shell'
 import pill from './RecordingPill.module.css'
 import styles from './RecordingWidget.module.css'
@@ -18,7 +18,7 @@ export function RecordingWidget() {
   const paused = active && recording.state === 'paused'
   const busy = pause.isPending || resume.isPending || stop.isPending
   const error = pause.error ?? resume.error ?? stop.error
-  const unsaved = active ? saveProblemText(recording.save_problem) : null
+  const unsaved = active ? saveProblemText(recording.save_problem) : stopProblemText(recording)
   const clock = active ? formatClock(recording.elapsed_ms) : ''
   return (
     // The window is dragged by anything that is not a button.

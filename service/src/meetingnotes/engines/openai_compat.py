@@ -18,11 +18,19 @@ from meetingnotes.core.prices import (
     cost,
     count,
 )
-from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, catalog, report_usage
+from meetingnotes.engines import (
+    AnswerCutOff,
+    EngineConfigError,
+    EngineError,
+    KeyRefused,
+    catalog,
+    report_usage,
+)
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.httpcall import (
     get_json,
     is_too_long,
+    lacks_permission,
     needs_credit,
     over_minute_limit,
     post_json,
@@ -197,9 +205,9 @@ class OpenAICompatibleEngine:
         if status != 200:
             shown = status_text(response, self._key)
             log.warning("model list of %s failed: %s", self.host, shown)
-            if status == 401:
-                raise EngineError(f"{self.provider}: the key was refused ({shown}). Check the key.")
-            if status == 403:
+            if status == 401 and not lacks_permission(response):
+                raise KeyRefused(f"{self.provider}: the key was refused ({shown}). Check the key.")
+            if status in (401, 403):
                 raise EngineError(f"{self.provider} does not let this key list the models ({shown}).")
             if status == 404:
                 raise EngineError(f"{self.provider} has no list of models at this address (HTTP 404).")
@@ -238,7 +246,8 @@ class OpenAICompatibleEngine:
         shown = status_text(response, self._key)
         log.warning("openai-compatible call to %s failed: %s", self.host, shown)
         if status in (401, 403):
-            raise EngineError(
+            refused = KeyRefused if status == 401 else EngineError
+            raise refused(
                 f"{self.provider}: the key was refused ({shown}). Check the key in settings."
             )
         if status == 404:

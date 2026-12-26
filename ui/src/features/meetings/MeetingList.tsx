@@ -115,7 +115,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
                   <MeetingItem
                     meeting={meeting}
                     liveJob={liveJobs.get(meeting.id)}
-                    paused={recording?.meeting_id === meeting.id && recording.state === 'paused'}
+                    recorder={recording?.meeting_id === meeting.id ? recording.state : undefined}
                     selected={meeting.id === selectedId}
                     tabStop={meeting.id === tabStop}
                     onSelect={() => onSelect(meeting.id)}

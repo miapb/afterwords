@@ -14,7 +14,7 @@ import httpx
 
 from meetingnotes import runtime
 from meetingnotes.config import Settings
-from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, KeyRefused, get_engine
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines.catalog import ModelOffer
 from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND, MAX_INPUT_CHARS, SUCCESSORS
@@ -51,6 +51,7 @@ CONTEXT_TOKENS = {
     "openai": lambda s: s.openai_context_tokens,
 }
 KEY_CHECKED_LATER = "Test checks the key and your credit."
+KEY_REFUSED = "The key was refused. Check it and save a new one, or press Test if this one should work."
 
 
 @dataclass(frozen=True)
@@ -293,6 +294,8 @@ def claude_api_status(settings: Settings) -> EngineStatus:
             reason = "ANTHROPIC_API_KEY is set but does not look like an API key."
             return _status(settings, "claude_api", reason, **extra)
         return _status(settings, "claude_api", "No Claude API key is set.", **extra)
+    if not from_env and engine_keys.was_refused("claude_api", settings):
+        return _status(settings, "claude_api", KEY_REFUSED, **extra)
     return _status(settings, "claude_api", None, KEY_CHECKED_LATER, offer=model_offer(settings), **extra)
 
 
@@ -311,12 +314,15 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
         if probe and not local_server_reachable(endpoint.url):
             reason = f"No server answers at {endpoint.url}. Start it and try again."
             return _status(settings, "openai", reason, **extra)
-        return _status(settings, "openai", no_model, **extra)
+        refused = KEY_REFUSED if key_set and engine_keys.was_refused("openai", settings) else None
+        return _status(settings, "openai", refused or no_model, **extra)
     # The key first: the models are listed with it.
     if problem:
         return _status(settings, "openai", problem, **extra)
     if not key_set:
         return _status(settings, "openai", f"No API key is set for {endpoint.host}.", **extra)
+    if engine_keys.was_refused("openai", settings):
+        return _status(settings, "openai", KEY_REFUSED, **extra)
     if no_model:
         return _status(settings, "openai", no_model, **extra)
     return _status(settings, "openai", None, KEY_CHECKED_LATER, **extra)
@@ -356,14 +362,19 @@ def run_test(settings: Settings, name: str) -> TestResult:
 
 
 def _try(settings: Settings, name: str) -> str | None:
+    key = engine_keys.stored_key(name, settings)
     try:
         engine = get_engine(name, settings)
         engine.complete(TEST_SYSTEM, TEST_USER, max_output_tokens=TEST_OUTPUT_TOKENS)
     except AnswerCutOff:
         # A thinking model can use the small answer room up; the service did answer.
-        return None
+        pass
+    except KeyRefused as exc:
+        engine_keys.note_check(name, settings, key, works=False)
+        return str(exc)
     except EngineError as exc:
         return str(exc)
     except Exception as exc:
         return f"The test failed: {type(exc).__name__}"
+    engine_keys.note_check(name, settings, key, works=True)
     return None

@@ -163,6 +163,12 @@ def needs_credit(response: httpx.Response) -> bool:
     return response.status_code == 402 or "insufficient_quota" in _codes(response)
 
 
+def lacks_permission(response: httpx.Response) -> bool:
+    """The key is good, but was made without the right to do this. OpenAI can say so with a 401 too."""
+    message = _error(response).get("message")
+    return isinstance(message, str) and "insufficient permissions" in message.lower()
+
+
 def over_minute_limit(response: httpx.Response) -> bool:
     """One request alone is over the plan's tokens per minute, which Groq answers with a 413."""
     return response.status_code == 413 and "rate_limit_exceeded" in _codes(response)

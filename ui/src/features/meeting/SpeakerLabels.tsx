@@ -173,7 +173,7 @@ function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boo
       >
         <p>
           The recording is split by voice on this PC, both the call and your microphone. It takes a while and can mix people up when they talk over
-          each other.{again ? ' Names you gave stay with the same voice.' : ''}
+          each other.{again ? ' Names you gave stay with the same voice. Voices you made one can become separate again.' : ''}
         </p>
         {until && <p className={styles.reason}>The audio is kept until {until}; after that labels can no longer be added.</p>}
         <VoicesField label={ROOM_LABEL} min={0} value={room} onChange={setRoom} />
