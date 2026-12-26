@@ -95,9 +95,11 @@ function Status({ state, paused }: { state: MeetingState; paused: boolean }) {
             ? 'Transcription stopped'
             : state.summary
               ? 'Summary failed, retry'
-              : state.labels
-                ? 'Speaker labels failed'
-                : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
+              : state.again
+                ? 'Transcribing again failed'
+                : state.labels
+                  ? 'Speaker labels failed'
+                  : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
         </span>
       )
   }

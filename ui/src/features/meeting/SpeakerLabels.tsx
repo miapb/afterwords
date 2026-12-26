@@ -8,7 +8,7 @@ import { Dialog } from '../../components/Dialog'
 import { cx } from '../../lib/cx'
 import { formatDateTime } from '../../lib/format'
 import { speakerDownloadNote } from '../../lib/speakers'
-import type { MeetingState } from '../../lib/status'
+import { isProcessed, type MeetingState } from '../../lib/status'
 import controls from '../../styles/controls.module.css'
 import styles from './SpeakerLabels.module.css'
 
@@ -95,8 +95,7 @@ export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: Mee
     )
   }
 
-  // A failed redo or label job leaves the meeting processed; a failed first processing does not.
-  const processed = state.kind === 'done' || (state.kind === 'failed' && (state.redo || state.labels))
+  const processed = isProcessed(state)
   const labelled = meeting.labels_state === 'done'
   return (
     <div className={cx(styles.block, labelled && styles.line)}>

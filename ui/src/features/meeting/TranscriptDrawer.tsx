@@ -110,6 +110,7 @@ function Content({
   const job = liveJob ?? meeting.job
   // Lines from while recording are there before the transcribe step has done the rest.
   const unfinished = job?.kind === 'process' && job.step === 'transcribe' && job.state !== 'done'
+  const rewriting = job?.step === 'transcribe' && (state.kind === 'queued' || state.kind === 'processing') ? state.again : null
 
   return (
     <>
@@ -147,7 +148,7 @@ function Content({
           <ErrorState error={transcript.error} onRetry={() => void transcript.refetch()} />
         ) : transcript.data.segments.length === 0 ? (
           <p className={styles.note}>
-            {state.kind === 'failed' && meeting.job?.step === 'transcribe'
+            {state.kind === 'failed' && state.again == null && meeting.job?.step === 'transcribe'
               ? 'This recording has not been transcribed.'
               : meeting.status === 'done' || meeting.status === 'failed' || state.kind === 'comparing'
                 ? 'No speech was found in this recording.'
@@ -156,6 +157,7 @@ function Content({
         ) : (
           <>
             {unfinished && <p className={styles.note}>The rest of the recording is still to be transcribed.</p>}
+            {rewriting && <p className={styles.note}>This transcript stays until the one in {rewriting} is ready.</p>}
             <Lines segments={transcript.data.segments} focusLine={focusLine} searchPhrases={searchPhrases} />
           </>
         )}
