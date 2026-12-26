@@ -66,6 +66,8 @@ _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 _BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")
 _PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&-]{1,40}?)\s*:\s*$")
 PSEUDO_LEVEL = 7
+# The first version of the words from which a hyphen can be any of the three.
+_ALL_HYPHENS = 4
 BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$")
 _LEAD = re.compile(r"^\s*\*\*([^*]{1,80})\*\*\s*:?\s*(.*)$")
 _OWNER_SPLIT = re.compile(r"\s+[-–—|]\s+")
@@ -194,7 +196,7 @@ def summary_lines(summary_markdown: str, version: int = VERSION) -> list[Summary
         if in_fence:
             lines.append(SummaryLine(index, raw, section, fenced=True))
             continue
-        found = _section_name(raw, version) if raw.strip() else None
+        found = _section_name(as_read(raw, version), version) if raw.strip() else None
         heading, level = found if found else (None, None)
         if heading is not None:
             section = section_kind(heading, version)
@@ -251,6 +253,16 @@ def _paragraph_lead(line: str) -> str:
         return head
     first = _SENTENCE_END.split(line.strip(), maxsplit=1)[0]
     return " ".join(first.split()[:15])
+
+
+def plain_hyphens(text: str) -> str:
+    """With "-" for the hyphens "‐" and "‑", which look the same and which some models write: "2026‑12‑18"."""
+    return text.replace("\u2010", "-").replace("\u2011", "-")
+
+
+def as_read(line: str, version: int) -> str:
+    """A line of a summary as that version of the words read it."""
+    return plain_hyphens(line) if version >= _ALL_HYPHENS else line
 
 
 def plain_text(text: str) -> str:
