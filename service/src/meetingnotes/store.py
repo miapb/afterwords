@@ -2571,6 +2571,24 @@ def listed_lines(conn: sqlite3.Connection, summary: Summary) -> list[tuple[int, 
     return [(start, end) for start, end in json.loads(row["listed_lines"] or "[]")] if row else []
 
 
+def changed_action_items(conn: sqlite3.Connection, summary: Summary) -> list[ActionItem] | None:
+    """The meeting's action items in the order of its list, when they no longer are what this summary says:
+    one was ticked, changed, added by hand or deleted, or is kept from an earlier summary. None while the
+    summary's own lines still say it all. A delete alone is seen only when the items were read from this
+    summary with the words the app has now, and as long as the summary's lines are read as they were then."""
+    meeting_id = summary.meeting_id
+    items = sorted(list_action_items(conn, meeting_id=meeting_id), key=lambda i: (i.position, i.id))
+    if any(i.done or i.edited or i.source != "summary" or not i.in_summary for i in items):
+        return items
+    if action_items_taken_from(conn, meeting_id) != summary.id:
+        # Not read from this summary (yet), so its lines cannot be counted against the list.
+        return None
+    day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
+    read = action_items.extract(summary.body_markdown, day, _line_starts(conn))
+    # A deleted item leaves nothing behind, so it shows only in the count.
+    return items if len(read.items) != len(items) else None
+
+
 def _insert_found(
     conn: sqlite3.Connection,
     meeting_id: int,

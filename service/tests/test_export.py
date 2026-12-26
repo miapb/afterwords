@@ -373,3 +373,49 @@ def test_text_from_a_model_or_other_people_loads_nothing_when_the_file_is_opened
     assert "<https://a.example>" in export.render_markdown(meeting)
     own = export.render_markdown(replace(meeting, notes="![mine](a.png)"), ["notes"])
     assert "![mine](a.png)" in own
+
+
+# The list of action items in place of the summary's own lines (#362)
+
+
+def test_an_action_item_line_has_its_box_and_only_the_parts_it_has():
+    item = export.ListedItem
+    assert export.action_item_line(item("Send the list", "Nora Lind", "2026-03-06")) == (
+        "- [ ] Send the list - Nora Lind - 2026-03-06"
+    )
+    assert export.action_item_line(item("Send the list", None, "innen fredag", done=True)) == (
+        "- [x] Send the list - innen fredag"
+    )
+    assert export.action_item_line(item("Send\nthe  list", "  ")) == "- [ ] Send the list"
+
+
+def test_the_list_takes_the_place_of_every_section_it_stands_in_for():
+    summary = "# Møte\n\n## Handlingspunkter\n- a\n\n## Annet\nTekst\n\n### Oppfølging\n- b\n"
+    summary = summary.replace("\n", "\r\n")
+    items = [export.ListedItem("Ringe Åse", "Bjørn-Åge"), export.ListedItem("Sende plan", done=True)]
+    assert export.with_action_items(summary, [(2, 4), (8, 10)], items) == (
+        "# Møte\n\n## Handlingspunkter\n\n- [ ] Ringe Åse - Bjørn-Åge\n- [x] Sende plan\n\n## Annet\nTekst\n"
+    )
+    assert export.with_action_items(summary, [(2, 4), (8, 10)], []) == "# Møte\n\n## Annet\nTekst\n"
+
+
+def test_a_list_that_stands_in_for_no_section_follows_the_summary():
+    items = [export.ListedItem("Call the printer")]
+    assert export.with_action_items("### Notes\nText\n", [], items) == (
+        "### Notes\nText\n\n### Action items now\n\n- [ ] Call the printer"
+    )
+    assert export.with_action_items("Text", [], items) == (
+        "Text\n\n## Action items now\n\n- [ ] Call the printer"
+    )
+    assert export.with_action_items("Text\n", [], []) == "Text\n\n## Action items now\n\nNone."
+    titled = "# Møte\n\n## Sammendrag\nTekst\n\n### Handlingspunkter\n- a\nMer.\n\n## Annet\n- b"
+    assert export.with_action_items(titled, [], items).endswith(
+        "- b\n\n### Action items now\n\n- [ ] Call the printer"
+    )
+    plain = "# Møte\n\n## Sammendrag\nTekst\n\n## Annet\n- b"
+    assert "\n\n## Action items now\n\n" in export.with_action_items(plain, [], items)
+
+
+def test_only_the_lines_around_a_section_left_out_are_joined():
+    summary = "## A\n```\na\n\n\n\nb\n```\n\n\n## Action items\n- a\n\n\n## B\ntext"
+    assert export.with_action_items(summary, [(10, 12)], []) == "## A\n```\na\n\n\n\nb\n```\n\n\n## B\ntext"

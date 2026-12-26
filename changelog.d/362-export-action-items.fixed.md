@@ -1,0 +1,1 @@
+What you copy or export from a meeting (Markdown and Word files, the print, Obsidian and Logseq) lists its action items as the Action items tab has them: with the owner and deadline you set and the ones you added, without the ones you deleted, and with a box that says which are done (TODO and DONE in Logseq). Before, it listed the action items as the summary first wrote them.
