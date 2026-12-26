@@ -1,9 +1,8 @@
 """The bass that a phone or a small headset leaves out, made again for voice detection.
 
 Voice detection goes by the hum of a voice, below 300 Hz. In tests with only 300 to 3,400 Hz, as on a phone,
-it found less than half of the speech, in every language. The overtones of a voice beat in time with its hum,
-so the size of the sound wave still has it. Noise and most music have no such beat, and are not taken for
-speech more often (quality/RESULTS.md).
+it missed nearly all of what some people said. The overtones of a voice beat in time with its hum, so the size
+of the sound wave still has it. Most noise and music has no such beat (quality/RESULTS.md).
 """
 
 import numpy as np

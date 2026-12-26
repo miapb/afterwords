@@ -3,6 +3,49 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-26, speech that sounds as on a phone
+
+Voice detection missed much of a voice without its bass, as on a phone or a small headset (#394). Now it listens a
+second time, to a copy with the bass made again (`core/speech_bass.py`). How sure it has to be, 50 %, is as before.
+
+36 invented calls of a minute between two people with short turns: 12 talks, each with headsets, over a loudspeaker
+and over a poor line. They are people talking from NB Samtale (CC0), and read sentences from FLEURS (CC BY 4.0). The
+poor line lets through only 300 to 3,400 Hz, from an echoing room, with hiss 15 dB below the speech. The shipped speech
+model ran on a processor. "Found" is the share of the speech that reaches the speech model.
+
+| The other person over a poor line | Calls | Found before | Found now | Wrong words before | Wrong words now |
+| --- | --- | --- | --- | --- | --- |
+| Norwegian, people talking | 4 | 58 % | 100 % | 64 % | 40 % |
+| Norwegian, read | 1 | 83 % | 100 % | 41 % | 15 % |
+| Swedish, read | 2 | 88 % | 100 % | 44 % | 32 % |
+| Danish, read | 2 | 61 % | 99 % | 75 % | 70 % |
+| Icelandic, read | 1 | 89 % | 100 % | 100 % | 100 % |
+| German, read | 1 | 31 % | 99 % | 82 % | 28 % |
+| English, read | 1 | 90 % | 100 % | 50 % | 43 % |
+| All | 12 | 68 % | 100 % | 64 % | 45 % |
+
+- **It is the same for more languages.** 25 read sentences each in Norwegian, Swedish, Danish, Icelandic, Finnish,
+  English, German, Dutch and French, with only 300 to 3,400 Hz: 86 to 100 % found before, 100 % now. The worst
+  recording of each language was at 0 to 100 % before, and at 94 % or more now.
+- **With good sound there are as many wrong words as before.** Headsets: 24 % of the own words and 27 % of the other
+  person's. Over a loudspeaker: 27 % and 26 %. Single calls go up or down by at most 4 words. In five minutes each of
+  three real meetings, a speech in parliament and read sentences the same stretches are found, but for 0.2 seconds.
+- **Silence, hiss, a fan, typing and music gave no words,** before and now: 8 pieces of music without a singer, as they
+  are, 20 dB lower and with only 300 to 3,400 Hz. A song with a singer gave 36 words before and 40 now, all sung.
+- **Other sounds give a few more words that nobody said.** 25 kinds of real noise (ESC-50, two minutes each), a bird, a
+  whale and a dog, as they are and 20 dB lower, nearly two hours in all: 27 words before, 35 now. Eight pieces went from no
+  word to one: a sneeze (twice), a sip, pouring water, snoring, a crying baby, the bird and the whale. A siren gave 4
+  words and now 6, laughing 13 and now 11. A clock gave 6 and a vacuum cleaner 1, before and now. With only 300 to
+  3,400 Hz, one hour: none before, 5 now (a cough, a siren and a crying baby).
+- **A lower limit was no good.** Counted in moments of 32 ms, in ten of the calls: 30 % found before, 77 % with a limit
+  of 20 % instead of 50 % (18 % in the worst call), and 88 % in the copy with bass alone (73 % in the worst). Of the
+  noise and music, 20, 54 and 5 seconds were taken for speech.
+- It takes about 2 seconds more for half an hour of sound, twice that for a quiet track, and for three hours 0.2 GB
+  more memory.
+
+**Not measured:** a real call over a phone or a small headset. With such sound the speech model still mishears many
+words.
+
 ## 2026-12-26, the language of a meeting with poor sound
 
 Two Norwegian calls came out as Swedish and Icelandic (#353). The language was decided once, from the first 15
