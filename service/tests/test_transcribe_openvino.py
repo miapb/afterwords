@@ -24,6 +24,7 @@ from meetingnotes.transcribe_openvino import (
     MODEL_FILES,
     OpenVinoTranscriber,
     _default_pipeline_factory,
+    detection_samples,
     is_repetitive,
     is_repo_id,
     language_code,
@@ -287,6 +288,8 @@ def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
 
     assert len(pipeline.detect_calls) == 3
     assert all(kwargs["max_new_tokens"] == 1 for _, kwargs in pipeline.detect_calls)
+    # One token with word times can end the process inside the engine.
+    assert not any(kwargs["word_timestamps"] for _, kwargs in pipeline.detect_calls)
 
 
 def test_detection_ends_once_two_long_windows_agree(wav):
@@ -299,6 +302,53 @@ def test_detection_ends_once_two_long_windows_agree(wav):
     assert len(agreeing.detect_calls) == 2
     assert make(Factory(split), regions).detect_meeting_language(paths) == "no"
     assert len(split.detect_calls) == 6
+
+
+def test_the_halves_of_a_stretch_tell_whether_a_new_language_was_a_guess(wav):
+    path, regions = wav(20), [(0.0, 20.0)]
+    usual, sure, guess = (FakePipeline(languages=heard) for heard in (["no"], ["sv"], ["sv", "no", "en"]))
+
+    assert make(Factory(usual), regions).detect_meeting_language([path], ["no"]) == "no"
+    assert len(usual.detect_calls) == 1
+    assert make(Factory(sure), regions).detect_meeting_language([path], ["no"]) == "sv"
+    assert make(Factory(guess), regions).detect_meeting_language([path], ["no"]) == "no"
+    assert [n for n, _ in guess.detect_calls] == [20 * RATE, 10 * RATE, 10 * RATE]
+
+
+def test_the_language_takes_few_passes_of_the_model():
+    def passes(heard, seconds, *args, **kwargs):
+        pipeline = FakePipeline(languages=heard)
+        apart = [(i * 40.0, i * 40.0 + 20) for i in range(round(seconds / 40))]
+        transcriber = make(Factory(pipeline), apart)
+        transcriber.live_language([(sound(seconds), 1.0)] * 2, 0, *args, **kwargs)
+        return len(pipeline.detect_calls)
+
+    # An expected language, another one that is sure, and one that is different each time.
+    assert passes(["no"], 120, ["no"]) == 2
+    assert passes(["en"], 120, ["no"]) == 3
+    assert passes(["no", "sv", "da", "en", "is", "ko"], 120, ["de"]) == 6
+    # A slow PC that is recording has no time for more than it takes for two to agree.
+    assert passes(["en"], 120, ["no"], slow_pass_s=0.0) == 2
+    assert passes(["en"], 120, ["no"], slow_pass_s=60.0) == 3
+    # Nor for the halves of the only stretch.
+    assert passes(["sv", "no", "en"], 40, ["no"], slow_pass_s=0.0) == 2
+
+
+def test_a_first_guess_in_a_new_language_is_not_taken_for_granted():
+    apart = [(0.0, 20.0), (30.0, 50.0), (60.0, 80.0)]
+    for known, passes in (["no"], 3), (["sv"], 2), ([], 2):
+        pipeline = FakePipeline(languages=["sv"])
+        transcriber = make(Factory(pipeline), apart)
+        assert transcriber.live_language([(sound(90), 1.0)], 0, known, "sv") == "sv"
+        assert len(pipeline.detect_calls) == passes
+
+
+def test_the_language_is_heard_in_all_parts_of_a_track():
+    audio = np.concatenate([np.full(RATE, i / 100, dtype=np.float32) for i in range(100)])
+    windows = [(0.0, 3.0), (10.0, 14.0), (20.0, 22.0), (40.0, 49.0), (60.0, 62.0), (70.0, 95.0)]
+    heard = detection_samples(audio, windows)
+    assert [(round(float(a[0]) * 100), seconds) for a, seconds in heard] == [(10, 4.0), (40, 9.0), (70, 25.0)]
+    assert detection_samples(audio, []) == []
 
 
 def test_speech_found_while_detecting_is_used_again_for_the_same_file_only(wav):
@@ -321,7 +371,8 @@ def test_detection_hears_at_most_30_s_of_a_long_stretch_of_speech(wav):
 
     result = transcriber.transcribe(wav(80), "mic")
 
-    assert [n for n, _ in pipeline.detect_calls] == [30 * RATE]
+    # The whole of it, and each half.
+    assert [n for n, _ in pipeline.detect_calls] == [30 * RATE, 15 * RATE, 15 * RATE]
     assert [n for n, _ in pipeline.calls] == [75 * RATE]
     assert result.language == "en"
 
@@ -1715,6 +1766,12 @@ def test_live_silence_is_passed_over_but_for_its_end():
     for audio in (silent, sound(20)):
         piece = transcriber.transcribe_next(audio, "mic", language="en")
         assert (piece.segments, piece.seconds, piece.transcribed) == ([], 18.0, False)
+
+
+def test_live_language_stays_unless_the_meeting_sounds_like_another():
+    for heard, language in (["sv", "no", "en"], "no"), (["sv"], "sv"), (["no"], "no"):
+        transcriber = make(Factory(FakePipeline(languages=heard)), [(0.0, 20.0)])
+        assert transcriber.live_language([(sound(20), 1.0)], 0, ["no"], "no") == language
 
 
 def test_live_language_needs_the_speech_asked_for():

@@ -2,10 +2,22 @@
 
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Iterator, Sequence
+
+# A language that the speech model heard, and the seconds of sound it heard it in.
+Vote = tuple[str, float]
 
 # Whisper calls Norwegian "no"; NB-Whisper and Nynorsk detection can answer "nb" or "nn".
 _ALIASES = {"nb": "no", "nn": "no"}
+# With poor sound the speech model takes these for each other, and for Icelandic most of all.
+_NORDIC = ("no", "sv", "da", "is", "fo")
+# The app is not made for these two. Somebody who has meetings in another of the family, and none in these, is
+# never taken to have one: the speech model says them too often when it is unsure.
+_RARELY_MEANT = ("is", "fo")
+# This many votes, with this much of the sound behind them, are no guess (measured, see quality/RESULTS.md).
+AGREEING_VOTES = 2
+AGREEING_SHARE = 2 / 3
 # The code, the name in English, and how the name starts in the languages next to it, for finding it in the
 # instructions that people write themselves. Nynorsk can be asked for too.
 _LANGUAGES = """
@@ -79,3 +91,49 @@ def names_another_language(instructions: str, code: str) -> bool:
     """Whether the instructions name a language that is not this one, as in "Write in English"."""
     text, own = _plain(instructions), normalize_language(code)
     return any(named.search(text) for other, named in _NAMED if other != own)
+
+
+def agree(votes: Sequence[Vote], *languages: str, least: int = AGREEING_VOTES) -> bool:
+    """Whether the votes agree on these languages, taken together."""
+    theirs = [seconds for language, seconds in votes if language in languages]
+    return len(theirs) >= least and sum(theirs) >= AGREEING_SHARE * sum(s for _, s in votes)
+
+
+def settle(votes: Sequence[Vote], known: Sequence[str] = (), current: str | None = None) -> str | None:
+    """The language of a meeting. The model knows it for sure when the sound is good, and guesses when it is
+    not, so a language that is new to the person needs more than a guess.
+
+    known: the languages of the person's meetings, the most usual first.
+    current: what the meeting has been written in so far. Changing it writes everything again."""
+    if not votes:
+        return current
+    pick = _likeliest(votes, known)
+    if current is None or pick == current or agree(votes, pick):
+        return pick
+    if current not in _family(pick) and agree(votes, *_family(pick)):
+        return pick
+    return pick if pick in known and current not in known else current
+
+
+def _likeliest(votes: Sequence[Vote], known: Sequence[str]) -> str:
+    heard: Counter[str] = Counter()
+    families: Counter[tuple[str, ...]] = Counter()
+    for language, seconds in votes:
+        heard[language] += seconds
+        families[_family(language)] += seconds
+    family = max(families, key=lambda f: (families[f], not set(f).isdisjoint(known)))
+    usual = [language for language in known if language in family]
+    if known and not usual and families[family] < families.total() / 2:
+        # Heard as something else each time.
+        return max(known, key=lambda k: heard[k])
+    # Of one family, the votes for the others say no more than that it is one of them.
+    among = [(language, seconds) for language, seconds in votes if language in family]
+    meant = [language for language, _ in among if language not in _RARELY_MEANT] or [among[0][0]]
+    best = max([*meant, *usual], key=lambda k: heard[k])
+    if usual and best not in usual and (best in _RARELY_MEANT or not agree(among, best)):
+        return max(usual, key=lambda k: heard[k])
+    return best
+
+
+def _family(language: str) -> tuple[str, ...]:
+    return _NORDIC if language in _NORDIC else (language,)

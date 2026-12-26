@@ -363,6 +363,10 @@ def archive_by_rule(conn: sqlite3.Connection, meeting_id: int, at: str) -> bool:
 
 
 RETENTION_RUNS_KEPT = 30
+# The languages a person uses are those of this share of their last meetings, and of more than one.
+LAST_MEETINGS = 20
+USUAL_SHARE = 0.2
+USUAL_MEETINGS = 2
 
 
 def add_retention_run(
@@ -545,6 +549,35 @@ def end_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
             "UPDATE live_transcripts SET state = 'off', busy = 0 WHERE meeting_id = ?", (meeting_id,)
         )
         conn.execute("DELETE FROM live_newest WHERE meeting_id = ?", (meeting_id,))
+
+
+def write_again_in(conn: sqlite3.Connection, meeting_id: int, language: str) -> None:
+    """The running recording turned out to be in another language: its lines go, to be written again from
+    the start."""
+    with transaction(conn):
+        update_meeting(conn, meeting_id, language=language)
+        conn.execute("DELETE FROM segments WHERE meeting_id = ?", (meeting_id,))
+        conn.execute("DELETE FROM live_newest WHERE meeting_id = ?", (meeting_id,))
+        conn.execute(
+            "UPDATE live_transcripts SET mic_ms = 0, system_ms = 0 WHERE meeting_id = ?", (meeting_id,)
+        )
+        conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
+
+
+def known_languages(conn: sqlite3.Connection, meeting_id: int) -> list[str]:
+    """The languages of the person's last meetings, without this one, the most usual first. One that came
+    up only now and then is left out: it may have been heard wrong."""
+    rows = conn.execute(
+        "SELECT language, COUNT(*) AS meetings FROM (SELECT language FROM meetings m"
+        " WHERE language IS NOT NULL AND language != '' AND id != ? AND status = 'done'"
+        # Without speech it has the default language.
+        " AND EXISTS (SELECT 1 FROM segments WHERE meeting_id = m.id)"
+        " ORDER BY started_at DESC LIMIT ?) GROUP BY language ORDER BY meetings DESC, language",
+        (meeting_id, LAST_MEETINGS),
+    ).fetchall()
+    total = sum(row["meetings"] for row in rows)
+    least = max(USUAL_MEETINGS, USUAL_SHARE * total)
+    return [row["language"] for row in rows if row["meetings"] >= least]
 
 
 def forget_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
