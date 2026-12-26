@@ -567,9 +567,17 @@ def test_the_live_state_uses_the_shared_connection_on_the_loop_only(deps, monkey
     assert threads["active_jobs"] == threads["create_notes_meeting"]
 
 
+def test_who_asks_before_the_service_has_started_waits_and_is_not_refused():
+    # The desktop app is told the port before the service has started, and its window asks at once.
+    sock = api.bind_loopback("127.0.0.1", 0)
+    try:
+        socket.create_connection(sock.getsockname(), timeout=5).close()
+    finally:
+        sock.close()
+
+
 def test_a_restarted_service_gets_its_port_back_but_never_one_in_use():
     first = api.bind_loopback("127.0.0.1", 0)
-    first.listen()
     port = first.getsockname()[1]
     with pytest.raises(OSError):
         api.bind_loopback("127.0.0.1", port)

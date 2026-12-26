@@ -123,8 +123,8 @@ export interface Live {
 }
 
 /**
- * Polls the state snapshot, refetches content when its revision moves or the service comes back,
- * and says how much the last answer can be trusted.
+ * Polls the state snapshot, refetches content when its revision moves or the service comes back (then also
+ * everything that failed), and says how much the last answer can be trusted.
  */
 export function useLiveState(): Live {
   const queryClient = useQueryClient()
@@ -150,6 +150,11 @@ export function useLiveState(): Live {
     if (wasFailing.current && !failing) {
       invalidateContent(queryClient)
       void queryClient.invalidateQueries({ queryKey: keys.settings })
+      // What was asked meanwhile has given up, and nothing else asks for it again.
+      void queryClient.refetchQueries(
+        { type: 'active', predicate: ({ state }) => state.status === 'error' },
+        { cancelRefetch: false },
+      )
     }
     wasFailing.current = failing
   }, [failing, queryClient])

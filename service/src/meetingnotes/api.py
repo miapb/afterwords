@@ -3735,9 +3735,9 @@ def bind_loopback(host: str, port: int) -> socket.socket:
     sock.setsockopt(socket.SOL_SOCKET, option, 1)
     try:
         sock.bind((host, port))
-        if not windows:
-            # Only a listening socket keeps the port to itself here, so before anyone is told of it.
-            sock.listen()
+        # Before anyone is told of the port: who asks while the service starts then waits, and is not refused.
+        # Outside Windows, only a listening socket keeps the port to itself.
+        sock.listen()
     except OSError:
         sock.close()
         raise

@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { resetClient } from "../api/client";
 import { createMockServer } from "../mocks/node";
 import { NOTES_SEEN_KEY, RELEASES } from "../lib/releaseNotes";
@@ -66,7 +67,7 @@ function renderApp(hash = "#/", scenario: Scenario = "default") {
     client.clear();
     server.close();
   };
-  return { user: userEvent.setup() };
+  return { server, user: userEvent.setup() };
 }
 
 const card = () => screen.findByRole("region", { name: "Update ready" });
@@ -206,6 +207,18 @@ describe("release notes", () => {
   it("shows after an update also when the setup was put off", async () => {
     localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
     renderApp("#/", "firstrun");
+    expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([
+      NEWEST,
+    ]);
+  });
+
+  it("shows also when the service answers nothing in the first seconds", async () => {
+    localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
+    const { server } = renderApp();
+    server.use(http.all("*", () => HttpResponse.error()));
+    // The page has given up on asking whether the setup is done, and shows the home page.
+    await screen.findByRole("region", { name: "Start" });
+    server.resetHandlers();
     expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([
       NEWEST,
     ]);
