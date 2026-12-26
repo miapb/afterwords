@@ -204,3 +204,10 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+
+/* The line a search hit or a citation points at, where a contrast theme takes its fill away. */
+@media (forced-colors: active) {
+  .focused {
+    outline: 2px solid Highlight;
+  }
+}
