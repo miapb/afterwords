@@ -110,7 +110,8 @@ def quiet_microphone() -> Scene:
 
 def mostly_listening() -> Scene:
     """A headset that lets a little of the others through, before the person has said anything. With shorter
-    pauses the voice model now and then takes Kari and Ola for one, which is not what this is about."""
+    pauses and a little noise the voice model now and then takes Kari and Ola for one, which is not what this
+    is about."""
     scene = Scene(LISTENING, pause=1.5)
     scene.mic += db(-38) * scene.system
     scene.noise(-62)
