@@ -124,12 +124,28 @@ class Diarizer(Protocol):
         ...
 
 
+@runtime_checkable
+class FetchedDiarizer(Diarizer, Protocol):
+    """A diarizer whose model is downloaded once, in the background."""
+
+    def fetch_ahead(self) -> None:
+        """Starts the download when the model is not on this PC. Returns at once."""
+        ...
+
+    def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:
+        """Whether the model is here within so many seconds; if not, the download goes on. Raises
+        SpeakersUnavailableError when it failed."""
+        ...
+
+
 class SummaryEngine(Protocol):
     """A text-in, text-out model. It gets no tools: transcripts and code are untrusted text."""
 
     name: str
     model: str
     is_local: bool
+    # Where a service outside this PC gets the text; an engine on this PC need not have it.
+    host: str
     max_input_chars: int
     # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
     on_usage: Callable[[CallUsage], None] | None
@@ -138,4 +154,10 @@ class SummaryEngine(Protocol):
         """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""
         ...
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str: ...
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
+        """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
+        the service refuses that many, and longer while the model can: one that thinks first spends the same
+        tokens on it."""
+        ...

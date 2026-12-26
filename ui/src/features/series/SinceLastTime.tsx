@@ -87,7 +87,8 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
             {shown.map((item) => {
               // A "Thursday" or a "Speaker 1" from another meeting says nothing here.
               const due = setDate(item)
-              const owner = isUnnamedVoice(ownerOf(item)) ? '' : ownerOf(item)
+              const named = item.owners.filter((o) => !isUnnamedVoice(o))
+              const owner = named.length === item.owners.length ? ownerOf(item) : named.join(', ')
               return (
                 <li key={item.id} className={styles.item}>
                   <input
@@ -101,7 +102,7 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
                     <span className={cx(item.done && styles.done)}>{item.task}</span>
                     <span className={cx(styles.meta, 'num')}>
                       {owner && <span>{owner}</span>}
-                      {due && <span className={cx(isOverdue(item, today) && styles.overdue)}>Due {formatDay(due)}</span>}
+                      {due && <span className={cx(isOverdue(item, today) && styles.overdue)}>Due {formatDay(due, today)}</span>}
                       <a href={`#/meetings/${String(item.meeting_id)}`} title={item.meeting_title}>
                         From {day(item.meeting_started_at)}
                       </a>

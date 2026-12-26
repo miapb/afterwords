@@ -265,6 +265,20 @@ def test_ollama_keeps_room_for_a_long_answer_when_asked():
     assert ollama(lambda r: ok_reply(), num_ctx=4096).input_limit(4096) == 0
 
 
+def test_ollama_gives_an_answer_with_room_all_that_is_left_of_the_context():
+    seen = []
+    engine = ollama(lambda r: seen.append(json.loads(r.content)) or ok_reply(), num_ctx=8192)
+    engine.complete("s", "x" * 2999, room=2048)
+    assert seen[-1]["options"] == {"num_ctx": 8192, "num_predict": 8192 - 512 - 1000}
+    # Never less than the room, and never more than fits.
+    limit = engine.input_limit(2048)
+    engine.complete("s", "x" * (limit - 1), room=2048)
+    assert seen[-1]["options"] == {"num_ctx": 8192, "num_predict": 2048}
+    with pytest.raises(EngineError, match="over this engine's limit"):
+        engine.complete("s", "x" * limit, room=2048)
+    assert len(seen) == 2
+
+
 def test_ollama_refuses_an_answer_cut_off_at_the_length_limit():
     reply = {
         "model": "m",

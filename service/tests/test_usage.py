@@ -245,9 +245,9 @@ def test_counts_that_cannot_be_read_never_cost_the_answer(caplog):
 class CountingEngine(FakeEngine):
     used = CallUsage("fake-1", 100, 20, 0.5, "list")
 
-    def complete(self, system, user, *, max_output_tokens=None):
+    def complete(self, system, user, **kwargs):
         self.on_usage(self.used)
-        return super().complete(system, user, max_output_tokens=max_output_tokens)
+        return super().complete(system, user, **kwargs)
 
 
 def summarized(conn, tmp_path, engine=None, name="a"):

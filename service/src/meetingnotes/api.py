@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
@@ -393,9 +394,7 @@ def _settings(settings: Settings, conn: sqlite3.Connection) -> m.SettingsOut:
 
 
 def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
-    # Only when the items were taken from this very summary can they stand in for its section.
-    taken = store.action_items_taken_from(conn, summary.meeting_id) == summary.id
-    lines = action_items.whole_sections(summary.body_markdown) if taken else []
+    lines = store.listed_lines(conn, summary)
     return m.Summary.model_validate(
         asdict(summary)
         | {
@@ -1331,8 +1330,7 @@ def create_app(
         latest = store.latest_comparison(db, meeting_id)
         try:
             jobqueue.check_can_compare(db, meeting_id)
-            limit = engine_status.input_limit(deps.settings, name, compare_text.COMPARE_OUTPUT_TOKENS)
-            jobqueue.check_notes_fit(db, meeting_id, limit)
+            jobqueue.check_notes_fit(db, meeting_id, partial(engine_status.input_limit, deps.settings, name))
             reason = None
         except ValueError as exc:
             reason = str(exc)
@@ -1531,7 +1529,7 @@ def create_app(
         db = conn()
         name = body.engine or store.get_meeting(db, meeting_id).engine
         try:
-            limit = engine_status.input_limit(deps.settings, name, compare_text.COMPARE_OUTPUT_TOKENS)
+            limit = partial(engine_status.input_limit, deps.settings, name)
             _, template = store.get_template(db, "resolve")
             compare_text.build_choices_request(template, found.body_markdown, [], limit)
             job = jobqueue.apply_choices(db, meeting_id, found, body.engine, settings=deps.settings)
@@ -2602,6 +2600,8 @@ def create_app(
         log.info("default engine changed: %d meetings follow", moved)
 
     settings_writing = threading.Lock()
+    # Held while the OpenAI-compatible service's address or a key is saved: a key belongs to one address.
+    engine_address = threading.Lock()
 
     def save_settings(changes: dict[str, Any]) -> None:
         # Locked: handlers on the loop and in the thread pool both save.
@@ -2694,8 +2694,9 @@ def create_app(
         statuses = engine_status.engine_statuses(deps.settings)
         return [m.EngineStatus.model_validate(asdict(s)) for s in statuses]
 
-    def one_engine(name: str) -> m.EngineStatus:
-        return m.EngineStatus.model_validate(asdict(engine_status.engine_status(deps.settings, name)))
+    def one_engine(name: str, settings: Settings | None = None) -> m.EngineStatus:
+        status = engine_status.engine_status(settings or deps.settings, name)
+        return m.EngineStatus.model_validate(asdict(status))
 
     @app.patch("/engines/{name}", operation_id="updateEngine", tags=["settings"], responses={503: _PROBLEM})
     def update_engine(name: m.EngineName, body: m.EnginePatch) -> m.EngineStatus:
@@ -2714,12 +2715,15 @@ def create_app(
             )
         updates = engine_status.setting_updates(name, changes)
         updates = engine_status.with_context_size(deps.settings, updates)
-        if "openai_base_url" in updates:
-            try:
-                engine_keys.forget_moved_key(deps.settings, dataclasses.replace(deps.settings, **updates))
-            except engine_keys.KeyStoreError as exc:
-                raise HTTPException(503, str(exc)) from None
-        save_settings(updates)
+        with engine_address:
+            if "openai_base_url" in updates:
+                try:
+                    engine_keys.forget_moved_key(
+                        deps.settings, dataclasses.replace(deps.settings, **updates)
+                    )
+                except engine_keys.KeyStoreError as exc:
+                    raise HTTPException(503, str(exc)) from None
+            save_settings(updates)
         return one_engine(name)
 
     @app.put(
@@ -2731,14 +2735,22 @@ def create_app(
     def set_engine_key(name: m.KeyEngineName, body: m.EngineKey) -> m.EngineStatus:
         """Store the engine's API key in the credential store. It is never returned. The
         OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
-        first (409 otherwise)."""
+        first, and send the same one with the key (409 when it is not the one in use)."""
+        base_url = body.model_dump().get("base_url")
+        if name == "openai" and base_url is None:
+            raise RequestValidationError(
+                [{"loc": ("body", "base_url"), "msg": "Say which address the key is for.", "type": "missing"}]
+            )
         try:
-            engine_keys.save_key(name, deps.settings, body.key)
+            with engine_address:
+                engine_keys.save_key(name, deps.settings, body.key, base_url)
+                # A copy: the address can change while a server is asked, and the answer is about this one.
+                saved_for = dataclasses.replace(deps.settings)
         except engine_keys.NoAddressError as exc:
             raise HTTPException(409, str(exc)) from None
         except engine_keys.KeyStoreError as exc:
             raise HTTPException(503, str(exc)) from None
-        return one_engine(name)
+        return one_engine(name, saved_for)
 
     @app.delete(
         "/engines/{name}/key", operation_id="removeEngineKey", tags=["settings"], responses={503: _PROBLEM}
@@ -3724,9 +3736,9 @@ def bind_loopback(host: str, port: int) -> socket.socket:
     sock.setsockopt(socket.SOL_SOCKET, option, 1)
     try:
         sock.bind((host, port))
-        if not windows:
-            # Only a listening socket keeps the port to itself here, so before anyone is told of it.
-            sock.listen()
+        # Before anyone is told of the port: who asks while the service starts then waits, and is not refused.
+        # Outside Windows, only a listening socket keeps the port to itself.
+        sock.listen()
     except OSError:
         sock.close()
         raise

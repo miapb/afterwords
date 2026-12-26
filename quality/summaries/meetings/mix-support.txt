@@ -1,0 +1,43 @@
+me: Hei alle sammen. James er med fra London i dag, så vi tar det på engelsk når det trengs. James, can you hear us?
+James: Yes, loud and clear. Thanks for having me.
+me: Great. First, the support tool. Ingvild, vil du begynne?
+Ingvild: Ja. Vi har testet Helpwise i fire uker, og kundene får svar dobbelt så fort.
+Sondre: Men det er dyrt. 79 dollar per person i måneden.
+James: We pay 65 in London. I can ask them to give you the same price.
+me: That would be great, James. When can you do that?
+James: I'll call them on Thursday.
+Ingvild: Så vi går for Helpwise, da? Jeg vil ikke tilbake til den gamle løsningen.
+Sondre: Ja, hvis vi får samme pris som London.
+me: Da sier vi det. Vi tar Helpwise, forutsatt at vi får 65 dollar.
+James: So that is a yes?
+me: Yes, if we get your price.
+Ingvild: Vi må flytte de gamle sakene også. Det er rundt 3 000.
+Sondre: Trenger vi alle? Kan vi ikke bare ta dem fra i år?
+Ingvild: Jo, det holder. De eldre kan ligge i arkivet.
+me: Bra, da flytter vi bare sakene fra i år.
+Sondre: Jeg kan skrive et skript for det. Det er klart 15. januar.
+James: We have a script for that already. I'll send it to Sondre tonight.
+Sondre: Oh, perfect. Thank you.
+me: Next, opening hours. James, you wanted to talk about weekends.
+James: Yes. We get a lot of messages on Saturdays from Norwegian customers. Could Oslo take Saturdays?
+Ingvild: Lørdager? Nei, det får vi ikke folk til.
+Sondre: Jeg kunne kanskje tatt annenhver lørdag.
+Ingvild: Det blir ikke bra. Da må du ha fri en annen dag, og vi er bare fire.
+me: I don't think we can do Saturdays, James. We are only four people.
+James: I understand. What about longer evenings on Friday, then? Until 8?
+me: Ingvild, hva tenker du?
+Ingvild: Fredag til åtte går bra. Vi kan bytte på.
+me: Okay, James. Oslo is open until 8 on Fridays, starting in February.
+James: Wonderful, that helps a lot.
+Ingvild: Jeg og Sondre lager vaktlista sammen. Den må være ferdig i uke 2.
+Sondre: Ja, vi tar det.
+me: Then I'll update the opening hours on the website before Christmas.
+James: Should we also hire a student for the summer?
+me: Maybe. Let's talk about that in March.
+James: Fine with me.
+Sondre: Hvem sier fra til kundene om nytt system?
+me: Kan du gjøre det, Ingvild?
+Ingvild: Jeg har nok med vaktlista. James, could you write something to the customers?
+James: Sure, but in English only.
+Ingvild: Da oversetter jeg det etterpå.
+me: Fint. James writes the message, and Ingvild translates it. Takk for i dag, alle sammen. Thank you, James.

@@ -1,0 +1,11 @@
+{
+ "model": "claude-sonnet-5-6",
+ "effort": "high",
+ "spent": {
+  "seconds": 11,
+  "answers": 1,
+  "tokens_in": 1689,
+  "tokens_out": 1650,
+  "dollars": 0.019878
+ }
+}

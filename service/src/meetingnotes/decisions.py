@@ -9,6 +9,8 @@ from meetingnotes import meeting_types, store
 from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
+from meetingnotes.core.language import normalize_language
+from meetingnotes.engines.status import went_to
 from meetingnotes.models import Meeting
 from meetingnotes.ports import SummaryEngine
 
@@ -67,6 +69,8 @@ class Found:
     text: str
     suggestion: text.Suggestion | None
     outcome: Outcome | None
+    # The engine has not compared it with every earlier decision, and no suggestion says more.
+    unchecked: bool = False
 
 
 @dataclass(frozen=True)
@@ -278,11 +282,13 @@ def meeting_decisions(conn: sqlite3.Connection, meeting_id: int) -> MeetingDecis
             return text.Suggestion(about, kind)
         return text.suggest(c.text, pairs)
 
-    found = [
-        Found(c.key, c.text, suggestion(c), outcomes.get(c.key))
-        for c in lines
-    ]
-    return MeetingDecisions(meeting.series_id, found, recorded)
+    def found_line(c: text.Candidate) -> Found:
+        about, outcome = suggestion(c), outcomes.get(c.key)
+        waits = about is None and outcome is None
+        unchecked = bool(standing) and waits and names.key(c.key) not in judged
+        return Found(c.key, c.text, about, outcome, unchecked)
+
+    return MeetingDecisions(meeting.series_id, [found_line(c) for c in lines], recorded)
 
 
 def _standing(conn: sqlite3.Connection, meeting: Meeting) -> list[tuple[int, str, list[Version]]]:
@@ -306,35 +312,71 @@ def _judgements(conn: sqlite3.Connection, meeting_id: int) -> dict[str, tuple[te
     return {r["match_key"]: (r["kind"], r["decision_id"]) for r in rows}
 
 
-def _left_this_pc(conn: sqlite3.Connection, meeting_id: int) -> bool:
-    """Whether a summary of the meeting was written by an engine outside this PC."""
-    rows = conn.execute(
-        "SELECT engine, destination FROM summaries WHERE meeting_id = ?"
-        " UNION ALL SELECT engine, destination FROM comparisons WHERE meeting_id = ?",
-        (meeting_id, meeting_id),
+def _was_read_at(conn: sqlite3.Connection, meeting_id: int, host: str) -> bool:
+    """Whether the service at this host was sent the meeting. A summary always sends the transcript. A
+    comparison leaves out one that is too long, and an update with the person's choices sends only the
+    draft; for a meeting without a transcript the compared notes are the meeting."""
+    summaries = conn.execute("SELECT destination FROM summaries WHERE meeting_id = ?", (meeting_id,))
+    if any(went_to(r["destination"], host) for r in summaries):
+        return True
+    comparisons = conn.execute(
+        "SELECT destination, json_extract(result_json, '$.transcript_used') AS with_transcript"
+        " FROM comparisons WHERE meeting_id = ? AND updated_from_id IS NULL",
+        (meeting_id,),
     )
-    return any(
-        r["engine"] == "claude_api"
-        or (r["engine"] == "openai" and not (r["destination"] or "").startswith("this PC"))
-        for r in rows
-    )
+    sent = [r["with_transcript"] for r in comparisons if went_to(r["destination"], host)]
+    return any(sent) or (bool(sent) and not store.has_transcript(conn, meeting_id))
+
+
+def _in_another_language(conn: sqlite3.Connection, meeting: Meeting, version: Version) -> bool:
+    """Whether the version came from a meeting that is known to be in another language than this one."""
+    if version.meeting_id is None:
+        return False
+    theirs = normalize_language(store.get_meeting(conn, version.meeting_id).language or "")
+    mine = normalize_language(meeting.language or "")
+    return bool(mine and theirs) and mine != theirs
+
+
+def _most_likely(
+    lines: list[str], standing: list[tuple[int, str, list[Version]]]
+) -> list[tuple[int, str, list[Version]]]:
+    """The standing decisions the engine is shown, by number: all of them when there are not too many."""
+    if len(standing) <= text.MAX_JUDGED:
+        return standing
+    by_age = sorted(standing, key=lambda s: (s[2][0].decided_on, s[2][0].id))
+    picked = text.most_likely(lines, [body for _, body, _ in by_age], text.MAX_JUDGED)
+    ids = {by_age[i][0] for i in picked}
+    return [s for s in standing if s[0] in ids]
 
 
 def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> int:
     """Asks the engine what each found line is against the standing decisions, and keeps the answers
-    as suggestions. An engine outside this PC only sees decisions whose meetings already left this PC.
-    Returns how many lines got an answer."""
+    as suggestions. A service outside this PC only sees decisions from meetings that the same service
+    already read. In a long series the engine sees the ones the lines are most likely about. Without any to
+    show, it is not asked. Returns how many lines got an answer."""
     meeting = store.get_meeting(conn, meeting_id)
     lines = _lines(conn, meeting_id)[: text.MAX_JUDGED]
+    bodies = [c.text for c in lines]
     standing = _standing(conn, meeting)
 
     def allowed(versions: list[Version]) -> bool:
-        return all(v.meeting_id is not None and _left_this_pc(conn, v.meeting_id) for v in versions)
+        meetings = {v.meeting_id for v in versions}
+        return all(m is not None and _was_read_at(conn, m, engine.host) for m in meetings)
 
-    shown = [s for s in standing if engine.is_local or allowed(s[2])][: text.MAX_JUDGED]
+    may_see = [s for s in standing if engine.is_local or allowed(s[2])]
+    may_see_ids = {decision_id for decision_id, _, _ in may_see}
+    shown = _most_likely(bodies, may_see)
+    shown_ids = {decision_id for decision_id, _, _ in shown}
+    # What the engine is not shown is compared here, by words: a line that shares one with it waits. Words
+    # say nothing across languages, so every line waits when the engine may not see a decision in another.
+    # Earlier versions count too: a later one often only says what changed, not about what.
+    not_shown = [v for decision_id, _, versions in standing if decision_id not in shown_ids for v in versions]
+    surely_new = text.about_none(bodies, [v.text for v in not_shown])
+    if any(v.decision_id not in may_see_ids and _in_another_language(conn, meeting, v) for v in not_shown):
+        surely_new = set()
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
-        user = text.judge_message([c.text for c in lines], [body for _, body, _ in shown])
+        user = text.judge_message(bodies, [body for _, body, _ in shown])
         # No cap on the answer when the input fits: a thinking model spends it before it writes.
         fits = len(text.JUDGE_SYSTEM) + len(user) <= engine.input_limit()
         reply = engine.complete(
@@ -343,13 +385,13 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
             max_output_tokens=None if fits else text.MAX_JUDGED * 12,
         )
         answers = text.parse_judgement(reply, len(lines), len(shown))
-    # "new" is only known when the engine saw every standing decision.
-    complete = len(shown) == len(standing)
+    elif standing:
+        answers = {index: ("new", None) for index in surely_new}
     conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute("DELETE FROM decision_judgements WHERE meeting_id = ?", (meeting_id,))
         for index, (kind, about) in answers.items():
-            if kind == "new" and not complete:
+            if kind == "new" and index not in surely_new:
                 continue
             conn.execute(
                 "INSERT INTO decision_judgements (meeting_id, match_key, kind, decision_id)"

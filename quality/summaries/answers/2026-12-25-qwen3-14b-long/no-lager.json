@@ -1,0 +1,13 @@
+{
+ "model": "qwen3:14b",
+ "digest": "bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8",
+ "ollama": "0.40.25",
+ "seed": 1,
+ "context": 8192,
+ "spent": {
+  "seconds": 1090,
+  "answers": 1,
+  "tokens_in": 5173,
+  "tokens_out": 1202
+ }
+}

@@ -195,7 +195,7 @@ class Job(BaseModel):
     ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
-        " while the label step fetches the speaker models once, downloading_speech_model while the transcribe"
+        " while the label step fetches the speaker model once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
         " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
         " preparing_transcription while the transcribe step loads the speech model and finds the language"
@@ -309,10 +309,9 @@ class Summary(BaseModel):
     )
     action_item_lines: list["LineRange"] = Field(
         default_factory=list,
-        description="Lines of body_markdown (from 0, end exclusive) holding action item sections that"
-        " became action items whole, every line an item or a line saying there are none; the latest"
-        " version's items are shown on their own (listActionItems), so these lines can be left out. Empty"
-        " unless the meeting's items were taken from this very summary. Always sent",
+        description="Lines of body_markdown (from 0, end exclusive) holding action item sections of which"
+        " every word is on the meeting's action items (listActionItems), so the items can be shown in their"
+        " place. Empty unless the meeting's items were taken from this very summary. Always sent",
     )
 
 
@@ -1292,6 +1291,11 @@ KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 class EngineKey(Request):
     key: KeyText = Field(description="Write-only: kept in the credential store, never returned")
+    base_url: str | MISSING = Field(
+        default=MISSING,
+        max_length=300,
+        description="openai only, and required there: the address the key was given for",
+    )
 
     @field_validator("key")
     @classmethod
@@ -1384,13 +1388,13 @@ class SpeakersStatus(BaseModel):
     usable: bool = Field(description="Labelling can run now (the models may still be downloaded first)")
     reason: str | None = Field(description="Why labelling cannot run")
     installed: bool = Field(description="The labelling library is installed")
-    models_present: bool = Field(description="The models are on this PC, so no network is needed")
+    models_present: bool = Field(description="The model is on this PC, so no network is needed")
     model: str
     note: str | None
     download_bytes: int = Field(
         ge=0,
-        description="Bytes the next labelling downloads once from GitHub before it starts; 0 when the models"
-        " are on this PC",
+        description="Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the"
+        " model is on this PC",
     )
 
 
@@ -1895,15 +1899,17 @@ class ActionItem(BaseModel):
     owner: str | None = Field(
         description="As written, with a speaker's name in place of its label; null when not stated"
     )
+    owners: list[str] = Field(description="Everyone in owner, each alone: \"Kari og Ola\" is two")
     owner_is_participant: bool = Field(
-        default=False, description="The owner is someone named among the meeting's participants. Always sent"
+        default=False, description="The owners are named among the meeting's participants. Always sent"
     )
     due_text: str | None = Field(description="The deadline as written; null when not stated")
     due_date: date | None = Field(
         description="The day due_text names, when that is clear; null for text such as \"soon\" or 3/4"
     )
     due_approximate: bool = Field(
-        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\")"
+        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\"), or is not"
+        " all that due_text says (\"10 January at 12\")"
     )
     done: bool
     done_at: datetime | None
@@ -2054,6 +2060,10 @@ class FoundDecision(BaseModel):
         description="The standing decision this line most likely repeats or changes, by shared words"
     )
     outcome: Literal["recorded", "same", "ignored"] | None = Field(description="null until the person says")
+    unchecked: bool = Field(
+        description="A waiting line that the engine has not compared with every earlier decision, without a"
+        " suggestion and not surely new"
+    )
 
 
 class MeetingDecisions(BaseModel):

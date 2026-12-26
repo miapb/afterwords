@@ -229,6 +229,17 @@ def test_a_follow_up_gets_the_earlier_questions_and_answers(adeps, engine):
     assert f"Question: {QUESTION}\nAnswer: {ANSWER}" in second
 
 
+def test_the_answer_has_room_and_no_cap(tmp_path, monkeypatch):
+    """A model that thinks first spends the answer's tokens on it, so a cap can leave nothing."""
+    engine = FakeEngine(reply=ask_reply)
+    deps = make_deps(tmp_path, monkeypatch, engine=engine)
+    meeting_id = add_meeting(deps)
+    with client_for(deps) as client:
+        client.post(f"/meetings/{meeting_id}/questions", json={"question": "When is the budget review?"})
+        run_jobs(deps)
+    assert (engine.rooms[-1], engine.output_tokens[-1]) == (ask.ANSWER_ROOM, None)
+
+
 def test_a_meeting_too_long_for_the_engine_gets_a_partial_answer(tmp_path, monkeypatch):
     big = FakeEngine(reply=ask_reply, max_input_chars=100_000)
     deps = make_deps(tmp_path, monkeypatch, engine=big)
@@ -238,7 +249,7 @@ def test_a_meeting_too_long_for_the_engine_gets_a_partial_answer(tmp_path, monke
     lines[150] = Segment(150_000, 150_500, "the budget review is in May", "mic")
     store.replace_segments(conn, meeting_id, lines)
     conn.close()
-    big.max_input_chars = 8_000 + ask.ASK_OUTPUT_TOKENS
+    big.max_input_chars = 8_000 + ask.ANSWER_ROOM
     with client_for(deps) as client:
         client.post(f"/meetings/{meeting_id}/questions", json={"question": "When is the budget review?"})
         run_jobs(deps)
@@ -390,6 +401,35 @@ def test_a_waiting_question_says_whether_its_job_is_queued_or_running(adeps):
         run_jobs(adeps)
         (answered,) = client.get(f"/meetings/{meeting_id}/questions").json()["questions"]
     assert answered["job_state"] is None and answered["job_progress"] is None
+
+
+def test_a_question_says_which_name_in_the_summary_is_the_person_who_asks(adeps, engine):
+    meeting_id = add_meeting(adeps)
+    conn = adeps.connect()
+
+    def sent() -> str:
+        jobqueue.ask_question(conn, meeting_id, QUESTION, settings=adeps.settings)
+        adeps.job_runner(conn).run_next()
+        return engine.calls[-1][1]
+
+    line = 'In this summary, "Kari" is the person who asks.'
+    def write(body: str) -> None:
+        store.add_summary(
+            conn, meeting_id, engine="ollama", model="m", template_id=None, body_markdown=body
+        )
+
+    write("## Summary\nKari offered to call.\n")
+    assert line not in sent()
+    store.remember_own_name(conn, meeting_id, "Kari")
+    assert line in sent()
+    # Taken away, and the summary written again: the name is not sent any more.
+    write("## Summary\nI offered to call Karianne.\n")
+    assert '"Kari"' not in sent()
+    write("## Summary\nKari offered to call.\n")
+    # Not when someone else there has the name now.
+    store.add_speaker(conn, meeting_id, "Kari")
+    assert line not in sent()
+    conn.close()
 
 
 def test_a_job_whose_engine_moved_fails_without_sending(adeps, engine):
@@ -555,7 +595,7 @@ def test_migration_9_keeps_jobs_and_templates_and_allows_questions(tmp_path, mon
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 33
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     row = dict(conn.execute("SELECT * FROM jobs WHERE id = 7").fetchone())
     assert row == {

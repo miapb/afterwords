@@ -131,6 +131,12 @@ def destination(settings: Settings, name: str) -> tuple[str, str | None]:
     return (f"{shown} ({endpoint.host})" if shown else endpoint.host), endpoint.host
 
 
+def went_to(stored: str | None, host: str) -> bool:
+    """Whether what destination() said when a text was written names this host. The name before it is the
+    person's own and can change; nothing stored (an older version, or edited by hand) is not known."""
+    return stored is not None and (stored == host or stored.endswith(f" ({host})"))
+
+
 def destination_key(settings: Settings, name: str) -> str:
     """Where the engine sends the text now, as scheme://host:port, for fixing it on a queued job."""
     if name == "claude_api":

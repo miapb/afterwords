@@ -1,0 +1,1 @@
+With a summary service outside your PC, one decision that you added to the log yourself no longer stops new ones from going in by themselves. A new one that may be about it waits, and the Decisions tab says so.

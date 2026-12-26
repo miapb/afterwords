@@ -23,6 +23,12 @@ class EngineConfigError(EngineError, ValueError):
 class AnswerCutOff(EngineError):
     """The model stopped at its answer length limit."""
 
+    def __init__(self, engine: str) -> None:
+        super().__init__(
+            f"{engine} stopped at its answer length limit; the answer was cut off. Choose a model or an"
+            " engine with room for longer answers."
+        )
+
 
 def report_usage(tell: Callable[[CallUsage], None] | None, read: Callable[[], CallUsage]) -> None:
     """Tells what an answer used. Never raises: the answer is there and paid for, and must not be lost

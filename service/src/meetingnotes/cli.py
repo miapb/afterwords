@@ -327,7 +327,7 @@ def build_parser() -> argparse.ArgumentParser:
     speaker_sub = p.add_subparsers(dest="speakers_command", required=True)
     q = speaker_sub.add_parser("status", help="whether labelling can run; no network")
     q.set_defaults(func=cmd_speakers_status)
-    q = speaker_sub.add_parser("download", help="download the speaker models now")
+    q = speaker_sub.add_parser("download", help="download the speaker model now")
     q.set_defaults(func=cmd_speakers_download)
     q = speaker_sub.add_parser("label", help="label a processed meeting while its audio is kept")
     q.add_argument("id", type=int)
@@ -1372,20 +1372,20 @@ def cmd_logseq_status(args: argparse.Namespace, io: Io) -> int:
 
 
 def cmd_speakers_download(args: argparse.Namespace, io: Io) -> int:
-    from meetingnotes import diarize_sherpa, modelfiles
+    from meetingnotes import diarize_nemotron, modelfiles
 
-    folder = diarize_sherpa.models_folder(io.deps.data_dir)
-    size = diarize_sherpa.download_size(io.deps.data_dir)
+    folder = diarize_nemotron.models_folder(io.deps.data_dir)
+    size = diarize_nemotron.download_size(io.deps.data_dir)
     if not size:
-        io.say("The speaker models are already on this PC.")
+        io.say("The speaker model is already on this PC.")
         return 0
-    io.say(f"Downloading the speaker models from GitHub ({size / 1_000_000:.0f} MB)...")
+    io.say(f"Downloading the speaker model from Hugging Face ({size / 1_000_000:.0f} MB)...")
     try:
-        modelfiles.fetch(diarize_sherpa.MODEL_FILES, folder)
+        modelfiles.fetch(diarize_nemotron.MODEL_FILES, folder)
     except modelfiles.DownloadError as exc:
-        io.fail(diarize_sherpa.download_failed(str(exc)))
+        io.fail(diarize_nemotron.download_failed(str(exc)))
         return 1
-    io.say("Speaker models downloaded; labelling now runs without the internet.")
+    io.say("Speaker model downloaded; labelling now runs without the internet.")
     return 0
 
 

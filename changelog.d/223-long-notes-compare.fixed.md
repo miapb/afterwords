@@ -1,0 +1,1 @@
+Comparing long notes, updating the combined notes with your choices, and long answers under Ask or Code now use the room the model has, so they stop with "cut off" far less often. When notes are too long for the engine, the message says what you can do.

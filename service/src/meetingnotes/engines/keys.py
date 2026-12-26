@@ -49,9 +49,19 @@ def secret_name(engine: str, settings: Settings) -> str:
     raise ValueError(f"The {engine} engine does not use an API key")
 
 
-def save_key(engine: str, settings: Settings, key: str) -> None:
+def save_key(engine: str, settings: Settings, key: str, base_url: str | None = None) -> None:
+    """`base_url` is the address the key was given for: it must be the one in the settings."""
     value = check_key_format(key)
     name = secret_name(engine, settings)
+    if base_url is not None:
+        try:
+            given_for = secret_name(engine, Settings(openai_base_url=base_url))
+        except NoAddressError:
+            given_for = None
+        if given_for != name:
+            raise NoAddressError(
+                "The service's address has changed or is not saved. Check it, and save the key again."
+            )
     try:
         secrets.set_secret(name, value)
     except Exception as exc:

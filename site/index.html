@@ -196,12 +196,13 @@
                   <tr><th scope="col">What</th><th scope="col">Goes to</th><th scope="col">When</th></tr>
                 </thead>
                 <tbody>
-                  <tr><th scope="row">Transcript and notes, as text, with the meeting’s title, date and length</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
+                  <tr><th scope="row">Transcript with the names you typed, your own too, and notes, as text, with the meeting’s title, date, length and language</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
                   <tr><th scope="row">Pieces of code from folders you linked, with the summary</th><td>The engine you chose</td><td>Only when you press “Write code insights”</td></tr>
                   <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export, and on the backup schedule</td></tr>
                   <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
                   <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
-                  <tr><th scope="row">A request for the speaker model</th><td>GitHub</td><td>Once, if you use “Label speakers”</td></tr>
+                  <tr><th scope="row">A request for the speaker model</th><td>Hugging Face</td><td>Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off</td></tr>
+                  <tr><th scope="row">A request for a second speaker model</th><td>GitHub</td><td>Once, if the number of people you give is more than eight, or more than the first model finds</td></tr>
                   <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open</td></tr>
                 </tbody>
               </table>
@@ -299,8 +300,8 @@
             <h3>Record your first meeting</h3>
             <p>
               Tell the others first. Settings &gt; Recording has a sentence you can paste into the invitation or
-              the chat. Then choose <b>New recording</b>. The first time, the app downloads a speech model of
-              about 830 MB.
+              the chat. Then choose <b>New recording</b>. The first time, the app downloads a speech model
+              (about 830 MB) and a speaker model (about 120 MB).
             </p>
           </li>
           <li>
@@ -330,7 +331,7 @@
           </details>
           <details>
             <summary>Which languages does it understand?</summary>
-            <p>English, Norwegian, Swedish, Danish and German.</p>
+            <p>English, Norwegian, Swedish, Danish and German. Danish gets more words wrong than the others.</p>
           </details>
           <details>
             <summary>How good are the transcripts?</summary>

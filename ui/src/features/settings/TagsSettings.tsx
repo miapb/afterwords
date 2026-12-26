@@ -33,7 +33,7 @@ export function TagsSettings() {
             <li key={tag.id}>
               <TagRow
                 tag={tag}
-                rename={(name) => update.mutate({ id: tag.id, name }, { onSuccess: saved.show })}
+                rename={(name, onError) => update.mutate({ id: tag.id, name }, { onSuccess: saved.show, onError })}
               />
             </li>
           ))}
@@ -77,13 +77,22 @@ function NewTag() {
   )
 }
 
-function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => void }) {
+function TagRow({ tag, rename }: { tag: Tag; rename: (name: string, onError: () => void) => void }) {
   const [name, setName] = useState(tag.name)
   const [confirm, setConfirm] = useState(false)
   const remove = useDeleteTag()
 
+  const close = () => {
+    setConfirm(false)
+    // A reason that was read goes. One that is still to come is shown when the question is opened again.
+    if (!remove.isPending) remove.reset()
+  }
+
   const saveName = () => {
-    if (name.trim() && name.trim() !== tag.name) rename(name.trim())
+    const typed = name.trim()
+    if (!typed) setName(tag.name)
+    // A refused name gives way to the one the tag still has.
+    else if (typed !== tag.name) rename(typed, () => setName(tag.name))
   }
 
   return (
@@ -96,7 +105,8 @@ function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => void }) {
         onChange={(e) => setName(e.target.value)}
         onBlur={saveName}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') saveName()
+          // Leaving the field saves, so Enter does not save the same name twice.
+          if (e.key === 'Enter') e.currentTarget.blur()
         }}
       />
       <span className={`${styles.tagCount} num`}>
@@ -105,17 +115,20 @@ function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => void }) {
       <Button icon="trash" size="sm" variant="ghost" onClick={() => setConfirm(true)} aria-label={`Delete the tag ${tag.name}`}>
         Delete
       </Button>
-      {remove.error && <span className={styles.error}>{errorText(remove.error)}</span>}
       <Dialog
         open={confirm}
         title={`Delete the tag “${tag.name}”?`}
-        onClose={() => setConfirm(false)}
+        onClose={close}
         actions={
           <>
-            <Button variant="ghost" onClick={() => setConfirm(false)} autoFocus>
+            <Button variant="ghost" onClick={close} autoFocus>
               Cancel
             </Button>
-            <Button variant="danger" onClick={() => remove.mutate(tag.id, { onSuccess: () => setConfirm(false) })}>
+            <Button
+              variant="danger"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(tag.id, { onSuccess: () => setConfirm(false) })}
+            >
               Delete tag
             </Button>
           </>
@@ -125,6 +138,11 @@ function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => void }) {
           It is removed from {tag.meeting_count} {tag.meeting_count === 1 ? 'meeting' : 'meetings'}. The meetings
           themselves are kept.
         </p>
+        {remove.error && (
+          <p className={styles.error} role="alert">
+            Not deleted: {errorText(remove.error)}
+          </p>
+        )}
       </Dialog>
     </div>
   )

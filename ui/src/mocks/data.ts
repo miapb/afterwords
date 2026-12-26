@@ -137,7 +137,7 @@ export interface MockCodeMatches {
 export type MockCodeInsight = CodeInsight & { summary_id: number | null }
 
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
-export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
+export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
 
 export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
 
@@ -175,7 +175,7 @@ export interface MockDb {
   jobStarted: Map<number, number>
   settings: Settings
   engines: MockEngines
-  /** Whether the built-in speaker models were downloaded already. */
+  /** Whether the built-in speaker model was downloaded already. */
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
   speechModelPresent: boolean
@@ -1054,7 +1054,7 @@ function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number
 export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude_api',
-  label_speakers_default: false,
+  label_speakers_default: true,
   code_tab: false,
   speaker_labels_max_minutes: 180,
   audio_retention_hours: 24,

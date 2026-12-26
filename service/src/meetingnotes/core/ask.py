@@ -16,7 +16,8 @@ MAX_QUESTIONS = 200
 MAX_REPLY_CHARS = 100_000
 MAX_ANSWER_CHARS = 20_000
 MAX_CITATIONS = 20
-ASK_OUTPUT_TOKENS = 2048
+# Tokens kept free for the answer.
+ANSWER_ROOM = 2048
 # Earlier questions sent with a follow-up: the newest ones, as many as fit both caps.
 MAX_HISTORY_PAIRS = 6
 MAX_HISTORY_CHARS = 8_000
@@ -63,7 +64,7 @@ _INLINE_REFS = re.compile(r"[ \t]*[\[(]\s*#\d{1,18}(?:\s*[,;]\s*#?\d{1,18})*\s*[
 _FENCED = re.compile(r"\A```[A-Za-z]*[ \t]*\n(.*)\n[ \t]*```\Z", re.DOTALL)
 
 # Words that say nothing about what is asked, in English and Norwegian.
-_STOP_WORDS = frozenset(
+STOP_WORDS = frozenset(
     """
     a about after all also am an and any are as at be been before but by can could did do does done
     for from get got had has have he her him his how i if in into is it its me my no not of on or our
@@ -94,7 +95,7 @@ def search_terms(question: str) -> list[str]:
     """The question's words worth looking up in the transcript, in order, without filler words."""
     found: list[str] = []
     for word in words(question):
-        if word in _STOP_WORDS or (len(word) < 2 and not word.isdigit()) or word in found:
+        if word in STOP_WORDS or (len(word) < 2 and not word.isdigit()) or word in found:
             continue
         found.append(word)
     return found[:MAX_SEARCH_TERMS]
@@ -258,7 +259,8 @@ def build_request(
     if budget < 0:
         raise AskError(
             f"the notes and the summary are too long for this engine: {max_input_chars - budget} characters"
-            f" with the instructions, over this engine's limit of {max(max_input_chars, 0)}"
+            f" with the instructions, over this engine's limit of {max(max_input_chars, 0)}. Choose an engine"
+            " that can read more at once."
         )
     positions = select_lines(lines, ranked, budget)
     excerpt = _excerpt(lines, positions)

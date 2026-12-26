@@ -1478,7 +1478,7 @@ export interface paths {
          * Set Engine Key
          * @description Store the engine's API key in the credential store. It is never returned. The
          *     OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
-         *     first (409 otherwise).
+         *     first, and send the same one with the key (409 when it is not the one in use).
          */
         put: operations["setEngineKey"];
         post?: never;
@@ -2403,8 +2403,13 @@ export interface components {
              */
             owner: string | null;
             /**
+             * Owners
+             * @description Everyone in owner, each alone: "Kari og Ola" is two
+             */
+            owners: string[];
+            /**
              * Owner Is Participant
-             * @description The owner is someone named among the meeting's participants. Always sent
+             * @description The owners are named among the meeting's participants. Always sent
              * @default false
              */
             owner_is_participant: boolean;
@@ -2420,7 +2425,7 @@ export interface components {
             due_date: string | null;
             /**
              * Due Approximate
-             * @description due_date was worked out from the meeting's day ("Friday", "next week")
+             * @description due_date was worked out from the meeting's day ("Friday", "next week"), or is not all that due_text says ("10 January at 12")
              */
             due_approximate: boolean;
             /** Done */
@@ -3498,6 +3503,11 @@ export interface components {
              * @description Write-only: kept in the credential store, never returned
              */
             key: string;
+            /**
+             * Base Url
+             * @description openai only, and required there: the address the key was given for
+             */
+            base_url?: string;
         };
         /** EngineModel */
         EngineModel: {
@@ -3756,6 +3766,11 @@ export interface components {
              * @description null until the person says
              */
             outcome: ("recorded" | "same" | "ignored") | null;
+            /**
+             * Unchecked
+             * @description A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new
+             */
+            unchecked: boolean;
         };
         /** Health */
         Health: {
@@ -3855,7 +3870,7 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
              */
             activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription") | null;
             /** Error */
@@ -5553,7 +5568,7 @@ export interface components {
             installed: boolean;
             /**
              * Models Present
-             * @description The models are on this PC, so no network is needed
+             * @description The model is on this PC, so no network is needed
              */
             models_present: boolean;
             /** Model */
@@ -5562,7 +5577,7 @@ export interface components {
             note: string | null;
             /**
              * Download Bytes
-             * @description Bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC
+             * @description Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the model is on this PC
              */
             download_bytes: number;
         };
@@ -5778,7 +5793,7 @@ export interface components {
             destination?: string | null;
             /**
              * Action Item Lines
-             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections that became action items whole, every line an item or a line saying there are none; the latest version's items are shown on their own (listActionItems), so these lines can be left out. Empty unless the meeting's items were taken from this very summary. Always sent
+             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections of which every word is on the meeting's action items (listActionItems), so the items can be shown in their place. Empty unless the meeting's items were taken from this very summary. Always sent
              */
             action_item_lines?: components["schemas"]["LineRange"][];
         };

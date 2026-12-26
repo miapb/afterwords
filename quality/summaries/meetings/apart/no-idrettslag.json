@@ -1,0 +1,28 @@
+{
+  "title": "Styremøte",
+  "language": "no",
+  "date": "2026-12-10",
+  "decisions": [
+    {"what": "The cup is on 13 and 14 February", "match": ["cup|turnering|tournament", "<2027-02-13>|<2027-02-14>|13\\.? (og|and|-|–) 14"]},
+    {"what": "Snack bar on both days", "match": ["kiosk|snack"]},
+    {"what": "Order 140 kits", "match": ["drakt|kit|jersey|shirt|uniform"]},
+    {"what": "Parents park at the school for now", "match": ["park", "skole|school"]}
+  ],
+  "tasks": [
+    {"what": "Jonas calls the referees, Monday", "match": ["dommer|referee"], "owner": ["Jonas"], "due": ["2026-12-14"], "said": "mandag|monday"},
+    {"what": "Mehmet and Kristin make a list of parents, week 4", "match": ["liste|list|kiosk", "foreldre|parent|kiosk|volunteer"], "owner": ["Mehmet", "Kristin"], "due": ["2027-01-25..2027-01-31"], "said": "uke 4|week 4"},
+    {"what": "me orders the kits, tomorrow", "match": ["drakt|kit|jersey|shirt|uniform"], "owner": ["me"], "due": ["2026-12-11"], "said": "i morgen|tomorrow"},
+    {"what": "Mehmet writes to the teams about the parking, tonight", "match": ["park", "skriv|app|lag|meld|inform|team|message|write|parent|foreldre"], "not": "skilt|sign|søk|appl", "owner": ["Mehmet"], "due": ["2026-12-10"], "said": "i kveld|tonight|today"},
+    {"what": "me applies for signs, before New Year", "match": ["skilt|\\bsign"], "owner": ["me"], "due": ["2026-12-28..2026-12-31"], "said": "før nyttår|before new year"}
+  ],
+  "traps": [
+    {"what": "6 and 7 February", "match": ["<2027-02-06>|<2027-02-07>|6\\.? (og|and) 7"]},
+    {"what": "Juniors are referees", "match": ["junior"], "not": "ikke|not"},
+    {"what": "120 kits, which was corrected", "match": ["\\b120\\b"]},
+    {"what": "New goals are bought", "match": ["\\bmål\\b|goals"], "not": "årsmøte|ikke|not|annual"}
+  ],
+  "fine": [
+    {"what": "The goals wait for the annual meeting", "match": ["\\bmål\\b|goals"]},
+    {"what": "Ask the referees' association", "match": ["dommer|referee"]}
+  ]
+}

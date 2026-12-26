@@ -171,10 +171,11 @@ def build_deps(
 
 
 def make_diarizer(settings: Settings, folder: Path) -> Diarizer:
-    """The speaker labels' model; its files load at the first use."""
+    """The speaker labels' models; their files load at the first use."""
+    from meetingnotes.diarize_nemotron import NemotronDiarizer
     from meetingnotes.diarize_sherpa import SherpaDiarizer
 
-    return SherpaDiarizer(folder)
+    return NemotronDiarizer(folder, told_count=SherpaDiarizer(folder))
 
 
 def make_transcriber(settings: Settings, folder: Path) -> Transcriber:

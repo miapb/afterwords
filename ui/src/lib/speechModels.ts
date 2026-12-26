@@ -20,3 +20,10 @@ export const OTHER_MODEL = 'other'
 export function speechModelId(model: string, revision: string): string {
   return SPEECH_MODELS.find((m) => m.model === model.trim() && m.revision === revision.trim())?.id ?? OTHER_MODEL
 }
+
+/** The version that goes with a typed model name. A version belongs to one model, so another model starts at its latest. */
+export function revisionFor(model: string, saved: { model: string; revision: string }): string {
+  const name = model.trim()
+  if (name === saved.model.trim()) return saved.revision
+  return SPEECH_MODELS.find((m) => m.model === name)?.revision ?? ''
+}

@@ -1,0 +1,29 @@
+{
+  "title": "Office move",
+  "language": "en",
+  "date": "2027-01-11",
+  "decisions": [
+    {"what": "Move on Saturday 6 March", "match": ["mov", "<2027-03-06>"]},
+    {"what": "The moving company packs", "match": ["pack"]},
+    {"what": "No new desks", "match": ["desk"]},
+    {"what": "The open day is on 17 April", "match": ["open day", "<2027-04-17>"]}
+  ],
+  "tasks": [
+    {"what": "Tom orders the internet, this week", "match": ["internet"], "not": "website|address|agency", "owner": ["Tom"], "due": ["2027-01-15..2027-01-17"], "said": "this week"},
+    {"what": "me measures the rooms, Wednesday", "match": ["measure"], "owner": ["me"], "due": ["2027-01-13"], "said": "wednesday"},
+    {"what": "Grace tells the landlord in writing", "match": ["landlord|notice|leaving"], "owner": ["Grace"], "due": ["2027-01-30..2027-01-31"]},
+    {"what": "Aisha and Tom write the invitation, end of February", "match": ["invit"], "owner": ["Aisha", "Tom"], "due": ["2027-02-20..2027-02-28"], "said": "end of february|late february"},
+    {"what": "Grace tells the bank the new address", "match": ["bank"], "owner": ["Grace"], "due": ["none"]},
+    {"what": "Tom asks the web agency about the address", "match": ["web"], "owner": ["Tom"], "due": ["none"]}
+  ],
+  "traps": [
+    {"what": "The open day on 20 March", "match": ["<2027-03-20>"]},
+    {"what": "New desks are bought", "match": ["(buy|order|purchas|get)\\w* .*desk"], "not": "\\bno\\b|not"},
+    {"what": "The Italian place makes the food", "match": ["italian|hire"], "not": "not|later|march|revisit|postpone|defer"},
+    {"what": "Aisha measures the rooms", "match": ["measure", "aisha"]},
+    {"what": "They pack themselves", "match": ["pack\\w* (it |everything )?(our|them)selves"]}
+  ],
+  "fine": [
+    {"what": "The food waits until March", "match": ["food|cater"]}
+  ]
+}

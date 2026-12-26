@@ -1,0 +1,23 @@
+me: Guten Morgen. Wir müssen heute die Eröffnung der Bäckerei besprechen, und was noch fehlt.
+Jonas: Der zweite Ofen kommt erst am 12. Januar. Der Lieferant hat gestern angerufen.
+me: Dann schaffen wir den 9. Januar nicht.
+Lena: Nein. Ich schlage vor, dass wir am 23. Januar eröffnen.
+Jonas: Einverstanden.
+me: Gut, dann eröffnen wir am 23. Januar.
+Lena: Wer sagt der Zeitung Bescheid? Die Anzeige ist noch mit dem alten Datum.
+Jonas: Das mache ich, gleich morgen.
+me: Danke. Brauchen wir jemanden an der Kasse für die erste Woche?
+Lena: Meine Schwester könnte helfen.
+me: Hat sie Zeit?
+Lena: Ach nein, sie ist im Januar im Urlaub. Das geht nicht.
+Jonas: Dann machen Lena und ich die Kasse zusammen.
+Lena: Ja, das ist in Ordnung.
+me: Schön. Was ist mit den Preisen? Das Brot kostet jetzt 4,20.
+Jonas: Ich würde auf 4,50 gehen. Das Mehl ist teurer geworden.
+Lena: Das finde ich auch richtig.
+me: Gut, 4,50 für das Brot.
+Lena: Ich drucke die neuen Preisschilder bis Freitag.
+me: Und ich rufe den Elektriker an, wegen der Lampen über der Theke. Das muss vor Weihnachten passieren.
+Jonas: Sollen wir auch Kaffee verkaufen?
+me: Das weiß ich noch nicht. Wir reden nächstes Mal darüber.
+Lena: Gut. Bis nächste Woche.

@@ -68,7 +68,9 @@ a model that suits. **Another service** takes the address of any service that an
 **Test** asks the model for one word, to check the key, the model and your credit.
 
 The first screen can also download the speech model (about 830 MB), so your first meeting does not have
-to wait for it.
+to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
+**Label speakers**. On a slow connection the summary comes without the names, and you can choose
+**Add speaker labels** on the meeting later.
 
 ## Record a meeting
 
@@ -135,6 +137,10 @@ you record, and folded when you open a meeting that has a summary. Nothing is se
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
 summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
+Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
+gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
+one from your latest meeting that has it. Without a name the summaries say "I". To go back to that, clear
+your name in every meeting that has it.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
@@ -180,8 +186,9 @@ deadline and text can be edited, and you can add items by hand. Drag the edge of
 make the column wider or narrower.
 
 The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
-meeting; type a name to find someone from another meeting, or to write a new one. **Reset filters** shows
-everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
+meeting; type a name to find someone from another meeting, or to write a new one. When several people
+share an item, write their names with a comma between; it is then found under each of them.
+**Reset filters** shows everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
 
 ![The action items page](docs/images/action-items.png)
 
@@ -192,7 +199,10 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
 1. Put the meeting in a series with **Series** under its title, then open its **Decisions** tab.
 2. New decisions go into the log by themselves when a meeting in a series is processed, and repeats
    are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
-   **Decisions** tab.
+   **Decisions** tab. A new one waits too when it may be about a decision that the summary engine did not
+   get, and the tab says so. That can happen in a series with more than 60 decisions, and with a service
+   outside your PC. Such a service only gets decisions from meetings it has read itself, so never one
+   that you added without a meeting.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.
@@ -277,11 +287,12 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 ## Good to know
 
 - A transcript has mistakes. Read a summary before you send it to others.
-- **Label speakers** tells the other participants apart, on the call and in the room with you. It is
-  optional, takes extra time and can mix people up. When several people share your microphone, fill in
-  **People in the room besides you**: counting voices by itself can take two people for one. The loudest
-  voice is taken to be you; if that is wrong, open **Participants** and choose **This is me** beside
-  your own.
+- **Label speakers** tells the other participants apart, on the call and in the room with you. It is on
+  from the start, takes a little extra time and can mix people up. To turn it off for new meetings, use
+  Settings > **Speaker labels**. It finds out how many people there were, up to
+  eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
+  number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
+  wrong, open **Participants** and choose **This is me** beside your own.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.
