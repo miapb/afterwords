@@ -355,3 +355,36 @@ def test_the_summary_is_asked_for_in_the_language_that_was_spoken(conn, tmp_path
         run_until_summary(conn, meeting.id, ctx)
         pipeline.summarize(ctx, meeting.id, lambda p: None)
         assert f"The meeting was held in {name}. Write everything in {name}," in engine.calls[0][1]
+
+
+def test_the_summary_has_the_name_the_person_typed_in_another_meeting(conn, tmp_path):
+    def summarized(name: str, reply: str, *renamed: tuple[str, str]) -> tuple[int, str]:
+        meeting = make_meeting(conn, tmp_path / name)
+        engine = FakeEngine(reply=reply)
+        ctx = make_ctx(conn, engine=engine)
+        run_until_summary(conn, meeting.id, ctx)
+        for label, display_name in renamed:
+            store.rename_speaker(conn, meeting.id, label, display_name)
+        pipeline.summarize(ctx, meeting.id, lambda p: None)
+        return meeting.id, engine.calls[0][1]
+
+    first, sent = summarized("first", "## Action items\n- Send it - me - not stated\n")
+    assert "] me: " in sent and "in the first person" in sent
+    (item,) = store.list_action_items(conn)
+    store.update_action_item(conn, first, item.id, done=True)
+    summarized("named", "x", ("me", "Kari"))
+
+    _, sent = summarized("after", "x")
+    assert "] Kari: " in sent and "] me: " not in sent
+    assert "in the first person" not in sent
+    # Someone else of that name would be taken for the person.
+    _, sent = summarized("namesake", "x", ("others", "kari"))
+    assert "] me: " in sent and "] kari: " in sent and "in the first person" in sent
+
+    # The first meeting again: the task is still the person's, with its tick.
+    ctx = make_ctx(conn, engine=FakeEngine(reply="## Action items\n- Send it - Kari - not stated\n"))
+    pipeline.summarize(ctx, first, lambda p: None)
+    (again,) = [i for i in store.list_action_items(conn) if i.meeting_id == first]
+    assert (again.id, again.owner, again.done, again.owner_is_participant) == (item.id, "Kari", True, True)
+    # The page itself still has "me" where the person gave no name.
+    assert {s.speaker for s in store.get_segments(conn, first)} == {"me", "others"}

@@ -8,7 +8,7 @@ import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 
 from meetingnotes.core import action_items, compare, same_items, summary_words
@@ -665,6 +665,16 @@ def own_name(conn: sqlite3.Connection) -> str | None:
         " WHERE p.is_me = 1 AND p.display_name IS NOT NULL ORDER BY g.started_at DESC, g.id DESC LIMIT 1"
     ).fetchone()
     return row["display_name"] if row else None
+
+
+def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> list[Segment]:
+    """The segments with the user's own name on their lines, also in a meeting where they have none yet. It
+    stays "me" when someone else in the meeting has that name."""
+    segments = get_segments(conn, meeting_id)
+    own = own_name(conn)
+    if own is None or _speaker_named(conn, meeting_id, own) is not None:
+        return segments
+    return [replace(s, speaker=own) if s.speaker == ME_LABEL else s for s in segments]
 
 
 def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
