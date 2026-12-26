@@ -1,4 +1,4 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useImportAudio, useSettings, useSetup, useSpeakersStatus } from '../../api/queries'
 import type { EngineName } from '../../api/types'
@@ -25,14 +25,27 @@ interface Props {
 const AUDIO_FILE = /\.(wav|mp3|flac|ogg)$/i
 
 export function ImportAudioDialog({ file, onClose, onImported }: Props) {
+  // The dialog sees what is typed, but not a file that is chosen again or dropped.
+  const [replaced, setReplaced] = useState(false)
+  const close = () => {
+    setReplaced(false)
+    onClose()
+  }
   return (
-    <Dialog open={file != null} title="Import an audio file" onClose={onClose}>
-      {file != null && <ImportForm file={file} onCancel={onClose} onImported={onImported} />}
+    <Dialog open={file != null} title="Import an audio file" onClose={close} closeOutside={!replaced}>
+      {file != null && <ImportForm file={file} onReplaced={() => setReplaced(true)} onCancel={close} onImported={onImported} />}
     </Dialog>
   )
 }
 
-function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: () => void; onImported: Props['onImported'] }) {
+interface FormProps {
+  file: string
+  onReplaced: () => void
+  onCancel: () => void
+  onImported: Props['onImported']
+}
+
+function ImportForm({ file, onReplaced, onCancel, onImported }: FormProps) {
   const settings = useSettings()
   const importAudio = useImportAudio()
   const [path, setPath] = useState(file)
@@ -47,6 +60,11 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
   const speechNote = speechDownloadNote(useSetup().data)
 
+  const replacedRef = useRef(onReplaced)
+  useEffect(() => {
+    replacedRef.current = onReplaced
+  })
+
   const [dragging, setDragging] = useState(false)
   const [dropProblem, setDropProblem] = useState<string | null>(null)
   const desktop = canPickFile()
@@ -58,7 +76,10 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
       setDragging(state === 'over')
       if (state !== 'dropped') return
       const audio = paths.find((p) => AUDIO_FILE.test(p))
-      if (audio) setPath(audio)
+      if (audio) {
+        setPath(audio)
+        replacedRef.current()
+      }
       setDropProblem(audio ? null : 'That is not a WAV, MP3, FLAC or OGG file.')
     })
       .then((unlisten) => {
@@ -78,6 +99,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
       .then((picked) => {
         if (!picked) return
         setPath(picked)
+        onReplaced()
         setDropProblem(null)
       })
       // The typed path still works.
