@@ -9,6 +9,7 @@ from meetingnotes import pipeline, store
 from meetingnotes.core import titles
 from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars
 from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
+from meetingnotes.models import Segment
 
 DEFAULT = titles.default_title(datetime(2026, 12, 21, 9, 5))
 
@@ -38,6 +39,8 @@ def test_only_the_title_a_recording_starts_with_is_a_default():
         ("None because the summary does not say", None),
         ("KEINE INFORMATION VORHANDEN", None),
         ("INGEN", None),
+        ("## Samandrag", None),
+        ("Sammanfattning av försäljningen", "Sammanfattning av försäljningen"),
         ("Keine Parkplätze am Büro", "Keine Parkplätze am Büro"),
         ("Ingen buss på fredag", "Ingen buss på fredag"),
         ("None of the offers fit", "None of the offers fit"),
@@ -192,6 +195,31 @@ def test_an_unclear_summary_is_to_be_named_after_what_was_touched_on():
 )
 def test_who_the_talk_was_with(names, language, title):
     assert titles.conversation_with(names, language) == title
+
+
+def test_voices_without_a_name_are_others():
+    assert titles.conversation_with(["Kari"], "no", more=True) == "Samtale med Kari og andre"
+    assert titles.conversation_with(["Kari", "Per", "Ola"], "en", more=True) == (
+        "Conversation with Kari, Per, Ola and others"
+    )
+    assert titles.conversation_with([], "en", more=True) is None
+
+
+def test_the_others_are_those_with_lines_and_never_the_person(conn, tmp_path):
+    # The person's name comes from another meeting, and this one is an imported file: nobody is "me".
+    mine = make_meeting(conn, tmp_path / "mine")
+    store.replace_segments(conn, mine.id, [Segment(0, 1000, "Hi", "mic", "me")])
+    store.rename_speaker(conn, mine.id, "me", "Mia")
+    file = make_meeting(conn, tmp_path / "file")
+    voices = ["Speaker 2", "Speaker 1", "others", "Speaker 1"]
+    lines = [Segment(i * 1000, i * 1000 + 900, "Hi", "system", voice) for i, voice in enumerate(voices)]
+    store.replace_segments(conn, file.id, lines)
+    store.add_speaker(conn, file.id, "Added by hand")
+    assert store.others_who_spoke(conn, file.id) == ([], True)
+    store.rename_speaker(conn, file.id, "Speaker 1", "mia")
+    assert store.others_who_spoke(conn, file.id) == ([], True)
+    store.rename_speaker(conn, file.id, "Speaker 2", "Kari")
+    assert store.others_who_spoke(conn, file.id) == (["Kari"], False)
 
 
 def named_after_people(conn, folder, answer, me=None, others=None):

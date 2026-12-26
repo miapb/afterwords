@@ -461,9 +461,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
             )
             title, source = titles.parse(answer), "its summary"
             if title is None and titles.finds_none(answer):
-                others = [s for s in store.list_speakers(ctx.conn, meeting_id) if not s.is_me]
-                names = [s.display_name for s in others if s.display_name]
-                title, source = titles.conversation_with(names, meeting.language), "who took part"
+                names, more = store.others_who_spoke(ctx.conn, meeting_id)
+                title, source = titles.conversation_with(names, meeting.language, more=more), "who took part"
             if title is None:
                 # Not the answer itself: it can tell what the meeting was about.
                 why = "nothing to name it after" if titles.finds_none(answer) else "the answer is no title"

@@ -3,6 +3,7 @@
 import re
 from datetime import datetime
 
+from meetingnotes.core import summary_words
 from meetingnotes.core.language import language_name, normalize_language
 
 _DEFAULT = re.compile(r"Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}")
@@ -64,8 +65,10 @@ def title_message(summary: str, input_limit: int, language: str | None) -> str:
 
 
 def finds_none(answer: str) -> bool:
-    """Whether the engine says that the summary has nothing to name the meeting after."""
-    return _NONE.match(_bare(answer)) is not None
+    """Whether the engine says that the summary has nothing to name the meeting after. Small models then
+    also answer with the summary's own heading."""
+    bare = _bare(answer)
+    return _NONE.match(bare) is not None or bare.casefold() in summary_words.every("other")
 
 
 def parse(answer: str) -> str | None:
@@ -79,12 +82,12 @@ def parse(answer: str) -> str | None:
     return title
 
 
-def conversation_with(names: list[str], language: str | None) -> str | None:
-    """A title for a meeting whose summary has nothing to name it after: who the talk was with. None without
-    names, or when they are too long."""
+def conversation_with(names: list[str], language: str | None, *, more: bool = False) -> str | None:
+    """A title for a meeting whose summary has nothing to name it after: who the talk was with, and whether
+    there were more, without a name. None without names, or when they are too long."""
     start, last, others = _CONVERSATION.get(normalize_language(language or ""), _CONVERSATION["en"])
     for count in range(min(len(names), MAX_NAMES), 0, -1):
-        *first, end = names[:count] if count == len(names) else [*names[:count], others]
+        *first, end = [*names[:count], others] if more or count < len(names) else names
         title = f"{start} {', '.join(first)} {last} {end}" if first else f"{start} {end}"
         if len(title) <= MAX_TITLE_CHARS:
             return title
