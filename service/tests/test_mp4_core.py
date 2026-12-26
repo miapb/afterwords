@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from meetingnotes.core import mp4
 from meetingnotes.core.mp4 import Mp4Error, sound_length_s
 
 MEDIA = Path(__file__).parent / "media"
@@ -95,6 +96,10 @@ def test_an_index_without_pieces_does_not_say_the_length():
         # The full size is there, but the copy stopped: the index at the end, or a file in pieces.
         FTYP + box(b"mdat", b"sound") + bytes(100),
         FTYP + movie(track()) + box(b"moof", b"index of a piece") + box(b"mdat", b"sound") + bytes(100),
+        # The same, stopped inside the first eight bytes of a part.
+        FTYP + movie(track()) + box(b"moof", b"index of a piece") + b"\0\0\x40" + bytes(100),
+        FTYP + movie(track()) + box(b"moof", b"index of a piece") + b"\0\0\0\x40" + bytes(100),
+        FTYP + movie(track()) + box(b"moof", b"index of a piece") + b"\0\0\0\x40" + bytes(64),
     ],
 )
 def test_says_when_a_copy_stopped_halfway(data):
@@ -130,6 +135,44 @@ def test_refuses_what_is_no_whole_index(data):
 def test_says_when_there_is_no_sound():
     with pytest.raises(Mp4Error, match="holds no audio"):
         length(FTYP + movie(track([(5, PIECE)], kind=b"vide")))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        FTYP + box(b"free") * 200 + movie(track([(5, PIECE)])),
+        # Few beside each other, but many together.
+        FTYP + movie(*[track([(5, PIECE)], kind=b"vide")] * 40, track([(5, PIECE)])),
+    ],
+)
+def test_gives_up_on_a_file_with_too_many_parts(monkeypatch, data):
+    assert length(data) == 5
+    monkeypatch.setattr(mp4, "_MAX_BOXES", 100)
+    with pytest.raises(Mp4Error, match="too many parts to read. Convert it to MP3 or WAV"):
+        length(data)
+    assert length(FTYP + box(b"free") * 50 + movie(track([(5, PIECE)]))) == 5
+
+
+def test_gives_up_on_a_file_with_too_large_an_index(monkeypatch):
+    sound = movie(track([(5, PIECE)]))
+    # All of it counts, also what is not read here and every index of a file in pieces.
+    behind = FTYP + movie(track([(5, PIECE)]), box(b"free", bytes(1000)))
+    in_pieces = FTYP + sound + box(b"moof", bytes(100)) * 10
+    # What is left at the end, and what is after a part without a name.
+    left = FTYP + sound + struct.pack(">I4s", 5000, b"trak") + bytes(1000)
+    after = FTYP + sound + box(bytes(4), b"part") + box(b"moof", bytes(1000))
+    files = (behind, in_pieces, left, after)
+    assert [length(data) for data in files] == [5] * 4
+    monkeypatch.setattr(mp4, "_MAX_INDEX", 1000)
+    for data in files:
+        with pytest.raises(Mp4Error, match="too many parts to read. Convert it to MP3 or WAV"):
+            length(data)
+    assert length(FTYP + box(b"mdat", bytes(5000)) + box(b"free", bytes(5000)) + sound + bytes(5000)) == 5
+
+
+def test_eight_hours_in_pieces_of_a_second_are_not_too_many_parts():
+    pieces = (box(b"moof", b"index of a piece") + box(b"mdat", b"sound")) * (8 * 3600)
+    assert length(FTYP + movie(track()) + pieces) == 0
 
 
 def test_a_file_made_to_be_slow_is_not():

@@ -9,7 +9,7 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from meetingnotes import audio_import, store
+from meetingnotes import audio_import, cli, store
 from test_api import client_for, client_with_worker, wait_for_status
 from test_media_decode import MEDIA, needs_decoder
 
@@ -184,6 +184,16 @@ def test_removes_the_copy_a_stopped_import_left_but_not_one_being_made(tmp_path)
     os.utime(left, (two_hours_ago, two_hours_ago))
     audio_import.delete_leftovers(tmp_path)
     assert list(folder.iterdir()) == [running]
+
+
+def test_a_start_of_the_app_removes_the_copy_a_stopped_import_left(deps):
+    folder = deps.data_dir / audio_import.TEMP_DIR
+    folder.mkdir()
+    left = tone(folder / "left.wav")
+    two_hours_ago = time.time() - 7200
+    os.utime(left, (two_hours_ago, two_hours_ago))
+    cli._maintain(deps, recover=True)
+    assert list(folder.iterdir()) == []
 
 
 def _cut_off(path):
