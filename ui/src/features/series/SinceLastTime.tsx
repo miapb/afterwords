@@ -36,15 +36,17 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
   const [showAll, setShowAll] = useState(false)
   const id = useId()
 
-  const from = new Set(earlier.map((e) => e.meeting_id))
+  // The meetings come newest first, so what was agreed last time is not behind older items.
+  const place = new Map(earlier.map((e, index) => [e.meeting_id, index]))
   // One ticked here stays in its place, so it can be unticked.
   const items = groupItems(
-    all.filter((i) => from.has(i.meeting_id)),
+    all.filter((i) => place.has(i.meeting_id)),
     today,
     ticks.doneAs,
   )
     .filter((g) => g.key !== 'done')
     .flatMap((g) => g.items)
+    .sort((a, b) => (place.get(a.meeting_id) ?? 0) - (place.get(b.meeting_id) ?? 0))
   const decisions = earlier.filter((e) => e.to_decide > 0)
   const failed = [meetings, actionItems].filter((q) => q.isError && !q.data)
   if (failed.length > 0) {
