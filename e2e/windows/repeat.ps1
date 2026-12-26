@@ -18,8 +18,12 @@ foreach ($round in 1..$Rounds) {
   $env:E2E_INSTALLED = (Get-ItemProperty $key).InstallLocation.Trim('"')
   if ($Load -eq 'busy') { $busy = 1..$env:NUMBER_OF_PROCESSORS | ForEach-Object { Start-Process node -ArgumentList '-e', '"for(;;);"' -PassThru -WindowStyle Hidden } }
   Push-Location e2e
-  npx playwright test --workers=1 --project=update 2>&1 | Tee-Object -Variable told | Select-String 'START|FAILED|Error:|passed|failed'
+  # Else the Windows PowerShell that the tests start looks for its modules among those of this one.
+  $modules = $env:PSModulePath
+  $env:PSModulePath = $null
+  npx playwright test --workers=1 --project=update 2>&1 | Tee-Object -Variable told | Select-String 'START|FAILED|Error:|passed|failed' -NoEmphasis -Raw
   $code = $LASTEXITCODE
+  $env:PSModulePath = $modules
   Pop-Location
   $busy | ForEach-Object { Stop-Process -Id $_.Id -Force }
   $busy = @()

@@ -215,9 +215,20 @@ describe("release notes", () => {
   it("shows also when the service answers nothing in the first seconds", async () => {
     localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
     const { server } = renderApp();
-    server.use(http.all("*", () => HttpResponse.error()));
+    let asked = 0;
+    server.use(
+      http.get("*/setup", () => {
+        asked++;
+        return HttpResponse.error();
+      }),
+      http.all("*", () => HttpResponse.error()),
+    );
     // The page has given up on asking whether the setup is done, and shows the home page.
-    await screen.findByRole("region", { name: "Start" });
+    const home = await screen.findByRole("region", { name: "Start" });
+    // It stays, also when the next question about the service's state goes out and fails.
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(home).toBeInTheDocument();
+    expect(asked).toBe(2);
     server.resetHandlers();
     expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([
       NEWEST,

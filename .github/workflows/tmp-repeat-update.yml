@@ -37,9 +37,9 @@ jobs:
           cd service
           uv sync --quiet
           cp ../before.py src/meetingnotes/api.py
-          echo "BEFORE"; uv run pytest -q tests/test_api.py -k "has_started_waits or gets_its_port" 2>&1 | tail -15 || true
+          echo "BEFORE"; uv run pytest -q tests/test_api.py -k "while_the_service_starts or gets_its_port" 2>&1 | grep -vE "^ " | tail -60 || true
           cp ../after.py src/meetingnotes/api.py
-          echo "AFTER"; uv run pytest -q tests/test_api.py -k "has_started_waits or gets_its_port" 2>&1 | tail -5
+          echo "AFTER"; uv run pytest -q tests/test_api.py -k "while_the_service_starts or gets_its_port" --log-level=DEBUG 2>&1 | tail -120
 
   build:
     runs-on: windows-latest
