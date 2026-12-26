@@ -8,6 +8,8 @@ import { SavedStatus } from './SavedStatus'
 import styles from './SettingsPage.module.css'
 import { useTypingSave } from './useTypingSave'
 
+const EMPTY = 'Empty instructions are not saved. The last saved text is still used.'
+
 interface Props {
   template: Template
   label: string
@@ -23,7 +25,8 @@ export function TemplateForm({ template, label, hint, warning }: Props) {
   const sent = useRef(template.prompt)
   const update = useUpdateTemplate()
   const saved = useSavedFlash()
-  const problem = warning?.(prompt)
+  const empty = !prompt.trim()
+  const problem = empty ? EMPTY : warning?.(prompt)
   const id = `template-${template.id}`
 
   const typing = useTypingSave(() => {
@@ -63,6 +66,8 @@ export function TemplateForm({ template, label, hint, warning }: Props) {
         value={prompt}
         rows={8}
         maxLength={50_000}
+        aria-invalid={empty || undefined}
+        aria-describedby={problem ? `${id}-problem` : undefined}
         onChange={(e) => {
           promptRef.current = e.target.value
           setPrompt(e.target.value)
@@ -70,7 +75,11 @@ export function TemplateForm({ template, label, hint, warning }: Props) {
         }}
         onBlur={typing.flush}
       />
-      {problem && <p className={styles.warning}>{problem}</p>}
+      {problem && (
+        <p id={`${id}-problem`} className={styles.warning}>
+          {problem}
+        </p>
+      )}
       {template.has_default && !template.is_default && (
         <div className={styles.formActions}>
           <Button size="sm" variant="ghost" onClick={reset} disabled={update.isPending}>

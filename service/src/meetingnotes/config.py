@@ -42,7 +42,9 @@ def data_dir() -> Path:
 class Settings:
     default_space: str = "personal"
     default_engine: str = "claude_api"
-    label_speakers_default: bool = False
+    label_speakers_default: bool = True
+    # A file saved while labels were off from the start does not have this.
+    labels_from_start: bool = True
     # The Code tab on meetings; it only shows while a code folder is linked. 0.1.2 saved this as
     # show_code_tab, on by default, in every settings file: that one is not read, so it is off for all.
     code_tab: bool = False
@@ -137,6 +139,9 @@ class Settings:
         if "setup_done" not in raw:
             # A file saved before the first-run setup existed: this install was set up already.
             values["setup_done"] = True
+        if "labels_from_start" not in raw:
+            # Every save wrote the whole file, so "off" there says nothing about what the person chose.
+            values.pop("label_speakers_default", None)
         return cls(**values)
 
     def save(self, directory: Path | None = None) -> None:

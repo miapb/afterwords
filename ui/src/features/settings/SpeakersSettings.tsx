@@ -25,7 +25,7 @@ export function SpeakersSettings({ settings }: { settings: Settings }) {
           <div className={styles.wide}>
             <Checkbox
               label="Label speakers in new meetings"
-              hint="Adds processing time. Each meeting can still turn it on or off."
+              hint="On from the start. It takes a little longer, and each meeting can still turn it on or off."
               checked={d.get('label_speakers_default')}
               onChange={(v) => d.choose('label_speakers_default', v)}
             />

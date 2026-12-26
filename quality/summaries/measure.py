@@ -30,7 +30,7 @@ from meetingnotes.engines.ollama import OllamaEngine
 from meetingnotes.engines.openai_compat import COMPLETION_TOKEN_HOSTS, OpenAICompatibleEngine
 from meetingnotes.ports import SummaryEngine
 
-from meetings import AMI, APART, HERE, INVENTED, Meeting, add_to_app, all_in
+from meetings import AMI, APART, HERE, INVENTED, LONG, Meeting, add_to_app, all_in
 
 OUT = HERE / "out"
 MEASURED = "afterwords-measure"
@@ -253,9 +253,9 @@ def main() -> None:
     parser.add_argument("--stop-at", type=float, default=2.0, help="the most dollars, all runs together")
     args = parser.parse_args()
 
-    found = {m.name: m for folder in (INVENTED, AMI, APART) for m in all_in(folder)}
+    found = {m.name: m for folder in (INVENTED, LONG, AMI, APART) for m in all_in(folder)}
     names = args.meetings or [
-        m.name for f in ((APART,) if args.apart else (INVENTED, AMI)) for m in all_in(f)
+        m.name for f in ((APART,) if args.apart else (INVENTED, LONG, AMI)) for m in all_in(f)
     ]
     if unknown := [name for name in names if name not in found]:
         parser.error(f"no such meeting: {', '.join(unknown)}")

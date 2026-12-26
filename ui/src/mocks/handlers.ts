@@ -107,8 +107,8 @@ const INSIGHTS_MS = 4_000
 // As the service: only matches this strong are sent for code insights.
 const STRONG_MATCH = 0.75
 const MAX_QUESTION_CHARS = 2000
-const SPEAKER_MODEL = 'pyannote segmentation 3.0 + 3D-Speaker ERes2Net'
-const SPEAKER_BYTES = 33_443_708
+const SPEAKER_MODEL = 'NVIDIA Nemotron 3 Diarization'
+const SPEAKER_BYTES = 120_479_872
 const EXPORT_PARTS: readonly ExportPart[] = ['summary', 'combined', 'notes', 'other_notes', 'transcript']
 const MAX_AUTHOR_CHARS = 100
 const MAX_NOTE_CHARS = 100_000
@@ -314,8 +314,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     models_present: db.speakerModelsPresent,
     model: SPEAKER_MODEL,
     note: db.speakerModelsPresent
-      ? 'The models are on this PC; labelling runs without the internet.'
-      : 'The first labelling downloads the speaker models once (about 33 MB, from GitHub). The audio stays on this PC.',
+      ? 'The model is on this PC; labelling runs without the internet.'
+      : 'The first labelling downloads the speaker model once (about 120 MB, from Hugging Face). The audio stays on this PC.',
     download_bytes: db.speakerModelsPresent ? 0 : SPEAKER_BYTES,
   })
 
