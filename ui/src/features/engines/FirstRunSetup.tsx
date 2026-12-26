@@ -106,7 +106,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
               <h2 id={`${id}-setup`} className={styles.setupTitle}>
                 Set up {name}
               </h2>
-              <EngineSetup key={chosen} status={status} onChecking={(on) => setChecking(on ? chosen : null)} />
+              <EngineSetup key={chosen} status={status} onChecking={(on) => setChecking((now) => (on ? chosen : now === chosen ? null : now))} />
             </section>
           )}
 

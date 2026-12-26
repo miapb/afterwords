@@ -14,8 +14,7 @@ KEY_ENGINES = ("claude_api", "openai")
 # bound to one address, and an OpenAI key in the environment must never go to another one.
 ENV_KEYS = {"claude_api": "ANTHROPIC_API_KEY"}
 MAX_KEY_CHARS = 500
-# A key and what is remembered about it change together, and Windows keeps all of the app's secrets behind one
-# entry that each change moves. Not held while a service is asked.
+# A key and what is remembered about it change together. Not held while a service is asked.
 _store_lock = threading.Lock()
 _KEY = re.compile(r"^[\x21-\x7e]{8,500}$")
 
