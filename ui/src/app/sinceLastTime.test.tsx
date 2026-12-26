@@ -67,6 +67,20 @@ describe('since last time', () => {
     await waitFor(() => expect(db.actionItems.find((i) => i.task === task)?.done).toBe(false))
   })
 
+  it('says in words that an item is overdue', async () => {
+    renderApp('#/meetings/1', (d) => {
+      const before = inSeries(d)
+      d.summaries = d.summaries.filter((s) => s.meeting_id !== 1)
+      const open = d.actionItems.find((i) => i.meeting_id === before.id && !i.done)
+      if (!open) throw new Error('no open item')
+      d.actionItems.push({ ...open, id: 700, task: 'Late', due_date: '2020-01-02', due_approximate: false }, { ...open, id: 701, task: 'In time', due_date: '2099-01-02', due_approximate: false })
+    })
+    const row = async (task: string) => (await screen.findByRole('checkbox', { name: `Done: ${task}` })).closest('li')
+    expect(await row('Late')).toHaveTextContent(/Overdue, was due .*Jan 2/)
+    expect(await row('In time')).toHaveTextContent(/Due .*Jan 2/)
+    expect(await row('In time')).not.toHaveTextContent('Overdue')
+  })
+
   it('is open before there is a summary', async () => {
     renderApp('#/meetings/1', (d) => {
       inSeries(d)
