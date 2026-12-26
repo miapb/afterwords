@@ -152,16 +152,16 @@ export function useLiveState(): Live {
   const wasGone = useRef(false)
   useEffect(() => {
     if (failing) wasFailing.current = true
-    if (failing && !(failure instanceof TimeoutError)) wasGone.current = true
+    // Before the first answer no revision is known to tell a change by.
+    if (failing && (!(failure instanceof TimeoutError) || seen.current === undefined)) wasGone.current = true
     // A new try before the first answer has neither failed nor been answered.
     if (!answered || !wasFailing.current) return
     const gone = wasGone.current
     wasFailing.current = false
     wasGone.current = false
-    if (gone) {
-      invalidateContent(queryClient)
-      void queryClient.invalidateQueries({ queryKey: keys.settings })
-    }
+    if (gone) invalidateContent(queryClient)
+    // The revision does not cover the settings.
+    void queryClient.invalidateQueries({ queryKey: keys.settings })
     // What was asked meanwhile has given up, and nothing else asks for it again. Not the models of an engine:
     // that sends the stored key, which only a person's action does.
     void queryClient.refetchQueries(

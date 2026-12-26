@@ -102,12 +102,37 @@ describe('when the service is slow or down', () => {
     await waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(2), { timeout: 8000 })
     await new Promise((resolve) => setTimeout(resolve, 300))
     // Not the short lists for the menu beside New recording: it comes back with the answer, and may ask for them.
-    for (const path of ['/meetings', '/action-items', '/decisions/pending', '/tags', '/settings']) expect(asked).not.toContain(path)
+    for (const path of ['/meetings', '/action-items', '/decisions/pending', '/tags']) expect(asked).not.toContain(path)
 
     // What did change is still read.
     for (const meeting of db.meetings) if (meeting.id === 1) meeting.title = 'Renamed after the wait'
     db.revision += 1
     await screen.findAllByText('Renamed after the wait', undefined, { timeout: 3000 })
+  }, 20_000)
+
+  it.each([
+    ['when the first answer was slow', ['slow'], false],
+    ['when it was gone, then slow', ['gone', 'slow'], true],
+    ['when it was slow, then gone', ['slow', 'gone'], true],
+  ] as const)('reads everything again %s', async (_, answers, connected) => {
+    const left: ('slow' | 'gone')[] = [...answers]
+    const state = http.get(url('/events/state'), async () => {
+      const next = left.shift()
+      if (next === 'gone') return HttpResponse.error()
+      if (next === 'slow') await delay(3500)
+      return undefined
+    })
+    const { server, db } = connected ? renderApp('default', '#/') : renderApp('default', '#/', state)
+    db.jobs = []
+    db.repos = []
+    await screen.findAllByText('Weekly sync: release planning')
+    if (connected) {
+      await screen.findByRole('button', { name: 'New recording' })
+      server.use(state)
+    }
+    // Without a new revision, so only the reading again can bring it.
+    for (const meeting of db.meetings) if (meeting.id === 1) meeting.title = 'Renamed meanwhile'
+    await screen.findAllByText('Renamed meanwhile', undefined, { timeout: 9000 })
   }, 20_000)
 
   it('asks again for what failed while the service was slow', async () => {
