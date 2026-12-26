@@ -14,13 +14,23 @@ python_release=20261201
 python_archive="cpython-$python_version+$python_release-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
 python_sha256=5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589
 
-# What pack.sh makes the file with, and the start program Tauri puts in the image (it downloads that
-# without checking it).
+# What pack.sh makes the file with.
 appimagetool_url=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
 appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
 appimage_runtime_url=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 appimage_runtime_sha256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+
+# What Tauri makes its image with. It downloads these itself, but not when they are in its cache.
+# The names and the linuxdeploy version are those of tauri-bundler (linuxdeploy.rs): look there when the
+# Tauri CLI gets a new version. Tauri takes the newest plugin, which changes under the same address.
+tauri_tools_url=https://github.com/tauri-apps/binary-releases/releases/download
+apprun_url=$tauri_tools_url/apprun-old/AppRun-x86_64
 apprun_sha256=f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f
+linuxdeploy_version=07333c6
+linuxdeploy_url=$tauri_tools_url/linuxdeploy-$linuxdeploy_version/linuxdeploy-x86_64.AppImage
+linuxdeploy_sha256=36a2d7e274d12e1050d0e9ecfe11d339ed54720b2bec464c286d53f8b07f5c62
+appimage_plugin_url=https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage
+appimage_plugin_sha256=992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3
 python_url="https://github.com/astral-sh/python-build-standalone/releases/download/$python_release/${python_archive/+/%2B}"
 
 # The extra audio holds nothing for Linux: the recorder uses the system's libpulse.
@@ -144,7 +154,29 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 # encoded form takes paths with spaces; its separator is 0x1f.
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$cargo_home=cargo"$'\x1f'"--remap-path-prefix=$root=src"
-(cd "$ui" && npm run tauri:build -- --bundles appimage --config "$linux/tauri.appimage.json")
+# A cache folder of its own, with only the checked tools in it.
+cache="$out/tauri-cache"
+tools="$cache/tauri"
+rm -rf "$cache"
+download "$apprun_url" "$apprun_sha256" "$downloads/AppRun-x86_64"
+download "$linuxdeploy_url" "$linuxdeploy_sha256" "$downloads/linuxdeploy-$linuxdeploy_version"
+download "$appimage_plugin_url" "$appimage_plugin_sha256" "$downloads/linuxdeploy-plugin-appimage-20250213"
+install -D "$downloads/AppRun-x86_64" "$tools/AppRun-x86_64"
+install -D "$downloads/linuxdeploy-$linuxdeploy_version" \
+  "$tools/linuxdeploy-$linuxdeploy_version-x86_64/linuxdeploy-$linuxdeploy_version-x86_64.AppImage"
+install -D "$downloads/linuxdeploy-plugin-appimage-20250213" \
+  "$tools/linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage"
+# The plugin would download the newest of these itself.
+download "$appimage_runtime_url" "$appimage_runtime_sha256" "$downloads/appimage-runtime-20251108"
+tools_before="$(cd "$tools" && find . -type f -exec sha256sum {} + | sort)"
+(
+  cd "$ui"
+  export XDG_CACHE_HOME="$cache" LDAI_RUNTIME_FILE="$downloads/appimage-runtime-20251108"
+  npm run tauri:build -- --bundles appimage --config "$linux/tauri.appimage.json"
+)
+# Anything new there is a tool that Tauri downloaded itself, so one that was not checked.
+[ "$(cd "$tools" && find . -type f -exec sha256sum {} + | sort)" = "$tools_before" ] ||
+  fail "Tauri used other tools than the checked ones. See the versions at the top of build.sh."
 built=("$bundle"/appimage/*.AppImage)
 [ -f "${built[0]}" ] || fail "No AppImage found in $bundle/appimage."
 app="$bundle/appimage/AfterWords.AppDir"
@@ -154,7 +186,6 @@ step 'Adding the runtime and making the file'
 # linuxdeploy, which Tauri runs, looks into every library in the image and changes it. That breaks the
 # packages in the runtime, so Tauri makes an image without it and pack.sh makes the real one.
 download "$appimagetool_url" "$appimagetool_sha256" "$downloads/appimagetool-1.9.1.AppImage"
-download "$appimage_runtime_url" "$appimage_runtime_sha256" "$downloads/appimage-runtime-20251108"
 chmod +x "$downloads/appimagetool-1.9.1.AppImage"
 mkdir -p "$out/installer"
 final="$out/installer/$(basename "${built[0]}")"
