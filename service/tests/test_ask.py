@@ -604,6 +604,7 @@ def test_migration_9_keeps_jobs_and_templates_and_allows_questions(tmp_path, mon
         "kind": "compare",
         "with_summary": 0, "compare_base_id": 3, "compare_base_draft": "h", "destination": "claude-code",
         "compare_choices": None, "language": None, "sound_from": None,
+        "sound_copied": 0,
     }
     assert store.get_template_by_id(conn, 4).prompt == "my words"
     assert store.get_summary(conn, 1, 2).job_id == 7

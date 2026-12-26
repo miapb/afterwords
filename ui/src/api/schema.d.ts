@@ -3981,7 +3981,7 @@ export interface components {
             language?: string | null;
             /**
              * From Backup
-             * @description Whether such a job still has to copy the meeting's audio back from a backup. Always sent
+             * @description Whether such a job copies the meeting's audio back from a backup first. Always sent
              * @default false
              */
             from_backup: boolean;

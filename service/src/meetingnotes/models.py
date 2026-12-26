@@ -129,9 +129,10 @@ class Job:
     compare_choices: str | None = None
     # A redo job that starts with the recording, in this language, chosen by the person.
     language: str | None = None
-    # Such a job of a meeting whose sound is gone: the folder with the backups to copy it back from, until
-    # that is done.
+    # Such a job of a meeting whose sound was gone: the folder with the backups to copy it back from, and
+    # whether all of it is there.
     sound_from: str | None = None
+    sound_copied: bool = False
 
     @property
     def applies_choices(self) -> bool:

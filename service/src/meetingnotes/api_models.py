@@ -217,8 +217,7 @@ class Job(BaseModel):
     )
     from_backup: bool = Field(
         default=False,
-        description="Whether such a job still has to copy the meeting's audio back from a backup."
-        " Always sent",
+        description="Whether such a job copies the meeting's audio back from a backup first. Always sent",
     )
     can_stop: bool = Field(
         default=False, description="Whether stopTranscription can stop this job now. Always sent"

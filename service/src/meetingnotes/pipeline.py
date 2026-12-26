@@ -189,7 +189,7 @@ def sound_kept_until(ctx: PipelineContext) -> str:
 def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     meeting = store.get_meeting(ctx.conn, meeting_id)
     job = store.latest_job(ctx.conn, meeting_id, with_side_jobs=False)
-    if job is not None and job.sound_from:
+    if job is not None and job.sound_from and not (job.sound_copied and has_sound(meeting)):
         # Imported here: sound_back imports this module.
         from meetingnotes.sound_back import bring_back
 

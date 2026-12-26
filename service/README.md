@@ -99,8 +99,8 @@ Once the audio is deleted, `GET /meetings/{id}/sound-in-backups` says which back
 same second), and the same job with a `backup_folder` copies it back first, from the newest backup whose files
 match their size and hash. The files get their names after the meeting has a new delete time, so audio that came
 back never stays for good. Until then a stop, a failure or a full disk leaves the meeting without audio, as it
-was. The job forgets the folder once all tracks are there, so one that was cut off copies them all again. Half
-copies left behind are deleted by the worker when it has no job.
+was. The job notes when all tracks are there (`sound_copied`), so one that was cut off copies them all again.
+Half copies left behind are deleted by the worker when it has no job.
 
 While a meeting records, the worker transcribes it between its jobs (`live.py`, setting `live_transcript`,
 OpenVINO only, and never when that would download a model). It reads what the recorder has written so far

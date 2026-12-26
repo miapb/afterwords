@@ -165,6 +165,8 @@ def _copy_back(
     ctx: PipelineContext, meeting: Meeting, job: Job, copy: SoundCopy, on_progress: Progress
 ) -> None:
     target = Path(meeting.audio_dir)
+    # Until the end of this function one of the tracks can be all there is.
+    store.update_job(ctx.conn, job.id, sound_copied=False)
     target.mkdir(parents=True, exist_ok=True)
     try:
         _check_space(target, copy.size)
@@ -178,7 +180,7 @@ def _copy_back(
             target.rmdir()  # stays when it holds other files
         raise
     # Last: a process that ends before this copies all of it once more.
-    store.update_job(ctx.conn, job.id, sound_from=None)
+    store.update_job(ctx.conn, job.id, sound_copied=True)
 
 
 def _part(track: Path) -> Path:

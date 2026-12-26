@@ -150,7 +150,7 @@ def test_a_backup_whose_sound_has_changed_is_not_used(app, db, backups):
     job = again(app, db, meeting, backups)
 
     assert job.state == "failed" and "has changed since the backup was made" in job.error
-    assert job.sound_from == str(backups)
+    assert (job.sound_from, job.sound_copied) == (str(backups), False)
     assert store.get_meeting(db, meeting.id) == meeting
     assert sound_of(app, meeting) == {} and not app.audio_dir_for(meeting.id).exists()
 
@@ -169,7 +169,7 @@ def test_an_older_backup_helps_when_the_newest_cannot_be_used(app, db, backups, 
         failing_open(monkeypatch, newest)
 
     job = again(app, db, meeting, backups)
-    assert (job.state, job.sound_from) == ("done", None)
+    assert (job.state, job.sound_copied) == ("done", True)
     assert sound_of(app, meeting) == sound
 
 
@@ -351,7 +351,8 @@ def test_a_copy_that_another_program_holds_goes_when_it_can(app, db, backups, mo
     assert not app.audio_dir_for(meeting.id).exists()
 
 
-def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backups, monkeypatch):
+@pytest.mark.parametrize("then", ["retry", "ask again"])
+def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backups, monkeypatch, then):
     meeting, _, _ = without_sound(app, db, backups)
     replace_file, unlink = sound_back.replace_file, Path.unlink
 
@@ -368,17 +369,20 @@ def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backup
     monkeypatch.setattr(sound_back, "replace_file", held_target)
     monkeypatch.setattr(Path, "unlink", held)
     job = again(app, db, meeting, backups)
-    assert (job.state, job.sound_from) == ("failed", str(backups))
+    assert (job.state, job.sound_copied) == ("failed", False)
     kept = store.get_meeting(db, meeting.id)
     assert set(sound_of(app, meeting)) == {"mic.wav"}
     assert kept.audio_deleted_at is None and kept.audio_delete_after
 
-    # Retry does not make do with the one track.
+    # Nobody makes do with the one track.
     monkeypatch.undo()
-    jobqueue.retry(db, meeting.id)
+    if then == "retry":
+        jobqueue.retry(db, meeting.id)
+    else:
+        jobqueue.transcribe_again(db, meeting.id, "no")
     app.job_runner(db).run_next()
     assert set(sound_of(app, meeting)) == {"mic.wav", "system.wav"}
-    assert store.get_job(db, job.id).state == "done"
+    assert store.get_meeting(db, meeting.id).language == "no"
 
 
 def idle(app, db):
@@ -451,6 +455,30 @@ def test_sound_that_came_back_is_not_copied_again_after_a_failure(app, db, backu
     app.transcriber.hook = None
     jobqueue.retry(db, meeting.id)
     app.job_runner(db).run_next()
+    assert store.get_meeting(db, meeting.id).language == "no"
+
+
+def test_sound_that_went_again_after_a_failure_is_copied_once_more(app, db, backups):
+    """With 0 hours to keep the sound, it goes as soon as the job is over."""
+    meeting, sound, _ = without_sound(app, db, backups)
+    app.settings.audio_retention_hours = 0
+    app.settings.save(app.data_dir)
+
+    def broken(track):
+        raise RuntimeError("driver reset")
+
+    app.transcriber.hook = broken
+    job = again(app, db, meeting, backups)
+    idle(app, db)
+    assert sound_of(app, meeting) == {}
+    # The page still says that it failed, and offers Retry.
+    assert (job.state, job.sound_from) == ("failed", str(backups))
+
+    heard = {}
+    app.transcriber.hook = lambda track: heard.update(sound_of(app, meeting))
+    jobqueue.retry(db, meeting.id)
+    app.job_runner(db).run_next()
+    assert heard == sound and sound_of(app, meeting) == {}
     assert store.get_meeting(db, meeting.id).language == "no"
 
 

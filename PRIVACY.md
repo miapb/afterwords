@@ -7,7 +7,7 @@ nothing from it: no meetings, no statistics, no crash reports.
 
 - The recording (your microphone and the computer's audio), until it is deleted. By default that is
   24 hours after it has been transcribed. If you change the language of a meeting whose recording is
-  deleted, that recording is copied back from your backup, and deleted again in the same way.
+  deleted, that recording is copied back from your backup, and deleted again after the same time.
 - Turning speech into text. This runs on your PC.
 - Telling speakers apart ("Label speakers"). This runs on your PC. It only separates the voices in one
   meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
