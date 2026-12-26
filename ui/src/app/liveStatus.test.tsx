@@ -98,6 +98,9 @@ describe('a recording that cannot be saved', () => {
 describe('a recording stopped on a full disk', () => {
   it('says so until there is space, and no longer that it records', async () => {
     const { db } = renderApp('recording')
+    // The other meetings of today have fixed hours. In the morning they come after the one that records, which then
+    // is not the latest on the front page.
+    db.meetings = db.meetings.filter((m) => m.status === 'recording')
     await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' })
     expect(await screen.findByText('Recording now')).toBeInTheDocument()
     if (!db.recording) throw new Error('not recording')
