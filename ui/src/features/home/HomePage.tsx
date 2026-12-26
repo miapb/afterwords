@@ -176,10 +176,7 @@ export function HomePage({ query, recording }: Props) {
                     />
                     <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
                       <span lang={item.meeting_language ?? undefined} className={styles.task}>{item.task}</span>
-                      <span className={styles.meta}>
-                        {[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null].filter(Boolean).map((part) => `${String(part)} · `)}
-                        <span lang={item.meeting_language ?? undefined}>{item.meeting_title}</span>
-                      </span>
+                      <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
                     </a>
                   </li>
                 ))}
