@@ -22,9 +22,10 @@ CLOSING = "Write the notes for this meeting now, as you were instructed."
 # Models copied "me" into the middle of a sentence, or how the instructions explain it: "the person who
 # recorded the meeting". Said here and not in the instructions, so that changed ones have it too.
 FIRST_PERSON = (
-    'In the transcript, "me" is the person these notes belong to. Unless your instructions say otherwise, '
-    'write about them in the first person, as in "I suggested moving the date", and not as "me suggested" or '
-    '"the person who recorded the meeting". Only as the owner of an action item, write "me".'
+    'In the transcript, "me" is the person these notes belong to. Write about them in the first person, as '
+    'in "I suggested moving the date", also where your instructions say to use the names in the transcript. '
+    'Do not write "me suggested" or "the person who recorded the meeting". Only if your instructions ask for '
+    'the third person, use that. As the owner of an action item, write "me".'
 )
 _OWN_LINE = re.compile(rf"^\[[\d:]+\] {ME_LABEL}: ", re.MULTILINE)
 _HELD_IN = "The meeting was held in {language}."

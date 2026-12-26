@@ -303,11 +303,21 @@ def test_without_a_known_language_the_request_says_nothing_about_it():
         assert engine.calls == [(TEMPLATE, f"{message}\n\n{FIRST_PERSON}\n\n{CLOSING}")]
 
 
+def test_the_first_person_is_not_for_the_owner_who_is_read_as_me():
+    assert "in the first person" in FIRST_PERSON
+    assert FIRST_PERSON.endswith('As the owner of an action item, write "me".')
+
+
 @pytest.mark.parametrize("language", [None, "no"])
 def test_the_first_person_is_asked_for_only_where_the_person_said_something(language):
     theirs = [Segment(0, 1000, "tell me: who recorded", "system", "others")]
     engine = engine_with(10_000)
     summarize(engine, TEMPLATE, theirs, "my note", ABOUT, language)
+    assert FIRST_PERSON not in engine.calls[0][1]
+    # Someone who has named themselves in the meeting is written about by that name.
+    named = [Segment(0, 1000, "I will send it", "mic", "Kari")]
+    engine = engine_with(10_000)
+    summarize(engine, TEMPLATE, named, "my note", ABOUT, language)
     assert FIRST_PERSON not in engine.calls[0][1]
     # The last request of a long meeting sees only the notes for its parts.
     engine = engine_with(2500, reply=lambda system, user: "p" if is_partial((system, user)) else "final")
