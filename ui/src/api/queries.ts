@@ -124,7 +124,7 @@ export interface Live {
 
 /**
  * Polls the state snapshot, refetches content when its revision moves or the service comes back (then also
- * everything that failed), and says how much the last answer can be trusted.
+ * what failed meanwhile), and says how much the last answer can be trusted.
  */
 export function useLiveState(): Live {
   const queryClient = useQueryClient()
