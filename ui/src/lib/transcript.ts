@@ -48,7 +48,7 @@ const JOIN_GAP_MS = 2000
 const PIECE_MS = 10_000
 const MAX_CHARS = 300
 // A quote or a bracket can close after the full stop.
-const SENTENCE_END = /[.!?…][\s"'”“’»)\]]*$/
+const SENTENCE_END = /[.!?…][\s"'”“’»«)\]]*$/
 
 /** The lines in pieces with one time each. What is there keeps its pieces when more is said after it. */
 export function paragraphs(lines: readonly Line[]): Paragraph[] {

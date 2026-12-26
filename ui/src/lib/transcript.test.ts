@@ -31,9 +31,9 @@ describe('paragraphs', () => {
     const result = paragraphs([
       line(1, 0, 4000, 'Me', 'The oven comes on Thursday.'),
       line(2, 4000, 9900, 'Me', 'Then we need the flour,'),
-      line(3, 10_000, 14_000, 'Me', 'enough for a week.'),
-      line(4, 14_100, 18_000, 'Me', 'I will order it (today.)'),
-      line(5, 18_000, 23_900, 'Me', 'The shelves can wait.'),
+      line(3, 10_000, 14_000, 'Me', '(enough for a week.)'),
+      line(4, 14_100, 18_000, 'Me', 'I will order it today.'),
+      line(5, 18_000, 23_900, 'Me', '»The shelves can wait.«'),
       line(6, 24_100, 27_000, 'Me', 'Nobody needs them yet.'),
     ])
     expect(result.map((p) => [p.start_ms, p.lines.map((l) => l.id)])).toEqual([
