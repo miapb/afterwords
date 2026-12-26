@@ -5,7 +5,7 @@ import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { liveLink, type LiveLink } from '../lib/status'
-import { api, IMPORT_TIMEOUT_MS, timedFetch } from './client'
+import { api, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
 import type {
   ActionItem,
   ActionItemCreate,
@@ -124,7 +124,8 @@ export interface Live {
 
 /**
  * Polls the state snapshot, refetches content when its revision moves or the service comes back (then also
- * what failed meanwhile), and says how much the last answer can be trusted.
+ * what failed meanwhile), and says how much the last answer can be trusted. A service that was only slow
+ * has not been away: its revision says whether anything changed, and reading it all again keeps it slow.
  */
 export function useLiveState(): Live {
   const queryClient = useQueryClient()
@@ -146,21 +147,28 @@ export function useLiveState(): Live {
 
   const failing = query.isError
   const answered = query.isSuccess
+  const failure = query.error
   const wasFailing = useRef(false)
+  const wasGone = useRef(false)
   useEffect(() => {
     if (failing) wasFailing.current = true
+    if (failing && !(failure instanceof TimeoutError)) wasGone.current = true
     // A new try before the first answer has neither failed nor been answered.
     if (!answered || !wasFailing.current) return
+    const gone = wasGone.current
     wasFailing.current = false
-    invalidateContent(queryClient)
-    void queryClient.invalidateQueries({ queryKey: keys.settings })
+    wasGone.current = false
+    if (gone) {
+      invalidateContent(queryClient)
+      void queryClient.invalidateQueries({ queryKey: keys.settings })
+    }
     // What was asked meanwhile has given up, and nothing else asks for it again. Not the models of an engine:
     // that sends the stored key, which only a person's action does.
     void queryClient.refetchQueries(
       { type: 'active', predicate: ({ queryKey, state }) => state.status === 'error' && queryKey[0] !== 'engineModels' },
       { cancelRefetch: false },
     )
-  }, [failing, answered, queryClient])
+  }, [failing, failure, answered, queryClient])
 
   // A hung poll changes nothing, so a clock keeps the age of the last answer current.
   const [startedAt] = useState(() => Date.now())

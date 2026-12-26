@@ -86,6 +86,45 @@ describe('when the service is slow or down', () => {
     await screen.findAllByText('Renamed while the service was away')
   })
 
+  it('does not read everything again after an answer that was only slow', async () => {
+    const { server, db } = renderApp('default', '#/')
+    // A job or an index that ends is a change too.
+    db.jobs = []
+    db.repos = []
+    await screen.findAllByText('Weekly sync: release planning')
+    const asked: string[] = []
+    server.events.on('request:start', ({ request }) => void asked.push(new URL(request.url).pathname))
+    // Longer than the window waits for it.
+    server.use(http.get(url('/events/state'), () => delay(3500), { once: true }))
+    await waitFor(() => expect(asked).toContain('/events/state'), { timeout: 3000 })
+    asked.length = 0
+    // Two more questions: the slow one has been given up, and the service has answered since.
+    await waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(2), { timeout: 8000 })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(new Set(asked)).toEqual(new Set(['/events/state']))
+
+    // What did change is still read.
+    for (const meeting of db.meetings) if (meeting.id === 1) meeting.title = 'Renamed after the wait'
+    db.revision += 1
+    await screen.findAllByText('Renamed after the wait', undefined, { timeout: 3000 })
+  }, 20_000)
+
+  it('asks again for what failed while the service was slow', async () => {
+    let slow = true
+    renderApp(
+      'default',
+      '#/',
+      http.get(url('/events/state'), async () => {
+        if (slow) await delay(3500)
+      }),
+      http.get(url('/meetings'), () => (slow ? HttpResponse.error() : undefined)),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 3500))
+    expect(screen.queryByText('Weekly sync: release planning')).not.toBeInTheDocument()
+    slow = false
+    await screen.findAllByText('Weekly sync: release planning', undefined, { timeout: 8000 })
+  }, 20_000)
+
   it('keeps notes typed while saving fails when switching meetings', async () => {
     const { server, user } = renderApp('default', '#/meetings/1')
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 500 })))
