@@ -71,10 +71,14 @@ def plain_line(markdown: str, phrases: Sequence[tuple[str, ...]]) -> str:
     """The first line of a Markdown text that matches, without Markdown marks but with every word the
     index holds (a link keeps its address), so the line always shows what matched. When no single line
     matches, as for a phrase across a line break, the whole text in one line."""
-    lines = [line for line in (_plain(raw) for raw in markdown.splitlines()) if line]
-    for line in lines:
+    lines = []
+    for raw in markdown.splitlines():
+        line = _plain(raw)
+        if not line:
+            continue
         if _match_spans(line, phrases):
             return line
+        lines.append(line)
     return " ".join(lines)
 
 

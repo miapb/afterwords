@@ -17,6 +17,12 @@ from meetingnotes.models import Segment
 TOKEN = "test-token-0123456789abcdef"
 
 
+def test_plain_line_prefers_first_match_and_keeps_cross_line_fallback():
+    markdown = "## First plan\n\n- **Second** plan"
+    assert search.plain_line(markdown, [("plan",)]) == "First plan"
+    assert search.plain_line(markdown, [("plan", "second")]) == "First plan Second plan"
+
+
 def new_meeting(conn, title="Sync", started_at="2026-03-02T09:00:00+00:00", **fields):
     fields = {"space": "work", "engine": "claude_api"} | fields
     return store.create_meeting(conn, title=title, started_at=started_at, **fields)
