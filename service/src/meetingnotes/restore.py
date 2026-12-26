@@ -33,6 +33,7 @@ from meetingnotes.app import DB_NAME, DELETED_MARK, RECORDER_LOCK_NAME, RETENTIO
 from meetingnotes.config import Settings, replace_file
 from meetingnotes.db import safety
 from meetingnotes.db.connection import connect, known_version, migrate
+from meetingnotes.engines.status import destination, destination_key, is_local
 from meetingnotes.locks import FileLock
 from meetingnotes.paths import extended, is_link, real_dir, regular_file, remove_tree, scan
 from meetingnotes.pipeline import TRACK_FILES, iso
@@ -616,6 +617,22 @@ def settle(data_dir: Path, *, apply: bool) -> bool:
         return True
 
 
+def _now_sent_to(data_dir: Path, incoming: Path | None) -> str | None:
+    """The service outside this PC that new summaries go to when the settings that come back name another
+    one than those in use, for example because the backup is from before a change."""
+    if incoming is None or not regular_file(incoming / backup.SETTINGS_NAME):
+        return None  # the settings stay
+    after = _load_settings(incoming)
+    if after is None:
+        return None
+    before = _load_settings(data_dir) or Settings()
+    engine = after.default_engine
+    if destination_key(after, engine) == destination_key(before, before.default_engine):
+        return None
+    where, host = destination(after, engine)
+    return None if host is None or is_local(after, engine) else where
+
+
 def _swap(data_dir: Path, record: dict[str, Any]) -> None:
     incoming = _incoming(data_dir, record)
     if incoming is not None and not regular_file(incoming / DB_NAME):
@@ -623,6 +640,7 @@ def _swap(data_dir: Path, record: dict[str, Any]) -> None:
     # Both databases are read before the files are listed: SQLite removes the write-ahead log beside a
     # database when it closes it, so a list made before that would name files that are gone.
     aside, info = _new_aside(data_dir, record)
+    now_sent_to = _now_sent_to(data_dir, incoming)
     stays = _audio_that_stays(data_dir, record, incoming)
     moves_in = _data_in(incoming) if incoming is not None else []
     moves_out = _moves_out(data_dir, stays, moves_in)
@@ -647,6 +665,7 @@ def _swap(data_dir: Path, record: dict[str, Any]) -> None:
         "kind": record.get("kind"),
         "created_at": record.get("created_at"),
         "delete_rule_off": bool(record.get("delete_rule_off")),
+        "now_sent_to": now_sent_to,
         "undo_id": f"aside:{aside.name}" if moves_out and info["sound"] else None,
     })
 

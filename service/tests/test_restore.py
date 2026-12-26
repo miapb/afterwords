@@ -126,6 +126,89 @@ def test_the_backup_folder_chosen_now_stays(deps, target):
     assert (settings.backup_dir, settings.backup_every_days) == (str(target), 1)
 
 
+def chosen(deps, **settings):
+    for name, value in settings.items():
+        setattr(deps.settings, name, value)
+    deps.settings.save(deps.data_dir)
+
+
+def sent_to(deps):
+    return restore.read_records(deps.data_dir)[0]["now_sent_to"]
+
+
+def test_a_restore_says_when_summaries_go_to_another_service(deps, target):
+    add_meeting(deps, "Kept")
+    chosen(deps, default_engine="openai", openai_base_url="https://api.example.com/v1", openai_name="Example")
+    make_backup(deps, target)
+    restore_now(deps, item_of(deps, "full", target))
+    assert sent_to(deps) is None  # the same as before
+
+    chosen(deps, default_engine="ollama")
+    restore_now(deps, item_of(deps, "full", target))
+    assert sent_to(deps) == "Example (api.example.com)"
+
+
+def test_a_restore_says_nothing_of_a_service_on_this_pc_or_without_an_address(deps, tmp_path):
+    add_meeting(deps, "Kept")
+    for number, before in enumerate(({"default_engine": "ollama"}, {"default_engine": "openai"})):
+        folder = tmp_path / f"backups-{number}"
+        folder.mkdir()
+        chosen(deps, **before)
+        make_backup(deps, folder)
+        chosen(deps, default_engine="claude_api")
+        restore_now(deps, item_of(deps, "full", folder))
+        assert sent_to(deps) is None
+
+
+def test_the_service_in_use_when_the_restore_is_put_in_place_counts(deps, target):
+    add_meeting(deps, "Kept")
+    chosen(deps, default_engine="claude_api")
+    make_backup(deps, target)
+    restore.RestoreRun(item_of(deps, "full", target), deps.data_dir).run()
+    chosen(deps, default_engine="ollama")  # while the restore waits for the app to start again
+    assert restore.settle(deps.data_dir, apply=True)
+    assert sent_to(deps) == "Anthropic (api.anthropic.com)"
+
+    restore_now(deps, item_of(deps, "set_aside"))  # the undo, back to this PC
+    assert sent_to(deps) is None
+    restore_now(deps, item_of(deps, "set_aside"))
+    assert sent_to(deps) == "Anthropic (api.anthropic.com)"
+
+
+def test_the_api_names_the_service_until_another_one_is_chosen(deps, target):
+    add_meeting(deps, "Kept")
+    chosen(deps, default_engine="openai", openai_base_url="https://api.example.com/v1", openai_name="Example")
+    make_backup(deps, target)
+    chosen(deps, default_engine="ollama")
+    restore_now(deps, item_of(deps, "full", target))
+    deps.settings = Settings.load(deps.data_dir)  # as at the next start
+    with client_for(deps) as client:
+        def named():
+            return client.get("/restore").json()["last"]["now_sent_to"]
+
+        assert named() == "Example (api.example.com)"
+        deps.settings.openai_name = "Another name"
+        assert named() == "Another name (api.example.com)"
+        deps.settings.default_engine = "ollama"
+        assert named() is None
+        deps.settings.default_engine = "claude_api"
+        assert named() is None
+
+    record = restore.read_records(deps.data_dir)[0]
+    del record["now_sent_to"]  # as an older version wrote it
+    restore.remember(deps.data_dir, last=record)
+    with client_for(deps) as client:
+        assert client.get("/restore").json()["last"]["now_sent_to"] is None
+
+
+def test_a_database_copy_changes_no_service(deps):
+    add_meeting(deps, "Kept")
+    make_copy(deps)
+    chosen(deps, default_engine="openai", openai_base_url="https://api.example.com/v1")
+    restore_now(deps, item_of(deps, "daily"))
+    assert sent_to(deps) is None
+
+
 def test_an_older_backup_does_not_turn_speaker_labels_on_again(deps, target):
     add_meeting(deps, "Kept")
     # As written before 0.4.0: labels off, whether or not anyone had chosen it.
