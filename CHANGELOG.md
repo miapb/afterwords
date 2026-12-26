@@ -70,8 +70,10 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   The app listens for the language again while you record and when the recording ends, and writes the text
   again when its first guess was wrong. When it is hard to tell, it goes by the languages of your last
   meetings.
+- The transcript misses much less of what somebody says when they sound as on a phone or a small headset.
 - The transcript has far fewer lines that nobody said, such as "Thank you." at the end, only dots, or words
   from your word list during loud music.
+- The transcript no longer has the same line many times in a row where something else was said.
 - A line after a silence no longer stands some seconds too early in the transcript.
 - When a headset is unplugged during a recording, nothing the others say is lost while AfterWords closes it.
 - A transcript is now written on cloud PCs with the newest Intel Xeon processors.

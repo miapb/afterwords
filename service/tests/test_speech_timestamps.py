@@ -94,6 +94,10 @@ def test_model_frames_carry_the_previous_frames_tail():
     assert not frames[0, :CONTEXT_SAMPLES].any()
     assert np.array_equal(frames[1, :CONTEXT_SAMPLES], audio[F - CONTEXT_SAMPLES : F])
     assert np.array_equal(frames[1, CONTEXT_SAMPLES:], audio[F : 2 * F])
+    # The last frame: the sound that is left, but silence where the next frame's context would be.
+    assert np.array_equal(frames[2, :CONTEXT_SAMPLES], audio[2 * F - CONTEXT_SAMPLES : 2 * F])
+    assert np.array_equal(frames[2, CONTEXT_SAMPLES:F], audio[2 * F : 3 * F - CONTEXT_SAMPLES])
+    assert not frames[2, F:].any()
 
 
 def test_audio_of_whole_frames_gets_one_frame_more():
