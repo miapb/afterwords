@@ -173,6 +173,10 @@ test('in a low window the summary starts in view', async ({ app }) => {
   for (const name of [/^(Tags: |Add tags)/, /^Participants: /]) {
     await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
   }
+  // A line each, so they are easy to tell apart.
+  const tops = await page.getByRole('main').locator('dl dt').evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().top))
+  expect(tops.length).toBeGreaterThan(3)
+  expect(new Set(tops).size).toBe(tops.length)
 })
 
 test('a deleted meeting can be brought back, and is gone for good after that', async ({ app }) => {

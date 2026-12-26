@@ -23,21 +23,9 @@
   font-size: var(--fs-label);
 }
 
-/* A low window, as on a small screen made bigger: the rows share lines, so the summary starts in view. */
+/* A low window, as on a small screen made bigger. The rows still have a line each, so they are easy to tell apart. */
 @media (max-height: 620px) {
   .rows {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 20px;
     margin-top: 6px;
-  }
-
-  .row {
-    max-width: 100%;
-  }
-
-  .label {
-    width: auto;
-    margin-right: 8px;
   }
 }
