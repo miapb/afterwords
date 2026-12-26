@@ -115,7 +115,7 @@ export function MeetingPane(props: Props) {
                 onFocused={props.onSetupFocused}
                 onRecord={props.onRecord} onImport={props.onImport} />
             ) : (
-              <HomePage query={props.listQuery} />
+              <HomePage query={props.listQuery} recording={props.recording} />
             )}
           </div>
         </div>

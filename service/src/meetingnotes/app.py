@@ -281,6 +281,7 @@ class RecordingSession:
             self._lock.release()
             raise
         self._result: RecordingResult | None = None
+        self._ended_at = ""
         self._stop_problem: SaveProblem | None = None
         log.info("meeting %d recording", meeting.id)
         # Looked at once the recorder runs, so it can neither hold up nor stop the start.
@@ -317,6 +318,7 @@ class RecordingSession:
         # If this raises, the lock stays held: stop can be called again, or a later process recovers it.
         if self._result is None:
             self._result = self.recorder.stop()
+            self._ended_at = store.now_iso()
         try:
             meeting, job = self._queue(self._result)
         except Exception as exc:
@@ -334,7 +336,7 @@ class RecordingSession:
             meeting = store.update_meeting(
                 self.conn,
                 self.meeting_id,
-                ended_at=store.now_iso(),
+                ended_at=self._ended_at,
                 duration_ms=result.duration_ms,
                 status="queued",
             )

@@ -64,6 +64,7 @@ from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
@@ -1113,7 +1114,7 @@ def create_app(
                 jobqueue.refresh_destination(db, meeting_id, deps.settings)
             db.execute("COMMIT")
         except BaseException:
-            db.execute("ROLLBACK")
+            rollback(db)
             raise
         names = sorted([*changes, *room]) + (["label_speakers"] if label_speakers is not None else [])
         log.info("meeting %d updated: %s", meeting_id, ", ".join(names))
@@ -1509,7 +1510,7 @@ def create_app(
             store.set_choices(db, comparison_id, accepted)
             db.execute("COMMIT")
         except BaseException:
-            db.execute("ROLLBACK")
+            rollback(db)
             raise
         log.info("meeting %d comparison %d: %d accepted", meeting_id, comparison_id, len(accepted))
         return _comparison(db, found)
@@ -3669,6 +3670,10 @@ def create_app(
                 if safety.is_disk_full(exc):
                     raise
                 log.warning("the stopped recording is still not saved: %s", type(exc).__name__)
+                raise HTTPException(
+                    409,
+                    "The last recording could not be saved yet. The app keeps trying. Try again in a moment.",
+                ) from None
         if state.session is not None:
             raise HTTPException(409, f"meeting {state.session.meeting_id} is already recording")
         if restores.active:

@@ -107,6 +107,8 @@ describe('a recording stopped on a full disk', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
     expect(screen.queryByText('Recording now')).toBeNull()
     expect(screen.getByText('Stopped')).toBeInTheDocument()
+    window.location.hash = '#/'
+    expect(await screen.findByRole('link', { name: /^Recording stopped/ })).toBeInTheDocument()
     db.recording = null
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })

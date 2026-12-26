@@ -564,6 +564,23 @@ def test_a_note_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypa
         assert save("A long note. " * 5000).status_code == 200
 
 
+def test_a_changed_meeting_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypatch):
+    def update(conn, *args, **kwargs):
+        conn.execute("ROLLBACK")  # as SQLite does by itself when a commit finds the disk full
+        raise full_disk_error()
+
+    meeting_id = add_meeting(deps)
+    origin = "http://tauri.localhost"
+    with client_for(deps, allowed_origins=[origin]) as client:
+        monkeypatch.setattr(store, "update_meeting", update)
+        response = client.patch(
+            f"/meetings/{meeting_id}", json={"title": "Budget"}, headers={"Origin": origin}
+        )
+        assert response.status_code == 507
+        assert "disk is full" in response.json()["detail"]
+        assert response.headers["access-control-allow-origin"] == origin
+
+
 def test_recording_start_is_409_while_another_process_records(deps, monkeypatch):
     monkeypatch.setattr(app, "RECORDER_LOCK_WAIT_S", 0.0)
     other = deps.recorder_lock()

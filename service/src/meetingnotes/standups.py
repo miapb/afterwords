@@ -11,6 +11,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.core.standup import Part, Update
 from meetingnotes.core.summarize import summarize_text
+from meetingnotes.db.connection import rollback
 from meetingnotes.models import Meeting
 from meetingnotes.ports import SummaryEngine
 
@@ -26,7 +27,7 @@ def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
         yield
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
