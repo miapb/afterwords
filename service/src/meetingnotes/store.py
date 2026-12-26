@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 from meetingnotes.core import action_items, compare, same_items, summary_words
 from meetingnotes.core.code_index import Symbol
 from meetingnotes.core.code_match import plain_text
+from meetingnotes.core.language import names_another_language
 from meetingnotes.core.prompts import (
     DEFAULT_SUMMARY_TEMPLATE,
     DEFAULT_TEMPLATES,
@@ -223,6 +224,7 @@ _MEETING_FIELDS = {
     "keep",
     "series_id",
     "type_id",
+    "other_language",
 }
 
 
@@ -2426,7 +2428,7 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
 
 _ACTION_ITEM_SELECT = (
     "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space,"
-    " g.language AS meeting_language"
+    " g.text_language AS meeting_language"
     " FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
 )
 
@@ -2832,6 +2834,25 @@ def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None
             # One summary must not stop the others, nor the service's start.
             log.warning("meeting %d action items not taken: %s", row["meeting_id"], type(exc).__name__)
     return done
+
+
+def backfill_other_language(conn: sqlite3.Connection) -> int:
+    """Look, for the summaries written before the app kept it, whether their type's instructions name
+    another language than the meeting's. By the instructions of today: the older ones are not kept.
+    Returns the number of meetings done."""
+    rows = conn.execute(
+        "SELECT g.id, g.language, t.prompt FROM meetings g JOIN templates t ON t.id ="
+        " (SELECT s.template_id FROM summaries s WHERE s.meeting_id = g.id AND s.engine != ?"
+        "  ORDER BY s.id DESC LIMIT 1)"
+        " WHERE g.other_language IS NULL AND g.language IS NOT NULL",
+        (EDITED_ENGINE,),
+    ).fetchall()
+    with transaction(conn):
+        conn.executemany(
+            "UPDATE meetings SET other_language = ? WHERE id = ? AND other_language IS NULL",
+            [(int(names_another_language(r["prompt"], r["language"])), r["id"]) for r in rows],
+        )
+    return len(rows)
 
 
 def list_action_items(

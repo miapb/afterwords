@@ -256,6 +256,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   const isType = (id: number | null | undefined) => db.templates.some((t) => t.id === id && t.kind === 'summary')
+  const textLanguage = (m: MockMeeting) => (m.other_language ? null : m.language)
   const summaryTypeOf = (m: MockMeeting) =>
     db.summaries.filter((s) => s.meeting_id === m.id && isType(s.template_id)).at(-1)?.template_id ?? null
   /** As the service: the meeting's own type, else its summary's, its series' and the general one. */
@@ -269,6 +270,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     ended_at: m.ended_at,
     duration_ms: m.duration_ms,
     language: m.language,
+    text_language: textLanguage(m),
     space: m.space,
     status: m.status,
     recorded: m.recorded,
@@ -402,7 +404,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       meeting_title: m.title,
       meeting_started_at: m.started_at,
       meeting_space: m.space,
-      meeting_language: m.language,
+      meeting_language: textLanguage(m),
     }
   }
 
@@ -2560,7 +2562,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           .map((m) => ({
             meeting_id: m.id,
             title: m.title,
-            language: m.language,
+            language: textLanguage(m),
             started_at: m.started_at,
             series_id: m.series_id ?? null,
             count: meetingDecisions(m).found.filter((line) => !line.outcome).length,
@@ -2637,7 +2639,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         decision_id: decision.id,
         meeting_id: m.id,
         meeting_title: m.title,
-        meeting_language: m.language,
+        meeting_language: textLanguage(m),
         kind: body.kind,
         text: body.text,
         person: body.person ?? null,

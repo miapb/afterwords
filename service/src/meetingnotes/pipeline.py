@@ -18,7 +18,7 @@ from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core import titles
 from meetingnotes.core.action_items import meeting_date
-from meetingnotes.core.language import normalize_language
+from meetingnotes.core.language import names_another_language, normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
 from meetingnotes.core.speaker_names import SpeakerNames
@@ -462,6 +462,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
     if own_name is not None:
         store.remember_own_name(ctx.conn, meeting_id, own_name)
+    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
+    store.update_meeting(ctx.conn, meeting_id, other_language=int(other))
     store.add_summary(
         ctx.conn,
         meeting_id,

@@ -143,7 +143,7 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
         aria-current={meetingCurrent ? 'true' : undefined}
         onClick={() => onOpen(meeting.id, null)}
       >
-        <span id={headingId} lang={meeting.language ?? undefined} className={styles.title}>
+        <span id={headingId} lang={meeting.text_language ?? undefined} className={styles.title}>
           {meeting.title}
         </span>
         <span className={cx(styles.meta, 'num')}>
@@ -167,7 +167,7 @@ function Result({ result, now, selected, selectedFocus, onOpen }: ResultProps) {
                 onClick={() => onOpen(meeting.id, focus)}
               >
                 <HitSource hit={hit} />
-                <span lang={meeting.language ?? undefined} className={styles.snippet}>
+                <span lang={(hit.source === 'transcript' ? meeting.language : meeting.text_language) ?? undefined} className={styles.snippet}>
                   {hit.snippet.map((part, i) => (part.match ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>))}
                 </span>
               </button>

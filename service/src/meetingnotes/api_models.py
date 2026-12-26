@@ -288,6 +288,12 @@ class Meeting(BaseModel):
         description="The type its latest summary was written with; null without one, or when that type is"
         " deleted. Always sent",
     )
+    text_language: str | None = Field(
+        default=None,
+        description="The language of the title, the summary and what is taken from it, as a code such as no."
+        " Usually the meeting's; null when it is not known, as when the summary's instructions ask for"
+        " another one. Always sent",
+    )
     tags: list[Tag]
     job: Job | None = Field(description="The meeting's latest job, whatever its state")
 

@@ -676,6 +676,10 @@ def create_app(
     def _backfill_action_items() -> None:
         db = deps.connect()
         try:
+            store.backfill_other_language(db)
+        except sqlite3.Error as exc:
+            log.warning("languages of older summaries not looked at: %s", type(exc).__name__)
+        try:
             taken = store.backfill_action_items(db, state.stop_backfill)
             if taken:
                 log.info("action items taken from %d summaries", taken)

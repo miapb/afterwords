@@ -304,7 +304,7 @@ function MeetingView({
       <MeetingTopBar detail={detail} onError={setActionError} flash={flash} onFlash={setFlash} />
       <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div>
-          <TitleEditor title={meeting.title} language={meeting.language} onSave={(title) => rename.mutateAsync({ title })} />
+          <TitleEditor title={meeting.title} language={meeting.text_language ?? null} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
             <StatusMeta state={state} recorder={liveRecording?.state} left={left} />

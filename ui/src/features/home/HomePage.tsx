@@ -108,7 +108,7 @@ export function HomePage({ query, recording }: Props) {
                           <span className={styles.month}>{started.toLocaleDateString(undefined, { month: 'short' })}</span>
                         </span>
                         <span className={styles.text}>
-                          <span lang={m.language ?? undefined} className={styles.main}>{m.title}</span>
+                          <span lang={m.text_language ?? undefined} className={styles.main}>{m.title}</span>
                           <span className={cx(styles.meta, 'num')}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
                         </span>
                         {m.status === 'recording' && (

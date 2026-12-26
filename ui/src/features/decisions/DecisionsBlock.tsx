@@ -108,7 +108,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                     <li key={line.key} className={styles.card}>
                       <FoundLine
                         line={line}
-                        language={meeting.language}
+                        language={meeting.text_language ?? null}
                         decisions={decisions}
                         busy={busy}
                         onRecord={
@@ -166,7 +166,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                 <ul className={styles.cards}>
                   {leftOut.map((line) => (
                     <li key={line.key} className={cx(styles.card, styles.leftOut)}>
-                      <p lang={meeting.language ?? undefined} className={styles.text}>{line.text}</p>
+                      <p lang={meeting.text_language ?? undefined} className={styles.text}>{line.text}</p>
                       <div className={styles.actions}>
                         <span className={styles.pill} data-kind="dropped">
                           {OUTCOME_WORDS[line.outcome]}

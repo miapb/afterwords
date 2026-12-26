@@ -156,6 +156,30 @@ def test_summarize_stores_summary_with_template_and_notes(conn, tmp_path):
     assert "remember the budget" in engine.users[0]
 
 
+@pytest.mark.parametrize(
+    ("prompt", "other"), [("Write everything in English.", 1), ("Skriv på norsk.", 0), ("Notes, please.", 0)]
+)
+def test_a_summary_asked_for_in_another_language_is_not_in_the_meetings(conn, tmp_path, prompt, other):
+    meeting = make_meeting(conn, tmp_path / "a")
+    store.enqueue_job(conn, meeting.id)
+    ctx = make_ctx(conn)
+    run_until_summary(conn, meeting.id, ctx)
+    store.update_meeting(conn, meeting.id, language="no")
+    store.seed_templates(conn)
+    conn.execute("UPDATE templates SET prompt = ? WHERE kind = 'summary'", (prompt,))
+    pipeline.summarize(ctx, meeting.id, lambda p: None)
+    after = store.get_meeting(conn, meeting.id)
+    assert (after.language, after.other_language) == ("no", other)
+    assert after.text_language == (None if other else "no")
+
+    # As after the update that added it: worked out from the summary's type, once.
+    conn.execute("UPDATE meetings SET other_language = NULL")
+    assert store.get_meeting(conn, meeting.id).text_language == "no"
+    assert store.backfill_other_language(conn) == 1
+    assert store.get_meeting(conn, meeting.id) == after
+    assert store.backfill_other_language(conn) == 0
+
+
 def test_summarize_without_speech_stores_nothing(conn, tmp_path):
     engine = FakeEngine()
     meeting = make_meeting(conn, tmp_path / "a")
