@@ -11,7 +11,6 @@ import sqlite3
 import struct
 import threading
 import time
-from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -516,13 +515,13 @@ def test_a_stop_on_a_full_disk_says_so_and_ends_by_itself_when_there_is_space(
         assert status["active"] is True and status["state"] == "stopped"
         assert status["save_problem"] == "disk_full"
 
-        time.sleep(0.2)
-        freed = datetime.now(UTC)
+        # From here on, so that a time taken at the retry shows.
+        monkeypatch.setattr(store, "now_iso", lambda: "2099-01-01T00:00:00+00:00")
         full_disk.full = False
         assert wait_until_idle(client)
         meeting = client.get(f"/meetings/{meeting_id}").json()["meeting"]
         assert meeting["status"] == "queued"
-        assert datetime.fromisoformat(meeting["ended_at"]) < freed - timedelta(seconds=0.1)
+        assert not meeting["ended_at"].startswith("2099")
         silence = client.get("/events/state").json()["silence_stop"]
         assert silence == (None if by == "hand" else {"meeting_id": meeting_id, "minutes": 5})
 
