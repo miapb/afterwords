@@ -678,6 +678,22 @@ def test_a_name_given_to_the_users_voice_becomes_theirs(conn, tmp_path):
     assert mic_speakers(conn, meeting) == ["Speaker 2", "Nora", "Speaker 2"]
 
 
+def test_the_name_in_a_summary_goes_with_the_lines_when_another_voice_is_the_user(conn, tmp_path):
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS))
+    store.remember_own_name(conn, meeting.id, "Ola")
+    assert store.speaker_names(conn, meeting.id).person("Ola") == "me"
+    store.set_own_speaker(conn, meeting.id, "Speaker 1")
+    assert store.own_names(conn, meeting.id) == set()
+    assert store.speaker_names(conn, meeting.id).person("Ola") == "Ola"
+
+
+def test_someone_added_by_hand_who_is_the_user_leaves_no_name_behind(conn, tmp_path):
+    meeting = room_meeting(conn, tmp_path, TrackDiarizer(mic=ROOM_TURNS))
+    store.add_speaker(conn, meeting.id, "Kari")
+    store.rename_speaker(conn, meeting.id, "me", "Kari")
+    assert store.own_names(conn, meeting.id) == set()
+
+
 def test_the_number_of_people_in_the_room_counts_the_user_in(conn, tmp_path):
     diarizer = TrackDiarizer(mic=ROOM_TURNS)
     room_meeting(conn, tmp_path, diarizer, room_voices=1)

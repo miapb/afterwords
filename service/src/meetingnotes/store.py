@@ -667,6 +667,10 @@ def own_name(conn: sqlite3.Connection) -> str | None:
     return row["display_name"] if row else None
 
 
+# What the app itself calls someone, beside the names that people type.
+_VOICE_LABEL = re.compile(r"(?:Speaker|Added) \d+")
+
+
 def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[Segment], str | None]:
     """The segments with the user's own name on their lines, also in a meeting where they have none yet, and
     that name. They stay "me", without a name, when someone else in the meeting has it."""
@@ -696,7 +700,7 @@ def own_names(conn: sqlite3.Connection, meeting_id: int | None = None) -> set[st
         " WHERE p.is_me = 1 AND (:id IS NULL OR a.meeting_id = :id)",
         {"id": meeting_id},
     )
-    return {r["label"] for r in rows if not labels_in(r["label"])}
+    return {r["label"] for r in rows if not _VOICE_LABEL.fullmatch(r["label"])}
 
 
 def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
@@ -879,6 +883,9 @@ def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> No
             "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, 0)", (meeting_id, fresh)
         ).lastrowid
         conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (other, me))
+        # The name a summary has on those lines is not the user's any more.
+        for name in own_names(conn, meeting_id):
+            _set_alias(conn, meeting_id, name, other)
         conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (me, voice))
         conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (me, voice))
         _set_alias(conn, meeting_id, label, me)

@@ -1,6 +1,7 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
 import json
 import logging
+import re
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -614,10 +615,15 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
 ASK_SEARCH_HITS = 200
 
 
-def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames) -> str:
-    """The transcript may say "me" where the summary has the name."""
-    known = (name for name in store.own_names(conn, meeting_id) if name.casefold() in names.earlier)
-    called = " or ".join(f'"{name}"' for name in sorted(known))
+def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
+    """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
+    one may be one that the person has taken away."""
+    called = " or ".join(
+        f'"{name}"'
+        for name in sorted(store.own_names(conn, meeting_id))
+        if name.casefold() in names.earlier
+        and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
+    )
     return f"In this summary, {called} is the person who asks.\n\n" if called else ""
 
 
@@ -642,14 +648,13 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
     ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
     engine = engine_for_job(ctx, job, meeting, "ask")
+    written = summary.body_markdown if summary else ""
     request = ask_notes.build_request(
         template,
         question.question,
         store.get_segments(ctx.conn, meeting_id),
         notes=store.get_note(ctx.conn, meeting_id),
-        summary=_who_asks(ctx.conn, meeting_id, names) + names.in_text(summary.body_markdown)
-        if summary
-        else "",
+        summary=_who_asks(ctx.conn, meeting_id, names, written) + names.in_text(written),
         history=earlier,
         max_input_chars=engine.input_limit(ask_notes.ANSWER_ROOM),
         ranked=ranked,
