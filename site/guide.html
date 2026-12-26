@@ -146,7 +146,9 @@ on Windows too.</li>
 <p><strong>The model</strong> is chosen from a list of what the service offers: click the field, or type to search.
 <strong>Test</strong> asks the model for one word, to check the key, the model and your credit.</p>
 <p>The first screen can also download the speech model (about 830 MB), so your first meeting does not have
-to wait for it.</p>
+to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
+<strong>Label speakers</strong>. On a slow connection the summary comes without the names, and you can choose
+<strong>Add speaker labels</strong> on the meeting later.</p>
 <h2 id="record-a-meeting">Record a meeting</h2>
 <ol>
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
@@ -191,7 +193,11 @@ you record, and folded when you open a meeting that has a summary. Nothing is se
 <p><strong>Participants</strong> under the title shows who took part. Open it to give each speaker a name; a speaker
 still called &quot;Speaker 1&quot; shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
-summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was.</p>
+summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was.
+Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
+gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
+one from your latest meeting that has it. Without a name the summaries say &quot;I&quot;. To go back to that, clear
+your name in every meeting that has it.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/meeting-dark.webp"/><img src="images/guide/meeting-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting with its summary and the transcript beside it"/></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/notes-pictures-dark.webp"/><img src="images/guide/notes-pictures-light.webp" width="2560" height="1600" loading="lazy" alt="Your notes beside the summary, with two pasted pictures"/></picture>
 <h2 id="meeting-types">Meeting types</h2>
@@ -311,8 +317,9 @@ when there is no copy at all. The damaged file is kept for 30 days either way.</
 <h2 id="good-to-know">Good to know</h2>
 <ul>
 <li>A transcript has mistakes. Read a summary before you send it to others.</li>
-<li><strong>Label speakers</strong> tells the other participants apart, on the call and in the room with you. It is
-optional, takes extra time and can mix people up. It finds out how many people there were, up to
+<li><strong>Label speakers</strong> tells the other participants apart, on the call and in the room with you. It is on
+from the start, takes a little extra time and can mix people up. To turn it off for new meetings, use
+Settings &gt; <strong>Speaker labels</strong>. It finds out how many people there were, up to
 eight. If someone was missed, or there were more, fill in <strong>People in the room besides you</strong> or the
 number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
 wrong, open <strong>Participants</strong> and choose <strong>This is me</strong> beside your own.</li>

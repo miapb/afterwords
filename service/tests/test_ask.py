@@ -403,6 +403,35 @@ def test_a_waiting_question_says_whether_its_job_is_queued_or_running(adeps):
     assert answered["job_state"] is None and answered["job_progress"] is None
 
 
+def test_a_question_says_which_name_in_the_summary_is_the_person_who_asks(adeps, engine):
+    meeting_id = add_meeting(adeps)
+    conn = adeps.connect()
+
+    def sent() -> str:
+        jobqueue.ask_question(conn, meeting_id, QUESTION, settings=adeps.settings)
+        adeps.job_runner(conn).run_next()
+        return engine.calls[-1][1]
+
+    line = 'In this summary, "Kari" is the person who asks.'
+    def write(body: str) -> None:
+        store.add_summary(
+            conn, meeting_id, engine="ollama", model="m", template_id=None, body_markdown=body
+        )
+
+    write("## Summary\nKari offered to call.\n")
+    assert line not in sent()
+    store.remember_own_name(conn, meeting_id, "Kari")
+    assert line in sent()
+    # Taken away, and the summary written again: the name is not sent any more.
+    write("## Summary\nI offered to call Karianne.\n")
+    assert '"Kari"' not in sent()
+    write("## Summary\nKari offered to call.\n")
+    # Not when someone else there has the name now.
+    store.add_speaker(conn, meeting_id, "Kari")
+    assert line not in sent()
+    conn.close()
+
+
 def test_a_job_whose_engine_moved_fails_without_sending(adeps, engine):
     meeting_id = add_meeting(adeps)
     conn = adeps.connect()

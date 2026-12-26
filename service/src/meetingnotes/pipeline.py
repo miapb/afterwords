@@ -1,6 +1,7 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
 import json
 import logging
+import re
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -18,6 +19,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
     cut_at_voices,
@@ -43,6 +45,7 @@ from meetingnotes.models import (
 )
 from meetingnotes.ports import (
     Diarizer,
+    FetchedDiarizer,
     LiveTranscriber,
     Progress,
     SummaryEngine,
@@ -153,6 +156,14 @@ class LabelsSkipped(PipelineError):
     """Labelling was not run for a reason that is not a fault, such as a very long meeting."""
 
 
+# How long a meeting's first summary waits for the speaker model's one-time download.
+MODEL_WAIT_S = 180
+MODEL_ON_THE_WAY = (
+    "The speaker model was still being downloaded, so the summary did not wait for it. The download goes on "
+    "while AfterWords is open. You can add the labels here as long as the audio is kept."
+)
+
+
 def track_paths(audio_dir: str | None) -> dict[Track, Path]:
     if not audio_dir:
         return {}
@@ -171,6 +182,10 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     if not language:
         language = normalize_language(ctx.transcriber.detect_meeting_language(list(existing.values())))
         store.update_meeting(ctx.conn, meeting_id, language=language)
+
+    if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
+        # Now, so that the label step need not wait for it. By now the speech model is mostly here.
+        ctx.diarizer.fetch_ahead()
 
     hotwords = store.get_words(ctx.conn)
     # Only a transcriber that can follow a recording can also start inside a track.
@@ -219,7 +234,7 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
         on_progress(1.0)
         return
     try:
-        count = label_speakers(ctx, meeting, on_progress)
+        count = label_speakers(ctx, meeting, on_progress, None if asked else MODEL_WAIT_S)
     except Exception as exc:
         if asked:
             raise
@@ -238,9 +253,12 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     on_progress(1.0)
 
 
-def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress) -> int:
+def label_speakers(
+    ctx: PipelineContext, meeting: Meeting, on_progress: Progress, model_wait_s: float | None = None
+) -> int:
     """Label the voices of the call, and those sharing the person's microphone, in place. Returns the
-    number of speakers found besides the person."""
+    number of speakers found besides the person. With model_wait_s, a download of the model that takes
+    longer goes on without this meeting."""
     if meeting.audio_deleted_at:
         raise NoAudioError("the audio was deleted, so speaker labels can no longer be added")
     paths = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
@@ -266,6 +284,9 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
         return 0
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
+    if model_wait_s is not None and isinstance(ctx.diarizer, FetchedDiarizer):
+        if not ctx.diarizer.wait_for_model(on_progress, model_wait_s):
+            raise LabelsSkipped(MODEL_ON_THE_WAY)
     parts = int(bool(call)) + int(room)
 
     def part(i: int) -> Progress:
@@ -415,8 +436,10 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting_date(meeting.started_at),
         meeting.duration_ms,
     )
-    segments = store.get_segments(ctx.conn, meeting_id)
+    segments, own_name = store.segments_by_name(ctx.conn, meeting_id)
     body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
+    if own_name is not None:
+        store.remember_own_name(ctx.conn, meeting_id, own_name)
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -592,6 +615,18 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
 ASK_SEARCH_HITS = 200
 
 
+def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
+    """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
+    one may be one that the person has taken away."""
+    called = " or ".join(
+        f'"{name}"'
+        for name in sorted(store.own_names(conn, meeting_id))
+        if name.casefold() in names.earlier
+        and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
+    )
+    return f"In this summary, {called} is the person who asks.\n\n" if called else ""
+
+
 def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     """Answer the question the running job was queued for, from this meeting only."""
     job = store.latest_job(ctx.conn, meeting_id)
@@ -613,12 +648,13 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
     ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
     engine = engine_for_job(ctx, job, meeting, "ask")
+    written = summary.body_markdown if summary else ""
     request = ask_notes.build_request(
         template,
         question.question,
         store.get_segments(ctx.conn, meeting_id),
         notes=store.get_note(ctx.conn, meeting_id),
-        summary=names.in_text(summary.body_markdown) if summary else "",
+        summary=_who_asks(ctx.conn, meeting_id, names, written) + names.in_text(written),
         history=earlier,
         max_input_chars=engine.input_limit(ask_notes.ANSWER_ROOM),
         ranked=ranked,

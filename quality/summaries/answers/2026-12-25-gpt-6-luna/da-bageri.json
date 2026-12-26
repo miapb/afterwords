@@ -1,0 +1,11 @@
+{
+ "model": "gpt-6-luna",
+ "longest_answer": 64000,
+ "spent": {
+  "seconds": 8,
+  "answers": 1,
+  "tokens_in": 1199,
+  "tokens_out": 996,
+  "dollars": 0.0006477999999999999
+ }
+}

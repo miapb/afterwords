@@ -44,8 +44,9 @@ so silent stretches give no invented text. The first load compiles the model for
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
-which speaker labels use; a model or device that cannot goes on without, and the log says so. For the last
-moment of such a talk the model can make up a line; one that begins after the last word is left out.
+which speaker labels use, and the start of a line that the model puts too long before its first word; a model
+or device that cannot goes on without, and the log says so. For the last moment of such a talk the model can
+make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -157,7 +158,7 @@ before the app kept the time of each word are not cut: they go to the one who sa
 Labelling needs no account. It runs
 [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) with OpenVINO on
 the processor (`diarize_nemotron.py`, `core/voices.py`). The model finds out how many people there are, up
-to eight. Its weights (one file, 120 MB) are downloaded at the first labelling from
+to eight. Its weights (one file, 120 MB) are downloaded once, while the first meeting with labels is transcribed, from
 [onnx-community](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX) on Hugging Face, into
 `models/speakers` in the data folder; after that labelling runs without the internet. The graph file
 ships with the app, as OpenVINO reads the published one without an error and then finds the wrong voices:
@@ -216,6 +217,10 @@ When it runs:
   a model error) or is skipped (no computer audio, longer than
   `speaker_labels_max_minutes`), the meeting is still transcribed and summarized and the reason is
   shown on it (`labels_state`, `labels_reason`).
+- The model's one-time download starts in the background with the transcription. The label step of a first
+  processing waits for it for at most 3 minutes, then skips the labels; the download goes on while the
+  worker runs, and the next meeting uses it. A label job waits for as long as it takes. A download that was
+  cut off by closing the app starts again from the beginning.
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
   `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
   own job (`kind: "label"`): it labels the lines in place (a line keeps its id, and one that is cut
@@ -993,7 +998,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | --- | --- | --- |
 | `default_space` | `personal` | `work` or `personal` for new meetings |
 | `default_engine` | `claude_api` | `claude_api`, `openai` or `ollama` |
-| `label_speakers_default` | `false` | Speaker labels for new meetings (see Speaker labels) |
+| `label_speakers_default` | `true` | Speaker labels for new meetings (see Speaker labels). Off until 0.4.0: `false` in a file without `labels_from_start` is from then and counts as not chosen |
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |

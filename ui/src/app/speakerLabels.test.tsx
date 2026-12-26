@@ -169,6 +169,6 @@ describe('speaker labels', () => {
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await user.click(within(section).getByRole('checkbox', { name: 'Label speakers in new meetings' }))
     await within(section).findByText('Saved')
-    expect(db.settings.label_speakers_default).toBe(true)
+    expect(db.settings.label_speakers_default).toBe(false)
   })
 })

@@ -18,6 +18,8 @@ interface Props {
   /** In the side menu, or at the top right of the page: above the transcript when that is beside it. */
   place: 'side' | 'top'
   aboveDrawer?: boolean
+  /** Brings the box into view, which also puts the keyboard in it. Null while it is in view. */
+  onShow?: (() => void) | null
 }
 
 function typingIn(target: EventTarget | null): boolean {
@@ -30,7 +32,7 @@ function cancel(timer: RefObject<number | undefined>) {
 }
 
 /** Sends the query a moment after typing stops; Enter sends it at once. Tags that match are offered as a filter. */
-export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag, place, aboveDrawer }: Props) {
+export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag, place, aboveDrawer, onShow = null }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const suggestionsRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -70,6 +72,14 @@ export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag, place
     return () => window.removeEventListener('hashchange', onRoute)
   }, [])
 
+  const showRef = useRef(onShow)
+  const selectWhenShown = useRef(false)
+  useEffect(() => {
+    showRef.current = onShow
+    if (onShow || !selectWhenShown.current) return
+    selectWhenShown.current = false
+    inputRef.current?.select()
+  })
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       const own = event.target === inputRef.current
@@ -78,6 +88,13 @@ export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag, place
       // Neither shortcut takes focus from another field, such as the notes editor.
       if (!(ctrlK || slash) || (typingIn(event.target) && !(ctrlK && own))) return
       event.preventDefault()
+      if (showRef.current) {
+        // Not behind a dialog, which keeps the keyboard.
+        if (document.querySelector('dialog[open]')) return
+        selectWhenShown.current = true
+        showRef.current()
+        return
+      }
       inputRef.current?.focus()
       inputRef.current?.select()
     }

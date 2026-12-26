@@ -29,14 +29,14 @@ installed.
 
 | What | Goes to | When |
 | --- | --- | --- |
-| The transcript, the meeting's title, date, length and language, your notes and notes you added from others, as text | The summary engine you chose | When a summary or a comparison is written |
+| The transcript with the names you gave the speakers, the meeting's title, date, length and language, your notes and notes you added from others, as text. Once you have typed your own name in a meeting, new summaries of all your meetings are written from a transcript with your name in it, until you clear it in every meeting that has it | The summary engine you chose | When a summary or a comparison is written |
 | The new summary, as text, and the meeting's language | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
 | Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
 | A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
-| A request for the speaker model file | Hugging Face | Once, the first time you use "Label speakers" |
+| A request for the speaker model file | Hugging Face | Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off |
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
