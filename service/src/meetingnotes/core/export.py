@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Literal
 
+from meetingnotes.core.action_items import is_action_heading
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 
@@ -72,6 +73,8 @@ class MeetingExport:
 
 # Over the list when it cannot take the place of the summary's own section.
 ITEMS_NOW_TITLE = "Action items now"
+# Under it when every item was deleted, so the summary's own lines are not taken for the list.
+NO_ITEMS_NOW = "None."
 _LINE_BREAK = re.compile(r"\r?\n")
 
 
@@ -97,25 +100,37 @@ def with_action_items(
     """The summary with the meeting's list of action items in place of the sections the list stands in for
     (line ranges, end exclusive, lines counted at LF and CRLF, each starting at its heading). The first of
     them keeps its heading; with no items they are all left out. Where the list stands in for none, the
-    summary keeps its own lines and the list follows it under a heading of its own."""
+    summary keeps its own lines and the list follows it under a heading of its own, which says so when
+    the list is empty."""
     listed = [action_item_line(item) for item in items]
     lines = _LINE_BREAK.split(summary)
     if not ranges:
-        if not listed:
-            return summary
-        levels = [len(m.group(1)) for m in _headings(lines)]
-        heading = f"{'#' * (min(levels) if levels else 2)} {ITEMS_NOW_TITLE}"
-        return "\n".join([summary.rstrip(), "", heading, "", *listed])
+        heading = f"{'#' * _items_level(lines)} {ITEMS_NOW_TITLE}"
+        return "\n".join([summary.rstrip(), "", heading, "", *(listed or [NO_ITEMS_NOW])])
     first = min(start for start, _ in ranges)
     out: list[str] = []
+    cut = False
     for i, line in enumerate(lines):
-        if not any(start <= i < end for start, end in ranges):
-            out.append(line)
-        elif i == first and listed:
-            out.extend([line, "", *listed, ""])
-    # A left-out section leaves the empty line before it and the one after it.
-    text = re.sub(r"\n{3,}", "\n\n", "\n".join(out))
-    return text.strip("\n") + ("\n" if summary.endswith("\n") else "")
+        if any(start <= i < end for start, end in ranges):
+            if i == first and listed:
+                out.extend([line, "", *listed, ""])
+            cut = True
+            continue
+        # A section that is left out leaves one empty line, not the one before it and the one after it.
+        if cut and not line.strip() and out and not out[-1].strip():
+            continue
+        cut = cut and not line.strip()
+        out.append(line)
+    return "\n".join(out).strip("\n") + ("\n" if summary.endswith("\n") else "")
+
+
+def _items_level(lines: list[str]) -> int:
+    """The level for the list's own heading: that of the summary's action items heading, else the level
+    most of its headings have."""
+    found = [(len(m.group(1)), m.group(2)) for m in _headings(lines)]
+    own = [level for level, name in found if is_action_heading(name.casefold())]
+    levels = own or [level for level, _ in found]
+    return max(set(levels), key=lambda level: (levels.count(level), -level)) if levels else 2
 
 
 def first_section(markdown: str) -> str:

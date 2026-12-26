@@ -1,6 +1,7 @@
 import logging
 import os
 import stat
+import zipfile
 
 import pytest
 
@@ -507,6 +508,8 @@ def test_a_section_that_says_more_than_its_items_stays_with_the_list_after_it(co
     assert exporter.load(conn, meeting_id).summary == (
         body + "\n\n## Action items now\n\n- [x] Send the price list - Nora Lind"
     )
+    store.delete_action_item(conn, meeting_id, items["Send the price list"].id)
+    assert exporter.load(conn, meeting_id).summary == body + "\n\n## Action items now\n\nNone."
 
 
 def test_the_files_the_print_and_the_copy_all_have_the_list(conn, tmp_path):
@@ -514,6 +517,9 @@ def test_the_files_the_print_and_the_copy_all_have_the_list(conn, tmp_path):
     store.update_action_item(conn, meeting_id, items["Send the price list"].id, owner="Priya Shah")
     line = "- [ ] Send the price list - Priya Shah - 2026-03-06"
     assert line in exporter.export_file(conn, meeting_id, tmp_path / "out").path.read_text("utf-8")
+    word = exporter.export_word(conn, meeting_id, tmp_path / "out").path
+    with zipfile.ZipFile(word) as file:
+        assert "☐ Send the price list - Priya Shah - 2026-03-06" in file.read("word/document.xml").decode()
     loaded = exporter.load(conn, meeting_id)
     for render in (export.render_markdown, export.render_llm):
         assert line in render(loaded, ("summary",)) and "Nora Lind - 2026" not in render(loaded, ("summary",))

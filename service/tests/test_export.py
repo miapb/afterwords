@@ -407,4 +407,15 @@ def test_a_list_that_stands_in_for_no_section_follows_the_summary():
     assert export.with_action_items("Text", [], items) == (
         "Text\n\n## Action items now\n\n- [ ] Call the printer"
     )
-    assert export.with_action_items("Text\n", [], []) == "Text\n"
+    assert export.with_action_items("Text\n", [], []) == "Text\n\n## Action items now\n\nNone."
+    titled = "# Møte\n\n## Sammendrag\nTekst\n\n### Handlingspunkter\n- a\nMer.\n\n## Annet\n- b"
+    assert export.with_action_items(titled, [], items).endswith(
+        "- b\n\n### Action items now\n\n- [ ] Call the printer"
+    )
+    plain = "# Møte\n\n## Sammendrag\nTekst\n\n## Annet\n- b"
+    assert "\n\n## Action items now\n\n" in export.with_action_items(plain, [], items)
+
+
+def test_only_the_lines_around_a_section_left_out_are_joined():
+    summary = "## A\n```\na\n\n\n\nb\n```\n\n\n## Action items\n- a\n\n\n## B\ntext"
+    assert export.with_action_items(summary, [(10, 12)], []) == "## A\n```\na\n\n\n\nb\n```\n\n\n## B\ntext"
