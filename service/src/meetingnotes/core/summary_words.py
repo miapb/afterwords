@@ -39,6 +39,11 @@ class Words:
     # "No action items were agreed": the first word, and those that may follow it.
     none: str = ""
     none_rest: str = ""
+    # What a task can have or not and still be the same: "the" and "a". Not what can be more than that, such
+    # as German "des" and "dem", which also say whose it is or who gets it.
+    articles: str = ""
+    # Those of them that can also be "it" or "them".
+    it: str = ""
     # Words that make an owner unsure.
     unsure_pattern: str = ""
     # Between two owners, and a group of people as the owner.
@@ -108,6 +113,7 @@ ENGLISH = Words(
     none="none | no | nothing | not stated",
     none_rest="""action items | action item | actions | tasks | follow-ups | follow-up | next steps |
         were agreed | agreed | stated | mentioned | identified | was | were""",
+    articles="the | a | an",
     unsure_pattern="probably|maybe|possibly|likely|unclear|unsure|suggested|tbd|not|or",
     and_pattern="and",
     team_pattern=r"every(?:one|body)|all(?: of us)?|(?:the )?(?:\w+ )?(?:team|group|department)",
@@ -171,6 +177,8 @@ NORWEGIAN = Words(
     none="ingen | ikke oppgitt",
     none_rest="""tiltak | aksjonspunkter | oppgaver | handlingspunkter | oppfølgingspunkter | gjøremål |
         ble avtalt | avtalt | nevnt | oppgitt | identifisert | ble""",
+    articles="en | ei | ein | et | eit | den | det | de",
+    it="den | det | de",
     unsure_pattern=r"trolig|kanskje|muligens|antagelig|usikker|uklart|foresl\S*|ikke|eller",
     and_pattern="og",
     team_pattern=(
@@ -289,6 +297,8 @@ SWEDISH = Words(
     none_rest="""åtgärder | åtgärdspunkter | uppgifter | handlingspunkter | aktionspunkter | nästa steg |
         beslut | överenskomna | bestämdes | beslutades | fattades | fattade | togs | avtalades | nämndes |
         nämnda | identifierades | identifierade | angavs | angivna | att göra""",
+    articles="en | ett | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"kanske|möjligen|möjligtvis|troligen|troligtvis|förmodligen|antagligen|oklart|oklar|osäkert|osäker|"
         r"föresl\S*|inte|eller"
@@ -362,6 +372,8 @@ DANISH = Words(
     none_rest="""handlingspunkter | handlinger | opgaver | aktionspunkter | tiltag | næste skridt |
         beslutninger | aftalt | blev aftalt | blev truffet | truffet | nævnt | angivet | identificeret |
         blev | at gøre""",
+    articles="en | et | den | det | de",
+    it="den | det | de",
     unsure_pattern=(
         r"måske|muligvis|formentlig|formodentlig|sandsynligvis|antageligt|uklart|usikkert|usikker|foresl\S*|"
         r"ikke|eller"
@@ -439,6 +451,8 @@ GERMAN = Words(
         nächsten schritte | nächste schritte | weiteren schritte | zu tun | entscheidungen | beschlüsse |
         konkreten | offenen | vereinbart | beschlossen | festgelegt | getroffen | gefasst | genannt |
         erwähnt | besprochen | wurden | wurde""",
+    articles="die | das | den | ein | eine | einen",
+    it="die | das | den",
     unsure_pattern=(
         "vermutlich|vielleicht|möglicherweise|wahrscheinlich|eventuell|evtl|unklar|unsicher|vorgeschlagen|"
         "nicht|oder"
