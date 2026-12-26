@@ -931,7 +931,8 @@ class RecordingStatus(BaseModel):
     mic_active: bool
     system_active: bool
     save_problem: Literal["disk_full", "other"] | None = Field(
-        description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+        description="Why the recording is not being saved right now; null when it is. The service keeps"
+        " trying, also after a stop: the state is then stopped and the recording still active"
     )
     low_space_min: int | None = Field(
         default=None,

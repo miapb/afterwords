@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useActionItemActions, useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
-import type { Meeting, MeetingsQuery } from '../../api/types'
+import type { Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
 import button from '../../components/Button.module.css'
 import { Icon } from '../../components/Icon'
 import { formatDay, groupItems, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
@@ -35,10 +35,13 @@ function heroText(m: Meeting, open: number, overdue: number, found: number): str
 interface Props {
   /** The meeting list's own query, so the page follows its filters. */
   query: MeetingsQuery
+  recording: RecordingStatus | undefined
 }
 
 /** What shows before a meeting is picked: the latest meetings and the action items that wait. */
-export function HomePage({ query }: Props) {
+export function HomePage({ query, recording }: Props) {
+  // Stop was pressed, but a full disk holds it up.
+  const stopped = (meetingId: number) => recording?.meeting_id === meetingId && recording.state === 'stopped'
   const today = useToday()
   const { tick } = useActionItemActions()
   const { pending } = usePendingDeletesState()
@@ -82,7 +85,7 @@ export function HomePage({ query }: Props) {
                   <span key={i} style={{ height: `${String(h)}%` }} />
                 ))}
               </span>
-              <span className={styles.heroLabel}>{latest.status === 'recording' ? 'Recording now' : 'Latest meeting'}</span>
+              <span className={styles.heroLabel}>{latest.status !== 'recording' ? 'Latest meeting' : stopped(latest.id) ? 'Recording stopped' : 'Recording now'}</span>
               <span className={styles.heroTitle}>{latest.title}</span>
               <span className={cx(styles.heroText, 'num')}>{heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id))}</span>
               <span className={styles.heroButton}>Open meeting</span>
@@ -110,8 +113,8 @@ export function HomePage({ query }: Props) {
                         </span>
                         {m.status === 'recording' && (
                           <span className={styles.recording}>
-                            <span className={styles.liveDot} aria-hidden="true" />
-                            Recording
+                            {!stopped(m.id) && <span className={styles.liveDot} aria-hidden="true" />}
+                            {stopped(m.id) ? 'Stopped' : 'Recording'}
                           </span>
                         )}
                         {waiting > 0 && <span className={styles.pill}>{waiting} open {waiting === 1 ? 'item' : 'items'}</span>}

@@ -4840,7 +4840,7 @@ export interface components {
             system_active: boolean;
             /**
              * Save Problem
-             * @description Why the audio is not being saved right now; null when it is. The recorder keeps trying
+             * @description Why the recording is not being saved right now; null when it is. The service keeps trying, also after a stop: the state is then stopped and the recording still active
              */
             save_problem: ("disk_full" | "other") | null;
             /**

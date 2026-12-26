@@ -23,6 +23,7 @@ from meetingnotes.core.prompts import (
 from meetingnotes.core.same_items import Said
 from meetingnotes.core.speaker_names import SpeakerNames, labels_in
 from meetingnotes.core.speakers import SPEAKER_PREFIX
+from meetingnotes.db.connection import rollback
 from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
@@ -433,7 +434,7 @@ def replace_segments(
             )
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -638,7 +639,7 @@ def rename_speaker(
             kept = row["id"]
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     kept_label = conn.execute("SELECT label FROM speakers WHERE id = ?", (kept,)).fetchone()[0]
     return next(s for s in list_speakers(conn, meeting_id) if s.label == kept_label)
@@ -852,7 +853,7 @@ def set_segment_speakers(
         _delete_unused_speakers(conn, meeting_id)
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -906,7 +907,7 @@ def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> No
         _delete_unused_speakers(conn, meeting_id)
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -935,7 +936,7 @@ def clear_own_speaker(conn: sqlite3.Connection, meeting_id: int) -> None:
         conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (other, row["id"]))
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -1003,7 +1004,7 @@ def create_space(conn: sqlite3.Connection, name: str) -> Space:
         key = next(k for k in (base, *(f"{base}-{n}" for n in range(2, 1000))) if k not in taken)
         conn.execute("INSERT INTO spaces (key, name, created_at) VALUES (?, ?, ?)", (key, name, now_iso()))
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     conn.execute("COMMIT")
     return get_space(conn, key)
@@ -1039,7 +1040,7 @@ def delete_space(conn: sqlite3.Connection, key: str, move_to: str) -> int:
         )
         conn.execute("DELETE FROM spaces WHERE key = ?", (key,))
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     conn.execute("COMMIT")
     return moved
@@ -2039,7 +2040,7 @@ def rebuild_search_index(conn: sqlite3.Connection) -> dict[str, int]:
             conn.execute(f"INSERT INTO {name} ({name}) VALUES ('rebuild')")
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     count = "SELECT COUNT(*) FROM {}"
     return {table: conn.execute(count.format(table)).fetchone()[0] for table in SEARCH_INDEXES.values()}
@@ -2123,7 +2124,7 @@ def delete_repo_files(conn: sqlite3.Connection, repo_id: int, limit: int) -> int
         )
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return cur.rowcount
 
@@ -2335,7 +2336,7 @@ def save_code_matches(
         )
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -2381,8 +2382,10 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
     try:
         yield
     except BaseException:
-        conn.execute("ROLLBACK TO nested" if nested else "ROLLBACK")
-        if nested:
+        if not nested:
+            rollback(conn)
+        elif conn.in_transaction:  # as in rollback()
+            conn.execute("ROLLBACK TO nested")
             conn.execute("RELEASE nested")
         raise
     conn.execute("RELEASE nested" if nested else "COMMIT")
@@ -2569,6 +2572,24 @@ def listed_lines(conn: sqlite3.Connection, summary: Summary) -> list[tuple[int, 
         (summary.meeting_id, summary.id, summary_words.VERSION),
     ).fetchone()
     return [(start, end) for start, end in json.loads(row["listed_lines"] or "[]")] if row else []
+
+
+def changed_action_items(conn: sqlite3.Connection, summary: Summary) -> list[ActionItem] | None:
+    """The meeting's action items in the order of its list, when they no longer are what this summary says:
+    one was ticked, changed, added by hand or deleted, or is kept from an earlier summary. None while the
+    summary's own lines still say it all. A delete alone is seen only when the items were read from this
+    summary with the words the app has now, and as long as the summary's lines are read as they were then."""
+    meeting_id = summary.meeting_id
+    items = sorted(list_action_items(conn, meeting_id=meeting_id), key=lambda i: (i.position, i.id))
+    if any(i.done or i.edited or i.source != "summary" or not i.in_summary for i in items):
+        return items
+    if action_items_taken_from(conn, meeting_id) != summary.id:
+        # Not read from this summary (yet), so its lines cannot be counted against the list.
+        return None
+    day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
+    read = action_items.extract(summary.body_markdown, day, _line_starts(conn))
+    # A deleted item leaves nothing behind, so it shows only in the count.
+    return items if len(read.items) != len(items) else None
 
 
 def _insert_found(

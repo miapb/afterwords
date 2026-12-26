@@ -3454,7 +3454,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   ]
 }
 
-/** As the service: two updates are about the same thing when they share at least half their words, and two or more. */
+/** Roughly as the service did before it left out small words: the sample data only needs some lines marked. */
 function related(a: string, b: string) {
   const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
   const x = words(a)

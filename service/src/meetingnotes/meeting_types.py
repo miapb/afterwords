@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from meetingnotes import store
 from meetingnotes.core.prompts import GENERAL_TYPE, MEETING_TYPES, STANDUP_TYPE
+from meetingnotes.db.connection import rollback
 from meetingnotes.models import Template
 
 # Built-in types by template name, which stays the same when a label changes.
@@ -104,7 +105,7 @@ def create(conn: sqlite3.Connection, name: str, prompt: str) -> Template:
         )
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return store.get_template_by_id(conn, cur.lastrowid)
 
@@ -118,7 +119,7 @@ def rename(conn: sqlite3.Connection, type_id: int, name: str) -> Template:
         conn.execute("UPDATE templates SET name = ? WHERE id = ?", (name, type_id))
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return store.get_template_by_id(conn, type_id)
 
