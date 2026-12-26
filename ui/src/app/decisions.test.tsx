@@ -156,6 +156,24 @@ describe('a found line with an answer', () => {
     if (meeting) meeting.series_id = 900
   }
 
+  it('goes on to the next line after an answer, and says what happened', async () => {
+    const { user } = renderApp('#/meetings/1?tab=decisions')
+    const first = await screen.findByRole('group', { name: EXPORT_LINE })
+    within(first).getByRole('button', { name: 'Not a decision' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByRole('group', { name: MIGRATION_LINE })).toHaveFocus())
+    expect(within(block()).getByRole('status')).toHaveTextContent(`Not a decision: ${EXPORT_LINE}`)
+
+    within(screen.getByRole('group', { name: MIGRATION_LINE })).getByRole('button', { name: 'Not a decision' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(within(block()).getByRole('heading', { name: 'Decisions' })).toHaveFocus())
+
+    within(block()).getByRole('button', { name: `Ask again about: ${EXPORT_LINE}` }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByRole('group', { name: EXPORT_LINE })).toHaveFocus())
+    expect(within(block()).getByRole('status')).toHaveTextContent(`To go through again: ${EXPORT_LINE}`)
+  })
+
   it('is shown once: in the log, or as not added to it', async () => {
     const { user } = renderApp('#/meetings/1', inSeries)
     await openTab(user, 'Decisions')
@@ -306,6 +324,38 @@ describe('the decision log page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(db.decisions.some((d) => d.id === 904)).toBe(false))
     expect(await screen.findByText('1 decision · 0 changed · 0 dropped · 1 meeting')).toBeInTheDocument()
+  })
+
+  it('keeps the place of the keyboard, and reads a decision before its buttons', async () => {
+    const { user } = renderApp('#/decisions/900', withLog)
+    const card = async (number: number) => screen.findByRole('button', { name: new RegExp(`^D-${String(number)}`) })
+    const edit = () => screen.getByRole('button', { name: 'Edit D-1' })
+    expect((await card(1)).compareDocumentPosition(edit())).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const said = () => screen.getAllByRole('status').map((s) => s.textContent).join('')
+
+    edit().focus()
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(edit()).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.type(screen.getByRole('textbox', { name: 'Decision' }), ' At noon.')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(edit()).toHaveFocus())
+    expect(said()).toContain('Saved: Delivery by 15 January. At noon.')
+
+    await user.click(screen.getByRole('button', { name: 'Add decision' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Add decision' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.keyboard('Reports are sent as PDF only.')
+    await user.click(screen.getByRole('button', { name: 'Add to the log' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add decision' })).toHaveFocus())
+    expect(said()).toContain('Added to the log: Reports are sent as PDF only.')
+
+    await user.click(screen.getByRole('button', { name: 'Delete D-2' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete D-2?' })).getByRole('button', { name: 'Delete' }))
+    await waitFor(async () => expect(await card(3)).toHaveFocus())
+    expect(said()).toContain('Deleted D-2')
   })
 
   it('shows the decisions as a timeline, newest meeting first', async () => {
