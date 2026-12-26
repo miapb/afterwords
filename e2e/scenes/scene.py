@@ -138,7 +138,7 @@ def one_room() -> Scene:
 
 def one_room_far() -> Scene:
     """Two people in one room and nobody on the call. Kari sits at the other end, much weaker than the person
-    at the microphone, and the ventilation is on."""
+    at the microphone, and the ventilation is on. After a change here, run make_cleaned.py."""
     scene = Scene([f"norsk-{n}" for n in (*range(1, 7), *range(9, 17), 7, 8)], mic=("me", "kari"))
     rng = np.random.default_rng(3)
     near, far = room(rng, 0.6, 3), room(rng, 2.5, 1)

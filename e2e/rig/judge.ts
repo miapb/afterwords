@@ -92,7 +92,7 @@ function find(track: Track, said: Said[], written: Written[]) {
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
 
 /** The share of the words of these lines that is missing. */
-export const lost = (lines: Heard[]) => share(sum(lines.map((line) => line.words - line.written)), sum(lines.map((line) => line.words)))
+export const lost = (lines: Heard[]) => 1 - share(sum(lines.map((line) => line.written)), sum(lines.map((line) => line.words)))
 
 export const hear = (said: Said[], written: Written[]) => (['mic', 'system'] as const).flatMap((track) => find(track, said, written).heard)
 
@@ -105,8 +105,8 @@ export function judgeTrack(track: Track, said: Said[], written: Written[]) {
   const words = sum(heard.map((line) => line.words))
   return {
     said: words,
-    lost: lost(heard),
-    // On a track where nobody speaks, every word is one too many.
+    // On a track where nobody speaks, nothing can be lost and every word is one too many.
+    lost: words === 0 ? 0 : lost(heard),
     added: share(over.length, words || over.length),
     missing: heard.filter((line) => line.written < line.words / 2).map((line) => line.text),
     twice: heard.filter((line) => matching(wordsOf(line.text), over).length > line.words / 2).map((line) => line.text),

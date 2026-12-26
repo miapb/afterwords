@@ -52,8 +52,9 @@ The tests in `tests/recordings/` record invented meetings with the real recorder
 was written with what was said. They take as long as the meetings do and need the processor for themselves, so they are
 not part of a pull request. GitHub runs them at night when dev has changed. For a change of the recorder, the
 transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
-recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, how
-many lines have the right name, how long the live text took and how long the rest took after Stop.
+recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, which
+person lost the most, how many lines have the right name, how long the live text took and how long the rest took after
+Stop.
 GitHub's computers are too slow to show the newest words with the app's own speech model, so one test checks that part
 with a small, quick and less exact model (`rig/small-model.ts`).
 
@@ -87,8 +88,8 @@ lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. Aft
 a real person.
 
 The app loses a lot of `one-room-far-cleaned`: about 40 % of the words, and 70 % of what the weak person says. Its limits
-only say that this must not get worse, and that the two people still have a name each. When the app gets better at it,
-make them stricter.
+only say that this must not get much worse, and that the two people still have a name each. When the app gets better at
+it, make them stricter.
 
 The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English one learned from
 [VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh) and before that from

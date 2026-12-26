@@ -1,9 +1,9 @@
 """Removes the noise from one-room-far, as a PC or a headset does, and writes cleaned/one-room-far.ogg.
 
 Only needed after a change of that meeting: its lines, its levels or its room. RNNoise does the work
-(https://github.com/xiph/rnnoise, BSD licence). It is not what Windows uses, but it does the same kind of harm:
-what is weak becomes silent, and words get holes. scene.py can't do it itself, because it also runs with the
-Python of the installed app, which has no RNNoise.
+(https://github.com/xiph/rnnoise, BSD licence). It is not what Windows uses, but it does the same kind of
+harm: what is weak becomes silent, and words get holes. scene.py can't do it itself, because it also runs with
+the Python of the installed app, which has no RNNoise.
   uv run --no-project --python 3.13 --with pyrnnoise==0.4.6 --with soundfile --with numpy make_cleaned.py
 """
 
