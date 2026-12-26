@@ -363,6 +363,22 @@ def test_batch_exports_finished_meetings_and_skips_busy_ones(conn, tmp_path):
     assert len(list(tmp_path.glob("*.md"))) == 3
 
 
+def test_batch_files_hold_the_summary_and_no_notes(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    store.add_other_note(conn, meeting_id, author="Kari", body_markdown="OTHER-NOTE tekst")
+    notes_only = store.create_notes_meeting(conn, title="Only notes", space="work", engine="ollama")
+    store.save_note(conn, notes_only.id, "My own words")
+    exporter.export_many(conn, store.list_meetings(conn), "file", tmp_path)
+    texts = {p.name.endswith("Only notes.md"): p.read_text(encoding="utf-8") for p in tmp_path.glob("*.md")}
+    assert SECRET_SUMMARY in texts[False]
+    for left_out in (SECRET_NOTE, "OTHER-NOTE", SECRET_LINE):
+        assert left_out not in texts[False]
+    # As for one meeting: without a summary, the notes are all there is.
+    assert "My own words" in texts[True]
+    exporter.export_many(conn, store.list_meetings(conn), "file", tmp_path, ["summary", "notes"])
+    assert any(SECRET_NOTE in p.read_text(encoding="utf-8") for p in tmp_path.glob("*.md"))
+
+
 def test_batch_counts_each_space_and_leaves_out_a_meeting_deleted_while_it_runs(conn, tmp_path):
     add_meeting(conn, title="Work one")
     personal = add_meeting(conn, title="Personal one")

@@ -49,6 +49,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - After you change to another summary service outside your PC, the new one no longer gets earlier decisions
   from meetings that only the old one read. A new decision that may be about one of those waits on the
   Decisions tab.
+- **Export several meetings** puts only the summary in each file, as when you export one meeting. Your notes
+  and notes from others are only used for a meeting that has no summary.
 - In meetings where you changed or deleted an action item before this update, the Summary tab can now also
   show the action items as the summary wrote them. Your changes to the list are kept.
 
@@ -102,6 +104,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   from going in by themselves.
 - When a recording is stopped while the disk is full, the app says so, and makes the transcript and the
   summary by itself once there is space. A note that can't be saved for the same reason says so too.
+- AfterWords no longer hangs when you have about a hundred meetings or more. Before, the front page could stay
+  half-empty for minutes, and again after each change.
 - The rest of the app no longer waits while a search runs.
 - **Test** for a summary service no longer says "Works" while a field shows a value that was not saved. A
   service you add yourself no longer gets the name of the one you clicked before it, and the model list
