@@ -438,6 +438,21 @@ describe('the app against the mock service', () => {
     expect(await screen.findByText('Copied')).toBeVisible()
   })
 
+  it('hides pending decisions while their meeting is waiting for deletion', async () => {
+    const { user } = renderApp()
+    const reviews = await screen.findByRole('region', { name: 'Decisions to go through' })
+    const href = '#/meetings/1?tab=decisions'
+    const link = within(reviews).getAllByRole('link').find((a) => a.getAttribute('href') === href)
+    if (!link) throw new Error('missing meeting review')
+    await user.click(link)
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
+    await screen.findByRole('link', { name: /^Latest meeting/ })
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(screen.queryAllByRole('link').some((a) => a.getAttribute('href') === href)).toBe(false)
+  })
+
   it('deletes a meeting after confirmation, with Undo before it is sent', async () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const more = await screen.findByRole('button', { name: 'More actions' })

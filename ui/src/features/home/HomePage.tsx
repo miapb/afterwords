@@ -42,13 +42,15 @@ export function HomePage({ query }: Props) {
   const today = useToday()
   const { tick } = useActionItemActions()
   const { pending } = usePendingDeletesState()
-  const meetings = (useMeetings(query).data ?? []).filter((m) => !pending.some((p) => p.id === m.id))
+  const pendingIds = new Set(pending.map((p) => p.id))
+  const meetings = (useMeetings(query).data ?? []).filter((m) => !pendingIds.has(m.id))
   const items = useActionItems({}).data ?? []
   const open = groupItems(items, today)
     .filter((g) => g.key !== 'done')
     .flatMap((g) => g.items)
   // Only for meetings in the list, so the section follows its filters.
-  const decisions = (usePendingDecisions().data ?? []).filter((d) => meetings.some((m) => m.id === d.meeting_id))
+  const meetingIds = new Set(meetings.map((m) => m.id))
+  const decisions = (usePendingDecisions().data ?? []).filter((d) => meetingIds.has(d.meeting_id))
 
   const list = useRef<HTMLUListElement>(null)
   const more = useRef<HTMLAnchorElement>(null)
