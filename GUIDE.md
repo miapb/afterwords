@@ -251,6 +251,9 @@ The meeting's ··· menu has:
   folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
   lists the steps. Exported files never hold the transcript.
 
+Once you have ticked, changed, added or deleted an action item, what you copy or export lists the
+action items as the meeting's **Action items** tab has them, with a box for each that says whether it is done.
+
 Settings > Export has the usual folder and can export many meetings at once.
 
 ![The ··· menu of a meeting, with Copy and Export](docs/images/share-menu.png)
