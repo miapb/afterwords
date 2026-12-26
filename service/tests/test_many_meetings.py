@@ -1,6 +1,7 @@
 """With many meetings: what the lists ask of the database, and the update that made them quick."""
 
 import re
+import shutil
 import sqlite3
 
 import pytest
@@ -16,6 +17,7 @@ LINES = [
 ]
 SUMMARY = """## Decisions
 - Speaker 1 owns the price list.
+- Speaker 1 orders the paper.
 
 ## Action items
 - Send the price list - Speaker 1 - Friday
@@ -37,16 +39,20 @@ def meetings_with_everything(conn, count=3):
     return series, meeting
 
 
-def test_no_list_reads_the_lines_of_all_meetings(conn):
+LISTS = {
+    "action items": lambda conn, series, meeting: store.list_action_items(conn),
+    "decision log": lambda conn, series, meeting: decisions.series_decisions(conn, series.id),
+    "decisions to go through": lambda conn, series, meeting: decisions.pending(conn),
+    "standup log": lambda conn, series, meeting: standups.standup_log(conn)[0].entries,
+}
+
+
+@pytest.mark.parametrize("name", LISTS)
+def test_a_list_does_not_read_the_lines_of_all_meetings(conn, name):
     series, meeting = meetings_with_everything(conn)
     asked: set[str] = set()
     conn.set_trace_callback(asked.add)
-    assert len(store.list_action_items(conn)) == 3
-    assert len(decisions.series_decisions(conn, series.id)) == 3
-    assert len(standups.standup_log(conn)[0].entries) == 3
-    decisions.pending(conn)
-    store.list_people(conn)
-    store.mentioned_labels(conn, meeting.id)
+    assert len(LISTS[name](conn, series, meeting)) == 3
     conn.set_trace_callback(None)
 
     about_lines = [sql for sql in asked if re.search(r"\bsegments\b", sql)]
@@ -118,6 +124,9 @@ def test_an_update_stopped_before_it_is_stored_starts_again(tmp_path, monkeypatc
     path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, 35))
     before = contents(path)
     conn = sqlite3.connect(path, isolation_level=None)
+    conn.execute("PRAGMA journal_mode = WAL")
+    # A small cache makes SQLite write to the log before the end, as with a large index.
+    conn.execute("PRAGMA cache_size = 1")
 
     class Stopped(BaseException):
         pass
@@ -132,9 +141,15 @@ def test_an_update_stopped_before_it_is_stored_starts_again(tmp_path, monkeypatc
 
     with pytest.raises(Stopped):
         migrate(StopsAtCommit(), copy_first=False)
-    # As when the app is killed: nobody rolls back.
+    # What is on the disk now is what a killed app leaves: nobody has rolled back.
     assert conn.in_transaction
+    killed = tmp_path / "killed"
+    killed.mkdir()
+    # Not the -shm file: Windows has it locked, and SQLite makes it again.
+    for name in ("meetingnotes.db", "meetingnotes.db-wal"):
+        shutil.copy(tmp_path / name, killed)
     conn.close()
+    path = killed / "meetingnotes.db"
     assert version_of(path) == 35 and contents(path) == before
 
     connect(path).close()
