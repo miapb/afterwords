@@ -45,8 +45,8 @@
   margin: 0;
 }
 
-/* In the lowest windows the title and the button are enough, so the meetings keep some room. */
-@media (max-height: 640px) {
+/* In a low window the title and the button are enough, so the meetings keep some room. */
+@media (max-height: 720px) {
   .text {
     display: none;
   }

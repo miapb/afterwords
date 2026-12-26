@@ -22,6 +22,10 @@ export function desktopShell() {
       listeners.get(String(event))?.delete(Number(eventId))
     },
     'plugin:window|is_maximized': () => false,
+    'plugin:window|inner_size': () => ({ width: window.innerWidth * devicePixelRatio, height: window.innerHeight * devicePixelRatio }),
+    'plugin:window|scale_factor': () => devicePixelRatio,
+    // The browser of the tests has no zoom that a page can set; tests/installed/zoom.spec.ts tries the real one.
+    'plugin:webview|set_webview_zoom': () => undefined,
   }
   page.isTauri = true
   page.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined }

@@ -124,7 +124,7 @@ export function SideTags({ tags, counts, activeId, onPick, searching }: Props) {
       </div>
       <section
         ref={section}
-        className={cx(styles.tags, sized && styles.tagsSized)}
+        className={cx(styles.tags, !closed && styles.tagsOpen, sized && styles.tagsSized)}
         style={sized ? { height } : undefined}
         aria-labelledby={headingId}
       >

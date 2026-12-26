@@ -414,6 +414,10 @@ Windows shows notifications as coming from PowerShell.
   cleanly (above); the window, or the tray tooltip, says "Closing" while that runs. A second start of
   the app shows and focuses the running one. On a Linux desktop without tray icons, such as GNOME
   without an extension, closing the window is Quit: a hidden app could not be ended.
+- **Size.** Ctrl with +, - and 0 sets the web view's zoom (`src/shell/WindowZoom.tsx`), from 50 to 200%, and
+  the choice is kept in `meetingnotes.zoom`. The interface needs 720 px, so a window that is too narrow for the
+  chosen size shows the largest that fits, and the chosen one comes back when it grows. In a browser tab the
+  browser does this itself.
 - **Service failure.** When the service cannot start or stops, the window shows what failed, where
   the log is and a Retry button. The app stays mounted behind that screen, so typed notes are kept.
 - **Notifications.** Recording started and stopped, meeting processed or failed, and a new summary
