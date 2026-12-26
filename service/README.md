@@ -1056,6 +1056,10 @@ uv run ruff check src tests
 The tests use fakes for audio devices, transcription and summary engines: they record nothing, call
 no service and download no model.
 
+`uv run pytest -q -n 4 --dist loadgroup` runs them four at a time, as CI does, which takes much less time.
+Tests that use the same thing on the machine, such as a real sound server, share an `xdist_group` mark, so
+they still run one after another.
+
 ## Known limits
 
 - A headset gives the best result. On loudspeakers the others' words are taken out of the microphone's
