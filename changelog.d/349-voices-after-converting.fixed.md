@@ -1,0 +1,1 @@
+Two people in an imported file or a recording are told apart more often. Before, sound with a higher rate than the app keeps got a little noise when it was converted, and two voices could become one person.
