@@ -33,29 +33,35 @@ names still needs a yes. When you doubt whether a fix is clear, ask.
 
 ## How issues are divided
 
-- **Feature:** a parent issue, labelled `feature`. It is something people would see as one thing, too big for
-  one pull request. It says why, what is in it and what is not, without a "Done when" list. Don't build from it:
-  take one of its issues, or split it first. Close it with its last issue.
-- **Issue:** one job, with a "Done when" list. It gets a pull request of its own, or shares one with other small
-  jobs (see "Small jobs together"). Make it a sub-issue of its feature, or let it stand alone. Sub-issues have no
-  sub-issues.
-- **Task:** a checkbox in a "Done when" list, never an issue of its own.
+Every issue has one of GitHub's types: `Feature`, `Bug` or `Task`. Set it when an issue from outside has none.
 
-Kinds: `bug`, `enhancement`, `upkeep` (people using the app don't notice it) and `research`. Research ends with
-the answer in a comment on the issue, and needs a pull request only when a file changes. Building what it found
-is a new issue.
+- **Feature:** a parent issue. It is something people would see as one thing, too big for one pull request. It says
+  why, what is in it and what is not, without a "Done when" list. Don't build from it: take one of its issues, or
+  split it first. Close it with its last issue, and open it again when it gets a new one, with the milestone of that
+  issue or none.
+- **Bug** or **Task:** one job, with a "Done when" list. A bug is a fault, a task is all other work. It gets a pull
+  request of its own, or shares one with other small jobs (see "Small jobs together"). Make it a sub-issue of the
+  feature it fits, also a bug. Let it stand alone only when none fits, and don't make a feature for one issue.
+  Sub-issues have no sub-issues.
+- **Step:** a checkbox in a "Done when" list, never an issue of its own.
 
-Put `idea` on every new feature that Mia has not agreed to, also your own, and don't build it. Take the label off
-only after Mia's yes. If you find no yes, ask, even when the label is missing. Write an idea as one issue, and
-split it after the yes. A milestone is a version and holds only agreed work.
+A task also gets a label: `enhancement`, `upkeep` (people using the app don't notice it) or `research`. Research
+ends with the answer in a comment on the issue, and needs a pull request only when a file changes. Building what it
+found is a new issue.
+
+Put `idea` on every issue that asks for something new that Mia has not agreed to, whatever its type, also your own,
+and don't build it. Take the label off only after Mia's yes. If you find no yes, ask, even when the label is
+missing. Write an idea as one `Task`; if it is split after the yes, make it a `Feature`. A milestone is a version
+and holds only agreed work.
 
 To link a sub-issue, use the `id` that `gh api repos/miapb/afterwords/issues/<number> --jq .id` gives, not the
-number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub_issue_id=<id>`.
+number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub_issue_id=<id>`. To set the type:
+`gh api -X PATCH repos/miapb/afterwords/issues/<number> -f type=Bug`.
 
-Mia follows the work on a GitHub Project, "AfterWords", that is filled from the issues and pull requests. So
-keep these right, and Mia sees the right thing: the milestone, the labels `idea`, `needs decision` and `feature`, and
-the `Closes #<issue>` line, which shows that a job is being worked on. Keep nothing on the board only,
-and write no private notes there: outsiders may see it.
+Mia follows the work on a GitHub Project, "AfterWords", that is filled from the issues and pull requests. So keep
+these right, and Mia sees the right thing: the type, the milestone, the labels `idea` and `needs decision`, and the
+`Closes #<issue>` line, which shows that a job is being worked on. Keep nothing on the board only, and write no
+private notes there: outsiders may see it.
 
 ## Small jobs together
 

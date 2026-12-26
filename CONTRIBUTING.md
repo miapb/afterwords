@@ -8,7 +8,7 @@ few days.
 - **Report a bug or ask for a feature** with the forms under Issues. Never paste meeting text,
   recordings, transcripts or API keys into an issue: describe the steps instead.
 - **Report a security problem** privately, as `SECURITY.md` describes, not in an issue.
-- **Pick something to do.** An issue labelled `feature` gathers smaller issues: pick one of those, and
+- **Pick something to do.** An issue of the type Feature gathers smaller issues: pick one of those, and
   send one pull request for it. `idea` is not agreed yet, so ask there before you build it. `help wanted` often needs a
   computer that the maintainer does not have.
 - **Send a pull request.** For anything larger than a small fix, open an issue first, so we can agree
