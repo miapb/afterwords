@@ -1,5 +1,5 @@
 import type { Job, Meeting } from '../api/types'
-import { compareRun, downloadedText, liveJobsByMeeting, liveLink, lowSpaceText, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS, workingText } from './status'
+import { compareRun, downloadedText, isProcessed, liveJobsByMeeting, liveLink, lowSpaceText, meetingState, overallProgress, recordedTracks, STALE_AFTER_MS, workingText } from './status'
 
 const job = (partial: Partial<Job> = {}): Job => ({
   id: 1,
@@ -16,6 +16,7 @@ const job = (partial: Partial<Job> = {}): Job => ({
   engine: null,
   with_summary: false,
   applies_choices: false,
+  from_backup: false,
   can_stop: false,
   stopped: false,
   ...partial,
@@ -82,6 +83,12 @@ describe('a step without measurable progress', () => {
     })
   })
 
+  it('counts all steps of a meeting that is transcribed again', () => {
+    const again = job({ kind: 'redo', language: 'no', progress: 0.5 })
+    expect(overallProgress(again)).toBeCloseTo(0.35)
+    expect(overallProgress(job({ kind: 'redo', language: 'no', step: 'summarize', step_index: 3, progress: 0.5 }))).toBeCloseTo(0.92)
+  })
+
   it('makes a redo and a comparison wait at zero, in words only', () => {
     const redo = job({ kind: 'redo', step: 'summarize', step_index: 3, progress: 0.5, progress_known: false })
     expect(meetingState(meeting(), redo)).toMatchObject({ detail: '', percent: '', progress: 0, measured: false })
@@ -123,6 +130,7 @@ describe('meetingState', () => {
       kind: 'failed',
       redo: false,
       labels: false,
+      again: null,
       step: 'Writing summary',
       error: 'Ollama is not running.',
       engine: 'claude_api',
@@ -160,6 +168,31 @@ describe('meetingState', () => {
     expect(meetingState(meeting({ status: 'failed', job: job({ state: 'failed', error }) }))).toMatchObject({ error: shown })
   })
 
+  it('names the language of a meeting that is transcribed again', () => {
+    const again = job({ kind: 'redo', language: 'no', progress: 0.5 })
+    expect(meetingState(meeting(), again)).toMatchObject({
+      kind: 'processing',
+      redo: false,
+      again: 'Norwegian',
+      step: 'Transcribing again in Norwegian',
+      listStep: 'Transcribing again',
+      detail: 'Step 1 of 5, 41% done',
+    })
+    expect(meetingState(meeting(), { ...again, activity: 'preparing_transcription' })).toMatchObject({ step: 'Getting ready to transcribe', listStep: 'Getting ready' })
+    expect(meetingState(meeting(), { ...again, step: 'label', step_index: 1 })).toMatchObject({ step: 'Labelling speakers', listStep: 'Labelling speakers' })
+    expect(meetingState(meeting({ status: 'queued' }), { ...again, state: 'queued' })).toMatchObject({ kind: 'queued', redo: false, again: 'Norwegian' })
+  })
+
+  it('leaves a new transcription that failed as it is once there is no sound to try again', () => {
+    const failed = job({ kind: 'redo', language: 'no', state: 'failed', error: 'No model.' })
+    const kept = meetingState(meeting({ has_audio: true, job: failed }))
+    expect(kept).toMatchObject({ kind: 'failed', again: 'Norwegian', summary: false })
+    expect(isProcessed(kept)).toBe(true)
+    expect(meetingState(meeting({ job: failed }))).toEqual({ kind: 'done' })
+    // Its summary is still missing.
+    expect(meetingState(meeting({ job: { ...failed, step: 'summarize' } }))).toMatchObject({ kind: 'failed', summary: true })
+  })
+
   it('shows a failed redo on a meeting that is still done', () => {
     const done = meeting({ status: 'done', job: job({ state: 'failed', kind: 'redo', step: 'summarize', error: null }) })
     expect(meetingState(done)).toMatchObject({ kind: 'failed', redo: true, error: 'No reason was given.' })
@@ -181,6 +214,7 @@ describe('meetingState', () => {
       kind: 'queued',
       redo: false,
       labels: true,
+      again: null,
     })
   })
 

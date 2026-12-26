@@ -1,0 +1,49 @@
+.field {
+  display: grid;
+  gap: 6px;
+  margin: var(--space-3) 0;
+}
+
+.what {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: var(--space-3) 0;
+  font-size: var(--fs-label);
+}
+
+.what dt {
+  color: var(--text);
+}
+
+.what dd {
+  margin: 0;
+}
+
+.note {
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+/* Empty in a browser tab, which has no folder dialog; its space then falls together with the next one. */
+p + .note,
+.look,
+.look + .note {
+  margin-top: var(--space-3);
+}
+
+.error {
+  color: var(--danger-text);
+  font-size: var(--fs-label);
+}
+
+@media (max-width: 480px) {
+  .what {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .what dd + dt {
+    margin-top: 6px;
+  }
+}

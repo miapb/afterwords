@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from meetingnotes import priority, store
 from meetingnotes.config import Settings
@@ -19,6 +20,7 @@ from meetingnotes.core.compare import (
     choices_to_json,
     label_notes,
 )
+from meetingnotes.core.language import can_transcribe
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.engines import EngineError
 from meetingnotes.live import LiveTranscript
@@ -39,7 +41,9 @@ from meetingnotes.pipeline import (
     audio_minutes,
     check_draft_not_edited,
     cleanup,
+    delete_parts,
     destination_now,
+    has_sound,
     iso,
     track_paths,
 )
@@ -157,6 +161,8 @@ class JobRunner:
                 if not worked:
                     # Audio comes due while the queue is empty too, not only in a job's cleanup step.
                     cleanup(self.ctx, 0, lambda p: None)
+                    # No job is copying sound back now, so what is half copied was left behind.
+                    delete_parts(self.ctx.data_dir)
                     worked = self._transcribe_live()
                 if self._is_recording():
                     wait_s = min(wait_s, self._live.rest_s())
@@ -207,7 +213,7 @@ class JobRunner:
                 self._run_step(job, step, steps, index)
         except JobStopped:
             self._rollback()
-            if step == "transcribe":
+            if step == "transcribe" and job.kind == "process":
                 # Stopped as it finished: the audio is still needed to start again.
                 with contextlib.suppress(KeyError):
                     store.update_meeting(conn, job.meeting_id, audio_delete_after=None)
@@ -221,7 +227,9 @@ class JobRunner:
         except BaseException:
             # Ctrl+C or a supervised stop is not a crash: give the attempt back, the step runs again.
             self._rollback()
-            store.update_job(conn, job.id, attempts=job.attempts - 1)
+            # Gone when the person stopped it in the same moment.
+            with contextlib.suppress(KeyError):
+                store.update_job(conn, job.id, attempts=job.attempts - 1)
             raise
 
     def _was_stopped(self, job: Job) -> bool:
@@ -341,19 +349,15 @@ def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None =
 
 
 def can_stop(job: Job | None) -> bool:
-    """Only a meeting's first processing, and only until its transcript is there: the later steps are
-    short, or an engine that has been sent the text already."""
-    return (
-        job is not None
-        and job.kind == "process"
-        and job.step == "transcribe"
-        and job.state in ("queued", "running")
-    )
+    """Only until the transcript is there: the later steps are short, or an engine that has been sent the
+    text already."""
+    return job is not None and job.step == "transcribe" and job.state in ("queued", "running")
 
 
 def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
     """The job fails with STOPPED at once; the worker leaves it at its next report of progress. The
-    audio stays, since only a finished transcription sets when it may go. `retry` starts it again."""
+    audio stays, since only a finished transcription sets when it may go. `retry` starts it again. A
+    meeting that was being transcribed again is as before, so nothing is left of that job."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         store.get_meeting(conn, meeting_id)
@@ -361,7 +365,11 @@ def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
         if job is None or not can_stop(job):
             raise ValueError(f"meeting {meeting_id} is not being transcribed")
         job = store.update_job(conn, job.id, state="failed", error=STOPPED)
-        store.update_meeting(conn, meeting_id, status="failed")
+        if job.kind == "process":
+            store.update_meeting(conn, meeting_id, status="failed")
+        else:
+            store.delete_job(conn, job.id)
+            store.update_meeting(conn, meeting_id, status="done")
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -395,6 +403,44 @@ def redo_summary(
         )
         chosen = {} if type_id is None else {"type_id": type_id}
         store.update_meeting(conn, meeting_id, status="queued", **chosen)
+    return job
+
+
+def transcribe_again(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    language: str,
+    *,
+    sound_from: Path | None = None,
+    settings: Settings | None = None,
+) -> Job:
+    """Queue a job that transcribes a processed meeting again in the language the person chose, and writes
+    the summary again; earlier summaries stay as versions. Once the meeting's audio is deleted, that needs
+    sound_from: the folder with a backup that still has it (see sound_back.find_sound)."""
+    if not can_transcribe(language):
+        raise ValueError(f"the speech model cannot write the language {language[:20]!r}")
+    meeting = store.get_meeting(conn, meeting_id)
+    _check_recorded(meeting.recorded, meeting_id, "nothing to transcribe")
+    _check_processed(conn, meeting_id, "can be transcribed again")
+    last = store.latest_job(conn, meeting_id, with_side_jobs=False)
+    if last is not None and last.sound_from and not last.sound_copied:
+        # It failed, and can have left one of the tracks.
+        sound_from = sound_from or Path(last.sound_from)
+    elif has_sound(meeting):
+        sound_from = None
+    elif sound_from is None:
+        raise ValueError(f"meeting {meeting_id}: the audio was deleted, so it cannot be transcribed again")
+    destination = fixed_destination(conn, meeting_id, None, settings)
+    with store.transaction(conn):
+        job = store.enqueue_job(
+            conn,
+            meeting_id,
+            kind="redo",
+            language=language,
+            destination=destination,
+            sound_from=str(sound_from) if sound_from else None,
+        )
+        store.update_meeting(conn, meeting_id, status="queued")
     return job
 
 

@@ -148,8 +148,9 @@ export interface paths {
         /**
          * Stop Transcription
          * @description Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
-         *     retryMeeting starts the transcription again from its beginning. 409 when it is not being
-         *     transcribed (see can_stop on its job).
+         *     retryMeeting starts the transcription again from its beginning. A meeting that was being
+         *     transcribed again (transcribeAgain) keeps the transcript it had, and that job is gone. 409 when it
+         *     is not being transcribed (see can_stop on its job).
          */
         post: operations["stopTranscription"];
         delete?: never;
@@ -800,6 +801,70 @@ export interface paths {
          *     the meeting already has someone of that name.
          */
         post: operations["addSpeaker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/transcript-languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transcript Languages
+         * @description The languages a meeting can be transcribed in, by name.
+         */
+        get: operations["listTranscriptLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/sound-in-backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sound In Backups
+         * @description Whether a backup still has the audio of this meeting, for transcribeAgain once the meeting's own
+         *     is deleted. An empty folder is the chosen backup folder.
+         */
+        get: operations["findSoundInBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/transcribe-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe Again
+         * @description Queue a new transcription of a processed meeting in the language the person chose, with new
+         *     speaker labels and a new summary. The transcript there now stays until the new one is whole, and
+         *     earlier summaries stay as versions. 409 once the audio is deleted, unless a backup in
+         *     backup_folder still has it.
+         */
+        post: operations["transcribeAgain"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3865,7 +3930,7 @@ export interface components {
             step_count: number;
             /**
              * Kind
-             * @description redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status); code_insights: write code insights from its code matches (one step, code_insights; like ask). Only process jobs fail the meeting; the others leave it done
+             * @description redo: a summary redo of a processed meeting, or the whole of it transcribed again when language is set; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status); code_insights: write code insights from its code matches (one step, code_insights; like ask). Only process jobs fail the meeting; the others leave it done
              * @enum {string}
              */
             kind: "process" | "redo" | "label" | "compare" | "ask" | "code_insights";
@@ -3909,6 +3974,17 @@ export interface components {
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known
              */
             destination?: string | null;
+            /**
+             * Language
+             * @description The language the person chose for a redo job that transcribes the meeting again (transcribeAgain). Null for other jobs. Always sent
+             */
+            language?: string | null;
+            /**
+             * From Backup
+             * @description Whether such a job copies the meeting's audio back from a backup first. Always sent
+             * @default false
+             */
+            from_backup: boolean;
             /**
              * Can Stop
              * @description Whether stopTranscription can stop this job now. Always sent
@@ -5466,6 +5542,32 @@ export interface components {
              */
             match: boolean;
         };
+        /** SoundInBackup */
+        SoundInBackup: {
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the backup was made
+             */
+            created_at: string;
+            /** Bytes */
+            bytes: number;
+        };
+        /** SoundInBackups */
+        SoundInBackups: {
+            /**
+             * Folder
+             * @description The folder looked in; empty when no backup folder is chosen
+             */
+            folder: string;
+            /**
+             * Folder Problem
+             * @description Why it could not be looked in, as a sentence
+             */
+            folder_problem: string | null;
+            /** @description The newest backup there with this meeting's audio */
+            found: components["schemas"]["SoundInBackup"] | null;
+        };
         /** SourceLevel */
         SourceLevel: {
             /**
@@ -5979,6 +6081,19 @@ export interface components {
              */
             name?: string;
         };
+        /** TranscribeAgain */
+        TranscribeAgain: {
+            /**
+             * Language
+             * @description A code from listTranscriptLanguages
+             */
+            language: string;
+            /**
+             * Backup Folder
+             * @description For a meeting without audio: the folder in which findSoundInBackups found it. The job copies the audio back first
+             */
+            backup_folder?: string | null;
+        };
         /** Transcript */
         Transcript: {
             /** Segments */
@@ -6012,6 +6127,21 @@ export interface components {
              * @description The model's short comment on the evidence; may be empty
              */
             comment: string;
+        };
+        /** TranscriptLanguage */
+        TranscriptLanguage: {
+            /** Code */
+            code: string;
+            /**
+             * Name
+             * @description In English
+             */
+            name: string;
+            /**
+             * Usual
+             * @description Several of the person's other meetings are in it
+             */
+            usual: boolean;
         };
         /** TranscriptLine */
         TranscriptLine: {
@@ -8813,6 +8943,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    listTranscriptLanguages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptLanguage"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    findSoundInBackups: {
+        parameters: {
+            query?: {
+                folder?: string;
+            };
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundInBackups"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    transcribeAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscribeAgain"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Unauthorized */

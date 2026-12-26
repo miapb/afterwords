@@ -1,5 +1,5 @@
 import type { EngineName, Job, Meeting, RecordingStatus } from '../api/types'
-import { formatPercent } from './format'
+import { formatPercent, languageName } from './format'
 
 const STEP_LABELS: Record<string, string> = {
   transcribe: 'Transcribing',
@@ -39,15 +39,16 @@ export function progressKnown(job: Job): boolean {
 const STEP_WEIGHTS: Record<string, number> = { transcribe: 70, label: 15, merge: 1, summarize: 12, cleanup: 2 }
 
 /**
- * Progress over the whole pipeline, 0 to 1. A redo only runs the summary step, so its own progress is
+ * Progress over the whole pipeline, 0 to 1. A summary redo only runs that step, so its own progress is
  * used, as is the speech model's download, which comes once before the work. A step without measurable
  * progress holds the bar where the step began. `labels`: whether speakers are labelled in this meeting.
  */
 export function overallProgress(job: Job, labels = true): number {
   const step = progressKnown(job) ? clamp(job.progress) : 0
-  if (job.kind === 'redo' || job.step_index == null || job.step_count <= 0) return step
+  const whole = job.kind === 'process' || job.language != null
+  if ((job.kind === 'redo' && !whole) || job.step_index == null || job.step_count <= 0) return step
   if (job.activity === 'downloading_speech_model') return step
-  if (job.kind === 'process' && job.step in STEP_WEIGHTS) {
+  if (whole && job.step in STEP_WEIGHTS) {
     const weights = Object.entries(STEP_WEIGHTS).map(([name, w]) => [name, name === 'label' && !labels ? 0 : w] as const)
     const total = weights.reduce((sum, [, w]) => sum + w, 0)
     const index = weights.findIndex(([name]) => name === job.step)
@@ -75,11 +76,13 @@ const jobError = (error: string | null | undefined) => (error?.trim() ? withoutC
 
 export type MeetingState =
   | { kind: 'recording' }
-  | { kind: 'queued'; redo: boolean; labels: boolean }
+  /** `again`: the language a processed meeting is transcribed in once more. `redo`: only its summary. */
+  | { kind: 'queued'; redo: boolean; labels: boolean; again: string | null }
   | {
       kind: 'processing'
       redo: boolean
       labels: boolean
+      again: string | null
       step: string
       /** The step in fewer words, for the narrow meeting list. */
       listStep: string
@@ -92,7 +95,7 @@ export type MeetingState =
       measured: boolean
     }
   /** `stopped`: the person stopped the transcription; nothing went wrong. */
-  | { kind: 'failed'; stopped: boolean; redo: boolean; labels: boolean; summary: boolean; step: string; error: string; engine: EngineName }
+  | { kind: 'failed'; stopped: boolean; redo: boolean; labels: boolean; again: string | null; summary: boolean; step: string; error: string; engine: EngineName }
   /** Notes being compared: the recording, transcript and summary are done and usable. */
   | { kind: 'comparing'; queued: boolean }
   | { kind: 'done' }
@@ -111,7 +114,9 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
     if (job.state === 'running' || job.state === 'queued') return { kind: 'comparing', queued: job.state === 'queued' }
     return { kind: 'done' }
   }
-  const redo = job?.kind === 'redo'
+  // Transcribed again in a language the person chose.
+  const again = job?.language ? languageName(job.language) : null
+  const redo = job?.kind === 'redo' && again == null
   // Speaker labels added to a processed meeting: its transcript and summary stay usable meanwhile.
   const labels = job?.kind === 'label'
   if (job?.state === 'running') {
@@ -119,7 +124,10 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
     const progress = overallProgress(job, meeting.label_speakers)
     const percent = measured ? formatPercent(progress) : ''
     const position = redo || job.step_index == null ? '' : `Step ${job.step_index + 1} of ${job.step_count}`
-    const step = (job.activity ? ACTIVITY_LABELS[job.activity] : undefined) ?? stepLabel(job.step)
+    const rewriting = again != null && job.step === 'transcribe'
+    const step =
+      (job.activity ? ACTIVITY_LABELS[job.activity] : undefined) ??
+      (rewriting ? `Transcribing again in ${again}` : stepLabel(job.step))
     const bytes =
       job.activity === 'downloading_speech_model'
         ? downloadedText(measured ? job.progress : null, speechModelBytes)
@@ -129,21 +137,26 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
       kind: 'processing',
       redo,
       labels,
+      again,
       step: job.activity === 'downloading_speech_model' ? `${step} (one time)` : step,
-      listStep: job.activity === 'preparing_transcription' ? 'Getting ready' : step,
+      listStep: job.activity === 'preparing_transcription' ? 'Getting ready' : rewriting && !job.activity ? 'Transcribing again' : step,
       detail: [position, done].filter(Boolean).join(', '),
       percent,
       progress,
       measured,
     }
   }
-  if (job?.state === 'queued') return { kind: 'queued', redo, labels }
+  if (job?.state === 'queued') return { kind: 'queued', redo, labels, again }
+  // Nothing is missing, and without the sound nothing can be tried again, unless a backup has it.
+  if (again != null && job?.state === 'failed' && job.step === 'transcribe' && !meeting.has_audio && !job.from_backup)
+    return { kind: 'done' }
   if (meeting.status === 'failed' || job?.state === 'failed') {
     return {
       kind: 'failed',
       stopped: job?.stopped ?? false,
       redo,
       labels,
+      again,
       // Only the summary is missing: the transcript and notes are usable.
       summary: redo || job?.step === 'summarize',
       step: job ? stepLabel(job.step) : '',
@@ -152,12 +165,13 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
       engine: job?.engine ?? meeting.engine,
     }
   }
-  if (meeting.status === 'queued') return { kind: 'queued', redo: false, labels: false }
+  if (meeting.status === 'queued') return { kind: 'queued', redo: false, labels: false, again: null }
   if (meeting.status === 'processing') {
     return {
       kind: 'processing',
       redo: false,
       labels: false,
+      again: null,
       step: 'Processing',
       listStep: 'Processing',
       detail: '',
@@ -167,6 +181,11 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
     }
   }
   return { kind: 'done' }
+}
+
+/** The meeting has been processed; a redo, labels or a new transcription that failed leaves it so. */
+export function isProcessed(state: MeetingState): boolean {
+  return state.kind === 'done' || (state.kind === 'failed' && (state.redo || state.labels || state.again != null))
 }
 
 /** choices: the job updates the combined summary with the owner's choices instead of comparing. */

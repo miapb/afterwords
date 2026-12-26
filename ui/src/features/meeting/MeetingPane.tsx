@@ -11,11 +11,11 @@ import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
-import { formatLength } from '../../lib/format'
+import { formatLength, languageName } from '../../lib/format'
 import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
-import { meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -29,6 +29,7 @@ import { CodeSection } from './CodeSection'
 import { ComparisonView } from './ComparisonView'
 import { MeetingActions, MeetingTopBar, type Flash } from './MeetingTopBar'
 import { MeetingDetails } from './MeetingDetails'
+import { MeetingLanguage } from './MeetingLanguage'
 import bar from './MeetingTopBar.module.css'
 import { NotesSection } from './NotesSection'
 import { OtherNotesSection } from './OtherNotesSection'
@@ -46,8 +47,6 @@ type View = 'comparison' | 'ask'
 type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
 // Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', others: 'others', combined: 'others', decisions: 'decisions' }
-
-const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
 interface Props {
   meetingId: number | null
@@ -200,7 +199,7 @@ function MeetingView({
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
   const queueBusy = queue?.some((j) => j.state === 'running') ?? false
-  const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
+  const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   const code = useCodeMatches(meeting.id, detail.summary != null).data
@@ -317,7 +316,7 @@ function MeetingView({
               !busy && (
                 <>
                   {meeting.duration_ms != null && <span className="num">{formatLength(meeting.duration_ms)}</span>}
-                  {language && <span>{language}</span>}
+                  {language && (isProcessed(state) ? <MeetingLanguage meeting={meeting} name={language} /> : <span>{language}</span>)}
                 </>
               )
             )}
@@ -333,7 +332,9 @@ function MeetingView({
               <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />
             </div>
           )}
-          {canStop && <StopTranscription meetingId={meeting.id} waiting={state.kind === 'queued'} />}
+          {canStop && (
+            <StopTranscription meetingId={meeting.id} waiting={state.kind === 'queued'} again={state.again != null} />
+          )}
           {state.kind === 'failed' && state.stopped && <StoppedLine meetingId={meeting.id} />}
           {state.kind === 'failed' && !state.stopped && <FailureLine detail={detail} state={state} />}
           {(actionError ?? update.error) && (
@@ -446,9 +447,11 @@ function StatusMeta({ state, paused, left }: { state: MeetingState; paused: bool
         <span>
           {state.redo
             ? 'Summary redo queued, starts after the current meeting'
-            : state.labels
-              ? 'Speaker labels queued, starts after the current meeting'
-              : 'Queued, starts after the current meeting'}
+            : state.again
+              ? `Queued to be transcribed again in ${state.again}, starts after the current meeting`
+              : state.labels
+                ? 'Speaker labels queued, starts after the current meeting'
+                : 'Queued, starts after the current meeting'}
         </span>
       )
     case 'processing': {
@@ -474,12 +477,12 @@ function Tracks({ status }: { status: RecordingStatus }) {
 }
 
 /** Transcribing can take longer than the meeting on a PC without fitting graphics, so it can be put off. */
-function StopTranscription({ meetingId, waiting }: { meetingId: number; waiting: boolean }) {
+function StopTranscription({ meetingId, waiting, again }: { meetingId: number; waiting: boolean; again: boolean }) {
   const stop = useStopTranscription(meetingId)
   return (
     <div className={styles.stop}>
       <Button size="sm" onClick={() => stop.mutate()} disabled={stop.isPending}>
-        {stop.isPending ? 'Stopping…' : waiting ? 'Do not transcribe now' : 'Stop transcribing'}
+        {stop.isPending ? 'Stopping…' : waiting ? (again ? 'Do not transcribe again' : 'Do not transcribe now') : 'Stop transcribing'}
       </Button>
       {stop.error && <p className={styles.problem}>{errorText(stop.error)}</p>}
     </div>
@@ -508,15 +511,18 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
 /** One line under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
   const reason = state.error.replace(/\.$/, '')
-  const what = state.summary
-    ? 'The summary could not be written'
-    : state.labels
-      ? 'Speaker labels could not be added'
-      : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
+  const notAgain = state.again != null && detail.meeting.job?.step === 'transcribe'
+  const what = notAgain
+    ? `This meeting could not be transcribed again in ${state.again ?? ''}`
+    : state.summary
+      ? 'The summary could not be written'
+      : state.labels
+        ? 'Speaker labels could not be added'
+        : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
   return (
     <section className={styles.failure} aria-label="Status">
       <p>
-        {what}: {reason}.
+        {what}: {reason}.{notAgain && ' The transcript and the summary you had are still here.'}
       </p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />

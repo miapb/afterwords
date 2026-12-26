@@ -21,6 +21,7 @@ from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -59,6 +60,7 @@ from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
+from meetingnotes.core.language import transcribed_languages
 from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
@@ -67,9 +69,10 @@ from meetingnotes.db import safety
 from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
-from meetingnotes.pipeline import iso, track_paths
+from meetingnotes.pipeline import has_sound, iso
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
+from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
 
@@ -248,6 +251,7 @@ def _job(job: models.Job, *, activity: str | None = None) -> m.Job:
             "can_stop": jobqueue.can_stop(job),
             "stopped": job.state == "failed" and job.error == jobqueue.STOPPED,
             "applies_choices": job.applies_choices,
+            "from_backup": job.sound_from is not None,
         }
     )
 
@@ -269,12 +273,6 @@ def labels_editable(meeting: models.Meeting, job: models.Job | None) -> bool:
     return job.step == "transcribe" or (job.step == "label" and job.state != "running")
 
 
-def _has_audio(meeting: models.Meeting) -> bool:
-    if meeting.audio_deleted_at or not meeting.audio_dir:
-        return False
-    return any(path.is_file() for path in track_paths(meeting.audio_dir).values())
-
-
 def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.Meeting]:
     ids = [x.id for x in found]
     tags = store.tags_by_meeting(conn, ids)
@@ -284,7 +282,7 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
         m.Meeting.model_validate(
             asdict(x)
             | {
-                "has_audio": _has_audio(x),
+                "has_audio": has_sound(x),
                 "archived": x.archived_at is not None,
                 "label_speakers_editable": labels_editable(x, jobs.get(x.id)),
                 "tags": [asdict(t) for t in tags[x.id]],
@@ -1145,8 +1143,9 @@ def create_app(
     )
     async def stop_transcription(meeting_id: m.DbId) -> m.Job:
         """Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
-        retryMeeting starts the transcription again from its beginning. 409 when it is not being
-        transcribed (see can_stop on its job)."""
+        retryMeeting starts the transcription again from its beginning. A meeting that was being
+        transcribed again (transcribeAgain) keeps the transcript it had, and that job is gone. 409 when it
+        is not being transcribed (see can_stop on its job)."""
         meeting_or_404(meeting_id)
         try:
             job = jobqueue.stop_transcription(conn(), meeting_id)
@@ -1964,6 +1963,75 @@ def create_app(
     async def list_speakers(meeting_id: m.DbId) -> list[m.Speaker]:
         meeting_or_404(meeting_id)
         return _speakers(conn(), meeting_id)
+
+    @app.get(
+        "/meetings/{meeting_id}/transcript-languages",
+        operation_id="listTranscriptLanguages",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def transcript_languages(meeting_id: m.DbId) -> list[m.TranscriptLanguage]:
+        """The languages a meeting can be transcribed in, by name."""
+        meeting_or_404(meeting_id)
+        usual = store.known_languages(conn(), meeting_id)
+        return [
+            m.TranscriptLanguage(code=code, name=name, usual=code in usual)
+            for code, name in sorted(transcribed_languages().items(), key=lambda item: item[1])
+        ]
+
+    @app.get(
+        "/meetings/{meeting_id}/sound-in-backups",
+        operation_id="findSoundInBackups",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def sound_in_backups(
+        meeting_id: m.DbId, folder: Annotated[m.BackupFolder, Query()] = ""
+    ) -> m.SoundInBackups:
+        """Whether a backup still has the audio of this meeting, for transcribeAgain once the meeting's own
+        is deleted. An empty folder is the chosen backup folder."""
+        meeting = meeting_or_404(meeting_id)
+        looked_in = folder or deps.settings.backup_dir
+
+        def look() -> tuple[str | None, list[SoundCopy]]:
+            path = Path(looked_in)
+            if not path.is_dir():
+                return restore_api.FOLDER_MISSING, []
+            copies = find_sound(path, meeting)
+            newer = not copies and any(item.problem for item in restore.full_backups(path))
+            return NEWER_BACKUP if newer else None, copies
+
+        # In a thread: the folder can be on a slow drive.
+        problem, copies = await run_in_threadpool(look) if looked_in else (None, [])
+        newest = m.SoundInBackup(created_at=copies[0].made_at, bytes=copies[0].size) if copies else None
+        return m.SoundInBackups(folder=looked_in, folder_problem=problem, found=newest)
+
+    @app.post(
+        "/meetings/{meeting_id}/transcribe-again",
+        operation_id="transcribeAgain",
+        tags=["transcript"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def transcribe_again(meeting_id: m.DbId, body: m.TranscribeAgain) -> m.Job:
+        """Queue a new transcription of a processed meeting in the language the person chose, with new
+        speaker labels and a new summary. The transcript there now stays until the new one is whole, and
+        earlier summaries stay as versions. 409 once the audio is deleted, unless a backup in
+        backup_folder still has it."""
+        meeting = meeting_or_404(meeting_id)
+        backups = Path(body.backup_folder) if body.backup_folder else None
+        if backups and not has_sound(meeting) and not await run_in_threadpool(find_sound, backups, meeting):
+            raise HTTPException(409, "No backup in that folder has the recording of this meeting.")
+        try:
+            job = jobqueue.transcribe_again(
+                conn(), meeting_id, body.language, sound_from=backups, settings=deps.settings
+            )
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} not found") from None  # deleted meanwhile
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d queued to be transcribed again as job %d", meeting_id, job.id)
+        return _job(job)
 
     @app.post(
         "/meetings/{meeting_id}/speaker-labels",

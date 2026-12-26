@@ -162,7 +162,8 @@ function originOf(value: string): string {
 const problem = (status: number, detail: string) => HttpResponse.json({ detail }, { status })
 const json = (body: JsonBodyType, status = 200) => HttpResponse.json(body, { status })
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z')
-const DAY_MS = 24 * 60 * 60_000
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
 
 const HITS_PER_MEETING = 5
 
@@ -283,8 +284,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     series_id: m.series_id ?? null,
     type_id: typeOf(m),
     summary_type_id: summaryTypeOf(m),
-    audio_delete_after: null,
-    audio_deleted_at: null,
+    audio_delete_after: m.audio_delete_after ?? null,
+    audio_deleted_at: m.audio_deleted_at ?? null,
     tags: db.tags
       .filter((t) => m.tagIds.includes(t.id))
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -531,7 +532,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     job.step === 'label' && !db.speakerModelsPresent
 
   const canStop = (job: Job) =>
-    job.kind === 'process' && job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
+    job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
 
   /** Moves running mock jobs along: process jobs loop through their steps, redo jobs finish. */
   const advanceJobs = () => {
@@ -570,6 +571,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (elapsed >= REDO_MS) {
           if (job.kind === 'label') finishLabels(job)
           else finishRedo(job)
+          if (job.language) finishLanguage(job, job.language)
         }
         continue
       }
@@ -595,6 +597,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       job.progress_known = measuredStep(job.step) && !preparing
       job.progress = preparing ? 0 : (elapsed % STEP_MS) / STEP_MS
       job.can_stop = canStop(job)
+    }
+  }
+
+  /** The lines stay as they are: the mock has no other language for them. */
+  const finishLanguage = (job: Job, language: string) => {
+    const meeting = find(job.meeting_id)
+    if (!meeting) return
+    Object.assign(meeting, { language, status: 'done' })
+    if (job.from_backup) {
+      const until = new Date(Date.now() + db.settings.audio_retention_hours * HOUR_MS)
+      Object.assign(meeting, { has_audio: true, audio_deleted_at: null, audio_delete_after: iso(until) })
     }
   }
 
@@ -1174,6 +1187,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     backupRule(folder) ??
     (folder.includes('unplugged') ? 'The backup folder does not exist. Connect its drive or choose another folder.' : null)
 
+  /** As the service: the backups in the folder that is used, or in a folder with "old" in its name. */
+  const soundInBackup = (meetingId: number, folder: string) => {
+    const { last, sound } = db.backup
+    if (!last || !(folder === db.backup.folder ? sound.includes(meetingId) : folder.includes('old'))) return null
+    return { created_at: last.created_at, bytes: 71_500_000 }
+  }
+
   /** Moves a running mock backup on by the clock, and ends it when its time is up. */
   const backupStatus = (): BackupStatus => {
     const b = db.backup
@@ -1388,6 +1408,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       applies_choices: false,
       can_stop: false,
       stopped: false,
+      language: null,
+      from_backup: false,
       ...partial,
     }
     job.can_stop = canStop(job)
@@ -2056,7 +2078,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const job = ownJob(m.id)
       if (!job || !canStop(job)) return problem(409, `meeting ${m.id} is not being transcribed`)
       Object.assign(job, { state: 'failed', stopped: true, can_stop: false, error: 'Stopped by you. The recording is kept.' })
-      m.status = 'failed'
+      // As the service: a meeting that was being transcribed again is as before, and that job is gone.
+      if (job.language) db.jobs.splice(db.jobs.indexOf(job), 1)
+      m.status = job.language ? 'done' : 'failed'
       bump()
       return json(job)
     }),
@@ -2078,6 +2102,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         step_index: last.step_index,
         step_count: last.step_count,
         engine: last.engine,
+        language: last.language,
         // A retry is the person's own choice, so it goes where the engine points now.
         destination: destinationKey(db.settings, db.engines, last.engine ?? m.engine),
       })
@@ -2327,6 +2352,41 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       m.speakers = m.speakers.filter((s) => s !== speaker)
       if (lines.length > 0 && !m.speakers.some((s) => s.label === 'others')) m.speakers.push({ label: 'others', display_name: null, is_me: false, added: false, on_mic: false })
       return json(m.speakers)
+    }),
+
+    http.get(url('/meetings/:id/transcript-languages'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const inUse = db.meetings.filter((other) => other !== m && other.status === 'done').map((other) => other.language)
+      const languages = [
+        ['da', 'Danish'], ['nl', 'Dutch'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['is', 'Icelandic'],
+        ['no', 'Norwegian'], ['es', 'Spanish'], ['sv', 'Swedish'],
+      ] as const
+      return json(languages.map(([code, name]) => ({ code, name, usual: inUse.filter((l) => l === code).length > 1 })))
+    }),
+
+    http.get(url('/meetings/:id/sound-in-backups'), ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const asked = new URL(request.url).searchParams.get('folder') ?? ''
+      const folder = asked === '' ? db.backup.folder : asked
+      const missing = folder ? backupProblem(folder) : null
+      return json({ folder, folder_problem: missing, found: missing ? null : soundInBackup(m.id, folder) })
+    }),
+
+    http.post(url('/meetings/:id/transcribe-again'), async ({ params, request }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const { language, backup_folder: folder } = (await request.json()) as { language: string; backup_folder?: string | null }
+      const last = latestJob(m.id)
+      if (m.status !== 'done' || last?.state === 'running' || last?.state === 'queued')
+        return problem(409, `meeting ${m.id} can be transcribed again once processing is done`)
+      if (!m.has_audio && !folder) return problem(409, `meeting ${m.id}: the audio was deleted, so it cannot be transcribed again`)
+      if (!m.has_audio && !soundInBackup(m.id, folder ?? '')) return problem(409, 'No backup in that folder has the recording of this meeting.')
+      const job = newJob(m.id, { kind: 'redo', language, from_backup: !m.has_audio })
+      m.status = 'processing'
+      bump()
+      return json(job, 202)
     }),
 
     http.post(url('/meetings/:id/speaker-labels'), async ({ params, request }) => {
