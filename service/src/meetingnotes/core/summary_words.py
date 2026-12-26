@@ -490,10 +490,13 @@ GERMAN = Words(
 # found depends on the words it had.
 LATER_WORDS = Words(
     version=3,
-    action="handlingspunkt | handlingsliste | neste skritt | aksjonspunkt",
+    action="""handlingspunkt | handlingsliste | neste skritt | aksjonspunkt | handlingar |
+        uppföljande uppgifter | opfølgende opgaver | opfølgende handlinger | oppfølgende oppgaver |
+        handlungsaufgaben | folgeaufgaben""",
     decision="""key decisions | decision | decisions taken | avgjerder | beslutninger tatt |
         viktige beslutninger | vedtatte beslutninger""",
     owner_label="owners | eiere | ansvariga | ansvarlige | verantwortliche personen",
+    none_rest="handlingar | uppföljande | opfølgende | oppfølgende | handlungsaufgaben | folgeaufgaben",
 )
 
 LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS)

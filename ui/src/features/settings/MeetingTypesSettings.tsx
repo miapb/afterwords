@@ -65,7 +65,7 @@ const TypeHint = () => (
 function missingSections(prompt: string): string | null {
   const missing = [
     /decision|beslut|vedtak|avgjerd|avgjersle|entscheidung|beschl[uü]ss/i.test(prompt) ? null : 'Decisions',
-    /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt/i.test(prompt) ? null : 'Action items',
+    /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|handlingar|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt/i.test(prompt) ? null : 'Action items',
   ].filter((name) => name != null)
   if (missing.length === 0) return null
   return `There is no section called ${missing.join(' or ')} here, so ${missing.length === 1 ? 'that tab stays' : 'those tabs stay'} empty for meetings of this type.`
