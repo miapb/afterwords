@@ -1,0 +1,1 @@
+A Norwegian meeting is much less often written as Swedish or Icelandic when the sound is poor. The language is listened for again while the recording goes on and once more when it ends. If the first guess was wrong, the transcript is written again in the right language. When it is unclear, the languages of your last meetings go first.
