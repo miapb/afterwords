@@ -49,11 +49,7 @@ export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: 
       aria-label={!shown ? undefined : kind === 'recording' && recording ? `Recorder: ${recordedTracks(recording).text}` : 'Recorder'}
     >
       {shown && (
-        <div
-          // With reduced motion the width does not animate; a new pill fades in instead.
-          key={reducedMotion ? width : undefined}
-          className={cx(styles.pill, styles[width], !active && styles.quiet)}
-        >
+        <div className={cx(styles.pill, styles[width], !active && styles.quiet)}>
           {active ? (
             <LiveControls key={`live-${String(recording.meeting_id)}`} recording={recording} reducedMotion={reducedMotion} />
           ) : (

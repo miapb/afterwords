@@ -54,11 +54,14 @@ describe('the recording widget', () => {
   it('keeps the focus on the button while the service is slow, and takes one press at a time', async () => {
     const { db, server, user } = renderWidget('recording')
     let presses = 0
-    const slow = Promise.withResolvers<undefined>()
+    let answer = (): void => undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
     // Without an answer of its own, the mock service answers once this lets it.
     server.use(http.post('*/recording/pause', async () => {
       presses += 1
-      await slow.promise
+      await slow
     }))
     await screen.findByLabelText(/^Elapsed/)
     const button = screen.getByRole('button', { name: 'Pause recording' })
@@ -68,11 +71,39 @@ describe('the recording widget', () => {
     // A disabled button would lose the focus in a browser.
     expect(button).toBeEnabled()
     await user.keyboard('{Enter}')
-    slow.resolve(undefined)
+    answer()
     expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
     expect(presses).toBe(1)
     await user.keyboard('{Enter}')
     await waitFor(() => expect(db.recording?.state).toBe('recording'))
+  })
+
+  it('waits for the new state too, before it takes another press', async () => {
+    const { server, user } = renderWidget('recording')
+    await screen.findByLabelText(/^Elapsed/)
+    let presses = 0
+    let answer = (): void => undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    server.use(
+      http.post('*/recording/pause', () => {
+        presses += 1
+      }),
+      http.get('*/events/state', async () => {
+        if (presses > 0) await slow
+      }),
+    )
+    const button = screen.getByRole('button', { name: 'Pause recording' })
+    await user.click(button)
+    await waitFor(() => expect(presses).toBe(1))
+    // Long enough for the answer to the press itself.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await user.click(button)
+    answer()
+    expect(await screen.findByRole('button', { name: 'Resume recording' })).toBeEnabled()
+    expect(presses).toBe(1)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('says when the recording is not being saved, and can still stop it', async () => {

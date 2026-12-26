@@ -1327,9 +1327,10 @@ export const useCancelRestore = (folder: string) =>
 
 export function useRecordingControls() {
   const queryClient = useQueryClient()
+  // Waits until the new state is in, so a button is busy for as long as it still shows the old one.
   const settle = () => {
-    void queryClient.invalidateQueries({ queryKey: keys.state })
     void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+    return queryClient.invalidateQueries({ queryKey: keys.state })
   }
   const start = useMutation({
     // The service takes engine and speaker labels from the settings.
