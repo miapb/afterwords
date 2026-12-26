@@ -113,10 +113,6 @@ jobs:
   # Paths, audio and the credential store differ by system, so the service is tested on both.
   service:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        try: [1, 2, 3, 4, 5]
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.14"
@@ -139,10 +135,6 @@ jobs:
 
   service-linux:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        try: [1, 2, 3, 4, 5]
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.14"
