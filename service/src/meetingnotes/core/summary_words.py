@@ -7,7 +7,7 @@ word must not mean something else in another language here. To add a language:
 - add its words here and to LANGUAGES, with the next version, and its code to CODES. Summaries that were
   read with an earlier version are then looked through once more, for what it did not find;
 - the interface has the few words it needs in missingSections (features/settings/MeetingTypesSettings.tsx)
-  and in UNNAMED (lib/actionItems.ts).
+  and in UNNAMED and ME (lib/actionItems.ts).
 
 Words for a language that is here already go in LATER_WORDS, or in a new one like it when that
 version has been released."""

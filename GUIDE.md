@@ -9,12 +9,13 @@ invented sample meetings.
 - **Side menu** on the left: New meeting, New recording, Meetings, Action items, the list of recent
   meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
   once a series is a standup. The button beside New meeting hides the menu.
-- **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
-  decisions to go through and your open action items.
+- **Front page**: shown when no meeting is open. It says what your latest meeting was about, and has your
+  own open action items and the decisions to go through. Earlier meetings are there too while the side menu
+  is hidden. To have your action items found, give yourself your name under **Participants**.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
   decisions. Under the title are its tags, its series, its type and who took part.
 
-![The front page with the latest meetings and open action items](docs/images/front-page.png)
+![The front page with the latest meeting, your open action items and decisions to go through](docs/images/front-page.png)
 
 ## Before the first meeting: a summary engine
 
