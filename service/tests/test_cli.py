@@ -58,7 +58,9 @@ def meetings(deps):
 
 def test_import_process_list_show_end_to_end(deps, tmp_path):
     mic, system = wavs(tmp_path, seconds=2.0)
-    code, out = run(deps, "import", mic, system, "--title", "Planning", "--space", "work")
+    code, out = run(
+        deps, "import", mic, system, "--title", "Planning", "--space", "work", "--no-label-speakers"
+    )
     assert code == 0
     assert "Imported as meeting 1 (mic + system, 00:00:02)" in out
     assert "Time per step:" in out and "total" in out
@@ -74,6 +76,14 @@ def test_import_process_list_show_end_to_end(deps, tmp_path):
     assert f"me: {SECRET_SPEECH}" in out and f"others: {SECRET_SPEECH}" in out
     for step in ("transcribe", "label", "merge", "summarize", "cleanup", "total"):
         assert step in out
+
+
+def test_a_meeting_gets_its_speakers_without_asking_for_them(deps, tmp_path):
+    mic, system = wavs(tmp_path, seconds=2.0)
+    assert run(deps, "import", mic, system)[0] == 0
+    [meeting] = meetings(deps)
+    assert (meeting.status, meeting.labels_state) == ("done", "done")
+    assert "Speaker 1: " in run(deps, "show", "1", "--transcript")[1]
 
 
 def test_import_copies_the_files_into_the_meeting_folder(deps, tmp_path):

@@ -43,6 +43,7 @@ from meetingnotes.models import (
 )
 from meetingnotes.ports import (
     Diarizer,
+    FetchedDiarizer,
     LiveTranscriber,
     Progress,
     SummaryEngine,
@@ -153,6 +154,14 @@ class LabelsSkipped(PipelineError):
     """Labelling was not run for a reason that is not a fault, such as a very long meeting."""
 
 
+# How long a meeting's first summary waits for the speaker model's one-time download.
+MODEL_WAIT_S = 180
+MODEL_ON_THE_WAY = (
+    "The speaker model was still being downloaded, so the summary did not wait for it. The download goes on "
+    "while AfterWords is open. You can add the labels here as long as the audio is kept."
+)
+
+
 def track_paths(audio_dir: str | None) -> dict[Track, Path]:
     if not audio_dir:
         return {}
@@ -171,6 +180,10 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     if not language:
         language = normalize_language(ctx.transcriber.detect_meeting_language(list(existing.values())))
         store.update_meeting(ctx.conn, meeting_id, language=language)
+
+    if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
+        # Now, so that the label step need not wait for it. By now the speech model is mostly here.
+        ctx.diarizer.fetch_ahead()
 
     hotwords = store.get_words(ctx.conn)
     # Only a transcriber that can follow a recording can also start inside a track.
@@ -219,7 +232,7 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
         on_progress(1.0)
         return
     try:
-        count = label_speakers(ctx, meeting, on_progress)
+        count = label_speakers(ctx, meeting, on_progress, None if asked else MODEL_WAIT_S)
     except Exception as exc:
         if asked:
             raise
@@ -238,9 +251,12 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     on_progress(1.0)
 
 
-def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress) -> int:
+def label_speakers(
+    ctx: PipelineContext, meeting: Meeting, on_progress: Progress, model_wait_s: float | None = None
+) -> int:
     """Label the voices of the call, and those sharing the person's microphone, in place. Returns the
-    number of speakers found besides the person."""
+    number of speakers found besides the person. With model_wait_s, a download of the model that takes
+    longer goes on without this meeting."""
     if meeting.audio_deleted_at:
         raise NoAudioError("the audio was deleted, so speaker labels can no longer be added")
     paths = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
@@ -266,6 +282,9 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
         return 0
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
+    if model_wait_s is not None and isinstance(ctx.diarizer, FetchedDiarizer):
+        if not ctx.diarizer.wait_for_model(on_progress, model_wait_s):
+            raise LabelsSkipped(MODEL_ON_THE_WAY)
     parts = int(bool(call)) + int(room)
 
     def part(i: int) -> Progress:
@@ -322,8 +341,13 @@ def _room_voices(
     if echoes and count is not None:
         # The call took the place of someone in the room; look for that many more.
         more = count + len(echoes)
-        pieces, found = _found_voices(diarizer, path, mic, more, lambda p: on_progress(1.0))
-        echoes = echoed_voices(pieces, found, call)
+        try:
+            pieces, found = _found_voices(diarizer, path, mic, more, lambda p: on_progress(1.0))
+        except PipelineError as exc:
+            # That can need another model, and its download can fail: the first answer is still right.
+            log.warning("no second look at the microphone: %s", type(exc).__name__)
+        else:
+            echoes = echoed_voices(pieces, found, call)
     # A line of the call stays the person's own, as it is without labels.
     heard = [None if voice in echoes else voice for voice in found]
     in_room = fill_gaps(heard)
