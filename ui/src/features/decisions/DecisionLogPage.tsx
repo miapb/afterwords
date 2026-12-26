@@ -421,16 +421,25 @@ function Timeline({ decisions, versions, actions, done, onRemoved }: TimelinePro
   const first = firstIds(decisions)
   const later = new Set(decisions.filter((d) => d.versions.length > 1).map((d) => d.id))
   const days = [...new Set(versions.map((v) => v.decided_on))].sort().reverse()
+  const list = useRef<HTMLOListElement>(null)
+  const order = days.flatMap((day) => versions.filter((v) => v.decided_on === day).map((v) => v.id))
+  /** The menu of the line that took the place of a removed one. */
+  const placeOf = (id: number) => () => {
+    const menus = list.current?.querySelectorAll<HTMLElement>('[data-entry] button') ?? []
+    return menus[Math.min(order.indexOf(id), menus.length - 1)] ?? onRemoved()
+  }
   return (
-    <ol className={styles.timeline}>
+    <ol ref={list} className={styles.timeline}>
       {days.map((day) => (
-        <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} first={first} later={later} actions={actions} done={done} onRemoved={onRemoved} />
+        <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} first={first} later={later} actions={actions} done={done} placeOf={placeOf} />
       ))}
     </ol>
   )
 }
 
-interface DayProps extends Outcomes {
+interface DayProps {
+  done: Done
+  placeOf: (versionId: number) => Outcomes['onRemoved']
   day: string
   versions: DecisionVersion[]
   newest: Set<number | undefined>
@@ -441,7 +450,7 @@ interface DayProps extends Outcomes {
 }
 
 /** One meeting day on the timeline. A line a later meeting changed or dropped is dimmed. */
-function Day({ day, versions, newest, first, later, actions, done, onRemoved }: DayProps) {
+function Day({ day, versions, newest, first, later, actions, done, placeOf }: DayProps) {
   const headingId = useId()
   const meetings = [...new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))]
   return (
@@ -456,9 +465,9 @@ function Day({ day, versions, newest, first, later, actions, done, onRemoved }: 
       </h2>
       <ul className={styles.entries}>
         {versions.map((v) => (
-          <li key={v.id} className={styles.entry} data-replaced={newest.has(v.id) ? undefined : ''}>
+          <li key={v.id} className={styles.entry} data-entry data-replaced={newest.has(v.id) ? undefined : ''}>
             <span className={styles.number}>D-{v.number}</span>
-            <KindMenu version={v} first={first.has(v.id)} alone={!later.has(v.decision_id)} actions={actions} done={done} onRemoved={onRemoved} />
+            <KindMenu version={v} first={first.has(v.id)} alone={!later.has(v.decision_id)} actions={actions} done={done} onRemoved={placeOf(v.id)} />
             <p className={styles.entryText}>
               {v.text}
               {v.person && <span className={styles.muted}> ({v.person})</span>}

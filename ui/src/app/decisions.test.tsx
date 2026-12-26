@@ -88,12 +88,14 @@ describe('the decision log on a meeting', () => {
     expect(within(first).getByRole('combobox', { name: 'About' })).toHaveValue('')
     await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
     await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
+    await waitFor(() => expect(within(block()).getByRole('group', { name: MIGRATION_LINE })).toHaveFocus())
+    expect(within(block()).getByRole('status')).toHaveTextContent(`Added to the log: ${EXPORT_LINE}`)
     expect(db.decisions.map((d) => [d.number, d.status, d.title])).toEqual([[1, 'agreed', EXPORT_LINE]])
 
     await user.click(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE}` }))
     await user.type(within(block()).getByRole('textbox', { name: 'Decision' }), ' Again.')
     await user.click(within(block()).getByRole('button', { name: 'Save' }))
-    await within(block()).findByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` })
+    await waitFor(() => expect(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` })).toHaveFocus())
     expect(db.decisions[0]?.title).toBe(`${EXPORT_LINE} Again.`)
     await user.click(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` }))
     await user.clear(within(block()).getByRole('textbox', { name: 'Decision' }))
@@ -107,7 +109,8 @@ describe('the decision log on a meeting', () => {
     await within(block()).findByRole('group', { name: MIGRATION_LINE })
 
     await user.click(within(block()).getByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` }))
-    await within(block()).findByRole('group', { name: EXPORT_LINE })
+    await waitFor(() => expect(within(block()).queryByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })).not.toBeInTheDocument())
+    expect(within(within(block()).getByRole('group', { name: EXPORT_LINE })).getByRole('button', { name: 'Add to the log' })).toBeInTheDocument()
     expect(db.decisions).toHaveLength(0)
   })
 
