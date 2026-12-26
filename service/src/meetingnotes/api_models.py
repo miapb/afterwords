@@ -2014,7 +2014,10 @@ class StandupEntry(BaseModel):
     id: DbId
     meeting_id: DbId
     meeting_title: str
-    meeting_language: str | None = Field(description="A code such as no; null while it is not known")
+    title_language: str | None = Field(description="A code such as no; null while it is not known")
+    meeting_language: str | None = Field(
+        description="The language of the updates; null while it is not known"
+    )
     said_on: date
     person: str
     part: StandupPart

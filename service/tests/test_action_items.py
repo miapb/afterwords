@@ -700,6 +700,10 @@ def test_add_edit_tick_and_delete_by_hand(deps, caplog):
         store.update_meeting(conn, meeting_id, language="no")
         conn.close()
         assert client.get("/action-items").json()[0]["meeting_language"] == "no"
+        conn = deps.connect()
+        store.update_meeting(conn, meeting_id, other_language=1)
+        conn.close()
+        assert client.get("/action-items").json()[0]["meeting_language"] is None
         path = f"/meetings/{meeting_id}/action-items/{item['id']}"
 
         ticked = client.patch(path, json={"done": True}).json()

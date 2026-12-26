@@ -18055,6 +18055,18 @@
             "type": "string",
             "title": "Meeting Title"
           },
+          "title_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Language",
+            "description": "A code such as no; null while it is not known"
+          },
           "meeting_language": {
             "anyOf": [
               {
@@ -18065,7 +18077,7 @@
               }
             ],
             "title": "Meeting Language",
-            "description": "A code such as no; null while it is not known"
+            "description": "The language of the updates; null while it is not known"
           },
           "said_on": {
             "type": "string",
@@ -18104,6 +18116,7 @@
           "id",
           "meeting_id",
           "meeting_title",
+          "title_language",
           "meeting_language",
           "said_on",
           "person",

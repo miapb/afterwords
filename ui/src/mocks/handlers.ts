@@ -2526,6 +2526,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
             const entries = logged.map((e, i) => ({
               ...e,
               meeting_title: find(String(e.meeting_id))?.title ?? '',
+              title_language: ((m) => (m ? textLanguage(m) : null))(find(String(e.meeting_id))),
               meeting_language: find(String(e.meeting_id))?.language ?? null,
               also_on:
                 e.part === 'done'

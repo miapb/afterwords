@@ -1250,17 +1250,23 @@ def add_summary(
     job_id: int | None = None,
     engine_display_name: str | None = None,
     destination: str | None = None,
+    other_language: bool | None = None,
 ) -> Summary:
-    # The template can be deleted while the engine writes; the summary is kept without it.
-    cur = conn.execute(
-        "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown, created_at,"
-        " engine_display_name, destination)"
-        " VALUES (?, ?, ?, (SELECT id FROM templates WHERE id = ?), ?, ?, ?, ?, ?)",
-        (
-            meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(), engine_display_name,
-            destination,
-        ),
-    )
+    """other_language: its instructions name another language than the meeting's; None leaves what the
+    meeting has, as for an edit by hand."""
+    with transaction(conn):
+        # The template can be deleted while the engine writes; the summary is kept without it.
+        cur = conn.execute(
+            "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown,"
+            " created_at, engine_display_name, destination)"
+            " VALUES (?, ?, ?, (SELECT id FROM templates WHERE id = ?), ?, ?, ?, ?, ?)",
+            (
+                meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(),
+                engine_display_name, destination,
+            ),
+        )
+        if other_language is not None:
+            update_meeting(conn, meeting_id, other_language=int(other_language))
     row = conn.execute("SELECT * FROM summaries WHERE id = ?", (cur.lastrowid,)).fetchone()
     summary = Summary(**dict(row))
     try:
@@ -2847,10 +2853,13 @@ def backfill_other_language(conn: sqlite3.Connection) -> int:
         " WHERE g.other_language IS NULL AND g.language IS NOT NULL",
         (EDITED_ENGINE,),
     ).fetchall()
+    # Worked out before the write, which nothing else can do meanwhile.
+    pairs = {(r["prompt"], r["language"]) for r in rows}
+    other = {pair: int(names_another_language(*pair)) for pair in pairs}
     with transaction(conn):
         conn.executemany(
             "UPDATE meetings SET other_language = ? WHERE id = ? AND other_language IS NULL",
-            [(int(names_another_language(r["prompt"], r["language"])), r["id"]) for r in rows],
+            [(other[r["prompt"], r["language"]], r["id"]) for r in rows],
         )
     return len(rows)
 

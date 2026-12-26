@@ -5689,8 +5689,13 @@ export interface components {
             /** Meeting Title */
             meeting_title: string;
             /**
-             * Meeting Language
+             * Title Language
              * @description A code such as no; null while it is not known
+             */
+            title_language: string | null;
+            /**
+             * Meeting Language
+             * @description The language of the updates; null while it is not known
              */
             meeting_language: string | null;
             /**

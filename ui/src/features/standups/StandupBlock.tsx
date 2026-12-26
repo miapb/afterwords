@@ -39,7 +39,7 @@ export function StandupBlock({ meeting, hasSummary }: { meeting: Meeting; hasSum
           <Choose
             key={`${view.data.found.map(updateKey).join('|')}#${view.data.logged.map(updateKey).join('|')}`}
             meetingId={meeting.id}
-            language={meeting.text_language ?? null}
+            language={meeting.language}
             found={view.data.found}
             logged={view.data.logged}
           />

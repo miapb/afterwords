@@ -463,7 +463,6 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     if own_name is not None:
         store.remember_own_name(ctx.conn, meeting_id, own_name)
     other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
-    store.update_meeting(ctx.conn, meeting_id, other_language=int(other))
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -472,6 +471,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         template_id=meeting_type.id,
         body_markdown=body,
         job_id=job.id if job else None,
+        other_language=other,
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
