@@ -365,6 +365,8 @@ describe('the front page', () => {
     expect(tasks(items)).not.toContain('Ask the support team which exports customers use most')
     expect(tasks(items)[0]).toBe('Send the pilot plan to the steering group')
     expect(within(items).getAllByText('Overdue')).toHaveLength(1)
+    // The word stands apart from the date for those who hear the link's name.
+    expect(within(items).getByRole('link', { name: /Overdue (?=\S)/ })).toBeInTheDocument()
     expect(within(items).getByRole('link', { name: /^All \d+ open action items$/ })).toHaveAttribute('href', '#/action-items')
   })
 
