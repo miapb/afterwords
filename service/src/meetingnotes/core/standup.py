@@ -16,13 +16,15 @@ MAX_PERSON_CHARS = 100
 # Two updates are about the same thing when more than this share of all their topic words is in both.
 _RELATED = 0.5
 # Words that say how the work goes, not what it is. Nearly every update has some, in English and Norwegian.
-_PROGRESS_WORDS = frozenset(
+_SMALL_WORDS = STOP_WORDS | frozenset(
     """
-    again carry continue continued continues continuing finish finished finishing go goes going keep keeping
-    keeps look looking more further start started starting still today tomorrow wait waiting work worked
-    working yesterday
-    begynner begynte dag ferdig fortsatt fortsette fortsetter gjør går holder igjen jobbe jobber jobbet mer
-    morgen ser starter startet vente venter videre
+    again began begin carry continue continued continues continuing doing finish finished finishing go goes
+    going just keep keeping keeps kept look looking looks more must need needs now further ongoing should
+    started starting starts still today tomorrow try trying wait waited waiting work worked working works
+    yesterday
+    arbeide arbeider arbeidet bare begynne begynner begynte dag enda ennå ferdig fikk fortsatt fortsatte
+    fortsette fortsetter fremdeles få får gjør går holde holder igjen jobbe jobber jobbet litt mer morgen må
+    også ser stadig starte starter startet vente venter ventet videre
     """.split()
 )
 
@@ -88,8 +90,7 @@ def parse(answer: str) -> list[Update]:
 
 def _topics(text: str) -> set[str]:
     """What an update is about: its words without the filler words and those that only say how it goes."""
-    small = STOP_WORDS | _PROGRESS_WORDS
-    return {w for w in match_key(text).split() if w not in small and (len(w) > 1 or w.isdigit())}
+    return {w for w in match_key(text).split() if w not in _SMALL_WORDS and (len(w) > 1 or w.isdigit())}
 
 
 def related(a: str, b: str) -> bool:
@@ -99,4 +100,7 @@ def related(a: str, b: str) -> bool:
     if not ours or not theirs:
         # Nothing but small words, such as "Still waiting": only the same words again.
         return not ours and not theirs and bool(match_key(a)) and match_key(a) == match_key(b)
+    if {w for w in ours ^ theirs if w.isdigit()}:
+        # "Review pull request 412" is not "Review pull request 415".
+        return False
     return len(ours & theirs) / len(ours | theirs) > _RELATED

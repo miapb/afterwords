@@ -60,6 +60,10 @@ def test_related_needs_shared_words_not_just_one():
         ("Go on with the keyboard order in the date picker", "Go on with the contrast in the date picker"),
         ("Waiting for the test database", "Write the script that moves the test database to a new server"),
         ("Still waiting", "Still working"),
+        ("Review pull request 412", "Review pull request 415"),
+        ("Need to fix the login page", "Need to fix the export page"),
+        ("Jeg må få fikset innlogging", "Jeg må få fikset eksport"),
+        ("Fix the start page", "Fix the price page"),
     ],
 )
 def test_the_same_small_words_do_not_make_two_updates_one(one, other):
@@ -76,6 +80,8 @@ def test_the_same_small_words_do_not_make_two_updates_one(one, other):
         ("Jobber videre med innlogging", "Fortsetter med innlogging i dag"),
         ("Venter på tilgang til testdatabasen", "Venter fortsatt på tilgang til testdatabasen"),
         ("Testing", "testing"),
+        ("Venter på testdatabasen", "Venter ennå på testdatabasen"),
+        ("Review pull request 412", "Still reviewing pull request 412"),
         ("Still waiting", "still waiting."),
     ],
 )
