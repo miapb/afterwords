@@ -1,0 +1,1 @@
+Markdown and Word files, the print and Copy list a meeting's action items as its Action items tab has them: with the owner and deadline you set, the ones you added, without the ones you deleted, and with a box that says which are done. Before, they listed the action items as the summary first wrote them.

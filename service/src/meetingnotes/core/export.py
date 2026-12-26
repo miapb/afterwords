@@ -70,6 +70,54 @@ class MeetingExport:
     other_notes: tuple[tuple[str, str], ...] = ()
 
 
+# Over the list when it cannot take the place of the summary's own section.
+ITEMS_NOW_TITLE = "Action items now"
+_LINE_BREAK = re.compile(r"\r?\n")
+
+
+@dataclass(frozen=True)
+class ListedItem:
+    """An action item as the meeting's list has it. due is the day when one is set, else the words said."""
+
+    task: str
+    owner: str | None = None
+    due: str | None = None
+    done: bool = False
+
+
+def action_item_line(item: ListedItem) -> str:
+    """The item as a task line: "task - owner - deadline", the form a summary is asked to write them in."""
+    parts = [one_line(part) for part in (item.task, item.owner or "", item.due or "")]
+    return f"- [{'x' if item.done else ' '}] " + " - ".join(part for part in parts if part)
+
+
+def with_action_items(
+    summary: str, ranges: Sequence[tuple[int, int]], items: Sequence[ListedItem]
+) -> str:
+    """The summary with the meeting's list of action items in place of the sections the list stands in for
+    (line ranges, end exclusive, lines counted at LF and CRLF, each starting at its heading). The first of
+    them keeps its heading; with no items they are all left out. Where the list stands in for none, the
+    summary keeps its own lines and the list follows it under a heading of its own."""
+    listed = [action_item_line(item) for item in items]
+    lines = _LINE_BREAK.split(summary)
+    if not ranges:
+        if not listed:
+            return summary
+        levels = [len(m.group(1)) for m in _headings(lines)]
+        heading = f"{'#' * (min(levels) if levels else 2)} {ITEMS_NOW_TITLE}"
+        return "\n".join([summary.rstrip(), "", heading, "", *listed])
+    first = min(start for start, _ in ranges)
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if not any(start <= i < end for start, end in ranges):
+            out.append(line)
+        elif i == first and listed:
+            out.extend([line, "", *listed, ""])
+    # A left-out section leaves the empty line before it and the one after it.
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(out))
+    return text.strip("\n") + ("\n" if summary.endswith("\n") else "")
+
+
 def first_section(markdown: str) -> str:
     """The text up to the second heading; a heading with nothing under it yet does not count."""
     kept: list[str] = []
