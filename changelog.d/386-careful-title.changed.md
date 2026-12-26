@@ -1,1 +1,1 @@
-A recording now also gets a title when its summary says that the talk was unclear: after what was touched on, or after who you talked with. Before, it kept only its date.
+A recording now also gets a title when its summary says that the talk was unclear: after what was touched on, or after the people you talked with when they have names, as in "Conversation with Kari". Before, it kept only its date.
