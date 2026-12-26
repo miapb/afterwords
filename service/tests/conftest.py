@@ -1,5 +1,3 @@
-import os
-import sqlite3
 import sys
 import types
 from urllib.parse import urlsplit
@@ -98,14 +96,3 @@ def fake_keyring(monkeypatch):
     module.errors = keyring_errors(PasswordDeleteError)
     monkeypatch.setitem(sys.modules, "keyring", module)
     return saved
-
-
-if os.environ.get("TRY_NO_FLUSH"):  # temporary
-    _real_connect = sqlite3.connect
-
-    def _no_flush(*args, **kwargs):
-        connection = _real_connect(*args, **kwargs)
-        connection.execute("PRAGMA synchronous = OFF")
-        return connection
-
-    sqlite3.connect = _no_flush

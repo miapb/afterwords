@@ -113,10 +113,6 @@ jobs:
   # Paths, audio and the credential store differ by system, so the service is tested on both.
   service:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        try: [as-now, disk-d, no-flush]
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.14"
@@ -135,12 +131,7 @@ jobs:
       - run: uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen ruff check src tests
       # Four at a time, as the machine has four cores. Tests in one xdist_group never run together.
-      - run: uv run --frozen python tests/try_disk.py
-      - run: |
-          args=""
-          if [ "${{ matrix.try }}" = disk-d ]; then args="--basetemp=D:/pytest-try"; fi
-          if [ "${{ matrix.try }}" = no-flush ]; then export TRY_NO_FLUSH=1; fi
-          uv run --frozen pytest -q -p no:cacheprovider -n 4 --dist loadgroup --durations=40 $args
+      - run: uv run --frozen pytest -q -p no:cacheprovider -n 4 --dist loadgroup
 
   service-linux:
     runs-on: ubuntu-latest
