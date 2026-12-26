@@ -76,8 +76,8 @@ describe('since last time', () => {
       d.actionItems.push({ ...open, id: 700, task: 'Late', due_date: '2020-01-02', due_approximate: false }, { ...open, id: 701, task: 'In time', due_date: '2099-01-02', due_approximate: false })
     })
     const row = async (task: string) => (await screen.findByRole('checkbox', { name: `Done: ${task}` })).closest('li')
-    expect(await row('Late')).toHaveTextContent(/Overdue, was due .*Jan 2/)
-    expect(await row('In time')).toHaveTextContent(/Due .*Jan 2/)
+    expect(await row('Late')).toHaveTextContent(/Overdue, was due .*2020/)
+    expect(await row('In time')).toHaveTextContent(/Due .*2099/)
     expect(await row('In time')).not.toHaveTextContent('Overdue')
   })
 
