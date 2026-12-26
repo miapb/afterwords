@@ -313,6 +313,34 @@ def test_the_halves_of_a_stretch_tell_whether_a_new_language_was_a_guess(wav):
     assert [n for n, _ in guess.detect_calls] == [20 * RATE, 10 * RATE, 10 * RATE]
 
 
+def test_the_language_takes_few_passes_of_the_model():
+    def passes(heard, seconds, *args, **kwargs):
+        pipeline = FakePipeline(languages=heard)
+        apart = [(i * 40.0, i * 40.0 + 20) for i in range(round(seconds / 40))]
+        transcriber = make(Factory(pipeline), apart)
+        transcriber.live_language([(sound(seconds), 1.0)] * 2, 0, *args, **kwargs)
+        return len(pipeline.detect_calls)
+
+    # An expected language, another one that is sure, and one that is different each time.
+    assert passes(["no"], 120, ["no"]) == 2
+    assert passes(["en"], 120, ["no"]) == 3
+    assert passes(["no", "sv", "da", "en", "is", "ko"], 120, ["de"]) == 6
+    # A slow PC that is recording has no time for more than it takes for two to agree.
+    assert passes(["en"], 120, ["no"], slow_pass_s=0.0) == 2
+    assert passes(["en"], 120, ["no"], slow_pass_s=60.0) == 3
+    # Nor for the halves of the only stretch.
+    assert passes(["sv", "no", "en"], 40, ["no"], slow_pass_s=0.0) == 2
+
+
+def test_a_first_guess_in_a_new_language_is_not_taken_for_granted():
+    apart = [(0.0, 20.0), (30.0, 50.0), (60.0, 80.0)]
+    for known, passes in (["no"], 3), (["sv"], 2), ([], 2):
+        pipeline = FakePipeline(languages=["sv"])
+        transcriber = make(Factory(pipeline), apart)
+        assert transcriber.live_language([(sound(90), 1.0)], 0, known, "sv") == "sv"
+        assert len(pipeline.detect_calls) == passes
+
+
 def test_the_language_is_heard_in_all_parts_of_a_track():
     audio = np.concatenate([np.full(RATE, i / 100, dtype=np.float32) for i in range(100)])
     windows = [(0.0, 3.0), (10.0, 14.0), (20.0, 22.0), (40.0, 49.0), (60.0, 62.0), (70.0, 95.0)]

@@ -127,8 +127,8 @@ class LiveTranscript:
         self._failures = 0
         self._least_lag: tuple[float, float] | None = None
         self._heard_s = 0.0
-        # How long the recording was when its language was last heard.
-        self._language_s = 0.0
+        # How much of the recording its language was heard in, and from where on.
+        self._language_s = self._language_from = 0.0
         # The loudest each track has been: how quiet a track is does not show in a piece of it.
         self._levels: dict[Track, float] = {}
         # How late the microphone last heard the call.
@@ -177,7 +177,8 @@ class LiveTranscript:
         self._failures = 0
         self._least_lag = None
         self._heard_s = 0.0
-        self._language_s = 0.0
+        # A worker that came back during the recording leaves it as it is: this PC may be a slow one.
+        self._language_s, self._language_from = math.inf if meeting.language else 0.0, 0.0
         self._levels = {}
         self._delay = None
         self._pace = NewestPace()
@@ -298,11 +299,13 @@ class LiveTranscript:
         heard = [(audio, self._gain(track, audio) if full else 1.0) for track, audio in tracks.items()]
         store.set_live_busy(conn, meeting.id, True)
         known = store.known_languages(conn, meeting.id)
-        language = transcriber.live_language(heard, 0.0 if full else DETECT_SPEECH_S, known)
+        speech_s = 0.0 if full else DETECT_SPEECH_S
+        language = transcriber.live_language(heard, speech_s, known, slow_pass_s=SLOW_PASS_S)
         store.set_live_busy(conn, meeting.id, False)
         if language is not None:
             store.update_meeting(conn, meeting.id, language=normalize_language(language))
-            self._language_s = max(recorded_s(path) for path in paths.values())
+            self._language_s = max(len(audio) for audio in tracks.values()) / TARGET_RATE
+            self._language_from = min(position[track] for track in paths)
             log.info("meeting %d live transcript: language found", meeting.id)
         elif full:
             # A long silence at the start: go on after it, but keep what a word may have begun in.
@@ -311,15 +314,16 @@ class LiveTranscript:
                 store.add_live_segments(conn, meeting.id, track, [], round(end_s * 1000))
 
     def _language_due(self, recorded: float) -> bool:
-        return self._language_s < LANGUAGE_SURE_S and recorded >= 2 * self._language_s
+        return self._language_s < LANGUAGE_SURE_S and recorded - self._language_from >= 2 * self._language_s
 
     def _hear_language_again(
         self, transcriber: LiveTranscriber, meeting: Meeting, paths: dict[Track, Path], language: str
     ) -> str:
         conn = self.ctx.conn
-        self._language_s = max(recorded_s(path) for path in paths.values())
+        self._language_s = max(recorded_s(path) for path in paths.values()) - self._language_from
         store.set_live_busy(conn, meeting.id, True)
-        heard = heard_language(transcriber, paths, store.known_languages(conn, meeting.id), language)
+        known = store.known_languages(conn, meeting.id)
+        heard = heard_language(transcriber, paths, known, language, self._language_from)
         store.set_live_busy(conn, meeting.id, False)
         if heard == language:
             return language
@@ -347,19 +351,23 @@ class LiveTranscript:
 
 
 def heard_language(
-    transcriber: LiveTranscriber, paths: dict[Track, Path], known: Sequence[str], current: str
+    transcriber: LiveTranscriber,
+    paths: dict[Track, Path],
+    known: Sequence[str],
+    current: str,
+    from_s: float = 0.0,
 ) -> str:
-    """The language of a recording, or of one so far, by pieces from all of it. current is what its first
-    words sounded like, and stays unless the pieces say something else for sure."""
+    """The language of a recording, or of one so far, by pieces from all of it after from_s. current is what
+    its first words sounded like, and stays unless the pieces say something else for sure."""
     levels: dict[Track, float] = {}
     pieces: list[tuple[Track, np.ndarray]] = []
-    longest = max((recorded_s(path) for path in paths.values()), default=0.0)
+    longest = max((recorded_s(path) for path in paths.values()), default=0.0) - from_s
     if longest <= LANGUAGE_PIECES * LANGUAGE_PIECE_S:
-        spans = [(0.0, longest)]
+        spans = [(from_s, longest)]
     else:
         # What is said at the start may be only greetings, so it comes last.
         rest_s = longest - LANGUAGE_PIECE_S
-        starts = [rest_s * i / (LANGUAGE_PIECES - 1) for i in range(LANGUAGE_PIECES)]
+        starts = [from_s + rest_s * i / (LANGUAGE_PIECES - 1) for i in range(LANGUAGE_PIECES)]
         spans = [(start_s, LANGUAGE_PIECE_S) for start_s in (*starts[1:], starts[0])]
     for start_s, length_s in spans:
         for track, path in paths.items():

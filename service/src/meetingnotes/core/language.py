@@ -12,7 +12,8 @@ Vote = tuple[str, float]
 _ALIASES = {"nb": "no", "nn": "no"}
 # With poor sound the speech model takes these for each other, and for Icelandic most of all.
 _NORDIC = ("no", "sv", "da", "is", "fo")
-# The app is not made for these two, so they need more to be believed.
+# The app is not made for these two. Somebody who has meetings in another of the family, and none in these, is
+# never taken to have one: the speech model says them too often when it is unsure.
 _RARELY_MEANT = ("is", "fo")
 # This many votes, with this much of the sound behind them, are no guess (measured, see quality/RESULTS.md).
 AGREEING_VOTES = 2

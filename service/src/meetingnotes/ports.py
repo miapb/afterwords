@@ -88,10 +88,12 @@ class LiveTranscriber(Protocol):
         speech_s: float,
         known: Sequence[str] = (),
         current: str | None = None,
+        slow_pass_s: float | None = None,
     ) -> str | None:
         """The language heard across the tracks or pieces of them, each with its gain (see
         transcribe_next). None with less than speech_s of speech, or none. known and current: see
-        core.language.settle."""
+        core.language.settle. When a pass of the model takes longer than slow_pass_s, no more are made
+        than the least it takes."""
         ...
 
     def transcribe_next(

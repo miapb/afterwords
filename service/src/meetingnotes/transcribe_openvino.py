@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import threading
+import time
 import zlib
 from collections.abc import Callable, Iterator, Sequence
 from itertools import groupby, pairwise, zip_longest
@@ -42,10 +43,10 @@ FALLBACK_DEVICE = "CPU"
 EARLY_SPEECH_S = 120.0
 # Language is detected from up to this many windows of speech per track. Each costs a full pass of the
 # model (about 17 s on a processor with 4 cores), so it ends once two of them agree on a language that is
-# no surprise. Otherwise the halves of some are heard too: with poor sound they differ from the whole.
+# no surprise, or three on another. When there are few, their halves are heard too: with poor sound they
+# differ from the whole.
 DETECT_WINDOWS = 3
 DETECT_AT_MOST = 6
-HALVED_WINDOWS = 3
 NO_DOUBT_VOTES = 3
 # Shorter pieces say little about the language.
 SHORTEST_HALF_S = 3.0
@@ -236,6 +237,7 @@ class OpenVinoTranscriber:
         speech_s: float,
         known: Sequence[str] = (),
         current: str | None = None,
+        slow_pass_s: float | None = None,
     ) -> str | None:
         heard = [
             detection_samples(audio, self._raised_windows(audio, gain))
@@ -245,7 +247,9 @@ class OpenVinoTranscriber:
         samples = in_turn(heard)
         if not samples or sum(seconds for _, seconds in samples) < speech_s:
             return None
-        votes = self._hear(samples, [current] if current else known)
+        # A first guess that the person has not used before is no more to be expected than any other.
+        expected = [current] if current and (not known or current in known) else known
+        votes = self._hear(samples, expected, slow_pass_s)
         return settle(votes, known, current) if votes else None
 
     def transcribe_next(
@@ -320,23 +324,38 @@ class OpenVinoTranscriber:
         log.info("speech windows: %.0f s of %.0f s", sum(e - s for s, e in windows), duration)
         return windows
 
-    def _hear(self, samples: list[tuple[np.ndarray, float]], expected: Sequence[str] = ()) -> list[Vote]:
-        """The language of each stretch, until there is no doubt or none are left."""
+    def _hear(
+        self,
+        samples: list[tuple[np.ndarray, float]],
+        expected: Sequence[str] = (),
+        slow_pass_s: float | None = None,
+    ) -> list[Vote]:
+        """The language of each stretch, until there is no doubt or none are left. When a pass takes longer
+        than slow_pass_s, only as many as it takes for two to agree."""
         votes: list[Vote] = []
+        slow = False
         samples = samples[:DETECT_AT_MOST]
         for sample in samples:
+            began = time.perf_counter()
             votes += self._vote(*sample)
+            slow = slow_pass_s is not None and time.perf_counter() - began > slow_pass_s
             languages = {language for language, _ in votes}
+            no_surprise = slow or not expected or languages <= set(expected)
             if (
                 len(languages) == 1
-                and len(votes) >= AGREEING_VOTES
+                and len(votes) >= (AGREEING_VOTES if no_surprise else NO_DOUBT_VOTES)
                 and sum(seconds for _, seconds in votes) >= AGREEING_SPEECH_S
-                and (not expected or languages <= set(expected))
             ):
                 return votes
-        for audio, seconds in sorted(samples, key=lambda s: -s[1])[:HALVED_WINDOWS]:
+        for audio, seconds in sorted(samples, key=lambda s: -s[1]):
             likeliest = settle(votes)
-            if likeliest is None or likeliest in expected or agree(votes, likeliest, least=NO_DOUBT_VOTES):
+            if (
+                slow
+                or len(votes) >= DETECT_AT_MOST
+                or likeliest is None
+                or likeliest in expected
+                or agree(votes, likeliest, least=NO_DOUBT_VOTES)
+            ):
                 break
             if seconds >= 2 * SHORTEST_HALF_S:
                 for half in np.array_split(audio, 2):

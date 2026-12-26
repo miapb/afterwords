@@ -9,6 +9,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import soundfile as sf
+
 from meetingnotes import coderepos, decisions, meeting_types, runtime, standups, store, usage
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
@@ -187,15 +189,20 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
             ctx.transcriber.detect_meeting_language(list(existing.values()), known)
         )
         store.update_meeting(ctx.conn, meeting_id, language=language)
-    elif follows:
-        # Found from the first words, while recording or before the transcription was stopped.
+    elif follows and all(sf.info(str(path)).subtype == "PCM_16" for path in existing.values()):
+        # Found from the first words, while recording or before the transcription was stopped. A file that
+        # was brought in with another kind of samples was heard as a whole.
         # Imported here: live imports this module.
         from meetingnotes.live import heard_language
 
         heard = heard_language(ctx.transcriber, existing, known, language)
+        # It may have been stopped meanwhile.
+        on_progress(0.0)
         if heard != language:
             log.info("meeting %d is in another language than its first words, written again", meeting_id)
-            store.write_again_in(ctx.conn, meeting_id, heard)
+            # The lines from while recording stay until all of a track is written in its place.
+            store.forget_live_transcript(ctx.conn, meeting_id)
+            store.update_meeting(ctx.conn, meeting_id, language=heard)
             language = heard
 
     if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):

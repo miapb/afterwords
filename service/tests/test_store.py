@@ -533,8 +533,10 @@ def test_a_failed_word_list_save_keeps_the_old_list(conn):
 
 
 def test_the_languages_a_person_uses_are_those_of_their_last_meetings(conn):
-    def add(language, status="done", day=1):
+    def add(language, status="done", day=1, speech=True):
         meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
+        if speech:
+            store.replace_segments(conn, meeting.id, [Segment(0, 900, "Hello", "mic")])
         started = f"2026-03-{day:02}T09:00:00+00:00"
         return store.update_meeting(conn, meeting.id, language=language, status=status, started_at=started)
 
@@ -550,7 +552,17 @@ def test_the_languages_a_person_uses_are_those_of_their_last_meetings(conn):
         add("no", day=4)
     for _ in range(7):
         add("en", day=5)
+    for _ in range(8):
+        add("fr", day=6, speech=False)
     assert store.known_languages(conn, now.id) == ["no", "en"]
+
+
+def test_one_meeting_in_a_language_may_have_been_heard_wrong(conn):
+    for language in ("no", "is", "no", "sv"):
+        meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
+        store.replace_segments(conn, meeting.id, [Segment(0, 900, "Hello", "mic")])
+        store.update_meeting(conn, meeting.id, language=language, status="done")
+    assert store.known_languages(conn, 0) == ["no"]
 
 
 def test_a_meeting_in_another_language_is_written_from_the_start(conn):
