@@ -6,44 +6,48 @@ built-in graphics. Each sample is one five-minute recording, so a difference of 
 ## 2026-12-26, the language of a meeting with poor sound
 
 Two Norwegian calls came out as Swedish and Icelandic (#353). The language was decided once, from the first 15
-seconds of speech. Now it is heard in stretches from all of the recording, and their halves when they differ. A
-language that is new to the person counts when two votes and three fifths of the sound agree on it, against its
-neighbours that the person does have meetings in. The same rule holds for every language.
+seconds of speech. Now it is heard in stretches from all of the recording, and their halves when they differ. The
+speech model mixes up Norwegian, Swedish, Danish, Icelandic and Faroese, so one of these that is new to the person
+counts only when three votes and three fifths of the sound heard as one of the five agree on it. That holds in the
+same way for each of the five. The finished transcript goes by the whole recording, also when there was live text in
+another language.
 
 200 invented meetings of 90 seconds: read sentences from FLEURS and, for Faroese, from Ravnursson (both CC BY 4.0),
 and for 34 of the 54 Norwegian ones people talking, from NB Samtale (CC0). They sound as over loudspeakers: only
 300 to 3,400 Hz, a room, noise 5 dB below the speech, and moments that drop out. The shipped speech model on a
-processor heard stretches of 15 or 30 seconds, and the app's own rule read its answers.
+processor heard stretches of 15 or 30 seconds, and the app's own rule read its answers. The table is for the finished
+transcript, and is the same with and without live text.
 
 | Right with poor sound | Before: the first 15 seconds | Now, meetings in Norwegian and English before | Now, no meetings before | Now, meetings in the same language before |
 | --- | --- | --- | --- | --- |
 | Norwegian | 46 of 54 | 52 of 54 | 51 of 54 | 52 of 54 |
 | Swedish | 21 of 27 | 26 of 27 | 26 of 27 | 27 of 27 |
-| Danish | 22 of 28 | 27 of 28 | 27 of 28 | 28 of 28 |
+| Danish | 22 of 28 | 25 of 28 | 27 of 28 | 28 of 28 |
 | Icelandic | 20 of 22 | 22 of 22 | 22 of 22 | 22 of 22 |
 | Finnish | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
 | English | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
 | German | 9 of 14 | 14 of 14 | 14 of 14 | 14 of 14 |
 | Dutch | 7 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
 | French | 8 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
-| Faroese | 0 of 10 | 0 of 10 | 0 of 10 | 1 of 10 |
+| Faroese | 0 of 10 | 0 of 10 | 0 of 10 | 2 of 10 |
 
 - **With poor sound the model guesses, and it shows.** With good sound a stretch and each half of it get the same
   language. With poor sound the halves of a Norwegian stretch are heard as Swedish, English or Icelandic.
-- **No Norwegian meeting comes out as Icelandic** for somebody with Norwegian meetings, not one of the 54.
+- **No Norwegian meeting comes out as Icelandic** in the finished transcript for somebody with Norwegian meetings, not
+  one of the 54. With two votes instead of three, 2 of 58 recordings of only 30 seconds did.
 - **What is new to somebody is a little harder.** For somebody with only Swedish meetings, 49 of 54 Norwegian ones
-  are right. For somebody with only Danish or Icelandic ones, 26 of 27 Swedish ones are.
+  are right. For somebody with only Danish or Icelandic ones, 26 of 27 Swedish ones are. The three Danish meetings that
+  went wrong were heard in stretches of 15 seconds, and had no three votes for Danish.
 - **The rule was checked on meetings it was not made from.** It was chosen on 151 of these, and then tried on the
-  other 49, in Norwegian, Swedish, Danish and Icelandic. The rule before it let Icelandic count only for somebody with
-  Icelandic meetings, or with none in these languages, and asked for two thirds of the sound. For a language new to
-  the person, 32 of 40 tries in Swedish were right with it and 40 of 40 now, and in Icelandic 0 and 40 of 40.
-  Norwegian (54 of 57) and Danish (40 of 40) stayed the same.
+  other 49, in Norwegian (19), Swedish, Danish and Icelandic (10 each). Each was tried for people who have meetings only
+  in the other languages. An earlier rule of the same day let Icelandic count only for somebody with Icelandic meetings
+  or with none in the five, asked for two thirds of the sound, and kept the language of the live text more easily.
+  With live text, 32 of 40 tries in Swedish were right with it and 40 of 40 now, in Danish also 32 and 40, in Icelandic
+  0 and 40, and in Norwegian 54 of 57 both times. Two of the ten Swedish meetings have just enough votes, three fifths.
 - **Faroese is never heard.** The speech model takes it for Icelandic, English or German.
 - **A model made only for languages did not help.** SpeechBrain's (ECAPA-TDNN, VoxLingua107, Apache 2.0, 85 MB) was
   right for 218 of 220 stretches with good sound. With this poor sound it called most of them Norwegian: right were 0 of
   30 German stretches, 1 of 30 French and 12 of 30 Swedish ones.
-- **Listening again seldom makes a right language wrong.** Measured before the last change of the rule, on 49 of the
-  meetings: a right language became a wrong one 5 times in 136, and a wrong one the right one 11 times.
 
 Measuring also found a crash (#357): asked for one token with word times, the engine ended the process on one of
 these stretches.

@@ -12,7 +12,7 @@ import pytest
 import soundfile as sf
 
 from fakes import make_ctx
-from meetingnotes import app, silero, store, transcribe_openvino
+from meetingnotes import app, pipeline, silero, store, transcribe_openvino
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.word_times import Word, words_of
 from meetingnotes.jobqueue import PROGRESS_WRITE_DELTA
@@ -1772,6 +1772,25 @@ def test_live_language_stays_unless_the_meeting_sounds_like_another():
     for heard, language in (["sv", "no", "en"], "no"), (["sv"], "sv"), (["no"], "no"):
         transcriber = make(Factory(FakePipeline(languages=heard)), [(0.0, 20.0)])
         assert transcriber.live_language([(sound(20), 1.0)], 0, ["no"], "no") == language
+
+
+@pytest.mark.parametrize("first_guess", ["no", None])
+def test_the_finished_transcript_has_the_same_language_with_and_without_live_text(
+    conn, tmp_path, wav, monkeypatch, first_guess
+):
+    """A Swedish meeting with poor sound, of somebody with Norwegian meetings, began as a Norwegian one."""
+    monkeypatch.setattr(store, "known_languages", lambda conn, meeting_id: ["no"])
+    wav(100, name="mic.wav")
+    meeting = store.create_meeting(
+        conn, title="Sync", space="work", engine="ollama", audio_dir=str(tmp_path), label_speakers=False
+    )
+    store.update_meeting(conn, meeting.id, language=first_guess)
+    # Three stretches of 20 seconds, then the halves of two: three fifths of the sound is in Swedish.
+    heard = FakePipeline(languages=["sv", "is", "sv", "no", "sv", "no", "sv"])
+    transcriber = make(Factory(heard), [(0.0, 20.0), (30.0, 50.0), (60.0, 80.0)])
+    pipeline.transcribe(make_ctx(conn, transcriber=transcriber), meeting.id, lambda progress: None)
+    assert store.get_meeting(conn, meeting.id).language == "sv"
+    assert len(heard.detect_calls) == 7
 
 
 def test_live_language_needs_the_speech_asked_for():

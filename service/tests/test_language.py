@@ -30,6 +30,9 @@ from meetingnotes.core.language import settle
         ("sv sv is no sv", ["no"], "sv"),
         ("no no is sv no", ["sv"], "no"),
         ("sv sv no is", ["no"], "no"),
+        # Nor are two stretches, or two among others in English.
+        ("is is", ["no"], "no"),
+        ("en is is no en", ["no"], "no"),
         # A first meeting: the one with the most sound.
         ("no no sv", [], "no"),
     ],
@@ -54,6 +57,7 @@ def test_longer_stretches_count_for_more():
         ("en en en no", "no", "en"),
         # Not English, whichever of its neighbours the Norwegian was heard as.
         ("no sv is", "en", "no"),
+        ("is no is en", "en", "no"),
         ("", "no", "no"),
     ],
 )

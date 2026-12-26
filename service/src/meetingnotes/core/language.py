@@ -16,7 +16,8 @@ _NORDIC = ("no", "sv", "da", "is", "fo")
 # This many votes, with this much of the sound behind them, are no guess (measured, see quality/RESULTS.md).
 AGREEING_VOTES = 2
 AGREEING_SHARE = 2 / 3
-# Enough for a language that is new to the person, against its neighbours that they do have meetings in.
+# What it takes for a language that is new to the person, against its neighbours that they have meetings in.
+NEIGHBOUR_VOTES = 3
 NEIGHBOUR_SHARE = 0.6
 # The code, the name in English, and how the name starts in the languages next to it, for finding it in the
 # instructions that people write themselves. Nynorsk can be asked for too.
@@ -131,7 +132,8 @@ def _likeliest(votes: Sequence[Vote], known: Sequence[str]) -> str:
     # Of one family, the votes for the others say no more than that it is one of them.
     among = [(language, seconds) for language, seconds in votes if language in family]
     best = max([language for language, _ in among] + usual, key=lambda k: heard[k])
-    if usual and best not in usual and not agree(among, best, share=NEIGHBOUR_SHARE):
+    sure = agree(among, best, least=NEIGHBOUR_VOTES, share=NEIGHBOUR_SHARE)
+    if usual and best not in usual and not sure:
         return max(usual, key=lambda k: heard[k])
     return best
 

@@ -195,7 +195,8 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # Imported here: live imports this module.
         from meetingnotes.live import heard_language
 
-        heard = heard_language(ctx.transcriber, existing, known, language)
+        # The first words have no say in it, so that it comes out the same as without live text.
+        heard = heard_language(ctx.transcriber, existing, known) or language
         # It may have been stopped meanwhile.
         on_progress(0.0)
         if heard != language:
