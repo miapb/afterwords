@@ -460,8 +460,13 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
                 user=titles.title_message(body, engine.input_limit(), meeting.language),
             )
             title = titles.parse(answer)
-            named = title is not None and store.replace_title(ctx.conn, meeting_id, meeting.title, title)
-            log.info("meeting %d named from its summary: %s", meeting_id, named)
+            if title is None:
+                # Not the answer itself: it can tell what the meeting was about.
+                why = "nothing to name it after" if titles.finds_none(answer) else "the answer is no title"
+                log.info("meeting %d not named from its summary: %s", meeting_id, why)
+            else:
+                named = store.replace_title(ctx.conn, meeting_id, meeting.title, title)
+                log.info("meeting %d named from its summary: %s", meeting_id, named)
         except Exception as exc:
             # The summary stands; the meeting keeps the title it had.
             log.warning("meeting %d: no title: %s", meeting_id, type(exc).__name__)

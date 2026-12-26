@@ -30,6 +30,13 @@ def test_only_the_title_a_recording_starts_with_is_a_default():
         ("«Pilot i Bergen»", "Pilot i Bergen"),
         ("NONE", None),
         ("None.", None),
+        ("**NONE**", None),
+        ("Title: NONE", None),
+        ("NONE – the summary does not say.", None),
+        ("None, the summary does not say", None),
+        ("NONE\n\nThe summary does not say.", None),
+        ("None of the offers fit", "None of the offers fit"),
+        ("Nonetheless we go on", "Nonetheless we go on"),
         ("", None),
         ("Here is a title:\nRelease planning", None),
         ("word " * 40, None),
@@ -135,6 +142,29 @@ def test_a_failed_or_unusable_answer_keeps_the_title_and_the_summary(conn, tmp_p
 
     assert summarized(conn, tmp_path / "a", FakeEngine(reply=naming(fails))) == DEFAULT
     assert summarized(conn, tmp_path / "b", FakeEngine(reply=naming(lambda: "NONE"))) == DEFAULT
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        ("NONE", "nothing to name it after"),
+        ("NONE\n\nSecret subject", "nothing to name it after"),
+        ("Secret subject\nand more", "the answer is no title"),
+        ("Secret subject " * 10, "the answer is no title"),
+    ],
+)
+def test_the_log_says_why_there_is_no_title_and_not_what_was_answered(conn, tmp_path, caplog, answer, why):
+    caplog.set_level("INFO")
+    assert summarized(conn, tmp_path / "a", FakeEngine(reply=naming(lambda: answer))) == DEFAULT
+    assert f"not named from its summary: {why}" in caplog.text
+    assert "Secret" not in caplog.text.replace(SECRET_SUMMARY, "")
+
+
+def test_an_unclear_meeting_is_to_get_a_careful_title():
+    """Asked for NONE as soon as the subject was unclear, engines left such meetings with only a date."""
+    request = " ".join(titles.TITLE_SYSTEM.split())
+    assert "A careful title is still better than none" in request
+    assert "Only if the summary gives neither something that was touched on nor a name" in request
 
 
 def test_the_summary_is_told_the_title_only_when_the_person_gave_one(conn, tmp_path):
