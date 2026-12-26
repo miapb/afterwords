@@ -54,4 +54,12 @@ test('a key that is refused is saved, and the app says that it does not work', a
   await page.locator('input[type=password]').fill('not-a-real-key-0000')
   await page.getByRole('button', { name: 'Save key' }).click()
   await expect(page.getByText(/^Key saved, but the check failed: .*key/)).toBeVisible()
+
+  // Also after a restart it is not ready, until a key works.
+  const refused = page.getByText(/^The key was refused\./)
+  await expect(refused).toBeVisible()
+  await app.restart()
+  await page.getByRole('radio', { name: '127.0.0.1' }).click()
+  await expect(refused).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Finish' })).toHaveAttribute('aria-disabled', 'true')
 })

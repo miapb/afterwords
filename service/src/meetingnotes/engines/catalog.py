@@ -6,7 +6,8 @@ import re
 from dataclasses import dataclass
 
 from meetingnotes.config import Settings
-from meetingnotes.engines import EngineError, get_engine
+from meetingnotes.engines import EngineError, KeyRefused, get_engine
+from meetingnotes.engines import keys as engine_keys
 
 log = logging.getLogger(__name__)
 
@@ -74,8 +75,12 @@ def list_models(settings: Settings, name: str) -> ModelList:
         claude_api_timeout_s=LIST_TIMEOUT_S,
         openai_timeout_s=LIST_TIMEOUT_S,
     )
+    key = engine_keys.stored_key(name, short)
     try:
         models = get_engine(name, short).models()
+    except KeyRefused as exc:
+        engine_keys.note_check(name, short, key, works=False)
+        return ModelList(reason=str(exc))
     except EngineError as exc:
         return ModelList(reason=str(exc))
     except Exception as exc:

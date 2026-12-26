@@ -42,7 +42,9 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
   const id = useId()
   const status = findEngine(engines, chosen)
   const name = choiceName(chosen, status)
-  const blocked = !status?.usable || complete.isPending
+  const [checking, setChecking] = useState<EngineName | null>(null)
+  const ready = status?.usable === true && checking !== chosen
+  const blocked = !ready || complete.isPending
 
   useEffect(() => heading.current?.focus(), [])
 
@@ -104,7 +106,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
               <h2 id={`${id}-setup`} className={styles.setupTitle}>
                 Set up {name}
               </h2>
-              <EngineSetup key={chosen} status={status} />
+              <EngineSetup key={chosen} status={status} onChecking={(on) => setChecking((now) => (on ? chosen : now === chosen ? null : now))} />
             </section>
           )}
 
@@ -115,7 +117,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             <Button
               variant="primary"
               aria-disabled={blocked ? true : undefined}
-              aria-describedby={status?.usable ? undefined : `${id}-finish-note`}
+              aria-describedby={ready ? undefined : `${id}-finish-note`}
               onClick={() => {
                 if (blocked) return
                 complete.mutate(chosen, { onSuccess: () => onDone(chosen) })
@@ -126,9 +128,9 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             <Button variant="ghost" onClick={onLater}>
               Set up later
             </Button>
-            {status && !status.usable && (
+            {status && !ready && (
               <p id={`${id}-finish-note`} className={styles.finishNote}>
-                Finish is possible once {name} is ready.
+                Finish is possible once {status.usable ? 'the key is checked' : `${name} is ready`}.
               </p>
             )}
             {complete.error && (
