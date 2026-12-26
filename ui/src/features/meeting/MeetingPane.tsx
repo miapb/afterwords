@@ -11,7 +11,7 @@ import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
-import { formatLength } from '../../lib/format'
+import { formatLength, languageName } from '../../lib/format'
 import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
@@ -46,8 +46,6 @@ type View = 'comparison' | 'ask'
 type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
 // Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', others: 'others', combined: 'others', decisions: 'decisions' }
-
-const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
 interface Props {
   meetingId: number | null
@@ -200,7 +198,7 @@ function MeetingView({
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
   const queueBusy = queue?.some((j) => j.state === 'running') ?? false
-  const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
+  const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   const code = useCodeMatches(meeting.id, detail.summary != null).data
