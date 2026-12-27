@@ -1131,6 +1131,9 @@ class SettingsOut(BaseModel):
         description="Stop a recording when the computer audio of a call has been silent this many"
         " minutes; 0 is off, otherwise 5 to 120"
     )
+    remind_to_tell_others: bool = Field(
+        description="Ask on the page of a running recording to tell the others about it"
+    )
     archive_after_days: int | None = Field(
         default=None, description="Archive meetings older than this many days; null is off. Always sent"
     )
@@ -1167,6 +1170,7 @@ class SettingsPatch(Request):
     code_tab: bool | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
+    remind_to_tell_others: bool | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"
     )

@@ -5377,6 +5377,11 @@ export interface components {
              */
             stop_after_silence_min: number;
             /**
+             * Remind To Tell Others
+             * @description Ask on the page of a running recording to tell the others about it
+             */
+            remind_to_tell_others: boolean;
+            /**
              * Archive After Days
              * @description Archive meetings older than this many days; null is off. Always sent
              */
@@ -5448,6 +5453,8 @@ export interface components {
             audio_retention_hours?: number;
             /** Stop After Silence Min */
             stop_after_silence_min?: number;
+            /** Remind To Tell Others */
+            remind_to_tell_others?: boolean;
             /**
              * Archive After Days
              * @description null turns the archive rule off
