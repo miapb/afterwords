@@ -160,9 +160,8 @@ class _Matching:
         for words, (mine, new) in with_words.items():
             if not words or max(len(mine), len(new)) > MAX_COMPARED:
                 continue
-            of_one = self._others_first(
-                [(i, t) for i in mine for t in new if _is_same_person(self.items[i], self.tasks[t])]
-            )
+            of_one = [(i, t) for i in mine for t in new if _is_same_person(self.items[i], self.tasks[t])]
+            of_one = [pair for group in _groups(of_one) for pair in self._others_first(group)]
             of_item, of_task = Counter(i for i, _ in of_one), Counter(t for _, t in of_one)
             for i, t in of_one:
                 item, task = self.items[i], self.tasks[t]

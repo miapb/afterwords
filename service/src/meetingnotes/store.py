@@ -2545,7 +2545,8 @@ def sync_action_items(
         ).fetchall()
         pairs, is_deleted = _paired(found, rows, day, people, names, deleted)
         kept = {row["id"] for row in pairs if row}
-        away = _still_deleted(conn, meeting_id, summary_id, found, deleted, is_deleted)
+        waiting = [] if found else _lines_still_in(body_markdown, deleted, names)
+        away = _still_deleted(conn, meeting_id, summary_id, found, is_deleted, waiting)
         for position, (item, row) in enumerate(zip(found, pairs, strict=True)):
             if position in away:
                 continue
@@ -2581,24 +2582,33 @@ def sync_action_items(
     return True
 
 
+def _lines_still_in(
+    body_markdown: str, deleted: list[sqlite3.Row], names: SpeakerNames
+) -> list[tuple[int, str]]:
+    """The place and line of the deleted items whose line is in a summary without items. The page saves while
+    the person types, and with the heading over them half written, no line is an item."""
+    text = plain_hyphens(names.in_text(body_markdown))
+    return [
+        (row["position"], row["read_from"]) for row in deleted
+        if plain_hyphens(names.in_text(row["read_from"].rpartition("\n")[2])) in text
+    ]
+
+
 def _still_deleted(
     conn: sqlite3.Connection,
     meeting_id: int,
     summary_id: int,
     items: list[action_items.ExtractedItem],
-    deleted: list[sqlite3.Row],
     is_deleted: list[bool],
+    waiting: list[tuple[int, str]],
 ) -> set[int]:
     """The places of the items that stay away: those that the person deleted, when they edited the summary
-    since and nobody made it again. Only these are remembered for the next edit."""
+    since and nobody made it again. Only these and those that wait are remembered for the next edit."""
     engine = conn.execute("SELECT engine FROM summaries WHERE id = ?", (summary_id,)).fetchone()["engine"]
     conn.execute("DELETE FROM deleted_action_items WHERE meeting_id = ?", (meeting_id,))
     if engine != EDITED_ENGINE:
         return set()
-
     away = [(place, item.read_from) for place, item in enumerate(items) if is_deleted[place]]
-    # The page saves while the person types. With the heading over them half written, no line is an item.
-    waiting = [] if items else [(row["position"], row["read_from"]) for row in deleted]
     conn.executemany(
         "INSERT INTO deleted_action_items (meeting_id, position, read_from) VALUES (?, ?, ?)",
         [(meeting_id, *one) for one in (*away, *waiting)],
@@ -2737,6 +2747,17 @@ def _listed_sections(
         for key in {row["match_key"] or "", action_items.match_key(row["task"])}:
             shown.setdefault(names.key(key), []).append(item)
     pages = {item.line: shown.get(names.key(action_items.match_key(item.task)), []) for item in read.items}
+    # The line of a deleted item stays out of the summary when another line is edited, as it was before.
+    deleted = {row["read_from"] for row in conn.execute(
+        "SELECT read_from FROM deleted_action_items WHERE meeting_id = ?", (meeting_id,)
+    )}
+    for item in read.items:
+        if item.read_from in deleted:
+            as_read = action_items.OnPage(
+                names.in_text(item.task), names.in_text(item.owner or ""),
+                names.in_text(item.due_text or ""), item.due,
+            )
+            pages[item.line] = [*pages[item.line], as_read]
     return read.listed(pages, names.in_text)
 
 

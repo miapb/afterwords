@@ -821,15 +821,15 @@ place of that section. The rule is one: every word, number and sign on a section
 item of that line as the page shows it, and the label over a group is the owner of each of them.
 Otherwise the section is shown, since a task that is there twice is better than one that is lost. An
 unsure owner, a note in the heading, `before 15 January` (the page shows the day alone), a table
-column the app does not know, a link's address and an item that the person has changed or deleted
-all make it shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
+column the app does not know, a link's address and an item that the person has changed all make it
+shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
 stands for a missing owner or deadline count for nothing. The lines are decided when the items are
 taken and stored with the run (`listed_lines`), so naming someone or changing or deleting an item
 afterwards does not bring the section back. They are decided anew when a summary is edited, redone
-or, after an update, read once more; then a section with an item that the person changed or deleted
-is shown. Until that is done there are none. Action items are not searched or exported on their own;
-the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
-and counts only.
+or, after an update, read once more; then a section with an item that the person changed is shown,
+but the line of one that they deleted still counts as on the page. Until that is done there are
+none. Action items are not searched or exported on their own; the summary text they come from is.
+They are in the database, so backups hold them. Logs hold ids and counts only.
 
 ## Where in the code
 

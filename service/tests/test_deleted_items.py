@@ -104,6 +104,15 @@ def test_it_comes_back_when_its_line_is_taken_away_and_written_again(conn, meeti
     assert len(items(conn, meeting)) == 3
 
 
+def test_the_only_line_comes_back_when_it_is_written_again(conn, meeting):
+    body = "## Action items\n- Call Berg"
+    write(conn, meeting, body)
+    delete(conn, meeting, 0)
+    edit(conn, meeting, "## Action items\n")
+    edit(conn, meeting, body)
+    assert shown(conn, meeting) == ["Call Berg"]
+
+
 @pytest.mark.parametrize("edited_before", [False, True])
 def test_it_comes_back_when_the_summary_is_made_again(conn, meeting, edited_before):
     write(conn, meeting, EMAIL)
@@ -220,12 +229,13 @@ def test_one_that_was_written_by_hand_or_is_no_longer_in_the_summary_is_only_del
     assert shown(conn, meeting)[2:] == ["Call Berg", "Water the plants"]
 
 
-def test_the_summary_shows_its_own_lines_again(conn, meeting):
+def test_the_summary_leaves_its_line_out_as_before_the_edit(conn, meeting):
     write(conn, meeting, EMAIL)
+    before = store.listed_lines(conn, store.latest_summary(conn, meeting))
     delete(conn, meeting, 1)
     edit(conn, meeting, EMAIL.replace("Intro.", "More."))
     latest = store.latest_summary(conn, meeting)
-    assert store.listed_lines(conn, latest) == []
+    assert before and store.listed_lines(conn, latest) == before
     # What is copied and exported has the items as the list has them.
     changed = store.changed_action_items(conn, latest)
     assert [item.task for item in changed] == ["Read the e-mail", "Call Berg"]
@@ -267,6 +277,16 @@ def test_a_tick_stays_when_one_in_almost_the_same_words_was_deleted(conn, meetin
     delete(conn, meeting, 1)
     write(conn, meeting, f"## Action items\n- {now}")
     assert shown(conn, meeting) == [f"{now} [x]"]
+
+
+def test_a_tick_stays_when_those_of_two_people_were_deleted(conn, meeting):
+    said = [("the", "Kari"), ("a", "Kari"), ("a", "Ola")]
+    lines = "\n".join(f"- Send {word} report - {who} - Friday" for word, who in said)
+    write(conn, meeting, f"## Action items\n{lines}")
+    store.update_action_item(conn, meeting, items(conn, meeting)[0].id, done=True)
+    delete(conn, meeting, 1, 2)
+    write(conn, meeting, "## Action items\n- Send report - Kari - Friday\n- Send report - Ola - Friday")
+    assert shown(conn, meeting) == ["Send report - Kari - Friday [x]", "Send report - Ola - Friday"]
 
 
 def test_a_name_with_another_hyphen_is_the_same(conn, meeting):
