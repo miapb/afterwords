@@ -22,7 +22,8 @@ was over when they were said:
 - **Ordinary pauses cut next to nothing.** The other talk is three English meetings (AMI), Norwegian parliament (NPSC)
   and read sentences (FLEURS), with good sound and over a poor line. Two lines were cut: one where somebody hesitates
   for 3 seconds, and one where the model had left out a whole sentence in the middle.
-- **What stays.** An answer in a shorter pause than 2 seconds still stands after the line around it.
+- **What stays.** An answer in a shorter pause than 2 seconds still stands after the line around it. A line in a language
+  that is written without spaces, such as Japanese, is not cut.
 - **Live text** leaves out the same words that were heard twice as before, in all 859 parts of its recordings (#399).
 
 ## 2026-12-27, a stuck speech model, and silent gaps in the sound
