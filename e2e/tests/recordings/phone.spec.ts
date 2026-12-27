@@ -11,7 +11,9 @@ const LANGUAGES = ['no', 'en', 'sv', 'da', 'de']
  */
 const MODEL = process.env.SUMMARY_MODEL
 const OLLAMA = { default_engine: 'ollama', ollama_url: 'http://127.0.0.1:11434', ollama_model: MODEL }
-const MINUTES = 40
+const MINUTES = 25
+/** How many may be missing or wrong: the model is a free one on a small computer, and never writes the same twice. */
+const MISSED = { tasks: 1, owners: 1, decisions: 1 }
 
 for (const language of LANGUAGES)
   test(`phone-${language}`, async ({ app, sound }) => {
@@ -29,4 +31,10 @@ for (const language of LANGUAGES)
     console.log(JSON.stringify(judged))
     expect.soft(languageOf(text), 'the language of the summary').toBe(language)
     expect.soft(isTitle(meeting.title, language) ? '' : meeting.title, 'a title that does not fit').toBe('')
+    const missing = judged.tasks.filter((task) => !task.found)
+    const wrong = judged.tasks.filter((task) => task.found && !task.right)
+    const undecided = judged.decisions.filter((decision) => !decision.found)
+    expect.soft(missing.length > MISSED.tasks ? missing : [], 'action items that are missing').toEqual([])
+    expect.soft(wrong.length > MISSED.owners ? wrong : [], 'action items that somebody else has').toEqual([])
+    expect.soft(undecided.length > MISSED.decisions ? undecided : [], 'decisions that are missing').toEqual([])
   })
