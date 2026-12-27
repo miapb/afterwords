@@ -8,7 +8,9 @@ built-in graphics. Each sample is one five-minute recording, so a difference of 
 **An early short line with the wrong name (#524).** Before a call begins there is often complete silence in the
 recording, far quieter than the hiss of the call itself. After it the voice model gives somebody who says little in
 the first half minute the name of whoever spoke before. Now it begins to listen where the sound begins, and a later
-silence of half a second or more is filled with the longest quiet moment of the recording itself (`core/gaps.py`).
+silence of about half a second or more is filled with the longest quiet moment of the recording itself
+(`core/gaps.py`). A recording without such a moment, where the pauses are all silent, keeps its later silences, and
+there the wrong name can still come.
 
 The invented call of the test rig in 24 versions: with 0 to 60 seconds of silence before it (14), with a beep and 0.6
 to 8 seconds of silence before it (8), and with 1 or 3 seconds of silence after its first line (2). Right means that

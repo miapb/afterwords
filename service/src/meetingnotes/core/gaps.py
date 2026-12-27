@@ -15,7 +15,7 @@ import numpy as np
 from meetingnotes.core.speech_level import loud_level
 
 SHORTEST = 160
-# A longer silence, half a second or more, ends what somebody says (core/voices.py), and stays.
+# A longer silence, half a second or more, ends what somebody says (core/voices.py). See drop_long_silences.
 LONGEST = 8000
 # Silence is the last step of 16 bits, or what is so many times quieter (57 dB) than the loud parts of the
 # recording, and also so many times quieter (12 dB) than its quiet moments: every microphone and every line
@@ -32,15 +32,18 @@ SIDE = 320
 # Long silences are looked for in blocks of 100 ms, and last five of them or more.
 LONG_BLOCK = 1600
 LONG_BLOCKS = LONGEST // LONG_BLOCK
-# Here a block's level is that of all its samples together, not of its loudest one. A long silence is so many
-# times quieter than the loud parts (52 dB), and than the quiet moments (18 dB).
+# So one that does not begin with a block is seen from 0.6 seconds on. Here a block's level is that of all its
+# samples together, not of its loudest one. A long silence is so many times quieter than the loud parts (52 dB),
+# and than the quiet moments (18 dB).
 LONG_QUIETER_THAN_LOUD = 400
 LONG_QUIETER_THAN_QUIET = 8
 # Quiet moments that are not so many times quieter than the loud parts (30 dB) are no noise, but sound that
 # somebody would hear. Silence is not filled with it.
 NOISE_QUIETER_THAN_LOUD = 32
-# The noise is the longest stretch no louder than this many times the quiet moments, 20 seconds at most.
+# The noise is the longest stretch no louder than this many times the quiet moments, 20 seconds at most. Below
+# half a second it can as well be the end of a word.
 AS_QUIET = 1.5
+FEWEST_NOISE_BLOCKS = 5
 NOISE_BLOCKS = 200
 
 
@@ -111,8 +114,14 @@ def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
     if not silences or quiet > loud / NOISE_QUIETER_THAN_LOUD:
         return start, 0
     noise = _longest_quiet(blocks, (levels >= limit) & (levels <= quiet * AS_QUIET))
+    if len(noise) < FEWEST_NOISE_BLOCKS * LONG_BLOCK:
+        return start, 0
+    noise = np.concatenate([noise, noise[::-1]])
     for first, after in silences:
-        audio[first:after] = _on_and_on(noise, after - first)
+        # Piece by piece, as a recording that was left running can have hours of silence.
+        for at in range(first, after, len(noise)):
+            end = min(at + len(noise), after)
+            audio[at:end] = noise[: end - at]
     return start, len(silences)
 
 

@@ -117,10 +117,28 @@ def test_silence_is_not_filled_with_sound_that_somebody_would_hear():
     assert np.array_equal(audio, before)
 
 
+def test_silence_is_not_filled_with_the_ends_of_words():
+    """The recording has no noise of its own, only somebody far away who says short things."""
+    audio = silences("call")
+    for second in range(0, 8, 2):
+        quiet = audio[second * RATE : (second + 1) * RATE]
+        quiet[:8000] = quiet[12_800:] = 0
+    before = audio.copy()
+    assert drop_long_silences(audio) == (8000, 0)
+    assert np.array_equal(audio, before)
+
+
 @pytest.mark.parametrize("audio", [silences("call"), silences("call", 0.4, "call"), np.zeros(0, np.float32)])
 def test_a_recording_without_long_silences_stays_as_it_is(audio):
     before = audio.copy()
     assert drop_long_silences(audio) == (0, 0) and np.array_equal(audio, before)
+
+
+def test_a_silence_longer_than_the_noise_is_filled_to_the_end():
+    audio = silences("call", 100.0, "call")
+    assert drop_long_silences(audio) == (0, 1)
+    seconds = audio[8 * RATE : 108 * RATE].reshape(-1, RATE)
+    assert np.sqrt(np.mean(seconds**2, axis=1)) == pytest.approx(0.003, rel=0.1)
 
 
 def test_a_silent_recording_stays_as_it_is():
