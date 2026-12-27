@@ -32,7 +32,7 @@ _SMALL_WORDS = STOP_WORDS | frozenset(
     je la le les leur moi nos notre nous on ont ou pas peu pour qui que se sont sous
     sur ta terminé terminer toujours travail travaille travailler travaillé très un une va vais vos votre
     vous à ça où
-    aan alweer andere ben bezig bij bijna daar dan dat de deze dit doe doen doet eerst een eens
+    aan alweer andere bezig bij bijna daar dat de deze dit doe doen doet eerst een eens
     gaan gaat ga gedaan geen gisteren hadden heb hebben heeft het hier hij ik is klaar komt mee mijn
     moeten moet morgen naar niet nog om onze ook op steeds te toe uit vandaag verder voor waar wacht wachten
     want we weer werk werken werkt werkte wij worden wordt ze zich zij zijn zou

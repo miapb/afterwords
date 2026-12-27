@@ -7,7 +7,14 @@ import pytest
 
 from fakes import make_deps
 from meetingnotes import store
-from meetingnotes.core.action_items import extract, is_none_line, match_key, parse_due
+from meetingnotes.core.action_items import (
+    Due,
+    _is_day_alone,
+    extract,
+    is_none_line,
+    match_key,
+    parse_due,
+)
 from meetingnotes.core.code_match import section_kind
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
@@ -153,7 +160,8 @@ def test_the_person_who_recorded_is_named_in_each_language():
     names = SpeakerNames({}, me="Kari")
     assert {names.person(word) for word in ME} == {"Kari"}
     # Someone can be called Jag, Mig or Moi.
-    assert [names.person(name) for name in ("Lena", "Jag", "Mig", "Moi")] == ["Lena", "Jag", "Mig", "Moi"]
+    others = ["Lena", "Jag", "Mig", "Moi", "Mij", "JE", "IK"]
+    assert [names.person(name) for name in others] == others
 
 
 @pytest.mark.parametrize("line", [
@@ -392,10 +400,55 @@ def test_a_heading_with_an_apostrophe_needs_no_marks():
     ("Tester - Kari et Camille - vendredi", "Kari et Camille"),
     ("Bestill et Teams-rom - til kunden - Kari", "Kari"),
     ("Check it - Head of Sales - Friday", None),
+    ("Renew it for the van - service contract - Friday", None),
+    ("Envoyer l'offre - le service commercial - vendredi", "le service commercial"),
 ])
 def test_words_that_mean_something_else_in_another_language(line, owner):
     (item,) = extract(f"## Tiltak\n- {line}\n", DAY, frozenset({"Kari", "Will"})).items
     assert item.owner == owner
+
+
+GERMAN_TABLE = """## Aufgaben
+
+| Aufgabe | Wer | Wie | Bis wann |
+|---|---|---|---|
+| Testen | {} | Telefon | Freitag |
+"""
+
+
+def test_the_dutch_word_for_who_is_how_in_german(tmp_path, monkeypatch):
+    found = extract(GERMAN_TABLE.format("Lena"), DAY)
+    assert [i.owner for i in found.items] == ["Lena"]
+    # The list does not say how.
+    assert left_out(found) == []
+    (item,) = extract(GERMAN_TABLE.format("Lena").replace("| Wer | Wie |", "| Wo | Wie |"), DAY).items
+    assert item.owner is None
+    dutch = "## Actiepunten\n\n| Taak | Wie | Wanneer |\n|---|---|---|\n| Testen | Lotte | vrijdag |\n"
+    found = extract(dutch, DAY)
+    assert [(i.task, i.owner, i.due.date) for i in found.items] == [("Testen", "Lotte", date(2026, 12, 4))]
+    assert len(left_out(found)) == 1
+
+    # Nor does an older meeting that is read again get another owner.
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    body = GERMAN_TABLE.format("Lena")
+    summary = store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body
+    )
+    conn.execute("UPDATE action_item_runs SET words = 4")
+    assert store.reread_action_items(conn, meeting.id, summary.id, body)
+    assert [i.owner for i in items(conn, meeting.id)] == ["Lena"]
+    conn.close()
+
+
+def test_a_column_of_what_is_taken_is_not_the_task():
+    table = "## Tasks\n\n| Task | Owner | Taken |\n|---|---|---|\n| Send it | Kari | yes |\n"
+    assert [(i.task, i.owner) for i in extract(table, DAY).items] == [("Send it", "Kari")]
+
+
+def test_a_deadline_that_only_starts_on_a_day_keeps_its_word():
+    (item,) = extract("## Actiepunten\n- Testen - Lotte - vanaf 5 januari\n", DAY).items
+    assert item.due == Due(date(2027, 1, 5)) and not _is_day_alone(item.due_text, item.due.date)
 
 
 def test_a_heading_of_two_names_needs_someone_the_app_knows_when_it_may_be_a_task():

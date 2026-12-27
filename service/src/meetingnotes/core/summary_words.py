@@ -579,7 +579,7 @@ FRENCH = Words(
     # "Équipe de Kari" is not a team that has a name.
     team_pattern=(
         r"tous|toutes|tout le monde|(?:toute )?(?:l['’])?[ée]quipe(?: (?!(?:de|du|des)\b|d['’])[\w-]+){0,2}|"
-        r"(?:le )?(?:groupe|service|département) (?!(?:de|du|des)\b|d['’])[\w-]+"
+        r"(?:(?:le )?groupe|le (?:service|département)) (?!(?:de|du|des)\b|d['’])[\w-]+"
     ),
     not_team_pattern=r"pour|par|à|au|aux|avec|sans|chez|(?:groupe|équipe) cible",
     does_pattern=(
@@ -601,8 +601,8 @@ FRENCH = Words(
     not_owner_pattern=(
         "avant|après|d['’]ici|pour|dès|jusqu['’]|pendant|lors|quand|cette|prochaine?s?|semaine|au plus tard"
     ),
-    # Moi is a name too.
-    me_pattern="(?-i:moi)|je",
+    # Moi is a name too, and JE can be somebody's initials.
+    me_pattern="(?-i:moi|[Jj]e)",
     speaker_pattern=r"autres|les autres|intervenante? \d+|locuteur \d+|locutrice \d+|orateur \d+",
     months="""janvier janv | février fevrier févr fév | mars | avril avr | mai | juin | juillet juil |
         août aout | septembre sept | octobre oct | novembre | décembre decembre déc""",
@@ -662,7 +662,8 @@ DUTCH = Words(
         eigenaar | actiehouder | toegewezen aan""",
     due_label="""deadline | uiterlijk | uiterste datum | vervaldatum | streefdatum | einddatum | termijn |
         gereed op""",
-    task_column="taak | taken | actie | actiepunt | wat",
+    # Not "taken": an English table can have a column of what is taken.
+    task_column="taak | actie | actiepunt | wat",
     owner_column="""verantwoordelijk | verantwoordelijke | verantwoordelijke persoon | eigenaar |
         actiehouder | toegewezen aan | wie""",
     due_column="""deadline | uiterlijk | uiterste datum | vervaldatum | streefdatum | einddatum | termijn |
@@ -707,8 +708,8 @@ DUTCH = Words(
         r"voor|vóór|tot|tijdens|binnen|vanaf|wanneer|volgende|komende|deze|uiterlijk|"
         r"na(?=(?-i:\s+[a-zà-öø-ÿ\d]))"
     ),
-    # "Mij" as it stands in a sentence, not the start of a name.
-    me_pattern="(?-i:mij)|ik",
+    # "Mij" as it stands in a sentence, not the start of a name, and IK can be somebody's initials.
+    me_pattern="(?-i:mij|[Ii]k)",
     speaker_pattern=r"anderen|spreker \d+",
     months="""januari | februari | maart mrt | april | mei | juni | juli | augustus | september |
         oktober okt | november | december""",
@@ -720,8 +721,8 @@ DUTCH = Words(
         vrijdag vrijdagochtend vrijdagmorgen vrijdagmiddag vrijdagavond |
         zaterdag zaterdagochtend zaterdagmorgen zaterdagmiddag zaterdagavond |
         zondag zondagochtend zondagmorgen zondagmiddag zondagavond""",
-    by="uiterlijk | uiterlijk op | op | tegen | per | tot en met | t/m | vanaf",
-    before="voor | vóór | tot | in de loop van",
+    by="uiterlijk | uiterlijk op | op | tegen | per | tot en met | t/m",
+    before="voor | vóór | tot | vanaf | in de loop van",
     ordinal_pattern="e|ste|de",
     next_pattern="volgende",
     this_pattern=r"deze|komende|aanstaande|a\.s\.",
