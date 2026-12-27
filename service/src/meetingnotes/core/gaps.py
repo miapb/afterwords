@@ -7,7 +7,7 @@ apps fill what gets lost on the way.
 
 Long ones come before a call begins, or between its first beep and the first word. After such a silence the
 model gives somebody who says little in the first half minute the name of whoever spoke before. The one at
-the start is left out, and the others get the faint noise of the recording's own quiet moments.
+the start is left out, and the others are filled with the longest quiet moment of the recording itself.
 """
 
 import numpy as np
@@ -39,9 +39,9 @@ LONG_QUIETER_THAN_QUIET = 8
 # Quiet moments that are not so many times quieter than the loud parts (30 dB) are no noise, but sound that
 # somebody would hear. Silence is not filled with it.
 NOISE_QUIETER_THAN_LOUD = 32
-# So many quiet blocks tell how the noise sounds, and so much of it is made at a time.
+# The noise is the longest stretch no louder than this many times the quiet moments, 20 seconds at most.
+AS_QUIET = 1.5
 NOISE_BLOCKS = 200
-NOISE_SAMPLES = 100 * LONG_BLOCK
 
 
 def silent_gaps(audio: np.ndarray) -> list[tuple[int, int]]:
@@ -85,11 +85,6 @@ def fill_silent_gaps(audio: np.ndarray) -> int:
     return len(gaps)
 
 
-def _on_and_on(sound: np.ndarray, length: int) -> np.ndarray:
-    """The sound, then the same backwards, and so on, so that no step in it can be heard as a click."""
-    return np.resize(np.concatenate([sound, sound[::-1]]), length)
-
-
 def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
     """Fills the long silences in place with the noise of the quiet moments, but for one at the very start.
     Returns how many samples at the start to leave out, and how many silences were filled."""
@@ -115,17 +110,21 @@ def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
         start = silences.pop(0)[1]
     if not silences or quiet > loud / NOISE_QUIETER_THAN_LOUD:
         return start, 0
-    alike = np.flatnonzero((levels >= limit) & (levels <= quiet))[:NOISE_BLOCKS]
-    noise = _noise_like(blocks[alike], quiet)
+    noise = _longest_quiet(blocks, (levels >= limit) & (levels <= quiet * AS_QUIET))
     for first, after in silences:
-        audio[first:after] = np.resize(noise, after - first)
+        audio[first:after] = _on_and_on(noise, after - first)
     return start, len(silences)
 
 
-def _noise_like(blocks: np.ndarray, level: float) -> np.ndarray:
-    """NOISE_SAMPLES of steady noise that sounds as these blocks do on average. The same each time."""
-    power = np.mean(np.abs(np.fft.rfft(blocks, axis=1)) ** 2, axis=0)
-    spectrum = np.fft.rfft(np.random.default_rng(0).normal(size=NOISE_SAMPLES))
-    place = np.linspace(0, len(power) - 1, len(spectrum))
-    noise = np.fft.irfft(spectrum * np.interp(place, np.arange(len(power)), np.sqrt(power)), NOISE_SAMPLES)
-    return (noise * (level / np.sqrt(np.mean(noise**2)))).astype(np.float32)
+def _longest_quiet(blocks: np.ndarray, quiet: np.ndarray) -> np.ndarray:
+    """The longest stretch of quiet blocks. Noise that is only made to be like it does not help the model."""
+    edges = np.flatnonzero(np.diff(np.concatenate([[False], quiet, [False]])))
+    lengths = edges[1::2] - edges[::2]
+    longest = int(np.argmax(lengths))
+    first = int(edges[2 * longest])
+    return blocks[first : first + min(int(lengths[longest]), NOISE_BLOCKS)].reshape(-1).copy()
+
+
+def _on_and_on(sound: np.ndarray, length: int) -> np.ndarray:
+    """The sound, then the same backwards, and so on, so that no step in it can be heard as a click."""
+    return np.resize(np.concatenate([sound, sound[::-1]]), length)

@@ -209,7 +209,7 @@ Before the model listens, short moments of complete silence inside speech (10 ms
 with the sound around them (`core/gaps.py`), as call apps do. Some headsets and a busy PC leave such gaps, and with
 many of them the model can take two people for one. Complete silence of half a second or more, as before a call
 begins, makes the model give an early short line to whoever spoke before. The one at the start is left out, and later
-ones get the faint noise of the recording's own quiet moments. The files and the speech model keep all of it.
+ones are filled with the longest quiet moment of the recording itself. The files and the speech model keep all of it.
 
 A voice that says nothing but one line over and over, right after each other and much quieter than the other lines, is
 nobody: the speech model writes such rows where nobody talks (`quiet_rows` in `pipeline.py`).
