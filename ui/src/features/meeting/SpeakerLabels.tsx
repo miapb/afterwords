@@ -20,7 +20,17 @@ const asCount = (text: string) => (text.trim() === '' ? null : Number(text))
 const isCount = (count: number | null, min: number) =>
   count == null || (Number.isInteger(count) && count >= min && count <= MAX_OTHER_VOICES)
 
-function VoicesField({ label, min, value, onChange, onBlur }: { label: string; min: number; value: string; onChange: (value: string) => void; onBlur?: () => void }) {
+interface VoicesFieldProps {
+  label: string
+  min: number
+  value: string
+  /** Keeps the participants open, where a number that is not saved would go unseen. */
+  unsaved?: boolean
+  onChange: (value: string) => void
+  onBlur?: () => void
+}
+
+function VoicesField({ label, min, value, unsaved, onChange, onBlur }: VoicesFieldProps) {
   const id = useId()
   return (
     <div className={styles.voices}>
@@ -35,6 +45,7 @@ function VoicesField({ label, min, value, onChange, onBlur }: { label: string; m
         placeholder="Auto"
         aria-invalid={isCount(asCount(value), min) ? undefined : true}
         value={value}
+        data-unsaved={unsaved ? '' : undefined}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
       />
@@ -48,14 +59,16 @@ const ROOM_LABEL = 'People in the room besides you'
 function RoomVoices({ meeting, onSave }: { meeting: Meeting; onSave: (count: number | null) => void }) {
   const [text, setText] = useState(asText(meeting.room_voices))
   const count = asCount(text)
+  const unsaved = count !== (meeting.room_voices ?? null)
   return (
     <VoicesField
       label={ROOM_LABEL}
       min={0}
       value={text}
+      unsaved={unsaved}
       onChange={setText}
       onBlur={() => {
-        if (isCount(count, 0) && count !== (meeting.room_voices ?? null)) onSave(count)
+        if (isCount(count, 0) && unsaved) onSave(count)
       }}
     />
   )

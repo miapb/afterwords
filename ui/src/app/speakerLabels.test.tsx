@@ -81,6 +81,19 @@ describe('speaker labels', () => {
     await waitFor(() => expect(meeting()?.room_voices).toBeNull())
   })
 
+  it('keeps a number of people that cannot be used in sight when the keyboard goes on', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
+    await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
+    const room = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    await user.type(room, '99')
+    await user.tab()
+    expect(room).not.toHaveFocus()
+    expect(room).toBeInTheDocument()
+    expect(room).toBeInvalid()
+    expect(db.meetings.find((m) => m.id === 7)?.room_voices ?? null).toBeNull()
+  })
+
   it('takes nobody else in the room as an answer', async () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const meeting = db.meetings.find((m) => m.id === 5)
