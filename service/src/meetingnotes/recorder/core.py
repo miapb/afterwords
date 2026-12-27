@@ -21,6 +21,7 @@ from typing import Literal, Protocol
 import numpy as np
 import soundfile as sf
 
+from meetingnotes.awake import keep_awake
 from meetingnotes.models import Track
 
 log = logging.getLogger(__name__)
@@ -517,12 +518,14 @@ class Recorder:
                 self._drain(now)
 
     def _run(self) -> None:
-        while not self._halt.wait(self._poll_interval):
-            try:
-                self.step()
-            except Exception as exc:
-                # Never the end of the recording: the next poll tries again.
-                self._note_save("other", exc)
+        # An open microphone keeps Windows awake, but there may be none.
+        with keep_awake():
+            while not self._halt.wait(self._poll_interval):
+                try:
+                    self.step()
+                except Exception as exc:
+                    # Never the end of the recording: the next poll tries again.
+                    self._note_save("other", exc)
 
     def _require(self, action: str, *states: State) -> None:
         if self._state not in states:
