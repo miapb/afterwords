@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from meetingnotes import diarize_sherpa, modelfiles
-from meetingnotes.core.gaps import fill_silent_gaps
+from meetingnotes.core.gaps import drop_long_silences, fill_silent_gaps
 from meetingnotes.core.voices import FRAMES_PER_STEP as FRAMES
 from meetingnotes.core.voices import (
     HOP,
@@ -175,10 +175,17 @@ class NemotronDiarizer:
         except Exception as exc:
             # The library's own text can hold paths; the class name says enough.
             raise SpeakersUnavailableError(LOAD_FAILED.format(type(exc).__name__)) from None
-        filled = fill_silent_gaps(audio)
+        # The long ones first, or a gap found inside one is filled and breaks it up.
+        start, filled = drop_long_silences(audio)
+        if start or filled:
+            seconds = start / SAMPLE_RATE
+            log.info("left out %.1f s of silence at the start, filled %d later ones", seconds, filled)
+        call = audio[start:]
+        filled = fill_silent_gaps(call)
         if filled:
             log.info("filled %d short silent gaps for the speaker model", filled)
-        return voice_probabilities(model, audio, report)
+        voices = voice_probabilities(model, call, report)
+        return np.concatenate([np.zeros((start // HOP, MAX_VOICES), dtype=voices.dtype), voices])
 
 
 def put_graph(folder: Path) -> Path:

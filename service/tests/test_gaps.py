@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from meetingnotes.core.gaps import LONGEST, SHORTEST, SIDE, fill_silent_gaps, silent_gaps
+from meetingnotes.core.gaps import LONGEST, SHORTEST, SIDE, drop_long_silences, fill_silent_gaps, silent_gaps
 
 RATE = 16_000
 
@@ -69,3 +69,88 @@ def test_sound_without_gaps_stays_as_it_is():
     audio = sound()
     before = audio.copy()
     assert fill_silent_gaps(audio) == 0 and np.array_equal(audio, before)
+
+
+def silences(*parts):
+    """A recording of a hiss, with louder speech in it every other second, and silences of so many seconds."""
+    hiss = np.random.default_rng(2).normal(0, 0.003, 8 * RATE).astype(np.float32)
+    hiss[(np.arange(len(hiss)) // RATE) % 2 == 1] *= 50
+    pieces = [np.zeros(int(p * RATE), np.float32) if isinstance(p, float) else hiss.copy() for p in parts]
+    return np.concatenate(pieces)
+
+
+def level(audio):
+    return float(np.sqrt(np.mean(audio**2)))
+
+
+@pytest.mark.parametrize("seconds", [0.1, 0.2, 0.5, 3.0, 60.0])
+@pytest.mark.parametrize("noise", [0.0, 0.0001])
+def test_the_silence_before_a_call_is_left_out(seconds, noise):
+    audio = silences(seconds, "call")
+    start = int(seconds * RATE)
+    audio[:start] = np.random.default_rng(3).normal(0, noise, start)
+    before = audio.copy()
+    assert drop_long_silences(audio) == (start, 0)
+    assert np.array_equal(audio, before)
+
+
+def test_a_later_silence_gets_the_noise_of_the_quiet_moments():
+    audio = silences(1.0, "beep", 2.0, "call", 0.5, "call", 1.0)
+    before = audio.copy()
+    assert drop_long_silences(audio) == (RATE, 3)
+    silent = before == 0
+    silent[:RATE] = False
+    assert np.array_equal(audio[~silent], before[~silent])
+    for start, seconds in ((9, 2), (19, 0.5), (27.5, 1)):
+        filled = audio[int(start * RATE) : int((start + seconds) * RATE)]
+        assert level(filled) == pytest.approx(0.003, rel=0.2)
+
+
+@pytest.mark.parametrize("after_a_block", [0, 1, 800, 1599])
+def test_half_a_second_of_silence_is_found_wherever_it_begins(after_a_block):
+    audio = silences("call")
+    start = 4 * RATE + 1600 + after_a_block
+    audio[start : start + LONGEST + 1] = 0
+    assert drop_long_silences(audio) == (0, 1)
+    # What is left at its ends is a short gap.
+    fill_silent_gaps(audio)
+    assert np.count_nonzero(audio[start : start + LONGEST + 1] == 0) < SHORTEST
+
+
+def test_silence_is_not_filled_with_sound_that_somebody_would_hear():
+    """As where a call app sends nothing at all while nobody talks."""
+    audio = silences(1.0, "call")
+    # Only the louder seconds are left of it.
+    for second in range(1, 9, 2):
+        audio[second * RATE : (second + 1) * RATE] = 0
+    before = audio.copy()
+    assert drop_long_silences(audio) == (2 * RATE, 0)
+    assert np.array_equal(audio, before)
+
+
+def test_silence_is_not_filled_with_the_ends_of_words():
+    """The recording has no noise of its own, only somebody far away who says short things."""
+    audio = silences("call")
+    for second in range(0, 8, 2):
+        quiet = audio[second * RATE : (second + 1) * RATE]
+        quiet[:8000] = quiet[12_800:] = 0
+    before = audio.copy()
+    assert drop_long_silences(audio) == (8000, 0)
+    assert np.array_equal(audio, before)
+
+
+@pytest.mark.parametrize("audio", [silences("call"), silences("call", 0.3, "call"), np.zeros(0, np.float32)])
+def test_a_recording_without_long_silences_stays_as_it_is(audio):
+    before = audio.copy()
+    assert drop_long_silences(audio) == (0, 0) and np.array_equal(audio, before)
+
+
+def test_a_silence_longer_than_the_noise_is_filled_to_the_end():
+    audio = silences("call", 100.0, "call")
+    assert drop_long_silences(audio) == (0, 1)
+    seconds = audio[8 * RATE : 108 * RATE].reshape(-1, RATE)
+    assert np.sqrt(np.mean(seconds**2, axis=1)) == pytest.approx(0.003, rel=0.1)
+
+
+def test_a_silent_recording_stays_as_it_is():
+    assert drop_long_silences(np.zeros(RATE, dtype=np.float32)) == (0, 0)

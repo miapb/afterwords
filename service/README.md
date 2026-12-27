@@ -208,9 +208,12 @@ to eight. Its weights (one file, 120 MB) are downloaded once, while the first me
 ships with the app, as OpenVINO reads the published one without an error and then finds the wrong voices:
 `scripts/speaker_model_graph.py` says what is changed and makes it again.
 
-Before the model listens, short moments of complete silence inside speech (10 ms to half a second) are filled
-with the sound around them (`core/gaps.py`), as call apps do. Some headsets and a busy PC leave such gaps, and with
-many of them the model can take two people for one. The files and the speech model keep the gaps.
+Before the model listens, short moments of complete silence inside speech (10 ms to half a second) are filled with the
+sound around them (`core/gaps.py`), as call apps do. Some headsets and a busy PC leave such gaps, and with many of
+them the model can take two people for one. Complete silence before a call begins, or of half a second or more later,
+makes the model give an early short line to whoever spoke before. The one at the start is left out, and later ones are
+filled with the longest quiet moment of the recording itself, when it has one. The files and the speech model keep all
+of it.
 
 A voice that says nothing but one line over and over, right after each other and much quieter than the other lines, is
 nobody: the speech model writes such rows where nobody talks (`quiet_rows` in `pipeline.py`).
