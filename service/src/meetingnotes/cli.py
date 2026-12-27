@@ -134,9 +134,10 @@ def _open_or_recover(deps: Deps) -> restore.Reason | None:
     """Gets the database ready for the service. When it is damaged, gone or too new, why: the service then
     only offers a restore."""
     reason = restore.why_not_open(deps.data_dir)
+    version = os.environ.get(backup.VERSION_ENV)
     if reason is None:
         try:
-            trial_copy.before_opening(deps.db_path, os.environ.get(backup.VERSION_ENV))
+            trial_copy.before_opening(deps.db_path, version)
             _maintain(deps, recover=True)
             if safety.database_damaged(deps.db_path):
                 # Damage in a part that was not read yet; the service would stop on it later.
@@ -145,7 +146,9 @@ def _open_or_recover(deps: Deps) -> restore.Reason | None:
             reason = restore.why_not_open(deps.data_dir, exc)
             if reason is None:
                 raise
-    if reason is not None:
+    if reason is None:
+        trial_copy.opened(deps.data_dir, version)
+    else:
         log.error("the database cannot be opened: %s", reason)
     return reason
 

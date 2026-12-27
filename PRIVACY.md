@@ -38,8 +38,8 @@ installed.
 | A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
 | A request for the speaker model file | Hugging Face | Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off |
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
-| A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates |
-| A request for the list of versions, and for the newest test version | GitHub | Only while **Also get test versions** in Settings > Updates is on, together with the look above. It is off until you turn it on |
+| A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates or turn on Also get test versions |
+| A request for the list of versions, and for the newest test version | GitHub | Only while **Also get test versions** in Settings > Updates is on: when you turn it on, and together with the look above. It is off until you turn it on |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
 The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent

@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use semver::Version;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, Url};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
@@ -27,6 +27,9 @@ pub const EVENT: &str = "update-available";
 const REPOSITORY: &str = "miapb/afterwords";
 /// What names a test version's files and signatures. A release has a latest.json, which this must never be.
 const TEST_FILE: &str = "latest-test.json";
+/// What each release and test version starts with in GitHub's feed; its number in GitHub and its tag follow. The
+/// feed and not the API, which answers an address 60 times an hour, and everyone in an office can share one.
+const FEED_ENTRY: &str = "<id>tag:github.com,2008:Repository/";
 
 #[derive(Default)]
 pub struct Updates {
@@ -120,47 +123,43 @@ async fn look_for_test(app: &AppHandle) -> Result<Option<Update>, Error> {
         // GitHub answers no program without a name.
         .user_agent("AfterWords")
         .build()?;
-    let releases: Vec<Release> = client
-        .get(format!(
-            "https://api.github.com/repos/{REPOSITORY}/releases?per_page=30"
-        ))
+    let feed = client
+        .get(format!("https://github.com/{REPOSITORY}/releases.atom"))
         .send()
         .await?
         .error_for_status()?
-        .json()
+        .text()
         .await?;
-    let Some(version) = newest_test(&releases)
-        .filter(|version| offered(&app.package_info().version, version, true))
+    if !feed.contains(FEED_ENTRY) {
+        return Err(Error::ReleaseNotFound);
+    }
+    let Some(version) =
+        newest_test(&feed).filter(|version| offered(&app.package_info().version, version, true))
     else {
         return Ok(None);
     };
     let url = format!("https://github.com/{REPOSITORY}/releases/download/v{version}/{TEST_FILE}");
     match look(app, Some(url.parse()?), true).await {
-        // A test version can come without the Linux app.
-        Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => Ok(None),
+        // A test version can come without the Linux app, and one that was taken back leaves its number.
+        Err(
+            e @ (Error::TargetNotFound(_) | Error::TargetsNotFound(_) | Error::ReleaseNotFound),
+        ) => {
+            log::warn!("test version {version} cannot be installed here: {e}");
+            Ok(None)
+        }
         found => found,
     }
 }
 
-/// What the app needs from GitHub's list of releases.
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-}
-
-fn newest_test(releases: &[Release]) -> Option<Version> {
-    releases
-        .iter()
-        .filter(|r| r.prerelease && !r.draft && r.assets.iter().any(|a| a.name == TEST_FILE))
-        .filter_map(|r| Version::parse(r.tag_name.strip_prefix('v')?).ok())
+/// The highest test version in GitHub's feed.
+fn newest_test(feed: &str) -> Option<Version> {
+    feed.split(FEED_ENTRY)
+        .skip(1)
+        .filter_map(|entry| {
+            let (id, _) = entry.split_once("</id>")?;
+            let (_, tag) = id.split_once('/')?;
+            Version::parse(tag.strip_prefix('v')?).ok()
+        })
         .filter(|version| !version.pre.is_empty())
         .max()
 }
@@ -322,20 +321,32 @@ mod tests {
 
     #[test]
     fn finds_the_newest_test_version_that_is_out() {
-        let list = r#"[
-            {"tag_name": "v0.9.0-beta.1", "draft": true, "prerelease": true, "assets": [{"name": "latest-test.json"}]},
-            {"tag_name": "v0.8.0-beta.1", "draft": false, "prerelease": false, "assets": [{"name": "latest-test.json"}]},
-            {"tag_name": "v0.7.0-beta.1", "draft": false, "prerelease": true, "assets": [{"name": "latest.json"}]},
-            {"tag_name": "v0.6.0-beta.9", "draft": false, "prerelease": true, "assets": [{"name": "latest-test.json"}]},
-            {"tag_name": "v0.6.0-beta.10", "draft": false, "prerelease": true, "name": "x", "assets": [{"name": "a.exe"}, {"name": "latest-test.json"}]},
-            {"tag_name": "v0.9.0", "draft": false, "prerelease": true, "assets": [{"name": "latest-test.json"}]},
-            {"tag_name": "nightly", "draft": false, "prerelease": true, "assets": [{"name": "latest-test.json"}]},
-            {"tag_name": "v0.5.0", "draft": false, "prerelease": false, "assets": [{"name": "latest.json"}]}
-        ]"#;
-        let releases: Vec<Release> = serde_json::from_str(list).unwrap();
-        assert_eq!(newest_test(&releases), Some(version("0.6.0-beta.10")));
-        assert_eq!(newest_test(&releases[..3]), None);
-        assert_eq!(newest_test(&[]), None);
+        let feed = |tags: &[&str]| {
+            let entries = tags.iter().map(|tag| {
+                format!(
+                    "<entry>\n<id>tag:github.com,2008:Repository/1/{tag}</id>\n<title>x</title>\n\
+                     <content type=\"html\">&lt;id&gt; v9.0.0-beta.1</content></entry>"
+                )
+            });
+            format!(
+                "<feed><id>tag:github.com,2008:https://github.com/miapb/afterwords/releases</id>{}</feed>",
+                entries.collect::<String>()
+            )
+        };
+        assert_eq!(
+            newest_test(&feed(&[
+                "v0.6.0-beta.9",
+                "v0.6.0-beta.10",
+                "nightly",
+                "v0.9.0",
+                "0.8.0-beta.1",
+                "v0.5.0"
+            ])),
+            Some(version("0.6.0-beta.10"))
+        );
+        assert_eq!(newest_test(&feed(&["v0.5.0"])), None);
+        assert_eq!(newest_test(&feed(&[])), None);
+        assert!(!feed(&[]).contains(FEED_ENTRY));
     }
 
     #[test]

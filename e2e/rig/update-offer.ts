@@ -31,8 +31,8 @@ export const trustsReleases = () => readFileSync(join(INSTALLED, 'afterwords.exe
 
 /**
  * Makes the installed app take `setup` as its next update. The app is a release and runs its own updater; what
- * is changed is only whom it trusts: its public key is replaced by a new one, and GitHub, reached through the proxy
- * in `env`, is this server with a certificate made here.
+ * is changed is only whom it trusts: its public key is replaced by a new one, and github.com, reached through the
+ * proxy in `env`, is this server with a certificate made here.
  *
  * As `VERSION` it is the last release. As `TEST_VERSION` it is a test version, and the last release is an old one.
  */
@@ -54,7 +54,7 @@ export async function offerUpdate(setup: string, folder: string, version = VERSI
   signer('sign', '-f', key, '-p', PASSWORD, '--app-version', version, setup)
   const signature = readFileSync(`${setup}.sig`, 'utf8').trim()
 
-  powershell(`$own = New-SelfSignedCertificate -DnsName 'github.com', 'api.github.com' -CertStoreLocation Cert:\\LocalMachine\\My
+  powershell(`$own = New-SelfSignedCertificate -DnsName 'github.com' -CertStoreLocation Cert:\\LocalMachine\\My
     Export-PfxCertificate -Cert $own -FilePath '${pfx}' -Password (ConvertTo-SecureString '${PASSWORD}' -AsPlainText -Force) | Out-Null
     Export-Certificate -Cert $own -FilePath '${pfx}.cer' | Out-Null
     Import-Certificate -FilePath '${pfx}.cer' -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null`)
@@ -71,12 +71,10 @@ export async function offerUpdate(setup: string, folder: string, version = VERSI
   const github = createServer({ pfx: readFileSync(pfx), passphrase: PASSWORD }, (request, response) => {
     if (request.url === `${RELEASES}/latest/download/latest.json`) response.end(files(testing ? OLD : version))
     else if (testing && request.url === `${RELEASES}/download/v${version}/latest-test.json`) response.end(files(version))
-    else if (request.headers.host === 'api.github.com' && request.url?.startsWith(`/repos${RELEASES}?`)) {
+    else if (request.url === `${RELEASES}.atom`) {
       looksForTests++
-      const test = { tag_name: `v${version}`, draft: false, prerelease: true, assets: [{ name: 'latest-test.json' }] }
-      const release = { tag_name: `v${OLD}`, draft: false, prerelease: false, assets: [{ name: 'latest.json' }] }
-      response.setHeader('content-type', 'application/json')
-      response.end(JSON.stringify(testing ? [test, release] : [release]))
+      const ids = [...(testing ? [version] : []), OLD].map((one) => `<entry><id>tag:github.com,2008:Repository/1/v${one}</id></entry>`)
+      response.end(`<?xml version="1.0" encoding="UTF-8"?><feed>${ids.join('')}</feed>`)
     } else if (request.url === DOWNLOAD) {
       downloads++
       response.end(readFileSync(setup))
@@ -84,7 +82,7 @@ export async function offerUpdate(setup: string, folder: string, version = VERSI
   })
   const port = await listen(github)
   const proxy = createProxy().on('connect', (request, client, head) => {
-    if (!['github.com:443', 'api.github.com:443'].includes(request.url ?? '')) return client.end('HTTP/1.1 403 Forbidden\r\n\r\n')
+    if (request.url !== 'github.com:443') return client.end('HTTP/1.1 403 Forbidden\r\n\r\n')
     const far = connect(port, '127.0.0.1', () => {
       client.write('HTTP/1.1 200 OK\r\n\r\n')
       far.write(head)
@@ -97,7 +95,7 @@ export async function offerUpdate(setup: string, folder: string, version = VERSI
     get downloads() {
       return downloads
     },
-    /** How often the app asked GitHub for the list that has the test versions. */
+    /** How often the app asked GitHub for the feed that has the test versions. */
     get looksForTests() {
       return looksForTests
     },

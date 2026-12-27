@@ -73,7 +73,7 @@ export function RestoreDialog({ choice, folder, broken, onClose }: Props) {
     broken === undefined
       ? 'What you have now is kept for 30 days, so you can undo this.'
       : broken === 'newer'
-        ? 'The meetings of the newer version are kept for 30 days. Install it again within that time to go back to them.'
+        ? 'What you had in the newer version is kept for 30 days. To go back to it, install that version again and choose Undo the restore.'
         : 'What is left of the damaged data is kept for 30 days.'
 
   return (

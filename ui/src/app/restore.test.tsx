@@ -200,7 +200,7 @@ describe('a damaged database', () => {
     // The newer version can still open the meetings, so nothing here offers to go on without them.
     expect(screen.queryByRole('button', { name: 'Start without meetings' })).not.toBeInTheDocument()
     await user.click(await firstButton(main))
-    expect(await screen.findByRole('dialog')).toHaveTextContent('The meetings of the newer version are kept for 30 days.')
+    expect(await screen.findByRole('dialog')).toHaveTextContent('What you had in the newer version is kept for 30 days.')
   })
 
   it('says why the last restore did not work', async () => {

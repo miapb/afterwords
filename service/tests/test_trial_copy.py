@@ -2,6 +2,7 @@
 versions are in use, and deleted 30 days after a normal version."""
 import io
 import json
+import shutil
 import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
@@ -79,12 +80,12 @@ def test_the_copies_from_before_upgrades_and_the_daily_ones_do_not_push_it_out(d
 
 def test_it_goes_30_days_after_a_normal_version_is_back(deps):
     add_meeting(deps, "Before")
-    trial_copy.before_opening(deps.db_path, TEST, NOW)
+    trial_copy.before_opening(deps.db_path, TEST)
     assert trial_copy.expires_at(deps.data_dir) is None
     assert trial_copy.prune(deps.data_dir, NOW + 400 * DAY) == 0
 
-    trial_copy.before_opening(deps.db_path, "0.6.0", NOW + 10 * DAY)
-    trial_copy.before_opening(deps.db_path, "0.6.0", NOW + 20 * DAY)
+    trial_copy.opened(deps.data_dir, "0.6.0", NOW + 10 * DAY)
+    trial_copy.opened(deps.data_dir, "0.6.0", NOW + 20 * DAY)
     assert trial_copy.expires_at(deps.data_dir) == NOW + 40 * DAY
     [item] = [i for i in restore.list_items(deps.data_dir, None) if i.kind == "before_test"]
     assert item.expires_at == NOW + 40 * DAY and item.problem is None
@@ -96,10 +97,10 @@ def test_it_goes_30_days_after_a_normal_version_is_back(deps):
 
 def test_the_next_round_of_test_versions_gets_a_new_copy(deps):
     add_meeting(deps, "Before")
-    trial_copy.before_opening(deps.db_path, TEST, NOW)
-    trial_copy.before_opening(deps.db_path, "0.6.0", NOW + DAY)
+    trial_copy.before_opening(deps.db_path, TEST)
+    trial_copy.opened(deps.data_dir, "0.6.0", NOW + DAY)
     add_meeting(deps, "Between")
-    trial_copy.before_opening(deps.db_path, "0.7.0-beta.1", NOW + 2 * DAY)
+    trial_copy.before_opening(deps.db_path, "0.7.0-beta.1")
     [copy] = copies(deps)
     assert titles_in(copy.path) == ["Before", "Between"]
     assert trial_copy.expires_at(deps.data_dir) is None
@@ -107,10 +108,8 @@ def test_the_next_round_of_test_versions_gets_a_new_copy(deps):
 
 def test_the_daily_look_deletes_it_while_the_app_is_open(deps, monkeypatch):
     add_meeting(deps, "Before")
-    trial_copy.before_opening(deps.db_path, TEST, NOW)
-    trial_copy.before_opening(
-        deps.db_path, "0.6.0", datetime.now(UTC) - (trial_copy.KEEP_DAYS + 1) * DAY
-    )
+    trial_copy.before_opening(deps.db_path, TEST)
+    trial_copy.opened(deps.data_dir, "0.6.0", datetime.now(UTC) - (trial_copy.KEEP_DAYS + 1) * DAY)
     assert len(copies(deps)) == 1
     monkeypatch.setattr(daily_copy, "FIRST_LOOK_AFTER_S", 0.0)
     with client_for(deps, daily_copies=True) as client:
@@ -160,10 +159,10 @@ def test_a_copy_that_cannot_be_noted_is_not_kept_and_the_next_start_tries_again(
     with monkeypatch.context() as patch:
         patch.setattr(trial_copy, "replace_file", full)
         with pytest.raises(safety.UpgradeBackupError, match="the disk is full"):
-            trial_copy.before_opening(deps.db_path, TEST, NOW)
+            trial_copy.before_opening(deps.db_path, TEST)
         assert copies(deps) == []
     assert [p.name for p in deps.data_dir.glob("*.tmp")] == []
-    trial_copy.before_opening(deps.db_path, TEST, NOW)
+    trial_copy.before_opening(deps.db_path, TEST)
     assert len(copies(deps)) == 1
 
 
@@ -179,9 +178,57 @@ def test_a_broken_note_is_as_none(deps, text):
     add_meeting(deps, "Before")
     (deps.data_dir / trial_copy.STATE_NAME).write_text(text)
     assert trial_copy.expires_at(deps.data_dir) is None
-    trial_copy.before_opening(deps.db_path, TEST, NOW)
-    assert len(copies(deps)) == 1
-    assert json.loads((deps.data_dir / trial_copy.STATE_NAME).read_text()) == {"in_use": True}
+    trial_copy.before_opening(deps.db_path, TEST)
+    [copy] = copies(deps)
+    note = deps.data_dir / trial_copy.STATE_NAME
+    assert json.loads(note.read_text()) == {"in_use": True}
+
+    # With a copy there it is one that got lost, as after a power cut, and the copy stays.
+    note.write_text(text)
+    add_meeting(deps, "While testing")
+    trial_copy.before_opening(deps.db_path, NEXT_TEST)
+    assert copies(deps) == [copy]
+    trial_copy.opened(deps.data_dir, RELEASE, NOW)
+    assert trial_copy.expires_at(deps.data_dir) == NOW + 30 * DAY
+
+
+def as_newer(deps):
+    """A test version changed how the database is built."""
+    conn = sqlite3.connect(deps.db_path)
+    conn.execute(f"PRAGMA user_version = {known_version() + 1}")
+    conn.close()
+
+
+def test_a_normal_version_that_cannot_open_the_database_leaves_the_copy_for_the_next_test_version(
+    deps, monkeypatch
+):
+    add_meeting(deps, "Before")
+    start(deps, monkeypatch, TEST)
+    [copy] = copies(deps)
+    add_meeting(deps, "While testing")
+    as_newer(deps)
+    assert start(deps, monkeypatch, RELEASE) == "newer"
+    assert trial_copy.expires_at(deps.data_dir) is None
+
+    # Back to the test version, as the page says.
+    trial_copy.before_opening(deps.db_path, NEXT_TEST)
+    assert copies(deps) == [copy]
+    assert titles_in(copy.path) == ["Before"]
+
+
+def test_going_back_by_hand_as_the_guide_says(deps, monkeypatch, tmp_path):
+    add_meeting(deps, "Before")
+    start(deps, monkeypatch, TEST)
+    add_meeting(deps, "While testing")
+    as_newer(deps)
+    aside = tmp_path / "aside"
+    aside.mkdir()
+    for file in deps.data_dir.glob("meetingnotes.db*"):
+        file.rename(aside / file.name)
+    [copy] = (deps.data_dir / "backups").glob("meetingnotes.before-test*")
+    shutil.copy(copy, deps.data_dir / "meetingnotes.db")
+    assert start(deps, monkeypatch, RELEASE) is None
+    assert titles(deps) == ["Before"]
 
 
 def test_an_older_version_offers_the_copy_when_the_test_version_changed_the_database(deps, monkeypatch):
@@ -190,9 +237,7 @@ def test_an_older_version_offers_the_copy_when_the_test_version_changed_the_data
     add_meeting(deps, "Before")
     start(deps, monkeypatch, TEST)
     add_meeting(deps, "While testing")
-    conn = sqlite3.connect(deps.db_path)
-    conn.execute(f"PRAGMA user_version = {known_version() + 1}")
-    conn.close()
+    as_newer(deps)
 
     assert start(deps, monkeypatch, RELEASE) == "newer"
     assert safety.stored_version(deps.db_path) == known_version() + 1
@@ -220,7 +265,7 @@ def test_the_command_line_lists_it(deps):
     conn = deps.connect()
     store.create_meeting(conn, title="Before", space="work", engine="ollama")
     conn.close()
-    trial_copy.before_opening(deps.db_path, TEST, NOW)
+    trial_copy.before_opening(deps.db_path, TEST)
     out = io.StringIO()
     assert cli.main(["backup", "--list"], deps=deps, out=out) == 0
     assert "from before the first test version" in out.getvalue()

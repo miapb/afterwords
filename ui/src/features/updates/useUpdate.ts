@@ -58,5 +58,5 @@ export function useTestVersions(check: { mutate: () => void; reset: () => void }
       if (on) check.mutate();
     },
   });
-  return { choice: known.data ?? null, choose };
+  return { choice: known.data ?? null, failed: known.isError, choose };
 }

@@ -235,8 +235,18 @@ describe("test versions", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(s).getByText(/To go back before that, install the normal version/),
+      within(s).getByText(/follow “Go back from a test version” in the guide/),
     ).toBeInTheDocument();
+  });
+
+  it("says when the choice cannot be read", async () => {
+    shell.getTestVersions.mockRejectedValue("Command test_versions not allowed by ACL");
+    renderApp("#/settings/updates");
+    const s = await screen.findByRole("region", { name: "Updates" });
+    expect(await within(s).findByRole("alert")).toHaveTextContent(
+      "AfterWords could not read whether you get test versions.",
+    );
+    expect(within(s).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("stays as it was when the choice cannot be saved", async () => {

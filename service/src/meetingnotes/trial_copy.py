@@ -2,8 +2,8 @@
 
 A test version (its number has a part such as -beta.1) comes before a release and can have faults. So the
 first time one starts, it copies the database before it opens it, also when it changes nothing in how the
-database is built. The next test versions keep that copy. It is deleted KEEP_DAYS after a normal version was
-started again.
+database is built. The next test versions keep that copy. It is deleted KEEP_DAYS after a normal version has
+opened the database again.
 
 The desktop app gives its version (backup.VERSION_ENV). Without it nothing is copied: somebody started the
 service by hand."""
@@ -22,29 +22,17 @@ from meetingnotes.db import safety
 log = logging.getLogger(__name__)
 
 KEEP_DAYS = 30
-# In the data folder. "in_use": a test version was the last one started; "left_at": when a normal version was
-# started after it.
+# In the data folder. "in_use": a test version was the last one that opened the database; "left_at": when a
+# normal version opened it after that.
 STATE_NAME = "test-version.json"
 
 
-def before_opening(db_path: Path, version: str | None, now: datetime | None = None) -> None:
+def before_opening(db_path: Path, version: str | None) -> None:
     """Call at the start of the service, before anything opens the database.
     UpgradeBackupError when a copy is needed and cannot be made: the database must not be opened then."""
-    if not version:
+    if not version or "-" not in version or _in_use(db_path.parent):
         return
     data_dir = db_path.parent
-    in_use = _read(data_dir).get("in_use") is True
-    is_test = "-" in version
-    if is_test == in_use:
-        return
-    if not is_test:
-        left_at = (now or datetime.now(UTC)).isoformat(timespec="seconds")
-        try:
-            _write(data_dir, {"in_use": False, "left_at": left_at})
-        except OSError as exc:
-            # The next start tries again; until then the copy is only kept longer.
-            log.warning("leaving the test version not noted: %s", type(exc).__name__)
-        return
     made = None
     try:
         if db_path.is_file() and db_path.stat().st_size > 0:
@@ -65,6 +53,28 @@ def before_opening(db_path: Path, version: str | None, now: datetime | None = No
             "The app was not started: a test version first makes a copy of your meetings, and that copy could"
             f" not be made because {why}. Your meetings were not changed."
         ) from None
+
+
+def opened(data_dir: Path, version: str | None, now: datetime | None = None) -> None:
+    """Call when this version has opened the database. For a normal version after test versions, the days of
+    the copy begin. Not before: a version that cannot read the database needs the copy to go back."""
+    if not version or "-" in version or not _in_use(data_dir):
+        return
+    left_at = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+    try:
+        _write(data_dir, {"in_use": False, "left_at": left_at})
+    except OSError as exc:
+        # The next start tries again; until then the copy is only kept longer.
+        log.warning("leaving the test version not noted: %s", type(exc).__name__)
+
+
+def _in_use(data_dir: Path) -> bool:
+    """Whether a test version was the last one that opened the database."""
+    noted = _read(data_dir).get("in_use")
+    if isinstance(noted, bool):
+        return noted
+    # A note that cannot be read any more: the copy that is there is still the one from before.
+    return (data_dir / STATE_NAME).exists() and bool(safety.list_auto_backups(data_dir, safety.TRIAL_PREFIX))
 
 
 def expires_at(data_dir: Path) -> datetime | None:
@@ -96,7 +106,10 @@ def _write(data_dir: Path, state: dict[str, Any]) -> None:
     target = data_dir / STATE_NAME
     scratch = target.with_name(f"{STATE_NAME}.{os.getpid()}.tmp")
     try:
-        scratch.write_text(json.dumps(state), encoding="utf-8")
+        with open(scratch, "w", encoding="utf-8") as file:
+            file.write(json.dumps(state))
+            file.flush()
+            os.fsync(file.fileno())
         replace_file(scratch, target)
     finally:
         scratch.unlink(missing_ok=True)

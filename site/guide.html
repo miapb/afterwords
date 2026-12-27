@@ -68,6 +68,7 @@
             <li><a href="#search">Search</a></li>
             <li><a href="#share-a-meeting">Share a meeting</a></li>
             <li><a href="#keep-things-tidy">Keep things tidy</a></li>
+            <li><a href="#go-back-from-a-test-version">Go back from a test version</a></li>
             <li><a href="#if-your-meetings-cannot-be-opened">If your meetings cannot be opened</a></li>
             <li><a href="#good-to-know">Good to know</a></li>
           </ul>
@@ -315,19 +316,39 @@ After an update, AfterWords shows what is new. <strong>Release notes</strong> in
 <strong>Also get test versions</strong> in Settings &gt; Updates. They come through the same <strong>Restart and update</strong>. The
 first one starts by copying your meetings, without the sound, so back up before it if you want a copy of
 everything. When the normal version is out, you get that one too.</li>
-<li><strong>To stop with test versions,</strong> turn the choice off. You keep the version you have until the next normal one
-is out. To go back before that, choose <strong>Quit</strong> in the tray menu and install the normal version from the
-<a href="https://miapb.github.io/afterwords/">download page</a>. If the test version changed how your meetings are
-stored, AfterWords then lists the copies it can go back to; what you recorded after the copy is not in it.</li>
+<li><strong>To stop with test versions,</strong> turn the choice off. You keep the version you have, with all your meetings,
+until the next normal one is out. If you can&#x27;t wait for that, see
+<a href="#go-back-from-a-test-version">Go back from a test version</a>.</li>
 </ul>
+<h2 id="go-back-from-a-test-version">Go back from a test version</h2>
+<p>What you recorded with the test version can be missing afterwards. If you can, turn <strong>Also get test versions</strong>
+off and wait for the next normal version: then nothing is lost.</p>
+<ol>
+<li>Choose <strong>Quit</strong> in the tray menu.</li>
+<li>Install the normal version from the <a href="https://miapb.github.io/afterwords/">download page</a> and open it.</li>
+</ol>
+<p>If your meetings are there, you are done. If not, the test version changed how they are stored. From version
+0.5.0 on, AfterWords then lists the copies it can go back to: choose <strong>Restore</strong> beside <strong>Copy from before the
+first test version</strong>. An older AfterWords only says that a newer version wrote the database. Put the copy back
+by hand then:</p>
+<ol>
+<li>Choose <strong>Quit</strong> in the tray menu.</li>
+<li>Open the folder <code>%LOCALAPPDATA%\MeetingNotes</code> (on Linux <code>~/.local/share/MeetingNotes</code>).</li>
+<li>Move every file whose name begins with <code>meetingnotes.db</code> to a new folder on your desktop. They hold what you
+did with the test version, so keep them until you are sure.</li>
+<li>In the folder <code>backups</code> there, find the file whose name begins with <code>meetingnotes.before-test</code>. Copy it to the
+folder from step 2, and call that copy <code>meetingnotes.db</code>.</li>
+<li>Open AfterWords.</li>
+</ol>
 <h2 id="if-your-meetings-cannot-be-opened">If your meetings cannot be opened</h2>
 <p>If the file that holds your meetings is damaged or gone, AfterWords opens a page that says so and lists
 the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
 backups are in another folder or on another drive, choose that folder. <strong>Start without meetings</strong> is for
 when there is no copy at all. The damaged file is kept for 30 days either way.</p>
 <p>The page also opens when you install an older version than the one you had, and that one cannot read your
-meetings. Install the newer version again to go on with everything, or restore a copy from before it. Your
-meetings of the newer version are then kept for 30 days.</p>
+meetings. Install the newer version again to go on with everything, or restore a copy from before it. What you
+had in the newer version is then kept for 30 days: install that version again and choose <strong>Undo the restore</strong>
+in Settings &gt; Backup.</p>
 <p>If a restore does not work, AfterWords says why and leaves everything as it was.</p>
 <h2 id="good-to-know">Good to know</h2>
 <ul>

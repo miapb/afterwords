@@ -29,7 +29,7 @@ function stateText(info: UpdateInfo | null, choice: TestVersions | null) {
 
 export function UpdateSettings() {
   const { enabled, info, check, install } = useUpdate();
-  const { choice, choose } = useTestVersions(check);
+  const { choice, failed, choose } = useTestVersions(check);
   const openSettings = use(OpenSettingsContext);
   const [notesOpen, setNotesOpen] = useState(false);
   const notesButton = (
@@ -84,6 +84,12 @@ export function UpdateSettings() {
               ? shellErrorText(check.error)
               : stateText(info, choice)}
           </p>
+          {failed && (
+            <p className={styles.error} role="alert">
+              AfterWords could not read whether you get test versions. Quit it
+              and open it again.
+            </p>
+          )}
           {choice && (
             <div className={styles.retentionRule}>
               <Checkbox
@@ -114,9 +120,9 @@ export function UpdateSettings() {
               )}
               {!choice.on && isTestVersion(choice.current) && (
                 <p className={styles.hint}>
-                  To go back before that, install the normal version from the
-                  download page. It opens your meetings, or offers the copy from
-                  before the first test version.
+                  To go back to a normal version now, follow “Go back from a
+                  test version” in the guide on the download page. What you
+                  recorded with the test version can be missing then.
                 </p>
               )}
             </div>

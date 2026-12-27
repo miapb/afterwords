@@ -858,4 +858,31 @@ mod tests {
         assert!(!is_app_url(&url("http://127.0.0.1:5173/"), false));
         assert!(!is_app_url(&url("http://127.0.0.1:5174/"), true));
     }
+
+    /// Without a line in build.rs and in a capability, a command only answers that it is not allowed, and only in
+    /// the real app.
+    #[test]
+    fn every_command_is_allowed_in_a_window() {
+        let handler = include_str!("lib.rs")
+            .split_once("generate_handler![")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .map(|(names, _)| names)
+            .unwrap();
+        let build = include_str!("../build.rs");
+        let windows = concat!(
+            include_str!("../capabilities/default.json"),
+            include_str!("../capabilities/widget.json")
+        );
+        let names: Vec<_> = handler
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .collect();
+        assert!(names.contains(&"test_versions"), "{names:?}");
+        for name in names {
+            assert!(build.contains(&format!("\"{name}\"")), "{name} in build.rs");
+            let grant = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert!(windows.contains(&grant), "{grant} in a capability");
+        }
+    }
 }
