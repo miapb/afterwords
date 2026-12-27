@@ -2577,6 +2577,25 @@ def _paired(
     """For each item of a summary the row that has it already, if any. How a line is read depends on who the
     app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
     lines are read now."""
+    known = {name.casefold() for name in people} | names.earlier
+
+    def people_of(name: str | None) -> list[str]:
+        return action_items.people_in(name or "", known)
+
+    def person(name: str | None) -> str:
+        """The same for each way to write the same people, of whom the user can be one."""
+        return ", ".join(sorted({one(who).casefold() for who in people_of(name)}))
+
+    def one(name: str) -> str:
+        is_user = not may_be_names and names.is_me(name) and not is_participant(name)
+        return ME_LABEL if is_user and not names.me else names.person(name)
+
+    def is_participant(name: str) -> bool:
+        return name.casefold() in known - {ME_LABEL}
+
+    def day_of(due_date: date | str | None, due_text: str | None) -> str:
+        """The day, or else the words for it: "Friday" and "18 December" can be the same."""
+        return str(due_date) if due_date else names.in_text(due_text or "").casefold()
 
     def of_item(
         item: action_items.ExtractedItem, read_from: str, by_hand: str | None = None, **state: bool
@@ -2585,13 +2604,14 @@ def _paired(
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, item.due_text, by_hand, item.maybe_owner, **state,
+            item.named, label, day_of(item.due.date, item.due_text), by_hand, item.maybe_owner,
+            *action_items.without_articles(item.task), **state,
         )
 
     def said(
         read_from: str | None, line: str, task: str, first_part: str,
-        owner: str | None, label: str, due_text: str | None, by_hand: str | None = None,
-        maybe_owner: str | None = None, **state: bool,
+        owner: str | None, label: str, due: str, by_hand: str | None = None,
+        maybe_owner: str | None = None, bare: str = "", its: frozenset[str] = frozenset(), **state: bool,
     ) -> Said:
         # A label can be a topic too. One that is someone the app knows is the owner on the page when the line
         # has something else than a name there, such as "by mail".
@@ -2599,25 +2619,34 @@ def _paired(
         who = action_items.sure_owner(owner or "", people) or maybe_owner or known_label or owner
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
-            names.person(owner or "").casefold(), names.person(label).casefold(),
-            names.in_text(due_text or "").casefold(),
-            frozenset(names.person(name).casefold() for name in (who, by_hand) if name),
+            person(owner), person(label), due,
+            frozenset(person(name) for name in (who, by_hand) if name),
             names.key(task if maybe_owner is None else first_part),
-            names.person(maybe_owner or "").casefold(), **state,
+            person(maybe_owner), names.key(bare), its, **state,
         )
 
+    lines = [row["read_from"] for row in rows]
+    read = [action_items.read_again(line, day, people) if line else None for line in lines]
+    owners = [row["owner"] for row in rows]
+    for item in (*filter(None, read), *items):
+        owners += item.named, item.maybe_owner, item.read_from.partition("\n")[0]
+    # Where someone can be called Meg or Jag, nobody knows whether that is the user.
+    may_be_names = any(
+        names.may_be_me_or_a_name(name) and not is_participant(name)
+        for owner in owners for name in people_of(owner)
+    )
     before = []
-    for row in rows:
+    for row, read_from, item in zip(rows, lines, read, strict=True):
         state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
         by_hand = row["owner"] if row["edited"] else None
-        read_from = row["read_from"]
-        if read_from and (item := action_items.read_again(read_from, day, people)):
+        if item:
             before.append(of_item(item, read_from, by_hand, **state))
         else:
             # The earlier versions of the app kept no line, but one without a deadline was often all task.
             key, due_text = row["match_key"], row["due_text"]
             line = "" if due_text else key
-            before.append(said(None, line, key, key, row["owner"], "", due_text, by_hand, **state))
+            due = day_of(row["due_date"], due_text)
+            before.append(said(None, line, key, key, row["owner"], "", due, by_hand, **state))
     found = same_items.pairs(before, [of_item(item, item.read_from) for item in items])
     return [None if i is None else rows[i] for i in found]
 
