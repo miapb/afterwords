@@ -642,7 +642,34 @@ def test_a_tick_stays_when_the_user_is_called_another_word(conn, before, now):
     assert redone(conn, mine, f"{ola}\n- Send the plan - {now} and Ola - Friday") == [False, True]
 
 
-def test_someone_called_meg_is_not_the_user(conn):
-    before = "- Send the offer - me - Friday [x]\n- Send the offer - Meg - Friday"
-    after = "- Send the offer - Meg - Monday\n- Send the offer - me - Tuesday"
+def test_a_tick_stays_when_one_summary_has_two_words_for_the_user(conn):
+    before = "- Send the offer - me - Friday [x]\n- Send the offer - Lars - Friday\n- Call Berg - I - Monday"
+    after = "- Send the offer - Lars - Friday\n- Send the offer - I - Friday\n- Call Berg - me - Monday"
+    assert redone(conn, before, after) == [False, True, False]
+
+
+@pytest.mark.parametrize("name", ["Meg", "Jag", "Mig", "Mich"])
+def test_a_tick_does_not_go_to_someone_whose_name_is_a_word_for_the_user(conn, name):
+    lars = "- Send the offer - Lars - Friday"
+    before = f"- Send the offer - me - Friday [x]\n{lars}"
+    assert redone(conn, before, f"{lars}\n- Send the offer - {name} - Friday") == [False, False]
+    before = "- Send the report - me - Friday [x]"
+    assert redone(conn, before, f"- Send a report - {name} - Friday") == [False]
+    before = f"- Send the offer - me - Friday [x]\n- Send the offer - {name} - Friday"
+    after = f"- Send the offer - {name} - Monday\n- Send the offer - me - Tuesday"
+    assert redone(conn, before, after) == [False, True]
+
+
+@pytest.mark.parametrize("word", ["meg", "jag", "mig", "mich", "jeg", "ich", "eg"])
+def test_a_tick_stays_when_only_the_first_letter_of_the_word_differs(conn, word):
+    lars = "- Send the offer - Lars - Friday"
+    for one, other in ((word, word.capitalize()), (word.capitalize(), word)):
+        before = f"- Send the offer - {one} - Friday [x]\n{lars}"
+        assert redone(conn, before, f"{lars}\n- Send the offer - {other} - Friday") == [False, True]
+
+
+@pytest.mark.parametrize("shared", ["Ola and Kari", "Kari, Ola", "Ola & Kari", "Ola og Kari"])
+def test_a_tick_on_a_shared_task_stays_when_the_names_change_places(conn, shared):
+    before = "- Send the offer - Kari and Ola - Friday [x]\n- Send the offer - Ola - Monday"
+    after = f"- Send the offer - Ola - Tuesday\n- Send the offer - {shared} - Friday"
     assert redone(conn, before, after) == [False, True]
