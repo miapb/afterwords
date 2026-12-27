@@ -56,7 +56,13 @@ const SHOTS = [
     name: 'recording',
     path: '/?scenario=recording#/meetings/9',
     // On from the start in the app, but not for the sample meeting.
-    act: (page) => page.getByRole('checkbox', { name: 'Label speakers' }).click(),
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Label speakers' }).click()
+      await page.getByRole('checkbox', { name: 'Label speakers' }).click()
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Speaker labels on' }).waitFor()
+      await page.evaluate(() => globalThis.document.activeElement?.blur())
+    },
   },
   {
     name: 'combined-summary',
