@@ -156,10 +156,8 @@ export class InstalledApp extends App {
     await expect(async () => {
       await this.#browser?.close()
       this.#browser = await chromium.connectOverCDP(WINDOW, { timeout: 5_000 })
-      const pages = this.#browser.contexts().flatMap((context) => context.pages()).filter((page) => page.url().includes('tauri.localhost'))
-      // The small recording window shows the same page under another name.
-      const labels = await Promise.all(pages.map((page) => page.evaluate(() => (window as unknown as Invoke).__TAURI_INTERNALS__.metadata.currentWindow.label)))
-      this.#page = pages[labels.indexOf('main')] ?? null
+      // The small windows show the same page under another name.
+      this.#page = await this.window('main')
       expect(this.#page, 'the window of the app').not.toBeNull()
     }).toPass({ timeout: 60_000 })
     this.page.setDefaultTimeout(10_000)
@@ -170,6 +168,15 @@ export class InstalledApp extends App {
     await this.page.reload()
     await this.connection()
     await expect(this.page.getByRole('main').getByRole('heading').first()).toBeVisible({ timeout: 30_000 })
+  }
+
+  /** One of the app's windows by its name, such as the small one of a recording. Null when it is not there. */
+  async window(label: 'main' | 'widget' | 'question') {
+    const pages = this.#browser!.contexts().flatMap((context) => context.pages()).filter((page) => page.url().includes('tauri.localhost'))
+    // One that closes at this moment has no name any more.
+    const name = (page: Page) => page.evaluate(() => (window as unknown as Invoke).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => null)
+    const labels = await Promise.all(pages.map(name))
+    return pages[labels.indexOf(label)] ?? null
   }
 
   async restart(whileClosed: () => void = () => undefined) {

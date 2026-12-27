@@ -1,0 +1,50 @@
+import type { App } from '../../rig/app.ts'
+import { BrowserCall } from '../../rig/browser-call.ts'
+import { InstalledApp } from '../../rig/installed-app.ts'
+import { expect, stopRecording, test } from '../recordings/record.ts'
+
+/** Ten seconds until it counts as a call, and a look every 3 seconds. */
+const soon = { timeout: 30_000 }
+
+const question = (app: App) => (app as InstalledApp).window('question')
+
+async function asked(app: App) {
+  await expect.poll(async () => (await question(app)) !== null, soon).toBe(true)
+  return (await question(app))!
+}
+const gone = (app: App) => expect.poll(() => question(app), soon).toBeNull()
+
+// Nobody is asked before the first meeting.
+test.use({ start: 'meetings' })
+
+test('a call is asked about once, in a small window that leaves the keyboard alone', async ({ app, sound }) => {
+  const call = await BrowserCall.open('msedge', sound.env)
+  try {
+    await call.do('join')
+    let page = await asked(app)
+    await expect(page.getByRole('heading', { name: 'Record this meeting?' })).toBeVisible()
+    await expect(page.getByText('Microsoft Edge is using the microphone.')).toBeVisible()
+    expect(await page.evaluate(() => document.hasFocus())).toBe(false)
+    // The window is as high as the question: nothing is cut off, and nothing empty is left below it.
+    await expect.poll(() => page.evaluate(() => Math.abs(window.innerHeight - document.querySelector('[role=alertdialog]')!.parentElement!.offsetHeight))).toBeLessThan(2)
+
+    await page.getByRole('button', { name: 'Not now' }).click()
+    await gone(app)
+    await call.do('letGoOfMicrophone')
+    await call.do('takeMicrophone')
+    await app.page.waitForTimeout(15_000)
+    expect(await question(app)).toBeNull()
+
+    // The next call is another one.
+    await call.do('leave')
+    await expect.poll(async () => (await app.api<{ call: unknown }>('GET', '/events/state')).call, soon).toBeNull()
+    await call.do('join')
+    page = await asked(app)
+    await page.getByRole('button', { name: 'Record', exact: true }).click()
+    await expect.poll(async () => (await app.api<{ active: boolean }>('GET', '/recording/status')).active, soon).toBe(true)
+    await gone(app)
+    await stopRecording(app)
+  } finally {
+    await call.close()
+  }
+})
