@@ -19,9 +19,15 @@
   transition: opacity 120ms ease 150ms;
 }
 
-/* On Windows the scrollbar takes 11 px. It stands in the padding, so the titles don't wrap sooner there. */
+/* On Windows the scrollbar takes 11 px. It stands in the padding, so meetings and search results are as wide
+   as without it. */
 .scroll > * {
   width: calc(100cqw - 22px);
+}
+
+/* Inside the row, where the scrollbar can't cut it off. */
+.scroll li :focus-visible {
+  outline-offset: -2px;
 }
 
 .updating {
