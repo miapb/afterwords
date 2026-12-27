@@ -1131,6 +1131,9 @@ class SettingsOut(BaseModel):
         description="Stop a recording when the computer audio of a call has been silent this many"
         " minutes; 0 is off, otherwise 5 to 120"
     )
+    remind_to_tell_others: bool = Field(
+        description="Ask on the page of a running recording to tell the others about it"
+    )
     archive_after_days: int | None = Field(
         default=None, description="Archive meetings older than this many days; null is off. Always sent"
     )
@@ -1167,6 +1170,7 @@ class SettingsPatch(Request):
     code_tab: bool | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
+    remind_to_tell_others: bool | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"
     )
@@ -1856,15 +1860,15 @@ class BackupStatus(BaseModel):
 
 # Restore
 
-RestoreKind = Literal["full", "daily", "upgrade", "retention", "set_aside"]
+RestoreKind = Literal["full", "daily", "upgrade", "retention", "before_test", "set_aside"]
 
 
 class RestoreItem(BaseModel):
     id: str = Field(description="For startRestore, with the same folder")
     kind: RestoreKind = Field(
-        description="full: a backup in the folder; daily, upgrade, retention: the app's own copies of the"
-        " database, made once a day, before an upgrade or before old meetings were deleted; set_aside:"
-        " the data from before an earlier restore, which undoes it"
+        description="full: a backup in the folder; daily, upgrade, retention, before_test: the app's own"
+        " copies of the database, made once a day, before an upgrade, before old meetings were deleted or"
+        " before the first test version; set_aside: the data from before an earlier restore, which undoes it"
     )
     created_at: str
     bytes: int
@@ -1872,7 +1876,10 @@ class RestoreItem(BaseModel):
         description="everything: database, settings and audio; database: settings and audio stay"
     )
     problem: str | None = Field(description="Why it cannot be restored, as a sentence")
-    expires_at: str | None = Field(description="When the app deletes it by itself, for set_aside")
+    expires_at: str | None = Field(
+        description="When the app deletes it by itself: for set_aside, and for before_test once a normal"
+        " version is in use again"
+    )
     path: str = Field(description="Where it is")
 
 
@@ -1899,8 +1906,9 @@ class RestoreFailure(BaseModel):
 
 
 class RestoreStatus(BaseModel):
-    reason: Literal["damaged", "missing"] | None = Field(
-        description="Why the database could not be opened; null in a service that works"
+    reason: Literal["damaged", "missing", "newer"] | None = Field(
+        description="Why the database could not be opened, newer when a newer version of the app changed it;"
+        " null in a service that works"
     )
     folder: str = Field(description="The folder that was looked in for full backups; empty for none")
     folder_problem: str | None

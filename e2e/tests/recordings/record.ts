@@ -74,10 +74,18 @@ export async function stopRecording(app: App) {
   await recorder(app).getByRole('button', { name: 'Stop' }).click()
 }
 
-export async function finished(app: App, id: number) {
-  const status = async () => (await app.api<{ meeting: { status: string } }>('GET', `/meetings/${id}`)).meeting.status
-  await expect.poll(status, { timeout: 5 * 60_000, intervals: [1000] }).toMatch(/done|failed/)
-  expect(await status()).toBe('done')
+export interface Meeting {
+  meeting: { title: string; status: string; language: string | null }
+  summary: { body_markdown: string } | null
+  timings: { step: string; seconds: number }[]
+}
+
+export async function finished(app: App, id: number, minutes = 5) {
+  const meeting = () => app.api<Meeting>('GET', `/meetings/${id}`)
+  await expect.poll(async () => (await meeting()).meeting.status, { timeout: minutes * 60_000, intervals: [1000] }).toMatch(/done|failed/)
+  const end = await meeting()
+  expect(end.meeting.status).toBe('done')
+  return end
 }
 
 export async function written(app: App, id: number): Promise<Written[]> {
@@ -102,23 +110,27 @@ async function watch(app: App, started: number, seconds: number) {
 }
 
 /** Adds a row to the table on the page of the run on GitHub. */
-function tabulate(result: { scene: string; mic: Track; system: Track; people: ReturnType<typeof judgePeople>; live: ReturnType<typeof judgeLive>; readyAfter: number; slow: boolean }) {
+function tabulate(result: { scene: string; language: { spoken: string; written: string | null }; mic: Track; system: Track; people: ReturnType<typeof judgePeople>; live: ReturnType<typeof judgeLive>; readyAfter: number; slow: boolean }) {
   const file = process.env.GITHUB_STEP_SUMMARY
   if (!file) return
   if (!existsSync(file) || statSync(file).size === 0) {
-    const head = ['Meeting', 'Microphone: lost, added', 'Computer: lost, added', 'Person with the most lost', 'Right name', 'Live text: microphone, computer', 'Its middle word behind, and 9 of 10 words: microphone, computer', 'Ready after Stop']
+    const head = ['Meeting', 'Language', 'People', 'Microphone: lost, added', 'Computer: lost, added', 'Person with the most lost', 'Right name', 'Live text: microphone, computer', 'Its middle word behind, and 9 of 10 words: microphone, computer', 'Ready after Stop']
     appendFileSync(file, `| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n`)
   }
   const percent = (share: number) => `${Math.round(share * 100)} %`
   const words = ({ lost, added }: Track) => `${percent(lost)}, ${percent(added)}`
-  const { scene, mic, system, people, live, readyAfter, slow } = result
+  const { scene, language, mic, system, people, live, readyAfter, slow } = result
   const worst = Object.entries(people.lost).reduce((a, b) => (b[1] > a[1] ? b : a))
+  const instead = (got: unknown, right: unknown) => (got === right ? String(got) : `**${String(got)}** and not ${String(right)}`)
   const seconds = ({ middle, most }: { middle?: number; most?: number }) => (middle === undefined ? (slow ? 'too slow' : 'nothing') : `${Math.round(middle)} s (${Math.round(most!)} s)`)
-  appendFileSync(file, `| ${[scene, words(mic), words(system), `${worst[0]}, ${percent(worst[1])}`, percent(people.right), `${percent(live.mic.shown)}, ${percent(live.system.shown)}`, `${seconds(live.mic)}, ${seconds(live.system)}`, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
+  appendFileSync(file, `| ${[scene, instead(language.written, language.spoken), instead(people.tags, Object.keys(people.own).length), words(mic), words(system), `${worst[0]}, ${percent(worst[1])}`, percent(people.right), `${percent(live.mic.shown)}, ${percent(live.system.shown)}`, `${seconds(live.mic)}, ${seconds(live.system)}`, `${Math.round(readyAfter)} s`].join(' | ')} |\n`)
 }
 
-/** Records one scene from the first to the last word, with these settings, and judges what was written. */
-export async function recordScene(app: App, sound: Sound, name: string, settings = {}) {
+/**
+ * Records one scene from the first to the last word, with these settings, and judges what was written. The summary may
+ * take this many minutes.
+ */
+export async function recordScene(app: App, sound: Sound, name: string, settings = {}, minutes?: number) {
   const scene = mix(app, name)
   await app.api('PATCH', '/settings', settings)
   const id = await startRecording(app)
@@ -133,11 +145,15 @@ export async function recordScene(app: App, sound: Sound, name: string, settings
   const { live_transcript: liveState } = await recording(app)
   await stopRecording(app)
   const stopped = Date.now()
-  await finished(app, id)
+  const { meeting, timings } = await finished(app, id, minutes)
+  // How long the summary takes is up to the model that writes it.
+  const summing = timings.find(({ step }) => step === 'summarize')?.seconds ?? 0
+  const readyAfter = (Date.now() - stopped) / 1000 - summing
   const lines = await written(app, id)
-  const readyAfter = (Date.now() - stopped) / 1000
   const result = {
+    id,
     scene: test.info().title,
+    language: { spoken: scene.said[0]!.language, written: meeting.language },
     mic: judgeTrack('mic', scene.said, lines),
     system: judgeTrack('system', scene.said, lines),
     people: judgePeople(scene.said, lines),

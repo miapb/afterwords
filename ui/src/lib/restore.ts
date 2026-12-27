@@ -7,6 +7,7 @@ const KIND: Record<RestoreItem['kind'], string> = {
   daily: 'Daily copy',
   upgrade: 'Copy from before an upgrade',
   retention: 'Copy from before old meetings were deleted',
+  before_test: 'Copy from before the first test version',
   set_aside: 'Your data from before a restore',
 }
 
