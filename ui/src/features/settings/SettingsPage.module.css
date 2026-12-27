@@ -212,6 +212,11 @@
   gap: var(--space-2);
 }
 
+/* Cancel, then the button that does it, to the right as in a small window. */
+.formEnd {
+  justify-content: flex-end;
+}
+
 .template {
   display: grid;
   gap: var(--space-2);
