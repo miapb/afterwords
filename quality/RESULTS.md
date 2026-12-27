@@ -25,7 +25,9 @@ short turns that break off in the middle of a sentence. All were cut as live tex
 - **Also where the recording ends.** In the English call over a poor line, played through the whole of live text, the rest
   written after the recording began with "speak Catalan," once more. The app could not tell: the model gives "and..." at
   the end of one line and "...then" at the start of the next as one word, and from there on no line of that stretch had
-  the times of its words. Such a word is now parted. In the calls 129 of 1,518 lines had no times, and now 4 of 1,507.
+  the times of its words. Such a word is now parted. In the calls 129 of 1,518 lines had no times, and now 4.
+- **Finished transcripts keep every line.** The 72 tracks of the calls have the same 586 lines, before and now. 14 that
+  begin with three dots start nearer to when they were said: 0.4 seconds off, it was 2.1.
 - **Words that are said again stay.** "Okay." at the end of one line and the start of the next, 48 seconds later, is
   still there twice.
 - The model gives the last word of a line the same end in both parts, or 180 to 200 ms apart. The same word of another
