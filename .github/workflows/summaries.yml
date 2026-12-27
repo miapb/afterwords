@@ -56,16 +56,32 @@ jobs:
         if: contains(matrix.meetings, '00')
         working-directory: service
       - name: Download the model
+        if: "!startsWith(matrix.model, 'https')"
         run: |
           lscpu | grep "Model name"; free -m; df -h /
           jq -n --arg model "$MODEL" '{model: $model, stream: false}' > model.json
           curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d @model.json
       - name: Write the summaries
+        if: "!startsWith(matrix.model, 'https')"
         run: |
           (while sleep 5; do ps -eo rss,comm --sort=-rss | grep -m1 llama >> "$RUNNER_TEMP/rss" || true; done) &
           # shellcheck disable=SC2086 # Several names.
           uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name first --model "$MODEL" --seed "$SEED"
           sort -n "$RUNNER_TEMP/rss" | tail -1
+        working-directory: service
+      - name: Write the summaries without Ollama, which reads the whole model into memory
+        if: startsWith(matrix.model, 'https')
+        run: |
+          lscpu | grep "Model name"; free -m; df -h /
+          docker cp "${{ job.services.ollama.id }}:/usr/lib/ollama" "$RUNNER_TEMP/ollama"
+          curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/model.gguf" "${MODEL%%#*}"
+          LD_LIBRARY_PATH="$RUNNER_TEMP/ollama" "$RUNNER_TEMP/ollama/llama-server" -m "$RUNNER_TEMP/model.gguf" --port 8099 \
+            --host 127.0.0.1 --offline -c 8192 -np 1 --jinja --no-repack --cache-ram 0 --reasoning-budget 0 > server.log 2>&1 &
+          for _ in $(seq 120); do curl -sf http://127.0.0.1:8099/health && break; sleep 5; done
+          # shellcheck disable=SC2086 # Several names.
+          PYTHONPATH=../quality/summaries uv run --frozen python ../quality/summaries/with_llama_server.py first "$SEED" $MEETINGS
+          grep -E "tokens per second" server.log | tail -4
+          ps -eo rss,comm --sort=-rss | grep -m1 llama
         working-directory: service
       - run: |
           curl -s http://127.0.0.1:11434/api/ps
