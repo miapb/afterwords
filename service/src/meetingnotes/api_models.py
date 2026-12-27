@@ -1055,6 +1055,19 @@ class Call(BaseModel):
     since: str = Field(description="When the program started to use the microphone")
 
 
+class CallQuestion(BaseModel):
+    kind: Literal["record"] = Field(description="record: a call has started, and nothing records")
+    call_id: int
+    program: str
+
+
+class CallAnswer(Request):
+    answer: Literal["not_now", "never"] = Field(
+        description="not_now: no more questions about this call. never: its program also goes on the list"
+        " calls_left_alone"
+    )
+
+
 class StateSnapshot(BaseModel):
     revision: int = Field(
         description="Changes whenever meetings, jobs, summaries or tags change; refetch lists then"
@@ -1070,6 +1083,11 @@ class StateSnapshot(BaseModel):
         default=None,
         description="A program that has used the microphone for 10 seconds or more; null while none does, and"
         " while notice_calls is off. Known only while the call lasts: it is not saved. Always sent",
+    )
+    call_question: CallQuestion | None = Field(
+        default=None,
+        description="What to ask the person about a call, until it is answered (answerCall, or by recording)"
+        " or the call is over. Always sent",
     )
 
 

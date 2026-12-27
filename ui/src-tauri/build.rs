@@ -9,6 +9,7 @@ fn main() {
         "pick_folder",
         "pick_audio_file",
         "open_main",
+        "fit_question",
         "open_page",
         "check_for_update",
         "pending_update",

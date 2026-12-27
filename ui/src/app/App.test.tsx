@@ -890,6 +890,25 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(db.settings.stop_after_silence_min).toBe(10))
   })
 
+  it('turns noticing calls off, and asks again for a program that was left alone', async () => {
+    const { user, db } = renderApp('default', '#/settings/recording')
+    const ask = await screen.findByRole('checkbox', { name: 'Ask to record when a call starts' })
+    expect(ask).toBeChecked()
+    expect(screen.queryByRole('list', { name: 'Never ask for' })).toBeNull()
+    await user.click(ask)
+    await waitFor(() => expect(db.settings.notice_calls).toBe(false))
+  })
+
+  it('takes a program off the list of those it never asks for, and keeps the keyboard in the section', async () => {
+    const { user, db } = renderApp('default', '#/settings/recording')
+    db.settings.calls_left_alone = ['Discord', 'Google Chrome']
+    const list = await screen.findByRole('list', { name: 'Never ask for' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    await user.click(within(list).getByRole('button', { name: 'Ask for Discord again' }))
+    await waitFor(() => expect(db.settings.calls_left_alone).toEqual(['Google Chrome']))
+    expect(screen.getByRole('checkbox', { name: 'Ask to record when a call starts' })).toHaveFocus()
+  })
+
   it('names a silent-minutes value that is not one of the choices', async () => {
     const { db } = renderApp('default', '#/settings/recording')
     db.settings.stop_after_silence_min = 45

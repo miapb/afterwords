@@ -15,6 +15,7 @@ import type {
   BackupStatus,
   RestoreStatus,
   BatchExportRequest,
+  CallAnswer,
   CodeInsights,
   DecisionKind,
   CodeRepo,
@@ -1380,6 +1381,16 @@ export function useRecordingControls() {
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
   const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
   return { start, pause, resume, stop }
+}
+
+/** A no to the question about a call. The yes is starting a recording. */
+export function useAnswerCall() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ callId, answer }: { callId: number; answer: CallAnswer['answer'] }) =>
+      api((c) => c.POST('/calls/{call_id}/answer', { params: { path: { call_id: callId } }, body: { answer } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.state }),
+  })
 }
 
 interface FileExport {

@@ -184,6 +184,10 @@ class Calls(Protocol):
 
     def current(self) -> Call | None: ...
 
+    def to_record(self) -> Call | None: ...
+
+    def answer(self, call_id: int) -> Call | None: ...
+
 
 class SpeechDownload(Protocol):
     def state(self) -> DownloadState: ...
@@ -784,6 +788,7 @@ def create_app(
             state.calls = calls or CallWatcher(
                 enabled=lambda: deps.settings.notice_calls,
                 left_alone=lambda: deps.settings.calls_left_alone,
+                recording=lambda: state.session is not None,
             )
             state.calls.start()
         call_end = asyncio.create_task(_end_recordings())
@@ -932,6 +937,13 @@ def create_app(
             **asdict(session.status()),
         )
 
+    def call_question() -> m.CallQuestion | None:
+        call = state.calls.to_record() if state.calls is not None else None
+        # Somebody who has not set up the app yet is not asked to record.
+        if call is None or not (deps.settings.setup_done or store.has_meetings(conn())):
+            return None
+        return m.CallQuestion(kind="record", call_id=call.id, program=call.program)
+
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
 
@@ -984,6 +996,7 @@ def create_app(
             jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
             call=m.Call.model_validate(asdict(call)) if call is not None else None,
+            call_question=call_question(),
         )
 
     # Meetings
@@ -3747,6 +3760,20 @@ def create_app(
 
     restores = restore_api.Restores(deps, recording=lambda: state.session is not None)
     restore_api.add_routes(app, restores)
+
+    # Calls
+
+    @app.post("/calls/{call_id}/answer", operation_id="answerCall", tags=["recording"], status_code=204,
+              responses=NOT_FOUND)
+    async def answer_call(call_id: int, body: m.CallAnswer) -> Response:
+        """Answers the question about a call with no. To say yes, start a recording."""
+        call = state.calls.answer(call_id) if state.calls is not None else None
+        if call is None:
+            raise HTTPException(404, "that call is over")
+        if body.answer == "never":
+            names = config.each_once([*deps.settings.calls_left_alone, call.program])
+            save_settings({"calls_left_alone": names[-config.CALLS_LEFT_ALONE_MAX :]})
+        return Response(status_code=204)
 
     # Recording
 

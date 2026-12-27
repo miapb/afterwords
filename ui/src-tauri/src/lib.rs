@@ -6,6 +6,7 @@ mod dialog;
 mod job;
 mod lifecycle;
 mod pages;
+mod question;
 mod service;
 mod service_log;
 mod token;
@@ -23,8 +24,8 @@ use std::time::Duration;
 
 use tauri::webview::NewWindowResponse;
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder,
-    WindowEvent, Wry,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, Url, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
@@ -124,6 +125,22 @@ fn open_main(app: AppHandle) {
     show_main(&app);
 }
 
+/// The page of the question says how high it is, in physical pixels.
+#[tauri::command]
+fn fit_question(window: tauri::WebviewWindow, height: f64) -> Result<(), String> {
+    let fitted = || -> tauri::Result<()> {
+        let (at, size) = (window.outer_position()?, window.outer_size()?);
+        if let Some((top, height)) =
+            question::fit(at.y, size.height, height, window.scale_factor()?)
+        {
+            window.set_size(PhysicalSize::new(size.width, height))?;
+            window.set_position(PhysicalPosition::new(at.x, top))?;
+        }
+        Ok(())
+    };
+    fitted().map_err(|e| e.to_string())
+}
+
 /// Opens a page of a known service in the person's browser; the window itself goes nowhere.
 #[tauri::command]
 async fn open_page(page: String) -> Result<(), String> {
@@ -193,6 +210,7 @@ pub fn run() {
             pick_folder,
             pick_audio_file,
             open_main,
+            fit_question,
             open_page,
             check_for_update,
             pending_update,
@@ -464,19 +482,9 @@ fn sync_widget(app: &AppHandle) {
     match (wanted, app.get_webview_window(widget::LABEL)) {
         (true, None) => {
             let (x, y) = at.or_else(|| widget_corner(app)).unwrap_or((40.0, 40.0));
-            let built = app_window(app, widget::LABEL)
+            let built = small_window(app, widget::LABEL)
                 .inner_size(widget::WIDTH, widget::HEIGHT)
                 .position(x, y)
-                .resizable(false)
-                .maximizable(false)
-                .minimizable(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                // The page draws the pill; the window around it shows nothing.
-                .transparent(true)
-                .shadow(false)
-                // The meeting app the user is in keeps the keyboard.
-                .focused(false)
                 .build();
             match built {
                 Ok(_) => *at = Some((x, y)),
@@ -490,6 +498,49 @@ fn sync_widget(app: &AppHandle) {
         }
         _ => {}
     }
+}
+
+/// Opens or closes the question about a call. It comes also while the main window is in use: it is asked nowhere else.
+fn sync_question(app: &AppHandle, asked: bool) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    let wanted = asked && !shell.quitting.load(Ordering::SeqCst);
+    match (wanted, app.get_webview_window(question::LABEL)) {
+        (true, None) => {
+            let (x, y) = work_area(app)
+                .map(|(work, scale)| question::corner(work, scale, 0.0))
+                .unwrap_or((40.0, 40.0));
+            let built = small_window(app, question::LABEL)
+                .title("Record this meeting?")
+                .inner_size(question::WIDTH, question::FIRST_HEIGHT)
+                .position(x, y)
+                .build();
+            if let Err(e) = built {
+                log::warn!("could not open the question about a call: {e}");
+            }
+        }
+        (false, Some(window)) => {
+            if let Err(e) = window.destroy() {
+                log::warn!("could not close the question about a call: {e}");
+            }
+        }
+        _ => {}
+    }
+}
+
+/// On top of other apps and without taking the keyboard from the one the person is in.
+fn small_window<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    app_window(app, label)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        // The page draws a shape of its own; the window around it shows nothing.
+        .transparent(true)
+        .shadow(false)
+        .focused(false)
 }
 
 /// Whether the main window is what the screen shows where its own recording bar sits, so that
@@ -521,6 +572,11 @@ fn bar_in_view(_main: &tauri::WebviewWindow) -> bool {
 }
 
 fn widget_corner(app: &AppHandle) -> Option<(f64, f64)> {
+    work_area(app).map(|(work, scale)| widget::corner(work, scale))
+}
+
+/// The main screen without its taskbar, in physical pixels (x, y, width, height), and its scale.
+fn work_area(app: &AppHandle) -> Option<((f64, f64, f64, f64), f64)> {
     let monitor = app.primary_monitor().ok()??;
     let area = monitor.work_area();
     let work = (
@@ -529,7 +585,7 @@ fn widget_corner(app: &AppHandle) -> Option<(f64, f64)> {
         f64::from(area.size.width),
         f64::from(area.size.height),
     );
-    Some(widget::corner(work, monitor.scale_factor()))
+    Some((work, monitor.scale_factor()))
 }
 
 /// The app's own pages only: the bundled assets, or the Vite dev server under `tauri dev`.
@@ -690,6 +746,7 @@ fn watch_loop(app: AppHandle) {
             prev = None;
             shell.recording.store(false, Ordering::SeqCst);
             sync_widget(&app);
+            sync_question(&app, false);
             continue;
         };
         let api = Api::new(connection.clone(), CHECK_TIMEOUT);
@@ -702,6 +759,7 @@ fn watch_loop(app: AppHandle) {
             .recording
             .store(next.recording.active, Ordering::SeqCst);
         sync_widget(&app);
+        sync_question(&app, next.call_question.is_some());
         if let Some((token, before)) = &prev
             && *token == connection.token
         {

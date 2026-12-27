@@ -7,6 +7,7 @@ import type {
   BackupStatus,
   RestoreStatus,
   BatchExportRequest,
+  CallAnswer,
   CodeInsight,
   DecisionKind,
   MeetingDecisions,
@@ -1549,7 +1550,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         .sort((a, b) => (a.state === b.state ? 0 : a.state === 'running' ? -1 : 1))
       // Before the revision, as in the service: it may add a line.
       const recording = recordingStatus()
-      return json({ revision: db.revision, recording, silence_stop: null, jobs, worker: true })
+      return json({ revision: db.revision, recording, silence_stop: null, jobs, worker: true, call: null, call_question: db.callQuestion })
     }),
 
     http.get(url('/meetings'), ({ request }) => {
@@ -3012,8 +3013,18 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(t)
     }),
 
+    http.post(url('/calls/:id/answer'), async ({ params, request }) => {
+      const asked = db.callQuestion
+      if (asked?.call_id !== Number(params.id)) return problem(404, 'that call is over')
+      const { answer } = (await request.json()) as CallAnswer
+      if (answer === 'never') db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
+      db.callQuestion = null
+      return new HttpResponse(null, { status: 204 })
+    }),
+
     http.post(url('/recording/start'), async ({ request }) => {
       if (db.recording) return problem(409, `meeting ${db.recording.meetingId} is already recording`)
+      db.callQuestion = null
       const body = (await request.json().catch(() => null)) as {
         title?: string | null
         space?: string | null

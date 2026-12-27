@@ -4,6 +4,7 @@ import type {
   ActionItem,
   AudioDevices,
   BackupFailure,
+  CallQuestion,
   CodeInsight,
   CodeRepo,
   CodeTopic,
@@ -38,6 +39,7 @@ import type {
 export type Scenario =
   | 'default'
   | 'recording'
+  | 'call'
   | 'nosignal'
   | 'lowdisk'
   | 'empty'
@@ -188,6 +190,8 @@ export interface MockDb {
   words: string[]
   templates: Template[]
   devices: AudioDevices
+  /** Whether a call was noticed that nobody was asked about yet. */
+  callQuestion: CallQuestion | null
   recording: {
     meetingId: number
     /** `stopped` with a saveProblem: Stop was pressed on a full disk. */
@@ -1448,7 +1452,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     questions: [],
     jobs: [],
     jobStarted: new Map(),
-    settings: { ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, calls_left_alone: scenario === 'call' ? ['Discord', 'Google Chrome'] : [] },
     engines: createEngines(scenario),
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
@@ -1476,6 +1480,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         ? { ...DEVICES, available: false, reason: 'No microphone was found.', mic: [], system: [] }
         : { ...DEVICES },
     recording: null,
+    callQuestion: scenario === 'call' ? { kind: 'record', call_id: 1, program: 'Microsoft Teams' } : null,
     nextId: 100,
     exported: new Map(),
     exportedParts: null,

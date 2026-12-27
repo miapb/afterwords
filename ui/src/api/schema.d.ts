@@ -2347,6 +2347,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calls/{call_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Call
+         * @description Answers the question about a call with no. To say yes, start a recording.
+         */
+        post: operations["answerCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -2845,6 +2865,28 @@ export interface components {
              * @description When the program started to use the microphone
              */
             since: string;
+        };
+        /** CallAnswer */
+        CallAnswer: {
+            /**
+             * Answer
+             * @description not_now: no more questions about this call. never: its program also goes on the list calls_left_alone
+             * @enum {string}
+             */
+            answer: "not_now" | "never";
+        };
+        /** CallQuestion */
+        CallQuestion: {
+            /**
+             * Kind
+             * @description record: a call has started, and nothing records
+             * @constant
+             */
+            kind: "record";
+            /** Call Id */
+            call_id: number;
+            /** Program */
+            program: string;
         };
         /** ChoiceBody */
         ChoiceBody: {
@@ -5916,6 +5958,8 @@ export interface components {
             worker: boolean;
             /** @description A program that has used the microphone for 10 seconds or more; null while none does, and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent */
             call?: components["schemas"]["Call"] | null;
+            /** @description What to ask the person about a call, until it is answered (answerCall, or by recording) or the call is over. Always sent */
+            call_question?: components["schemas"]["CallQuestion"] | null;
         };
         /** StepTiming */
         StepTiming: {
@@ -13960,6 +14004,57 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    answerCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

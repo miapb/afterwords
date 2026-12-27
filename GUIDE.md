@@ -92,6 +92,23 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
 
+### When a call starts
+
+When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window in the
+corner asks **Record this meeting?** Choose **Record** or **Not now**. It asks once for each call, and goes away
+when the call ends. AfterWords never starts a recording by itself. **Copy recording notice** copies a sentence for the
+call chat, so the others know. **Never ask for ...** leaves that program alone from then on.
+
+To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
+does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
+in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
+microphone for a while, such as a voice message, can bring up the question too.
+
+**Ask to record when a call starts** in Settings > Recording turns it off, and then nothing is looked at. The programs
+it never asks for are listed there too, and you can take them off the list.
+
+### After the recording
+
 Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
 or longer, more so while other heavy programs run. **Stop transcribing** on the meeting's page puts it
 off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can

@@ -13,6 +13,7 @@ import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { UpdateSettings } from '../updates/UpdateSettings'
 import { BackupSettings } from './BackupSettings'
+import { CallsSettings } from './CallsSettings'
 import { CodeSettings } from './CodeSettings'
 import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
@@ -132,7 +133,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         id="recording"
         title="Recording"
         settings={settings}
-        keys={['mic_device', 'system_device', 'stop_after_silence_min']}
+        keys={['mic_device', 'system_device', 'stop_after_silence_min', 'notice_calls', 'calls_left_alone']}
         extra={
           <>
             <RecordingNotice />
@@ -164,6 +165,9 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
               onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
               options={silenceStops(d.get('stop_after_silence_min'))}
             />
+            <div className={styles.wide}>
+              <CallsSettings draft={d} />
+            </div>
           </div>
         )}
       </SettingsSection>
