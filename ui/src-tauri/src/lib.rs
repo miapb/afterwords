@@ -484,6 +484,8 @@ fn sync_widget(app: &AppHandle) {
             let (x, y) = at.or_else(|| widget_corner(app)).unwrap_or((40.0, 40.0));
             let built = small_window(app, widget::LABEL)
                 .inner_size(widget::WIDTH, widget::HEIGHT)
+                .min_inner_size(widget::WIDTH, widget::HEIGHT)
+                .max_inner_size(widget::WIDTH, widget::HEIGHT)
                 .position(x, y)
                 .build();
             match built {
@@ -533,7 +535,8 @@ fn sync_question(app: &AppHandle, asked: Option<&CallQuestion>) {
 /// On top of other apps and without taking the keyboard from the one the person is in.
 fn small_window<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
     app_window(app, label)
-        .resizable(false)
+        // GTK makes a window that cannot be resized at least 200 high.
+        .resizable(cfg!(target_os = "linux"))
         .maximizable(false)
         .minimizable(false)
         .always_on_top(true)
