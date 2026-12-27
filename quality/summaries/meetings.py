@@ -19,6 +19,7 @@ from meetingnotes.models import ME_LABEL, Segment
 HERE = Path(__file__).parent
 INVENTED = HERE / "meetings"
 APART = INVENTED / "apart"
+LONG = INVENTED / "long"
 AMI = HERE / "data"
 
 # About how fast people talk, for the times in the transcript.

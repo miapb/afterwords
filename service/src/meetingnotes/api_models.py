@@ -173,7 +173,8 @@ class Job(BaseModel):
     step_index: int | None = Field(description="0-based position of step in the pipeline; null if unknown")
     step_count: int
     kind: JobKind = Field(
-        description="redo: a summary redo of a processed meeting; label: speaker labels added to one;"
+        description="redo: a summary redo of a processed meeting, or the whole of it transcribed again when"
+        " language is set; label: speaker labels added to one;"
         " compare: compare and combine the meeting's notes (one step, compare); ask: answer one question"
         " about the meeting (one step, ask; it does not change the meeting's status); code_insights: write"
         " code insights from its code matches (one step, code_insights; like ask). Only process jobs"
@@ -195,7 +196,7 @@ class Job(BaseModel):
     ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
-        " while the label step fetches the speaker models once, downloading_speech_model while the transcribe"
+        " while the label step fetches the speaker model once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
         " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
         " preparing_transcription while the transcribe step loads the speech model and finds the language"
@@ -208,6 +209,15 @@ class Job(BaseModel):
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
         " scheme://host:port. Null when not known",
+    )
+    language: str | None = Field(
+        default=None,
+        description="The language the person chose for a redo job that transcribes the meeting again"
+        " (transcribeAgain). Null for other jobs. Always sent",
+    )
+    from_backup: bool = Field(
+        default=False,
+        description="Whether such a job copies the meeting's audio back from a backup first. Always sent",
     )
     can_stop: bool = Field(
         default=False, description="Whether stopTranscription can stop this job now. Always sent"
@@ -541,7 +551,7 @@ class NewMeeting(Request):
 
 class ImportAudio(Request):
     path: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)] = Field(
-        description="Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed"
+        description="Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed"
     )
     title: Title | None = Field(default=None, description="null uses the file's name")
     started_at: AwareDatetime | None = Field(
@@ -845,6 +855,43 @@ class AddSpeakerLabels(Request):
     )
 
 
+class TranscriptLanguage(BaseModel):
+    code: str
+    name: str = Field(description="In English")
+    usual: bool = Field(description="Several of the person's other meetings are in it")
+
+
+def _absolute_folder(value: str) -> str:
+    if value and not Path(value).is_absolute():
+        raise _plain("Write the folder's full path, such as D:\\Backups.")
+    return value
+
+
+BackupFolder = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
+]
+
+
+class TranscribeAgain(Request):
+    language: str = Field(description="A code from listTranscriptLanguages", max_length=20)
+    backup_folder: BackupFolder | None = Field(
+        default=None,
+        description="For a meeting without audio: the folder in which findSoundInBackups found it. The job"
+        " copies the audio back first",
+    )
+
+
+class SoundInBackup(BaseModel):
+    created_at: datetime = Field(description="When the backup was made")
+    bytes: int
+
+
+class SoundInBackups(BaseModel):
+    folder: str = Field(description="The folder looked in; empty when no backup folder is chosen")
+    folder_problem: str | None = Field(description="Why it could not be looked in, as a sentence")
+    found: SoundInBackup | None = Field(description="The newest backup there with this meeting's audio")
+
+
 class SpeakerAdd(Request):
     name: SpeakerName
 
@@ -931,7 +978,8 @@ class RecordingStatus(BaseModel):
     mic_active: bool
     system_active: bool
     save_problem: Literal["disk_full", "other"] | None = Field(
-        description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+        description="Why the recording is not being saved right now; null when it is. The service keeps"
+        " trying, also after a stop: the state is then stopped and the recording still active"
     )
     low_space_min: int | None = Field(
         default=None,
@@ -1271,6 +1319,11 @@ class EngineStatus(BaseModel):
     key_from_env: bool | None = Field(
         default=None, description="claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
     )
+    needs_choice: bool | None = Field(
+        default=None,
+        description="claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person"
+        " chooses an engine (completeSetup, or default_engine in updateSettings)",
+    )
     base_url: str | None = Field(default=None, description="openai: the service's base URL, or empty")
     context_tokens: int | None = Field(
         default=None, description="ollama and openai: the model's context window in tokens"
@@ -1388,13 +1441,13 @@ class SpeakersStatus(BaseModel):
     usable: bool = Field(description="Labelling can run now (the models may still be downloaded first)")
     reason: str | None = Field(description="Why labelling cannot run")
     installed: bool = Field(description="The labelling library is installed")
-    models_present: bool = Field(description="The models are on this PC, so no network is needed")
+    models_present: bool = Field(description="The model is on this PC, so no network is needed")
     model: str
     note: str | None
     download_bytes: int = Field(
         ge=0,
-        description="Bytes the next labelling downloads once from GitHub before it starts; 0 when the models"
-        " are on this PC",
+        description="Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the"
+        " model is on this PC",
     )
 
 
@@ -1720,15 +1773,6 @@ class CodeInsightQueued(BaseModel):
 # Backup
 
 
-def _absolute_folder(value: str) -> str:
-    if value and not Path(value).is_absolute():
-        raise _plain("Write the folder's full path, such as D:\\Backups.")
-    return value
-
-
-BackupFolder = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
-]
 BackupPhase = Literal["database", "files", "finishing"]
 BackupEveryDays = Literal[0, 1, 7]
 

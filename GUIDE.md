@@ -68,7 +68,9 @@ a model that suits. **Another service** takes the address of any service that an
 **Test** asks the model for one word, to check the key, the model and your credit.
 
 The first screen can also download the speech model (about 830 MB), so your first meeting does not have
-to wait for it.
+to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
+**Label speakers**. On a slow connection the summary comes without the names, and you can choose
+**Add speaker labels** on the meeting later.
 
 ## Record a meeting
 
@@ -80,7 +82,8 @@ to wait for it.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
 3. Read along in the transcript panel if you want. The words show up a few seconds after they are said,
-   written on your PC. The newest ones are grey, as they can still change. On a PC without fast graphics
+   written on your PC. The newest ones are grey, as they can still change. When the app finds that it took
+   the language for another one, it writes all of the text again. On a PC without fast graphics
    the text comes about half a minute behind instead, and a PC that cannot keep up stops trying and writes
    the rest after the meeting. To save power, or if your calls stutter, turn off **Transcribe while
    recording** in Settings > Transcription. Until the speech model is on your PC there is no live text, so
@@ -95,7 +98,9 @@ off: the recording is kept, and **Transcribe now** starts it again. In Settings 
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
 The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
-**Notes only**, a meeting without a recording, and **From an audio file**.
+**Notes only**, a meeting without a recording, and **From an audio file**: a WAV, MP3, FLAC, OGG, M4A or
+MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
@@ -120,6 +125,18 @@ where you want it.
 
 **Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
 
+If a meeting was written in the wrong language, click the language beside the date, or choose **Change
+language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
+again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
+same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
+the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
+separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
+sooner if you chose so in Settings > Audio.
+
+If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
+another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
+than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
+
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
 "About" means an estimate from the service's public prices, before tax; the service's own bill is what
@@ -133,6 +150,10 @@ you record, and folded when you open a meeting that has a summary. Nothing is se
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
 summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
+Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
+gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
+one from your latest meeting that has it. Without a name the summaries say "I". To go back to that, clear
+your name in every meeting that has it.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
@@ -243,6 +264,9 @@ The meeting's ··· menu has:
   folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
   lists the steps. Exported files never hold the transcript.
 
+Once you have ticked, changed, added or deleted an action item, what you copy or export lists the
+action items as the meeting's **Action items** tab has them, with a box for each that says whether it is done.
+
 Settings > Export has the usual folder and can export many meetings at once.
 
 ![The ··· menu of a meeting, with Copy and Export](docs/images/share-menu.png)
@@ -265,6 +289,7 @@ Settings > Export has the usual folder and can export many meetings at once.
   hold your meetings but no audio, and they are on the same drive, so make backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
+  You can go on working while the update is downloaded. AfterWords then closes, installs it and opens again.
   After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows it again.
 
 ## If your meetings cannot be opened
@@ -279,11 +304,14 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 ## Good to know
 
 - A transcript has mistakes. Read a summary before you send it to others.
-- **Label speakers** tells the other participants apart, on the call and in the room with you. It is
-  optional, takes extra time and can mix people up. When several people share your microphone, fill in
-  **People in the room besides you**: counting voices by itself can take two people for one. The loudest
-  voice is taken to be you; if that is wrong, open **Participants** and choose **This is me** beside
-  your own.
+- **Label speakers** tells the other participants apart, on the call and in the room with you. It is on
+  from the start, takes a little extra time and can mix people up. To turn it off for new meetings, use
+  Settings > **Speaker labels**. It finds out how many people there were, up to
+  eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
+  number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
+  wrong, open **Participants** and choose **Not me** beside your name first, then **This is me** beside
+  your own voice, and redo the summary to correct it too. If you were heard as two people, **This is me**
+  alone makes them one. Labelling again can tell voices you made one apart again.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.

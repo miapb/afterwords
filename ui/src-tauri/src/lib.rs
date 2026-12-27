@@ -112,7 +112,7 @@ async fn pick_audio_file(window: tauri::WebviewWindow) -> Option<String> {
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("Audio", &["wav", "mp3", "flac", "ogg"])
+        .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a", "mp4"])
         .blocking_pick_file()?
         .into_path()
         .ok()?;
@@ -339,6 +339,7 @@ fn update_and_restart(app: &AppHandle) {
         return;
     };
     let Some(pending) = update::pending(&app.state::<update::Updates>()) else {
+        update::show_progress(app, None);
         dialog::error(
             app,
             "No update is waiting. Look for updates again in Settings.",
@@ -349,6 +350,7 @@ fn update_and_restart(app: &AppHandle) {
         return;
     }
     let give_up = |message: Option<&str>| {
+        update::show_progress(app, None);
         busy(app, None);
         shell.quitting.store(false, Ordering::SeqCst);
         shell.updating.store(false, Ordering::SeqCst);
@@ -358,21 +360,32 @@ fn update_and_restart(app: &AppHandle) {
     };
     // Downloaded first, while the app goes on as usual, so a failed download never leaves it closed.
     log::info!("downloading update {}", pending.version);
-    let bytes = match tauri::async_runtime::block_on(update::download(&pending)) {
+    let show = |percent| {
+        update::show_progress(app, Some(update::Progress::Downloading { percent }));
+    };
+    show(None);
+    let download = update::download(&pending, |percent| show(Some(percent)));
+    let bytes = match tauri::async_runtime::block_on(download) {
         Ok(bytes) => bytes,
         Err(message) => return give_up(Some(&message)),
     };
+    log::info!("downloaded update {}", pending.version);
     // From here on as Quit in the tray menu.
     if shell.quitting.swap(true, Ordering::SeqCst) {
+        update::show_progress(app, None);
         shell.updating.store(false, Ordering::SeqCst);
         return;
     }
+    update::show_progress(app, Some(update::Progress::Closing));
     if !try_quit(app, &shell) {
         log::info!("update cancelled");
         return give_up(None);
     }
     log::info!("installing update {}", pending.version);
-    busy(app, Some("Installing the update…"));
+    busy(
+        app,
+        Some("Installing the update. AfterWords closes now and opens again by itself."),
+    );
     // As Quit: the service ends on its own, so the installer never has to stop it.
     shell.service.stop(service::STOP_WAIT);
     // The installer ends the app with process::exit, past Tauri's own exit.

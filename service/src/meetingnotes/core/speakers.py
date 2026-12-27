@@ -208,10 +208,24 @@ def echoed_voices(
         if label is None:
             continue
         total[label] += segment.end_ms - segment.start_ms
-        during[label] += sum(
-            max(min(segment.end_ms, end) - max(segment.start_ms, start), 0) for start, end in spoken
-        )
+        during[label] += _during(segment, spoken)
     return {label for label, ms in total.items() if ms > 0 and during[label] >= ms * ECHO_SHARE}
+
+
+def without_echo(mic: Sequence[Segment], call: Sequence[Segment]) -> list[Segment]:
+    """The microphone's lines, those of the person that can be the call instead, coming out of the
+    loudspeakers, with no speaker: they are "me" too, and say nothing about who the person is."""
+    spoken = _joined([(s.start_ms, s.end_ms) for s in call])
+    return [
+        replace(s, speaker=None)
+        if s.speaker == ME_LABEL and _during(s, spoken) >= (s.end_ms - s.start_ms) * ECHO_SHARE
+        else s
+        for s in mic
+    ]
+
+
+def _during(segment: Segment, spans: list[tuple[int, int]]) -> int:
+    return sum(max(min(segment.end_ms, end) - max(segment.start_ms, start), 0) for start, end in spans)
 
 
 def _joined(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -233,7 +247,8 @@ def own_voice(
     """Which voice on the microphone is the person who recorded.
 
     When the microphone was told apart before, the one with most of the lines that were theirs, so a
-    correction made by hand stays. Otherwise the loudest: the microphone is on their PC.
+    correction made by hand stays: none when no line was theirs. Otherwise the loudest: the microphone is
+    on their PC.
     """
     voices = sorted({label for label in found if label is not None})
     if not voices:
@@ -243,6 +258,5 @@ def own_voice(
         for old, new, weight in zip(previous, found, weights, strict=True):
             if old == ME_LABEL and new is not None:
                 mine[new] += max(weight, 1)
-        if mine:
-            return max(voices, key=lambda label: mine[label])
+        return max(voices, key=lambda label: mine[label]) if mine else None
     return max(voices, key=lambda label: loudness.get(label, 0.0))

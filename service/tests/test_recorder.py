@@ -10,7 +10,7 @@ import soundfile as sf
 
 from fakes import FakeClock, FakeSource
 from meetingnotes.config import Settings
-from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core
+from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core, wasapi
 from meetingnotes.recorder.core import SLACK_S, TARGET_RATE, LinearResampler
 from meetingnotes.recorder.wasapi import find_device, list_devices, open_sources
 
@@ -228,6 +228,85 @@ def test_resampling_48k_stereo_to_16k_mono_keeps_length_and_signal(tmp_path):
     assert abs(len(data) - TARGET_RATE) <= 1
     expected = 0.25 * np.sin(2 * np.pi * 440 * np.arange(len(data)) / TARGET_RATE)
     assert np.max(np.abs(data - expected)) < 0.01
+
+
+def converted(path, samples, rate, block=None):
+    writer = TrackWriter(path)
+    for start in range(0, len(samples), block or len(samples)):
+        writer.write(samples[start : start + (block or len(samples))], rate)
+    writer.close()
+    return read(path)
+
+
+def loudness_db(samples, tone):
+    middle = samples[1000:-1000]
+    # Nothing at all would be minus infinity.
+    return 20 * np.log10(max(np.sqrt(np.mean(middle**2)), 1e-9) / np.sqrt(np.mean(tone**2)))
+
+
+@pytest.mark.parametrize("rate", [22_050, 24_000, 44_100, 48_000, 96_000])
+def test_tones_the_lower_rate_cannot_hold_do_not_fold_back(tmp_path, rate):
+    at = np.arange(rate) / rate
+    for hertz in (8_100, 8_500, *range(9_000, rate // 2, 1_000)):
+        tone = (0.5 * np.sin(2 * np.pi * hertz * at)).astype(np.float32)
+        assert loudness_db(converted(tmp_path / "x.wav", tone, rate), tone) < -40, hertz
+
+
+@pytest.mark.parametrize("rate", [22_050, 24_000, 44_100, 48_000, 96_000])
+def test_speech_stays_as_loud_at_a_lower_rate(tmp_path, rate):
+    at = np.arange(rate) / rate
+    # Drawing straight lines between samples dulls the top a little when there are few of them.
+    for hertz in (100, 300, 1_000, 3_000) if rate < 44_100 else (100, 300, 1_000, 3_000, 6_000):
+        tone = (0.5 * np.sin(2 * np.pi * hertz * at)).astype(np.float32)
+        assert abs(loudness_db(converted(tmp_path / "x.wav", tone, rate), tone)) < 1, hertz
+
+
+@pytest.mark.parametrize("rate", [44_100, 48_000])
+@pytest.mark.parametrize("block", [1, 7, 97, 480, 2_401])
+def test_small_blocks_give_the_same_sound_as_one(tmp_path, rate, block):
+    noise = np.random.default_rng(1).normal(0, 0.1, rate // 4).astype(np.float32)
+    whole = converted(tmp_path / "whole.wav", noise, rate)
+    parts = converted(tmp_path / "parts.wav", noise, rate, block)
+    assert len(whole) == len(parts) == TARGET_RATE // 4
+    assert np.max(np.abs(whole - parts)) < 1e-4
+
+
+@pytest.mark.parametrize("quiet_first", [False, True])
+def test_tracks_from_devices_with_different_rates_stay_in_step(tmp_path, quiet_first):
+    # The same click reaches a 16 kHz microphone and the computer's sound at 48 kHz.
+    tracks = []
+    for rate in (16_000, 48_000):
+        writer = TrackWriter(tmp_path / f"{rate}.wav")
+        sound = np.zeros(rate, dtype=np.float32)
+        sound[rate // 2 : rate // 2 + rate // 1000] = 0.5
+        for start in range(0, rate, rate // 20):
+            end_at = round((start / rate + 0.05) * TARGET_RATE)
+            # After a quiet spell the recorder says where the first block ends.
+            placed = end_at if quiet_first and start == rate // 20 * 9 else None
+            if not quiet_first or end_at >= TARGET_RATE // 2:
+                writer.write(sound[start : start + rate // 20], rate, end_at=placed, limit=end_at + 1600)
+        writer.pad_to(TARGET_RATE)
+        writer.close()
+        tracks.append(read(tmp_path / f"{rate}.wav"))
+    low, high = tracks
+    assert len(low) == len(high) == TARGET_RATE
+    assert abs(int(np.argmax(np.correlate(high, low, "full"))) - (TARGET_RATE - 1)) <= 1
+
+
+def test_a_file_whose_rate_changes_keeps_all_its_sound(tmp_path):
+    writer = TrackWriter(tmp_path / "x.wav")
+    writer.write(np.full(24_000, 0.5, dtype=np.float32), 48_000)
+    writer.write(np.full(22_050, 0.5, dtype=np.float32), 44_100)
+    writer.close()
+    assert abs(len(read(tmp_path / "x.wav")) - TARGET_RATE) <= 1
+
+
+def test_a_recording_is_not_longer_than_its_clock(tmp_path):
+    writer = TrackWriter(tmp_path / "x.wav")
+    writer.write(np.full(4_800, 0.5, dtype=np.float32), 48_000, limit=TARGET_RATE)
+    before = writer.frames
+    writer.close()
+    assert len(read(tmp_path / "x.wav")) == before
 
 
 def test_resampler_at_target_rate_passes_samples_through():
@@ -639,3 +718,119 @@ def test_a_recording_can_start_while_the_devices_are_listed(monkeypatch):
     with ThreadPoolExecutor(2) as threads:
         for job in [threads.submit(job) for _ in range(20) for job in (list_devices, record)]:
             job.result()
+
+
+class PluggedDevices(FakePyAudio):
+    """Windows with devices that come and go. As in PortAudio, the list is as old as its first instance."""
+
+    outputs = ["Speakers"]
+    default = "Speakers"
+    broken = ()
+
+    def __init__(self):
+        self.names = list(type(self).outputs)
+        self.first = type(self).default
+
+    def described(self, name):
+        rates = {"maxInputChannels": 0, "maxOutputChannels": 2, "defaultSampleRate": 48000}
+        return {"name": name, "index": self.names.index(name)} | rates
+
+    def get_device_info_generator_by_host_api(self, host_api_type):
+        return [self.described(name) | {"isLoopbackDevice": False} for name in self.names]
+
+    def get_default_wasapi_loopback(self):
+        return self.described(self.first) | {"maxInputChannels": 2}
+
+    def get_wasapi_loopback_analogue_by_dict(self, device):
+        return device | {"maxInputChannels": 2}
+
+    def open(self, input_device_index, **options):
+        if self.names[input_device_index] in type(self).broken:
+            raise OSError("cannot be opened")
+        opened.append(self.names[input_device_index])
+        return SimpleNamespace(is_active=lambda: True, close=lambda: None)
+
+
+opened = []
+
+
+@pytest.fixture
+def headset_away(monkeypatch):
+    """The others are recorded from the speakers, because the chosen headset is away."""
+
+    class Devices(PluggedDevices):
+        pass
+
+    clock = [100.0]
+    monkeypatch.setitem(
+        sys.modules, "pyaudiowpatch", SimpleNamespace(PyAudio=Devices, paFloat32=1, paWASAPI=13)
+    )
+    monkeypatch.setattr(wasapi.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(wasapi, "_default_endpoint_id", lambda capture: Devices.default)
+    monkeypatch.setattr(wasapi, "_active_endpoint_ids", lambda capture: frozenset(Devices.outputs))
+    opened.clear()
+    _, system = open_sources(Settings(system_device="Headset"))
+    system.open()
+
+    def read_later():
+        clock[0] += wasapi.DEFAULT_CHECK_S
+        return system.read()
+
+    assert opened == ["Speakers"]
+    assert len(read_later()) == 0
+    return Devices, system, read_later
+
+
+def test_a_chosen_device_is_used_again_when_it_is_put_back(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs = ["Speakers", "Headset"]
+    with pytest.raises(core.DeviceLost, match="back"):
+        read_later()
+    system.close()
+    system.open()
+    assert opened == ["Speakers", "Headset"]
+    devices.default = "Headset"
+    read_later()
+
+
+def test_the_default_device_is_followed_while_the_chosen_one_is_away(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs = ["Speakers", "Screen"]
+    devices.default = "Screen"
+    with pytest.raises(core.DeviceLost, match="default"):
+        read_later()
+    system.close()
+    system.open()
+    assert opened == ["Speakers", "Screen"]
+    read_later()
+
+
+def test_a_chosen_device_that_leaves_again_at_once_does_not_stop_the_track(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs, devices.broken = ["Speakers", "Headset"], ("Headset",)
+    with pytest.raises(core.DeviceLost, match="back"):
+        read_later()
+    system.close()
+    with pytest.raises(OSError):
+        system.open()
+    devices.outputs = ["Speakers"]
+    system.open()
+    assert opened == ["Speakers", "Speakers"]
+
+
+def test_a_chosen_device_is_found_while_the_default_cannot_be_opened(headset_away):
+    devices, system, read_later = headset_away
+    devices.broken = ("Speakers",)
+    system.close()
+    with pytest.raises(OSError):
+        system.open()
+    devices.outputs = ["Speakers", "Headset"]
+    system.open()
+    assert opened == ["Speakers", "Headset"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="asks Windows")
+def test_windows_tells_which_devices_can_be_used():
+    for capture in (True, False):
+        default = wasapi._default_endpoint_id(capture)
+        assert default is None or default in wasapi._active_endpoint_ids(capture)

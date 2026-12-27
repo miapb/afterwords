@@ -8,6 +8,7 @@ from meetingnotes.core.merge import format_transcript
 from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, DEFAULT_TEMPLATES
 from meetingnotes.core.summarize import (
     CLOSING,
+    FIRST_PERSON,
     SummarizeError,
     build_user_message,
     describe_meeting,
@@ -285,7 +286,9 @@ def test_the_request_names_the_language_of_the_meeting_last():
             ((system, user),) = engine.calls
             assert system == TEMPLATE
             request = user.split("</notes>")[1]
-            assert request.startswith(f"\n\nThe meeting was held in {name}. Write everything in {name}, ")
+            assert request.startswith(
+                f"\n\n{FIRST_PERSON}\n\nThe meeting was held in {name}. Write everything in {name}, "
+            )
             assert "unless your instructions ask for another language" in request
             # Decisions and action items are found by names that are known in some languages only.
             assert ("Keep the names of the sections" in request) == (language == "fi")
@@ -297,7 +300,32 @@ def test_without_a_known_language_the_request_says_nothing_about_it():
         engine = engine_with(10_000)
         summarize(engine, TEMPLATE, segments(2), "my note", ABOUT, language)
         message = build_user_message(format_transcript(segments(2)), "my note", ABOUT)
-        assert engine.calls == [(TEMPLATE, f"{message}\n\n{CLOSING}")]
+        assert engine.calls == [(TEMPLATE, f"{message}\n\n{FIRST_PERSON}\n\n{CLOSING}")]
+
+
+def test_the_first_person_is_not_for_the_owner_who_is_read_as_me():
+    assert "in the first person" in FIRST_PERSON
+    # The app reads "me" as the person. A small model took a bare 'write "me"' as the owner of every task.
+    assert 'As the owner of an action item, write "me" only when this person took it on,' in FIRST_PERSON
+    # It also copied an example with a subject into the summary.
+    assert "moving the date" not in FIRST_PERSON
+
+
+@pytest.mark.parametrize("language", [None, "no"])
+def test_the_first_person_is_asked_for_only_where_the_person_said_something(language):
+    theirs = [Segment(0, 1000, "tell me: who recorded", "system", "others")]
+    engine = engine_with(10_000)
+    summarize(engine, TEMPLATE, theirs, "my note", ABOUT, language)
+    assert FIRST_PERSON not in engine.calls[0][1]
+    # Someone who has named themselves in the meeting is written about by that name.
+    named = [Segment(0, 1000, "I will send it", "mic", "Kari")]
+    engine = engine_with(10_000)
+    summarize(engine, TEMPLATE, named, "my note", ABOUT, language)
+    assert FIRST_PERSON not in engine.calls[0][1]
+    # The last request of a long meeting sees only the notes for its parts.
+    engine = engine_with(2500, reply=lambda system, user: "p" if is_partial((system, user)) else "final")
+    summarize(engine, TEMPLATE, segments(60), "", ABOUT, language)
+    assert [FIRST_PERSON in user for _, user in engine.calls] == [False] * (len(engine.calls) - 1) + [True]
 
 
 def test_every_part_of_a_long_meeting_is_asked_for_in_its_language_and_fits():
@@ -330,7 +358,7 @@ def test_instructions_that_name_another_language_are_not_told_to_write_in_the_me
     ((system, user),) = engine.calls
     assert system == template
     message = build_user_message(format_transcript(segments(2)), "", ABOUT)
-    assert user == f"{message}\n\nThe meeting was held in Norwegian.\n\n{CLOSING}"
+    assert user == f"{message}\n\n{FIRST_PERSON}\n\nThe meeting was held in Norwegian.\n\n{CLOSING}"
 
 
 @pytest.mark.parametrize("line", ["Skriv på norsk.", "Skriv på bokmål.", *NO_WISHES])

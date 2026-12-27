@@ -76,6 +76,15 @@ describe('the app against the mock service', () => {
     expect(window.location.hash).toBe('#/meetings/1')
   })
 
+  it('shows the language of a meeting by its name, also one the app is not made for', async () => {
+    const { db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    meeting.language = 'is'
+    expect(await screen.findByText('Icelandic')).toBeInTheDocument()
+    expect(screen.queryByText('is')).toBeNull()
+  })
+
   it('opens on the summary and shows one part at a time, switched with the tabs or the arrow keys', async () => {
     const { user } = renderApp('default', '#/meetings/1')
     const summary = await screen.findByRole('tab', { name: 'Summary' })
@@ -238,6 +247,11 @@ describe('the app against the mock service', () => {
 
   it('makes a running recording unmistakable, pauses it and says so', async () => {
     const { user, db } = renderApp('recording', '#/meetings/9')
+    const meeting = db.meetings.find((m) => m.id === 9)
+    if (!meeting) throw new Error('no meeting')
+    meeting.engine = 'claude_api'
+    expect(await screen.findByText('After Stop, the text goes to api.anthropic.com')).toBeInTheDocument()
+    expect(screen.getByTitle(/^No sound is sent\. After Stop, the transcript and your notes are sent to Anthropic/)).toBeInTheDocument()
     const recorder = await screen.findByRole('region', { name: /^Recorder/ })
     const pause = await within(recorder).findByRole('button', { name: 'Pause recording' })
     expect(within(recorder).getByRole('button', { name: 'Stop' })).toBeInTheDocument()
