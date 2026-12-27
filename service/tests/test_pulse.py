@@ -33,7 +33,7 @@ class FakeStream:
 class FakeConnection:
     def __init__(self, defaults, sources=ALL):
         self._now, self._sources = defaults, sources
-        self.latest_defaults = None
+        self.latest_defaults = self.latest_sources = None
         self.streams, self.asked, self.closed = [], 0, False
 
     def defaults(self):
@@ -42,6 +42,9 @@ class FakeConnection:
 
     def ask_defaults(self):
         self.asked += 1
+
+    def ask_sources(self):
+        self.latest_sources = self._sources
 
     def sources(self):
         return self._sources
@@ -112,6 +115,25 @@ def test_a_changed_default_reopens_only_a_source_that_follows_it():
     source.read()
 
 
+def test_a_configured_device_that_comes_back_is_used_again(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(pulse.time, "monotonic", lambda: clock[0])
+    connection = FakeConnection(DEFAULTS, [SPEAKERS, OTHER_MIC, MIC])
+    source = MonitorSource("Monitor of Headset", connect=lambda: connection)
+    source.open()
+    assert connection.streams[-1].name == SPEAKERS.name
+    clock[0] += pulse.DEFAULT_CHECK_S
+    source.read()
+    source.read()
+    connection._sources = ALL
+    clock[0] += pulse.DEFAULT_CHECK_S
+    source.read()
+    with pytest.raises(DeviceLost, match="back"):
+        source.read()
+    source.open()
+    assert connection.streams[-1].name == HEADSET.name
+
+
 def test_the_default_is_asked_for_now_and_then(monkeypatch):
     clock = [100.0]
     monkeypatch.setattr(pulse.time, "monotonic", lambda: clock[0])
@@ -180,6 +202,7 @@ def loudest_hz(path):
     return spectrum.argmax() * rate / len(data), int(np.argmax(np.abs(data) > 0.05)) / rate
 
 
+@pytest.mark.xdist_group("sound-server")  # one at a time: they change its defaults
 @pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
 def test_a_real_recording_keeps_the_tracks_apart_and_in_step(tmp_path, test_devices):
     assert "AfterWordsMic" in pulse.list_devices().mic
@@ -210,6 +233,7 @@ def read_until_lost(source):
         time.sleep(0.05)
 
 
+@pytest.mark.xdist_group("sound-server")  # one at a time: they change its defaults
 @pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
 def test_a_changed_default_and_a_removed_device_are_noticed(test_devices):
     follows, chosen = MicSource(), MicSource("AfterWordsMic")
@@ -223,4 +247,24 @@ def test_a_changed_default_and_a_removed_device_are_noticed(test_devices):
     with pytest.raises(DeviceLost):
         read_until_lost(chosen)
     follows.close()
+    chosen.close()
+
+
+@pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
+def test_a_chosen_device_is_used_again_when_it_is_put_back(test_devices):
+    chosen = MicSource("AfterWordsHeadset")
+    chosen.open()
+    pactl(
+        "load-module",
+        "module-remap-source",
+        "master=aw_voice.monitor",
+        "source_name=aw_headset",
+        "source_properties=device.description=AfterWordsHeadset",
+    )
+    with pytest.raises(DeviceLost, match="back"):
+        read_until_lost(chosen)
+    chosen.open()
+    pactl("set-default-source", "aw_voice.monitor")
+    time.sleep(pulse.DEFAULT_CHECK_S)
+    chosen.read()
     chosen.close()
