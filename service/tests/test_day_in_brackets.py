@@ -100,7 +100,7 @@ def test_the_day_that_stands_in_its_own_place_counts():
     ("Send it - Next Fri (18 December)", ("Send it - Next Fri (18 December)", None, None)),
     ("Senden - Mitte Januar (15. Januar)", ("Senden - Mitte Januar (15. Januar)", None, None)),
     ("Send it - Juni (18. juni)", ("Send it - Juni (18. juni)", None, None)),
-    ("Envoyer - Vendredi (18 décembre)", ("Envoyer - Vendredi (18 décembre)", None, None)),
+    ("Envoyer - Vendredi (18 décembre)", ("Envoyer", None, "Vendredi (18 décembre)")),
     ("Envoyer - Demain (vendredi)", ("Envoyer", None, "Demain (vendredi)")),
     ("Sturen - Volgende Vrijdag (18 december)", ("Sturen - Volgende Vrijdag (18 december)", None, None)),
     ("Sturen - Morgen (vrijdag)", ("Sturen", None, "Morgen (vrijdag)")),
