@@ -1,8 +1,8 @@
 name: Linux app
 
 # Builds the Linux AppImage and tries it. The release uses it; it also runs when something that goes
-# into the image changes, and from Actions > Linux app > Run workflow, which leaves a test version under
-# Artifacts.
+# into the image changes, before a release (Release check), and from Actions > Linux app > Run workflow, which
+# leaves a test version under Artifacts.
 on:
   workflow_call:
     inputs:
@@ -12,6 +12,8 @@ on:
         default: ""
   workflow_dispatch:
   pull_request:
+    # Release check has it there.
+    branches-ignore: [main]
     paths:
       - .github/workflows/linux.yml
       - packaging/**

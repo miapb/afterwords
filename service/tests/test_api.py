@@ -38,6 +38,7 @@ ROUTES = [
     ("POST", "/recording/resume"),
     ("POST", "/recording/stop"),
     ("GET", "/recording/status"),
+    ("POST", "/calls/1/answer"),
     ("POST", "/meetings/1/speaker-labels"),
     ("DELETE", "/meetings/1/speaker-labels"),
     ("GET", "/meetings/1/transcript-languages"),

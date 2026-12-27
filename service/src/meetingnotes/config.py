@@ -5,7 +5,7 @@ import os
 import re
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,9 @@ RETENTION_MAX_DAYS = 3650
 # Bounds of stop_after_silence_min when it is on (0 is off).
 SILENCE_STOP_MIN = 5
 SILENCE_STOP_MAX = 120
+# Programs in calls_left_alone, and the length of a name there.
+CALLS_LEFT_ALONE_MAX = 100
+PROGRAM_NAME_MAX = 60
 REPLACE_TRIES = 5
 REPLACE_WAIT_S = 0.05
 
@@ -45,9 +48,6 @@ class Settings:
     label_speakers_default: bool = True
     # A file saved while labels were off from the start does not have this.
     labels_from_start: bool = True
-    # The Code tab on meetings; it only shows while a code folder is linked. 0.1.2 saved this as
-    # show_code_tab, on by default, in every settings file: that one is not read, so it is off for all.
-    code_tab: bool = False
     # Longer audio is not labelled (the meeting is still processed), to bound the CPU time.
     speaker_labels_max_minutes: int = 180
     audio_retention_hours: int = 24
@@ -56,6 +56,10 @@ class Settings:
     stop_after_silence_min: int = 0
     # The line on the recording page that asks to tell the others about the recording.
     remind_to_tell_others: bool = True
+    # Look at which program uses the microphone, to notice a call (calls.py).
+    notice_calls: bool = True
+    # Programs that are never taken for a call, by the names the app shows.
+    calls_left_alone: list[str] = field(default_factory=list)
     # Archive or delete meetings older than this many days; None is off (the default). Delete must
     # be more days than archive when both are set.
     archive_after_days: int | None = None
@@ -223,6 +227,22 @@ def _silence_minutes(value: Any) -> Any:
     return value if value == 0 or SILENCE_STOP_MIN <= value <= SILENCE_STOP_MAX else _INVALID
 
 
+def each_once(names: list[str]) -> list[str]:
+    """Without those that differ only in case from one before them."""
+    found: dict[str, str] = {}
+    for name in names:
+        found.setdefault(name.casefold(), name)
+    return list(found.values())
+
+
+def _program_names(value: Any) -> Any:
+    if not isinstance(value, list) or len(value) > CALLS_LEFT_ALONE_MAX:
+        return _INVALID
+    if not all(isinstance(name, str) and 0 < len(name.strip()) <= PROGRAM_NAME_MAX for name in value):
+        return _INVALID
+    return each_once([name.strip() for name in value])
+
+
 def _positive_number(value: Any) -> Any:
     if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
         return _INVALID
@@ -278,6 +298,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "default_language": _language,
     "audio_retention_hours": _int_at_least(0),
     "stop_after_silence_min": _silence_minutes,
+    "calls_left_alone": _program_names,
     "archive_after_days": _days_or_off,
     "delete_after_days": _days_or_off,
     "speaker_labels_max_minutes": _int_at_least(1),

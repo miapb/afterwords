@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import { expect, test as base, type App } from '../../rig/app.ts'
@@ -109,6 +109,15 @@ async function watch(app: App, started: number, seconds: number) {
   return { shots, tooSlow }
 }
 
+/** Keeps numbers of this test in a file, for the table of all the parts before a release (packaging/release-check.mjs). */
+export function keep(numbers: object) {
+  const folder = join(E2E, 'out', 'numbers')
+  const file = join(folder, `${test.info().title}.json`)
+  mkdirSync(folder, { recursive: true })
+  const before = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as object) : {}
+  writeFileSync(file, JSON.stringify({ ...before, ...numbers }))
+}
+
 /** Adds a row to the table on the page of the run on GitHub. */
 function tabulate(result: { scene: string; language: { spoken: string; written: string | null }; mic: Track; system: Track; people: ReturnType<typeof judgePeople>; live: ReturnType<typeof judgeLive>; readyAfter: number; slow: boolean }) {
   const file = process.env.GITHUB_STEP_SUMMARY
@@ -166,6 +175,8 @@ export async function recordScene(app: App, sound: Sound, name: string, settings
     slow: readyAfter > scene.length / 2,
   }
   tabulate(result)
+  const { language, mic, system, people } = result
+  keep({ language, people: { heard: people.tags, there: Object.keys(people.own).length }, lost: { mic: mic.lost, system: system.lost } })
   console.log(JSON.stringify(result))
   for (const line of lines) console.log(`  ${line.start.toFixed(0).padStart(4)} s ${line.track.padEnd(6)} ${line.speaker}: ${line.text}`)
   return result

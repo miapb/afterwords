@@ -127,6 +127,7 @@ mod tests {
                 .collect(),
             silence_stop: None,
             backup: false,
+            call_question: None,
         }
     }
 
