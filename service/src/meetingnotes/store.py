@@ -79,7 +79,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
 
 _JOB_COLUMNS = (
     "id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind", "with_summary",
-    "destination", "compare_choices", "language",
+    "destination", "compare_choices", "language", "sound_from", "sound_copied",
 )
 
 
@@ -100,6 +100,7 @@ def _check_space(conn: sqlite3.Connection, space: str) -> None:
 def _job(row: sqlite3.Row) -> Job:
     data = {k: row[k] for k in _JOB_COLUMNS}
     data["with_summary"] = bool(data["with_summary"])
+    data["sound_copied"] = bool(data["sound_copied"])
     return Job(**data)
 
 
@@ -1849,16 +1850,17 @@ def enqueue_job(
     destination: str | None = None,
     compare_choices: str | None = None,
     language: str | None = None,
+    sound_from: str | None = None,
 ) -> Job:
     _check_engine(engine)
     base_id, base_draft = (compare_base.id, draft_hash(compare_base)) if compare_base else (None, None)
     cur = conn.execute(
         "INSERT INTO jobs (meeting_id, step, state, created_at, engine, kind, with_summary,"
-        " compare_base_id, compare_base_draft, destination, compare_choices, language)"
-        " VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " compare_base_id, compare_base_draft, destination, compare_choices, language,"
+        " sound_from) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             meeting_id, step, now_iso(), engine, kind, int(with_summary), base_id, base_draft, destination,
-            compare_choices, language,
+            compare_choices, language, sound_from,
         ),
     )
     return get_job(conn, cur.lastrowid)
@@ -1883,6 +1885,15 @@ def latest_job(conn: sqlite3.Connection, meeting_id: int, *, with_side_jobs: boo
     row = conn.execute(
         f"SELECT * FROM jobs WHERE meeting_id = ? AND (? OR {_NOT_SIDE_JOB}) ORDER BY id DESC LIMIT 1",
         (meeting_id, int(with_side_jobs)),
+    ).fetchone()
+    return _job(row) if row else None
+
+
+def latest_sound_job(conn: sqlite3.Connection, meeting_id: int) -> Job | None:
+    """The latest job that got the meeting's sound back from a backup, or tried to."""
+    row = conn.execute(
+        "SELECT * FROM jobs WHERE meeting_id = ? AND sound_from IS NOT NULL ORDER BY id DESC LIMIT 1",
+        (meeting_id,),
     ).fetchone()
     return _job(row) if row else None
 
@@ -1917,7 +1928,7 @@ def next_job(conn: sqlite3.Connection) -> Job | None:
 
 
 def update_job(conn: sqlite3.Connection, job_id: int, **fields) -> Job:
-    unknown = set(fields) - {"step", "state", "progress", "error", "attempts", "destination"}
+    unknown = set(fields) - {"step", "state", "progress", "error", "attempts", "destination", "sound_copied"}
     if unknown:
         raise ValueError(f"cannot update {sorted(unknown)}")
     sets = ", ".join(f"{k} = ?" for k in fields)

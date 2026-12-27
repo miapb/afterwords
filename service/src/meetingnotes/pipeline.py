@@ -1,4 +1,5 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
+import contextlib
 import json
 import logging
 import re
@@ -62,6 +63,8 @@ log = logging.getLogger(__name__)
 TRACK_FILES: dict[Track, str] = {"mic": "mic.wav", "system": "system.wav"}
 # A track that could not be repaired after a crash, set aside so the other one is still processed.
 DAMAGED_SUFFIX = ".damaged"
+# A track on its way back from a backup.
+PART_SUFFIX = ".part"
 
 
 def utc_now() -> datetime:
@@ -186,12 +189,26 @@ def track_paths(audio_dir: str | None) -> dict[Track, Path]:
     return {track: folder / name for track, name in TRACK_FILES.items()}
 
 
+def has_sound(meeting: Meeting) -> bool:
+    return not meeting.audio_deleted_at and any(p.is_file() for p in track_paths(meeting.audio_dir).values())
+
+
+def sound_kept_until(ctx: PipelineContext) -> str:
+    """When sound that has become text now, or came back from a backup now, is deleted."""
+    return iso(ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours))
+
+
 def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     meeting = store.get_meeting(ctx.conn, meeting_id)
+    job = store.latest_job(ctx.conn, meeting_id, with_side_jobs=False)
+    if job is not None and job.sound_from and not (job.sound_copied and has_sound(meeting)):
+        # Imported here: sound_back imports this module.
+        from meetingnotes.sound_back import bring_back
+
+        bring_back(ctx, meeting, job, Path(job.sound_from), on_progress)
     existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
-    job = store.latest_job(ctx.conn, meeting_id, with_side_jobs=False)
     ctx.transcriber.prepare(on_progress)
     if job is not None and job.language:
         _transcribe_again(ctx, meeting, existing, job, job.language, on_progress)
@@ -260,8 +277,7 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
             len(kept),
         )
 
-    delete_after = ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours)
-    store.update_meeting(ctx.conn, meeting_id, audio_delete_after=iso(delete_after))
+    store.update_meeting(ctx.conn, meeting_id, audio_delete_after=sound_kept_until(ctx))
     store.forget_live_transcript(ctx.conn, meeting_id)
     on_progress(1.0)
 
@@ -896,11 +912,13 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
 
 
 def delete_audio(audio_dir: str | None) -> int:
-    """Delete only the two track files, also those set aside as damaged, then the folder if it is empty.
-    Returns files deleted."""
+    """Delete only the two track files, also those set aside as damaged or half copied, then the
+    folder if it is empty. Returns files deleted."""
     deleted = 0
     for track in track_paths(audio_dir).values():
-        for path in (track, track.with_name(track.name + DAMAGED_SUFFIX)):
+        # The half copied one first: it can get the name of the whole one meanwhile, not the other way.
+        for suffix in (PART_SUFFIX, DAMAGED_SUFFIX, ""):
+            path = track.with_name(track.name + suffix)
             if path.is_file():
                 path.unlink(missing_ok=True)
                 deleted += 1
@@ -909,6 +927,24 @@ def delete_audio(audio_dir: str | None) -> int:
             Path(audio_dir).rmdir()
         except OSError:
             pass  # gone already, or holds files that are not ours
+    return deleted
+
+
+def delete_parts(data_dir: Path | None) -> int:
+    """Delete sound that was left half copied from a backup, by a process that ended or because the file
+    was held. Call it only in the worker, between its jobs. Returns files deleted."""
+    if data_dir is None:
+        return 0
+    deleted = 0
+    for part in (data_dir / "audio").glob(f"*/*{PART_SUFFIX}"):
+        try:
+            part.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("half copied sound not deleted yet: %s", type(exc).__name__)
+            continue
+        deleted += 1
+        with contextlib.suppress(OSError):
+            part.parent.rmdir()  # stays when it holds other files
     return deleted
 
 
