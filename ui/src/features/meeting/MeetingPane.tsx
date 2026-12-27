@@ -16,7 +16,7 @@ import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
-import { isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { failureText, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -42,6 +42,7 @@ import { TitleEditor } from './TitleEditor'
 import { COMPARISON_TOGGLE_ID, MEETING_STATE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
 import { useTimeLeft } from './useTimeLeft'
+import { useWorkAnnouncement } from './useWorkAnnouncement'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
@@ -176,6 +177,7 @@ function MeetingView({
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob, speechModelBytes(useSetup().data))
+  const announcement = useWorkAnnouncement(detail, state, liveJob)
   // An older service does not say.
   const canStop = (state.kind === 'processing' || state.kind === 'queued') && ((liveJob ?? meeting.job)?.can_stop ?? false)
   const left = useTimeLeft(liveJob)
@@ -197,6 +199,7 @@ function MeetingView({
   const view = comparisonOpen ? 'comparison' : null
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
+  const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const queueBusy = queue?.some((j) => j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
@@ -336,12 +339,15 @@ function MeetingView({
           onFlash={setFlash}
         />
       </MeetingTopBar>
+      <span className="visually-hidden" role="status">
+        {announcement}
+      </span>
       <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div>
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta} id={MEETING_STATE_ID} tabIndex={-1}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
-            <StatusMeta state={state} recorder={liveRecording?.state} left={left} />
+            <StatusMeta state={state} recorder={liveRecording?.state} left={left} waitsForOther={waitsForOther} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
             {!meeting.recorded ? (
               <span>No recording</span>
@@ -455,7 +461,15 @@ function MeetingView({
   )
 }
 
-function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: RecordingStatus['state'] | undefined; left: string | null }) {
+interface StatusProps {
+  state: MeetingState
+  recorder: RecordingStatus['state'] | undefined
+  left: string | null
+  /** Another meeting is being worked on, so this one waits for it. */
+  waitsForOther: boolean
+}
+
+function StatusMeta({ state, recorder, left, waitsForOther }: StatusProps) {
   switch (state.kind) {
     case 'recording':
       return recorder === 'paused' || recorder === 'stopped' ? (
@@ -466,18 +480,23 @@ function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: 
           Recording now
         </span>
       )
-    case 'queued':
+    case 'queued': {
+      const what = state.redo
+        ? 'Summary redo queued'
+        : state.again
+          ? `Queued to be transcribed again in ${state.again}`
+          : state.labels
+            ? 'Speaker labels queued'
+            : waitsForOther
+              ? 'Queued'
+              : 'Getting ready'
       return (
         <span>
-          {state.redo
-            ? 'Summary redo queued, starts after the current meeting'
-            : state.again
-              ? `Queued to be transcribed again in ${state.again}, starts after the current meeting`
-              : state.labels
-                ? 'Speaker labels queued, starts after the current meeting'
-                : 'Queued, starts after the current meeting'}
+          {what}
+          {waitsForOther && ', starts after the current meeting'}
         </span>
       )
+    }
     case 'processing': {
       const what = state.redo ? 'Redoing the summary' : state.labels ? `Adding speaker labels: ${state.step.toLowerCase()}` : state.step
       const detail = state.detail ? state.detail.charAt(0).toLowerCase() + state.detail.slice(1) : ''
@@ -534,20 +553,9 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
 
 /** A red box under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
-  const reason = state.error.replace(/\.$/, '')
-  const notAgain = state.again != null && detail.meeting.job?.step === 'transcribe'
-  const what = notAgain
-    ? `This meeting could not be transcribed again in ${state.again ?? ''}`
-    : state.summary
-      ? 'The summary could not be written'
-      : state.labels
-        ? 'Speaker labels could not be added'
-        : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
   return (
     <section className={cx(styles.failure, styles.failed)} aria-label="Status">
-      <p>
-        {what}: {reason}.{notAgain && ' The transcript and the summary you had are still here.'}
-      </p>
+      <p>{failureText(state, detail.meeting)}</p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
       ) : (

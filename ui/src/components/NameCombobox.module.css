@@ -70,3 +70,16 @@
   margin-top: 6px;
   border-top: 1px solid var(--divider);
 }
+
+/* The option that Enter takes. */
+@media (forced-colors: active) {
+  .active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .active * {
+    color: inherit !important;
+  }
+}

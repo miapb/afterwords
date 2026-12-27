@@ -9,6 +9,14 @@ const COLUMNS: readonly Column[] = ['owner', 'due', 'meeting']
 
 const clampColumn = (width: number) => Math.round(Math.min(Math.max(width, COLUMN_MIN), COLUMN_MAX))
 
+// The names are 14 px; this is a little more than their letters take on average, so that wide ones fit too.
+const LETTER = 7.6
+const FIELD_PADDING = 22
+
+/** The width a field needs to show the longest of these names in full, in px and about. */
+export const widthForNames = (names: readonly string[]) =>
+  Math.ceil(Math.max(0, ...names.map((name) => name.length)) * LETTER) + FIELD_PADDING
+
 export function readColumnWidths(storage: Pick<Storage, 'getItem'> | undefined): ColumnWidths {
   let parsed: unknown
   try {

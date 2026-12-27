@@ -46,9 +46,9 @@ speech model never hears that copy. The first load compiles the model for the de
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
-which speaker labels use, and the start of a line that the model puts too long before its first word; a model
-or device that cannot goes on without, and the log says so. For the last moment of such a talk the model can
-make up a line; one that begins after the last word is left out.
+which speaker labels and live text use, and the start of a line that the model puts too long before its first
+word; a model or device that cannot goes on without, and the log says so. For the last moment of such a talk
+the model can make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -108,12 +108,14 @@ While a meeting records, the worker transcribes it between its jobs (`live.py`, 
 OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
 at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
-fall inside it. A quiet track waits for 2 minutes of recording first: only then is it clear that it is
-quiet, and not just a microphone nobody has spoken into. The lines go into `segments`, and how far each track is done into `live_transcripts`; the
-transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
-while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
-times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
-says which of these it is.
+fall inside it. That line can begin a little before its time, so words that the times of the words show to be
+the end of the line before it, heard twice, are left out of it. A quiet track waits for 2 minutes of
+recording first: only then is it clear that it is quiet, and not just a microphone nobody has spoken into.
+The lines go into `segments`, and how far each track is done into `live_transcripts`; the transcribe step
+goes on from there, a `retry` starts from the beginning. The worker runs at low priority while recording.
+When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3 times or ended the
+worker, live work ends for that recording. `live_transcript` in `GET /recording/status` says which of these
+it is.
 
 The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
 recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
