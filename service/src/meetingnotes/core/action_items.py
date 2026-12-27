@@ -123,11 +123,16 @@ _FIRST_ME = 4
 # The first version that knows the user in "me (the one who recorded)".
 _ME_WITH_NOTE = 4
 _ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
+# Only where it is all that says who it is for, or starts the line: "Book a demo with Meg (the recorder)"
+# is about her. The "me" in the note is in small letters, since "me (Meg)" can be two people.
 _WORD_WITH_NOTE = re.compile(
-    rf"(?<![\w'’-])(?P<word>[^\W\d_]{{1,4}})\s*\(\s*[«»\"'“”„‘’]?(?:{pattern('me_pattern')}|"
-    rf"{pattern('recorded_pattern')})[«»\"'“”„‘’]?\s*\)",
+    rf"(?P<before>(?:^|\s[-–—|]\s|(?P<open>\()|(?:(?<=[\s(;,])|^)(?:{_any('owner_label')})\s*:)[\s*_]*)"
+    rf"(?P<word>[^\W\d_]{{1,4}})[*_]*\s*\([\s«»\"'“”„‘’*_]*(?:(?-i:{pattern('me_pattern')})|"
+    rf"{pattern('recorded_pattern')})[\s«»\"'“”„‘’*_]*\)[*_]*",
     re.IGNORECASE,
 )
+_AFTER_OWNER = re.compile(r"\s*(?:\.?$|[-–—|](?:\s|$)|[,;)(:])")
+_AFTER_OWNER_IN_LIST = re.compile(r"\s*(?:[,;][^()]*)?\)\s*\.?$")
 _WHO_AND_WHEN = re.compile(
     r"(?P<task>.*?)(?P<dash>\s[-–—|]\s+|^)(?P<who>(?:(?!\s[-–—|]\s)[^()])+?)\s*\((?P<due>[^()]+)\)"
     r"(?:\s[-–—|]\s+(?P<last>[^()]*?))?\s*\.?"
@@ -503,10 +508,10 @@ def _without_place(number: re.Pattern, text: str, last: int) -> tuple[str, int]:
 def _words_said(text: str) -> Counter[str]:
     """The words of a line, without the parts that only say that something is missing and the names of the
     others, such as "Owner:"."""
-    text = " ".join(text.split())
+    text = only_me(" ".join(text.split()))
     if (inside := _LAST_BRACKET.search(text)) and len(parts := _BRACKET_SEPARATOR.split(inside[1])) > 1:
         text = " - ".join([text[: inside.start()], *parts])
-    text = only_me(_DUE_IN_BRACKETS.sub("(", text))
+    text = _DUE_IN_BRACKETS.sub("(", text)
     said = Counter()
     for part in _DASH.split(text):
         part = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))
@@ -900,8 +905,13 @@ def only_me(text: str, version: int = VERSION) -> str:
 
     def me(match: re.Match[str]) -> str:
         word = match["word"]
-        # "Jag" and "Mig" are names, but not with such a note.
-        return next((w for w in (word, word.casefold()) if _ME.fullmatch(w)), match[0])
+        after = _AFTER_OWNER_IN_LIST if match["open"] else _AFTER_OWNER
+        if match.start() > 0 and not after.match(text, match.end()):
+            return match[0]
+        # "Jag" and "Meg" can be names, but not with such a note. "EG" is a company.
+        if word == "Meg" or (not _ME.fullmatch(word) and not word.isupper()):
+            word = word.casefold()
+        return match["before"] + word if _ME.fullmatch(word) else match[0]
 
     return _WORD_WITH_NOTE.sub(me, text)
 

@@ -10,10 +10,24 @@ from meetingnotes import store
 from meetingnotes.core import action_items
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.db.connection import connect
+from test_first_me import meeting_as_left_by
 
 THURSDAY = date(2026, 12, 17)
 KNOWN = action_items.name_starts({"Kari", "Lena"})
 ME = SpeakerNames({}, me="Mona")
+
+
+@pytest.fixture
+def conn(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    yield conn
+    conn.close()
+
+
+def summarize(conn, meeting: int, body: str):
+    return store.add_summary(
+        conn, meeting, engine="claude_api", model="m", template_id=None, body_markdown=body
+    )
 
 
 def read(line: str, people: frozenset[str] = KNOWN, version: int = 4) -> tuple:
@@ -25,7 +39,7 @@ def read(line: str, people: frozenset[str] = KNOWN, version: int = 4) -> tuple:
 LANGUAGES = {
     "en": ("Send the list", "me", "Friday", [
         "the recorder", "meeting recorder", "the one who recorded", "the person who recorded the meeting",
-        "the user",
+        "the user who made the recording",
     ]),
     "nb": ("Send listen", "Jeg", "fredag", [
         "møteopptaker", "opptakeren", "den som tok opp", "den som tok opp møtet",
@@ -43,7 +57,8 @@ LANGUAGES = {
         "mødeoptager", "optageren", "den der optog", "den, der optog mødet", "personen som optog mødet",
     ]),
     "de": ("Liste schicken", "Ich", "Freitag", [
-        "Aufnehmende", "der Aufzeichnende", "die Person, die aufgenommen hat",
+        "Aufnehmende", "Aufzeichnender", "der Aufzeichnende", "die aufnehmende Person",
+        "die Person, die die Aufnahme gemacht hat", "die Person, die aufgenommen hat",
         "Person, die das Meeting aufgezeichnet hat", "derjenige, der die Besprechung aufgenommen hat",
     ]),
 }
@@ -66,7 +81,8 @@ def test_the_one_who_recorded_is_the_user(language):
 @pytest.mark.parametrize("who", [
     "me (or Kari)", "me (unclear)", "me (Kari)", "me (not the recorder)", "me (the recorder or Kari)",
     "me (the one who recorded?)", "Jeg (eller den som tok opp)", "me (sales)", "Kari (unclear)", "Kari (me)",
-    "home (me)", "Kari (the recorder)",
+    "home (me)", "Kari (the recorder)", "me (Meg)", "EG (møteopptaker)", "EG (me)", "Meg (the user)",
+    "Jeg (brukeren)", "ich (der es gemacht hat)", "Jeg (den som tok opp det)",
 ])
 def test_another_note_is_still_unsure(who):
     assert read(f"Send the list - {who} - Friday") == ("Send the list", None, "Friday")
@@ -77,9 +93,16 @@ def test_the_version_before_did_not_know_it():
     assert read("Send the list - me (the recorder) - Friday", version=3) == ("Send the list", None, "Friday")
 
 
-def test_what_is_no_owner_keeps_its_words():
-    line = "Send it to the user (the recorder) - Lena - Friday"
-    assert read(line) == ("Send it to the user (the recorder)", "Lena", "Friday")
+@pytest.mark.parametrize("task", [
+    "Book a demo with Meg (the recorder)", "Bestill demo hos EG (møteopptaker)",
+    "Interview Kari, Meg (opptakeren)",
+    "Ask me (the recorder) for the list", "Call Kari (me (the recorder)) today",
+])
+def test_what_is_no_owner_keeps_its_words(conn, task):
+    assert read(f"{task} - Lena - Friday") == (task, "Lena", "Friday")
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api").id
+    summarize(conn, meeting, f"## Tiltak\n- {task} - Lena - Friday")
+    assert store.list_action_items(conn, meeting_id=meeting)[0].task == task
 
 
 def test_it_can_stand_over_the_items_and_in_a_table():
@@ -94,19 +117,6 @@ def test_a_long_row_of_brackets_is_read_at_once():
     started = time.perf_counter()
     read("Send " + "me (the " * 20_000 + "- Lena - Friday")
     assert time.perf_counter() - started < 1
-
-
-@pytest.fixture
-def conn(tmp_path, monkeypatch):
-    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
-    yield conn
-    conn.close()
-
-
-def summarize(conn, meeting: int, body: str):
-    return store.add_summary(
-        conn, meeting, engine="claude_api", model="m", template_id=None, body_markdown=body
-    )
 
 
 BODIES = {
@@ -125,7 +135,10 @@ def test_the_list_says_all_and_a_tick_stays_when_the_summary_is_made_again(conn,
     first = min(store.list_action_items(conn, meeting_id=meeting), key=lambda item: item.position)
     assert first.owner == "Jeg"
     store.update_action_item(conn, meeting, first.id, done=True)
-    for again in ("Jeg", "Jeg («me»)", "Jeg (den som tok opp møtet)"):
+    for again in (
+        "Jeg", "Jeg («me»)", "**Jeg** (den som tok opp møtet)", "Jeg (den, der optog mødet)",
+        "Ich (die Person, die aufgenommen hat)",
+    ):
         summarize(conn, meeting, body.format(again))
         now = store.list_action_items(conn, meeting_id=meeting)
         assert [item.id for item in now if item.done] == [first.id], again
@@ -140,3 +153,24 @@ def test_a_tick_stays_with_the_user_when_two_have_the_same_task(conn):
     summarize(conn, meeting, body.format("Ola", "Jeg"))
     done = [i.owner for i in store.list_action_items(conn, meeting_id=meeting) if i.done and i.in_summary]
     assert done == ["Jeg"]
+
+
+@pytest.mark.parametrize("who", [
+    "Jeg (møteopptaker)", "**Jeg** (møteopptaker)", "Jeg (den, der optog mødet)", "Jag (mötesinspelaren)",
+    "Ich (die Person, die aufgenommen hat)", "Meg (opptakeren)",
+])
+@pytest.mark.parametrize("line", [
+    "Send it - {}", "Send it - {} - Friday", "{}: Send it", "Send it ({}, Friday)",
+])
+def test_an_older_meeting_gets_it_right_and_shows_it_once(conn, who, line):
+    body = f"## Action items\n- {line.format(who)}"
+    meeting = meeting_as_left_by(3, conn, body)
+    before, = store.list_action_items(conn, meeting_id=meeting)
+    assert before.owner is None
+    store.update_action_item(conn, meeting, before.id, done=True)
+    store.backfill_action_items(conn)
+    now, = store.list_action_items(conn, meeting_id=meeting)
+    assert (now.id, now.done, now.task) == (before.id, True, "Send it")
+    assert ME.person(now.owner) == "Mona"
+    summary, = store.list_summaries(conn, meeting)
+    assert store.listed_lines(conn, summary) == [(0, 2)]
