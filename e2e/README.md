@@ -81,6 +81,7 @@ npm run test:recordings -- -g call   # one
 | `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
 | `phone-no`, `phone-en`, `phone-sv`, `phone-da`, `phone-de`, `phone-fr`, `phone-nl` | The two others sound as on a phone. The same call in every language that the app has, with the same voices and the same limits |
+| `notice-calls.spec.ts` | A pretend call in a real browser: noticed, through a mute and beside a recording, and over when it ends |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
 `scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
@@ -128,7 +129,7 @@ runs every Monday, before a release, and for your branch with **Run workflow**. 
 | --- | --- |
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
 | `calls`, `loudspeakers`, `phone`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone. The summaries come from the stand-in |
-| `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved and while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
+| `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved and while recording, an almost full disk, Record while the app looks for microphones, a recording with the network of the machine switched off, and the question about a call in a browser |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. After it, your branch refuses an update that is not signed with the right key |
 | `test versions` (`tests/update/`) | Your branch is offered a test version only after **Get test versions** is chosen, and then updates itself to it and keeps its meetings |
 

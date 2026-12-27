@@ -2184,6 +2184,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calls/{call_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Call
+         * @description Answers the question about a call with no. To say yes, start or stop the recording.
+         */
+        post: operations["answerCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -2664,6 +2684,46 @@ export interface components {
              * @description Meetings written, for each space that had any
              */
             spaces: components["schemas"]["SpaceExportCount"][];
+        };
+        /** Call */
+        Call: {
+            /**
+             * Id
+             * @description A new number for each call, from 1 at each start of the service
+             */
+            id: number;
+            /**
+             * Program
+             * @description The program's name, such as Zoom, never the title of a window
+             */
+            program: string;
+            /**
+             * Since
+             * @description When the program started to use the microphone
+             */
+            since: string;
+        };
+        /** CallAnswer */
+        CallAnswer: {
+            /**
+             * Answer
+             * @description not_now: no more questions about this call. never: its program also goes on the list calls_left_alone. keep_recording: the call is over, and the recording goes on without more questions about it
+             * @enum {string}
+             */
+            answer: "not_now" | "never" | "keep_recording";
+        };
+        /** CallQuestion */
+        CallQuestion: {
+            /**
+             * Kind
+             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over
+             * @enum {string}
+             */
+            kind: "record" | "stop";
+            /** Call Id */
+            call_id: number;
+            /** Program */
+            program: string;
         };
         /** ChoiceBody */
         ChoiceBody: {
@@ -4858,6 +4918,16 @@ export interface components {
              */
             remind_to_tell_others: boolean;
             /**
+             * Notice Calls
+             * @description Look at which program uses the microphone, to notice a call. Off: nothing is looked at
+             */
+            notice_calls: boolean;
+            /**
+             * Calls Left Alone
+             * @description Programs that are never taken for a call, by the names in a call's program
+             */
+            calls_left_alone: string[];
+            /**
              * Archive After Days
              * @description Archive meetings older than this many days; null is off. Always sent
              */
@@ -4929,6 +4999,10 @@ export interface components {
             stop_after_silence_min?: number;
             /** Remind To Tell Others */
             remind_to_tell_others?: boolean;
+            /** Notice Calls */
+            notice_calls?: boolean;
+            /** Calls Left Alone */
+            calls_left_alone?: string[];
             /**
              * Archive After Days
              * @description null turns the archive rule off
@@ -5362,6 +5436,10 @@ export interface components {
             jobs: components["schemas"]["Job"][];
             /** Worker */
             worker: boolean;
+            /** @description A program that has used the microphone for 10 seconds or more; null while none does, and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent */
+            call?: components["schemas"]["Call"] | null;
+            /** @description What to ask the person about a call, until it is answered (answerCall, or by recording) or the call is over. Always sent */
+            call_question?: components["schemas"]["CallQuestion"] | null;
         };
         /** StepTiming */
         StepTiming: {
@@ -12845,6 +12923,57 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    answerCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

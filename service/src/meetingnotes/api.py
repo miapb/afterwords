@@ -55,6 +55,7 @@ from meetingnotes import (
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
+from meetingnotes.calls import Call, CallWatcher, Recording
 from meetingnotes.config import Settings
 from meetingnotes.core import action_items, pictures
 from meetingnotes.core import compare as compare_text
@@ -174,6 +175,22 @@ class Worker(Protocol):
     def is_alive(self) -> bool: ...
 
 
+class Calls(Protocol):
+    def start(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+    def current(self) -> Call | None: ...
+
+    def to_record(self) -> Call | None: ...
+
+    def to_stop(self) -> Call | None: ...
+
+    def answer(self, call_id: int) -> Call | None: ...
+
+    def keep_recording(self, call_id: int) -> Call | None: ...
+
+
 class SpeechDownload(Protocol):
     def state(self) -> DownloadState: ...
 
@@ -190,6 +207,7 @@ class _State:
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
     speech_download: SpeechDownload | None = None
+    calls: Calls | None = None
     backup: "_Backup | None" = None
     backup_starting: threading.Lock = dataclasses.field(default_factory=threading.Lock)
     stop_backup: threading.Event = dataclasses.field(default_factory=threading.Event)
@@ -571,10 +589,11 @@ def create_app(
     backup_schedule: bool | None = None,
     daily_copies: bool | None = None,
     speech_download: SpeechDownload | None = None,
+    calls: Calls | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
-    The daily retention run, the scheduled backups and the daily database copies follow run_jobs unless
-    retention_schedule, backup_schedule and daily_copies say otherwise."""
+    The daily retention run, the scheduled backups, the daily database copies and the look for calls follow
+    run_jobs unless retention_schedule, backup_schedule, daily_copies and calls say otherwise."""
     if retention_schedule is None:
         retention_schedule = run_jobs
     if backup_schedule is None:
@@ -632,6 +651,10 @@ def create_app(
         if state.session is session:
             state.session = None
         return meeting
+
+    def being_recorded() -> Recording | None:
+        session = state.session
+        return None if session is None else Recording(session.meeting_id, session.call_quiet_s())
 
     async def _end_recordings() -> None:
         # On the loop, as the handlers are: stop() writes through the shared connection.
@@ -694,6 +717,13 @@ def create_app(
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
         state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
+        if calls is not None or run_jobs:
+            state.calls = calls or CallWatcher(
+                enabled=lambda: deps.settings.notice_calls,
+                left_alone=lambda: deps.settings.calls_left_alone,
+                recording=being_recorded,
+            )
+            state.calls.start()
         call_end = asyncio.create_task(_end_recordings())
         try:
             yield
@@ -706,6 +736,9 @@ def create_app(
                 except Exception as exc:
                     log.error("recording not stopped at shutdown: %s", type(exc).__name__)
                 state.session = None
+            # After the recording, which must not wait for a sound server that does not answer.
+            if state.calls is not None:
+                state.calls.stop()
             state.stop_backfill.set()
             state.stop_retention.set()
             if state.backfill is not None:
@@ -834,6 +867,18 @@ def create_app(
             **asdict(session.status()),
         )
 
+    def call_question() -> m.CallQuestion | None:
+        if state.calls is None:
+            return None
+        over = state.calls.to_stop()
+        if over is not None:
+            return m.CallQuestion(kind="stop", call_id=over.id, program=over.program)
+        call = state.calls.to_record()
+        # Somebody who has not set up the app yet is not asked to record.
+        if call is None or not (deps.settings.setup_done or store.has_meetings(conn())):
+            return None
+        return m.CallQuestion(kind="record", call_id=call.id, program=call.program)
+
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
 
@@ -874,6 +919,7 @@ def create_app(
         # Before the revision: a line that joins the transcript in between is then on the screen twice for
         # a moment, not missing.
         recording = recording_status()
+        call = state.calls.current() if state.calls is not None else None
         return m.StateSnapshot(
             revision=store.revision(conn()),
             recording=recording,
@@ -884,6 +930,8 @@ def create_app(
             ),
             jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
+            call=m.Call.model_validate(asdict(call)) if call is not None else None,
+            call_question=call_question(),
         )
 
     # Meetings
@@ -3396,6 +3444,23 @@ def create_app(
 
     restores = restore_api.Restores(deps, recording=lambda: state.session is not None)
     restore_api.add_routes(app, restores)
+
+    # Calls
+
+    @app.post("/calls/{call_id}/answer", operation_id="answerCall", tags=["recording"], status_code=204,
+              responses=NOT_FOUND)
+    async def answer_call(call_id: int, body: m.CallAnswer) -> Response:
+        """Answers the question about a call with no. To say yes, start or stop the recording."""
+        call = None
+        if state.calls is not None:
+            keep = body.answer == "keep_recording"
+            call = state.calls.keep_recording(call_id) if keep else state.calls.answer(call_id)
+        if call is None:
+            raise HTTPException(404, "that call is over")
+        if body.answer == "never":
+            names = config.each_once([*deps.settings.calls_left_alone, call.program])
+            save_settings({"calls_left_alone": names[-config.CALLS_LEFT_ALONE_MAX :]})
+        return Response(status_code=204)
 
     # Recording
 

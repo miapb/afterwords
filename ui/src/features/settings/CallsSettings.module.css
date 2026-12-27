@@ -1,0 +1,58 @@
+.calls,
+.programs {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.programs {
+  gap: var(--space-2);
+}
+
+.label {
+  margin: 0;
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.program {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 2px 4px 2px 10px;
+  border-radius: var(--radius-label);
+  background: var(--pill-bg);
+  color: var(--pill-text);
+  font-size: var(--fs-label);
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-label);
+  background: transparent;
+  color: inherit;
+}
+
+.remove:hover {
+  background: var(--hover);
+}

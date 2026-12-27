@@ -354,7 +354,7 @@ The running service does not serve the schema.
 
 | Area | Routes |
 | --- | --- |
-| Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
+| Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change; and `call`, see Calls). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC, OGG, M4A or MP4 file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
 | Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again. A title that the app took from the earlier summary (`meetings.title_from_app`) is replaced, one that a person wrote is not) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
@@ -428,6 +428,35 @@ since the index holds it too. Archived meetings are left out unless the request 
 `only`). The query goes in the request body, so requests to the service never
 carry it in a URL and it is not in the access log. The interface does keep it in its own address
 (`#/?q=…`), which stays in the app window.
+
+## Calls
+
+`calls.py` notices that a program is on a call, for `call` in `GET /events/state` (`id`, `program`, `since`; null
+when nobody is). It looks every 3 seconds, in a thread of its own:
+
+- **Windows** (`calls_windows.py`): the programs with a running sound session on an active microphone. Sound of a
+  web view, as in Teams, counts for the program that shows it.
+- **Linux** (`calls_linux.py`): the sound server's list of recording programs, asked for again when the server says
+  that it changed. The computer's own sound, paused streams and parts of the sound server are left out.
+
+A program is on a call once it has used the microphone for 10 seconds without a break. The call is over when the
+program has let go of the microphone and played nothing for 15 seconds, or has been away from it for 3 minutes. So a
+mute that lets go of the microphone does not end a call, and the next meeting in the same program is a new one.
+Somebody who only listens is not noticed. AfterWords itself, sound settings, noise removers, dictation and recorders are
+never a call.
+
+`call_question` in the same answer is what to ask the person, or null; `POST /calls/{id}/answer` takes the no:
+
+- `record`: a call goes on, nothing records, and nobody has answered yet (`not_now`, or `never`, which also puts the
+  program on the list `calls_left_alone`). A call that was recorded for a part counts as answered.
+- `stop`: every call in this recording has ended. A call is in the recording when its program used the microphone while
+  it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
+  seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
+  microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
+
+No microphone is opened, nothing is saved, and the name of a program is never logged. On Linux the name of a stream is
+never read: Firefox puts the title of the page in it. When looking fails, `call` is null, and it is tried again every
+30 seconds.
 
 ## Old meetings
 
@@ -975,6 +1004,8 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
+| `notice_calls` | `true` | Look every 3 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
+| `calls_left_alone` | empty | Programs that are never taken for a call, by the names the app shows, such as `Zoom` |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |

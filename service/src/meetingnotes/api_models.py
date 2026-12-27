@@ -18,10 +18,13 @@ from pydantic_core import PydanticCustomError
 
 from meetingnotes import logseq_api
 from meetingnotes.config import (
+    CALLS_LEFT_ALONE_MAX,
+    PROGRAM_NAME_MAX,
     RETENTION_MAX_DAYS,
     RETENTION_MIN_DAYS,
     SILENCE_STOP_MAX,
     SILENCE_STOP_MIN,
+    each_once,
     is_local_folder,
 )
 from meetingnotes.core import action_items, ask, compare, pictures
@@ -131,6 +134,13 @@ def _silence_minutes(value: int) -> int:
 
 SilenceMinutes = Annotated[int, Field(strict=True), AfterValidator(_silence_minutes)]
 
+
+ProgramName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=PROGRAM_NAME_MAX)
+]
+
+
+ProgramNames = Annotated[list[ProgramName], Field(max_length=CALLS_LEFT_ALONE_MAX), AfterValidator(each_once)]
 
 MAX_CONTEXT_TOKENS = 10_000_000
 BaseUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_base_url)]
@@ -1036,6 +1046,29 @@ class SilenceStop(BaseModel):
     minutes: int = Field(description="The stop_after_silence_min setting at the time")
 
 
+class Call(BaseModel):
+    id: int = Field(description="A new number for each call, from 1 at each start of the service")
+    program: str = Field(description="The program's name, such as Zoom, never the title of a window")
+    since: str = Field(description="When the program started to use the microphone")
+
+
+class CallQuestion(BaseModel):
+    kind: Literal["record", "stop"] = Field(
+        description="record: a call has started, and nothing records. stop: the call that is recorded seems"
+        " to be over"
+    )
+    call_id: int
+    program: str
+
+
+class CallAnswer(Request):
+    answer: Literal["not_now", "never", "keep_recording"] = Field(
+        description="not_now: no more questions about this call. never: its program also goes on the list"
+        " calls_left_alone. keep_recording: the call is over, and the recording goes on without more"
+        " questions about it"
+    )
+
+
 class StateSnapshot(BaseModel):
     revision: int = Field(
         description="Changes whenever meetings, jobs, summaries or tags change; refetch lists then"
@@ -1047,6 +1080,16 @@ class StateSnapshot(BaseModel):
     )
     jobs: list[Job] = Field(description="Queued and running jobs, running first")
     worker: bool
+    call: Call | None = Field(
+        default=None,
+        description="A program that has used the microphone for 10 seconds or more; null while none does, and"
+        " while notice_calls is off. Known only while the call lasts: it is not saved. Always sent",
+    )
+    call_question: CallQuestion | None = Field(
+        default=None,
+        description="What to ask the person about a call, until it is answered (answerCall, or by recording)"
+        " or the call is over. Always sent",
+    )
 
 
 # Search
@@ -1130,6 +1173,12 @@ class SettingsOut(BaseModel):
     remind_to_tell_others: bool = Field(
         description="Ask on the page of a running recording to tell the others about it"
     )
+    notice_calls: bool = Field(
+        description="Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
+    )
+    calls_left_alone: list[str] = Field(
+        description="Programs that are never taken for a call, by the names in a call's program"
+    )
     archive_after_days: int | None = Field(
         default=None, description="Archive meetings older than this many days; null is off. Always sent"
     )
@@ -1166,6 +1215,8 @@ class SettingsPatch(Request):
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     remind_to_tell_others: bool | MISSING = MISSING
+    notice_calls: bool | MISSING = MISSING
+    calls_left_alone: ProgramNames | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"
     )
