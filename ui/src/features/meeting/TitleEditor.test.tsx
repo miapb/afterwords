@@ -6,10 +6,10 @@ import { TitleEditor } from './TitleEditor'
 async function openEditor(title: string) {
   const onSave = vi.fn(() => Promise.resolve())
   const user = userEvent.setup()
-  const { rerender } = render(<TitleEditor title={title} onSave={onSave} />)
+  const { rerender } = render(<TitleEditor language={null} title={title} onSave={onSave} />)
   await user.click(screen.getByRole('button', { name: title }))
   const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Title' })
-  return { user, field, onSave, setTitle: (next: string) => rerender(<TitleEditor title={next} onSave={onSave} />) }
+  return { user, field, onSave, setTitle: (next: string) => rerender(<TitleEditor language={null} title={next} onSave={onSave} />) }
 }
 
 describe('the title of a meeting', () => {
