@@ -72,6 +72,32 @@ NONE = {
         Es wurden in diesem Meeting keine Entscheidungen getroffen.
         Es wurde nichts beschlossen.
         Es wurden keine neuen Aufgaben vergeben.""",
+    "fr": """Aucune action n'a été définie pendant la réunion.
+        Aucune action n’a été définie pendant la réunion.
+        Aucune action spécifique n'a été attribuée lors de la réunion.
+        Aucune décision n'a été prise.
+        Aucune tâche ni décision n'a été mentionnée dans la transcription.
+        Aucune action.
+        Aucune décision prise.
+        Aucun point d'action n'a été identifié.
+        Pendant la réunion, aucune décision formelle n'a été prise.
+        Il n'y a pas d'actions.
+        Il n’y a eu aucune décision.
+        Il n'a pas été convenu d'actions.
+        La réunion n'a donné lieu à aucune action.
+        Rien n'a été décidé.
+        Aucune - non précisé - non précisé""",
+    "nl": """Er zijn geen concrete actiepunten afgesproken.
+        Er zijn tijdens de vergadering geen besluiten genomen.
+        Tijdens de vergadering zijn geen beslissingen genomen.
+        Er werden geen specifieke taken toegewezen tijdens de vergadering.
+        Er zijn geen actiepunten of besluiten genoemd in het gesprek.
+        Geen concrete acties genoemd.
+        Geen actiepunten.
+        Er is niets besloten.
+        De vergadering bevatte geen actiepunten.
+        Er zijn geen nieuwe taken verdeeld.
+        Geen - niet vermeld - niet vermeld""",
 }
 KEPT = """No release without a test
     No follow-up meeting in January
@@ -141,7 +167,30 @@ KEPT = """No release without a test
     Keine weiteren Maßnahmen
     Es wurde entschieden, keine weiteren Maßnahmen
     In der Besprechung keine neuen Aufgaben
-    Nicht alle Aufgaben wurden verteilt"""
+    Nicht alle Aufgaben wurden verteilt
+    Aucune livraison sans test
+    Aucune décision sans Kari
+    Aucune décision pour l'instant sur la salle
+    Aucune décision n'a été prise, donc Kari envoie une liste
+    Aucune nouvelle action avant Noël
+    Aucune autre action
+    Pas de réunion en janvier
+    Pas de nouvelles tâches
+    Rien n'a été décidé sur la salle
+    Toutes les tâches n'ont pas été attribuées
+    La réunion n'a pas été enregistrée
+    Ne pas mentionner la décision
+    Geen release zonder test
+    Geen besluit zonder Kari
+    Geen besluit nog over de zaal
+    Geen nieuwe taken voor Kari voor kerst
+    Geen nieuwe taken
+    Geen verdere acties
+    Er zijn geen besluiten genomen, dus Kari stuurt een lijst
+    Niet alle taken zijn verdeeld
+    De vergadering is niet opgenomen
+    Er is besloten, geen nieuwe taken
+    Niets is afgesproken over de zaal"""
 
 
 def each(lines):

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from meetingnotes import decisions, store
 from meetingnotes.core.action_items import is_action_heading, is_none_line, match_key, parse_due
-from meetingnotes.core.code_match import plain_text
+from meetingnotes.core.summary_lines import plain_text
 
 from meetings import AMI, APART, HERE, INVENTED, LONG, Known, Meeting, add_to_app, all_in
 
@@ -27,8 +27,10 @@ _WORDS = {
     "da": "og ikke af blev er på at som skal bliver op blevet",
     "sv": "och inte av blev är på att som ska",
     "de": "und nicht von wurde ist auf zu der die das",
+    "fr": "et ne pas du est sur la le les des une",
+    "nl": "en niet van werd is op het een zijn voor de",
 }
-_AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und)\b)\s*", re.IGNORECASE)
+_AND = re.compile(r"\s*(?:,|/|&|\+|\b(?:and|og|och|und|et|en)\b)\s*", re.IGNORECASE)
 # Between the parts of "task - owner - deadline", and the deadlines that can only be read in one way.
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 _ISO_DAY = re.compile(r"\b20\d\d-\d\d-\d\d\b")
@@ -37,7 +39,7 @@ _COUNTED_FROM = re.compile(r"\b(?:weeks?|uker?) (?:before|før)\b[^\d(,;:=]*20\d
 _LABEL = re.compile(r"^[^\W\d]+:\s*")
 _NOTE = re.compile(r"\s*\([^)]*\)$")
 _WORDS_IN_A_NAME = 3
-_ME = frozenset("me i meg jeg eg mig jag ich mich".split())
+_ME = frozenset("me i meg jeg eg mig jag ich mich je moi ik mij".split())
 
 # The numbers of a run kept beside its answers.
 SAVED = "counts.json"

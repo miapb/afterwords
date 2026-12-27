@@ -101,11 +101,19 @@ export function filterItems(
 /** The item's owner as shown: one or more people, or a team. Empty when nobody was named for sure. */
 export const ownerOf = (item: Pick<ActionItem, 'owner'>) => item.owner?.trim() ?? ''
 
-// Some models write one of the other hyphens in "Anne-Marie", as in plain_hyphens in the service's code_match.py.
+// Some models write one of the other hyphens in "Anne-Marie", as in plain_hyphens in the service's summary_lines.py.
 export const ownerKey = (owner: string) => owner.trim().replace(/[\u2010\u2011]/g, '-').toLocaleLowerCase()
 
 /** Whether the item is this person's, alone or with others. */
 export const isOf = (item: Pick<ActionItem, 'owners'>, person: string) => item.owners.some((o) => ownerKey(o) === ownerKey(person))
+
+// Every me_pattern in the service's summary_words.py: how a summary may name the user before their name is known.
+const ME = /^(?:me|i|meg|jeg|ich)$/i
+const ME_AS_WRITTEN = /^(?:[Ee]g|mig|jag|mich)$/
+
+/** Whether the item is the user's, alone or with others. */
+export const isMine = (item: Pick<ActionItem, 'owners'>, people: readonly KnownPerson[]) =>
+  item.owners.some((o) => ME.test(o.trim()) || ME_AS_WRITTEN.test(o.trim())) || people.some((p) => p.is_me && isOf(item, p.name))
 
 /** The item's owner after one person is renamed, or taken off with null; those they share it with stay. */
 export function ownerWithout(item: Pick<ActionItem, 'owners'>, person: string, next: string | null): string | null {
@@ -123,7 +131,7 @@ export function ownersOf(items: readonly ActionItem[]): string[] {
 }
 
 // As in speaker_pattern in the service's summary_words.py.
-const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher) \d+(?!\w)|(?:others|andre|övriga|andere)$)/i
+const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher|intervenante?|locuteur|locutrice|orateur|spreker) \d+(?!\w)|(?:others|andre|övriga|andere|autres|les autres|anderen)$)/i
 
 /** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. Andra is also a first name. */
 export const isUnnamedVoice = (owner: string) => UNNAMED.test(owner.trim()) || owner.trim() === 'andra'

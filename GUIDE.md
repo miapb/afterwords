@@ -9,15 +9,16 @@ invented sample meetings.
 - **Side menu** on the left: New recording, Meetings, Action items, the list of recent
   meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
   once a series is a standup. The button beside New recording hides the menu.
-- **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
-  decisions to go through and your open action items.
+- **Front page**: shown when no meeting is open. It says what your latest meeting was about, and has your
+  own open action items and the decisions to go through. Earlier meetings are there too while the side menu
+  is hidden. To have your action items found, give yourself your name under **Participants**.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
   decisions. Under the title are its tags, its series, its type and who took part.
 - **Size**: press Ctrl and + to make everything in the window bigger, Ctrl and - to make it smaller, and
   Ctrl and 0 for the normal size. AfterWords remembers the size. In a narrow window it only gets as big as there
   is room for.
 
-![The front page with the latest meetings and open action items](docs/images/front-page.png)
+![The front page with the latest meeting, your open action items and decisions to go through](docs/images/front-page.png)
 
 ## Before the first meeting: a summary engine
 
@@ -125,21 +126,22 @@ where you want it.
 | Combined summary | Your notes and notes from others, combined into one text. Shows once someone's notes are added, see "Compare notes with others" below. |
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
-| Code | Off until you turn it on, see "Code insights" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
 | Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
+**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. When the app
+writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
+title that you typed stays, and so does every title from before version 0.5.0.
 
 If a meeting was written in the wrong language, click the language beside the date, or choose **Change
 language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
-again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
-same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
-the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
-separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
-sooner if you chose so in Settings > Audio.
+again, and so is a title that the app wrote. Your notes, a title you typed, the tags and the tasks you ticked
+or changed stay, names you gave stay with the same voice, and the summary you had is kept as an earlier
+version. What the meeting has in the decision log or the standup log stays as it is: correct that on its
+Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
+deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
 
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
@@ -249,14 +251,6 @@ A series of the type **Standup** has a standup log. Choose the type when you mak
 They go into the **Standup log** in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose **Update the log**. The log shows the series
 day by day, with the plans and blockers that keep coming back.
-
-## Code insights
-
-Under Settings > Advanced > Code you can link folders with code and turn on **Show the Code tab on
-meetings**, which is off at first. A meeting with a summary then gets a **Code** tab with the
-places in the code that match what was discussed. Nothing is sent anywhere until you press
-**Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
-switch that hides the tab.
 
 ## Search
 

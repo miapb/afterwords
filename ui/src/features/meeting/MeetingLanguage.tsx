@@ -224,10 +224,10 @@ function WhatHappens({ meeting, onLeave }: { meeting: Meeting; onLeave: () => vo
     <>
       <dl className={styles.what}>
         <dt>Written again</dt>
-        <dd>The transcript, the summary, and the tasks and decisions in it.</dd>
+        <dd>The transcript, the summary, the tasks and decisions in it, and a title that the app wrote.</dd>
         <dt>Stays</dt>
         <dd>
-          Your notes, the title and tags, and tasks you ticked, changed or added. Names you gave stay with the same voice,
+          Your notes, the tags, a title you typed, and tasks you ticked, changed or added. Names you gave stay with the same voice,
           but voices you made one can become separate again. The summary you have now is kept as an earlier version.
           {meeting.series_id != null && ' What this meeting has in the decision log or the standup log stays as it is.'}
         </dd>
