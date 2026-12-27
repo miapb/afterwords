@@ -1,4 +1,5 @@
 import type { ActionItem, KnownPerson, LineRange } from '../api/types'
+import { formatDayOf } from './format'
 
 export type DueGroup = 'overdue' | 'week' | 'later' | 'none'
 export type StateFilter = 'open' | 'done' | 'all'
@@ -136,8 +137,7 @@ export interface PersonChoice {
 /** A meeting's title and day, to tell meetings of the same name apart. */
 export function meetingLabel(title: string, startedAt: string, today = new Date(), locale?: string): string {
   const day = new Date(startedAt)
-  const year = day.getFullYear() === today.getFullYear() ? undefined : 'numeric'
-  return `${title}, ${new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year }).format(day)}`
+  return `${title}, ${formatDayOf(day, today, { day: 'numeric', month: 'short' }, locale)}`
 }
 
 /**

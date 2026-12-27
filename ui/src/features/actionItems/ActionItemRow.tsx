@@ -10,6 +10,7 @@ import { NameCombobox } from '../../components/NameCombobox'
 import { Popover } from '../../components/Popover'
 import { dueHint, formatDay, isOverdue, ownerOf, setDate, type PersonChoice } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
+import { formatDayOf } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
 import styles from './ActionItems.module.css'
@@ -121,12 +122,12 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
           <a
             className={styles.meetingLink}
             href={routeHash(meetingsRoute(item.meeting_id))}
-            title={`${item.meeting_title}, ${meetingDate(item.meeting_started_at)}`}
+            title={`${item.meeting_title}, ${meetingDate(item.meeting_started_at, today)}`}
           >
             <span className={styles.meetingTitle}>{item.meeting_title}</span>
           </a>
         )}
-        {showMeeting && <span className={styles.meetingDay}>{meetingDate(item.meeting_started_at)}</span>}
+        {showMeeting && <span className={styles.meetingDay}>{meetingDate(item.meeting_started_at, today)}</span>}
         <div className={floating.anchor} ref={anchor}>
           <Menu
             label={`More for: ${item.task}`}
@@ -327,9 +328,7 @@ function openPicker(input: HTMLInputElement) {
   }
 }
 
-function meetingDate(startedAt: string): string {
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(new Date(startedAt))
-}
+const meetingDate = (startedAt: string, today: Date) => formatDayOf(new Date(startedAt), today, { day: 'numeric', month: 'short' })
 
 interface FormProps {
   title: string

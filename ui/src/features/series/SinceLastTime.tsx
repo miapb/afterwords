@@ -5,6 +5,7 @@ import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { formatDay, groupItems, isOverdue, isUnnamedVoice, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
+import { formatDayOf } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { useTicks } from '../actionItems/useTicks'
@@ -69,8 +70,7 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
   ].filter(Boolean)
   const shown = showAll ? items : items.slice(0, ITEMS)
   const shownDecisions = showAll ? decisions : decisions.slice(0, DECISIONS)
-  const day = (startedAt: string) =>
-    new Date(startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  const day = (startedAt: string) => formatDayOf(new Date(startedAt), today, { weekday: 'short', day: 'numeric', month: 'short' })
 
   return (
     <section className={styles.section} aria-labelledby={`${id}-title`}>
