@@ -59,6 +59,16 @@ describe('the recording widget', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
   })
 
+  it('says when it has stopped but the disk is full', async () => {
+    const { db } = renderWidget('recording')
+    await screen.findByLabelText(/^Elapsed/)
+    if (!db.recording) throw new Error('not recording')
+    db.recording.state = 'stopped'
+    db.recording.saveProblem = 'disk_full'
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stopped, but the disk is full')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled()
+  })
+
   it('stops the recording', async () => {
     const { db, user } = renderWidget('recording')
     await screen.findByLabelText(/^Elapsed/)

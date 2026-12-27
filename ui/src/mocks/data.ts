@@ -99,6 +99,8 @@ export interface MockMeeting {
   other_voices?: number | null
   room_voices?: number | null
   has_audio: boolean
+  audio_delete_after?: string | null
+  audio_deleted_at?: string | null
   tagIds: number[]
   series_id?: number | null
   type_id?: number | null
@@ -188,7 +190,8 @@ export interface MockDb {
   devices: AudioDevices
   recording: {
     meetingId: number
-    state: 'recording' | 'paused'
+    /** `stopped` with a saveProblem: Stop was pressed on a full disk. */
+    state: 'recording' | 'paused' | 'stopped'
     startedAt: number
     pausedMs: number
     pausedAt: number | null
@@ -273,6 +276,8 @@ export interface MockBackup {
   /** For trying a failed backup: the sentence the next run fails with. */
   failNext: string | null
   everyDays: 0 | 1 | 7
+  /** The meetings whose sound the last backup has, for those that have none themselves any more. */
+  sound: number[]
 }
 
 const MIN = 60_000
@@ -1117,11 +1122,14 @@ export interface MockEngines {
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
   /** Why the model list fails, per engine; without it the list follows the service. */
   noModels: Partial<Record<EngineName, string>>
+  /** The engines whose stored key a check found refused. */
+  keyRefused: Partial<Record<EngineName, boolean>>
   /** How long a mock test takes to answer. */
   testDelayMs: number
 }
 
 const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
+const KEY_REFUSED = 'The key was refused. Check it and save a new one, or press Test if this one should work.'
 
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {
@@ -1139,6 +1147,7 @@ export function createEngines(scenario: Scenario): MockEngines {
     },
     tests: {},
     noModels: {},
+    keyRefused: {},
     testDelayMs: 600,
   }
   if (scenario === 'localgeneral') {
@@ -1244,12 +1253,13 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
       uses_key: true,
       key_set: api.keySet || api.keyFromEnv === true,
       key_from_env: !api.keySet && api.keyFromEnv === true,
+      needs_choice: !api.keySet && api.keyFromEnv === true && !engines.setupDone,
       offer:
         (api.keySet || api.keyFromEnv) && api.model === 'claude-sonnet-5-5' && api.declinedModel !== 'claude-sonnet-5-6'
           ? { model: 'claude-sonnet-5-6', name: 'Sonnet 5.6', current_name: 'Sonnet 5.5' }
           : null,
     },
-    api.keySet || api.keyFromEnv ? null : 'No Claude API key is set.',
+    !api.keySet && !api.keyFromEnv ? 'No Claude API key is set.' : engines.keyRefused.claude_api ? KEY_REFUSED : null,
     KEY_CHECKED_LATER,
   )
 
@@ -1282,9 +1292,11 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
         ? `No API key is set for ${host}.`
         : local && !o.serverUp
           ? `No server answers at ${o.baseUrl}. Start it and try again.`
-          : !o.model
-            ? 'No model is chosen.'
-            : null,
+          : engines.keyRefused.openai
+            ? KEY_REFUSED
+            : !o.model
+              ? 'No model is chosen.'
+              : null,
     local ? null : KEY_CHECKED_LATER,
   )
   return [ollama, claudeApi, openai]
@@ -1331,6 +1343,7 @@ function createBackup(scenario: Scenario, now: Date): MockBackup {
     automaticCount: never ? 0 : 2,
     failNext: null,
     everyDays: 7,
+    sound: [4],
   }
   if (scenario === 'backuprunning') {
     // Long enough to look at; started a while ago so the bar is part way.
@@ -1509,6 +1522,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       labels_state: labelled ? 'done' : null,
       labels_reason: null,
       has_audio: m.has_audio ?? false,
+      audio_delete_after: m.has_audio && m.status === 'done' ? iso(new Date(start.getTime() + (m.duration_ms ?? 0) + 24 * HOUR)) : null,
       recorded: m.recorded ?? true,
       note: m.note ?? '',
       otherNotes: (others ?? []).map(([author, body]) => ({
@@ -1542,6 +1556,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       attempts: 1,
       engine: null,
       applies_choices: false,
+      from_backup: false,
     can_stop: false,
     stopped: false,
       ...partial,
