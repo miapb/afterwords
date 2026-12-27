@@ -203,7 +203,7 @@ function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boo
           label="Also write the summary again, with the names"
           checked={withSummary}
           onChange={setWithSummary}
-          hint="The current summary is kept as an earlier version."
+          hint="The current summary is kept as an earlier version. A title that the app wrote is written again too."
         />
         {setupNote && <p className={styles.reason}>{setupNote}</p>}
         {add.error && (

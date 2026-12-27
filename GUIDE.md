@@ -126,8 +126,9 @@ where you want it.
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. A title that the
-app wrote is then written again too. One that you typed stays, and so does every title from before version 0.5.0.
+**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. When the app
+writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
+title that you typed stays, and so does every title from before version 0.5.0.
 
 If a meeting was written in the wrong language, click the language beside the date, or choose **Change
 language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
