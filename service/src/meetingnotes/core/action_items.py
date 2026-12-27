@@ -77,7 +77,6 @@ _ROW_NUMBER = re.compile(r"^#?(\d{1,3})[.)]?$")
 _LAST_BRACKET = re.compile(r"\(([^()]*)\)\.?$")
 # Signs that say nothing in a summary, as they stand inside [...] in a pattern.
 _LAYOUT = r"""*_`#\[\](){}|\-‐‑–—:;,.…!'"“”„«»‘’<>\\•"""
-_LABEL_HASHES = re.compile(r"^\s*#+\s*|\s*#+\s*$")
 # A group label that names a time, a reason or a sentence is not an owner.
 _NOT_AN_OWNER = re.compile(rf"[.,;!?]|^(?:{pattern('not_owner_pattern')})\b", re.IGNORECASE)
 _GENERIC_LABELS = frozenset(every("group"))
@@ -522,7 +521,7 @@ def may_be_same(owner: str, other: str) -> bool:
 
 
 def _label_text(raw: str) -> str:
-    text = plain_text(_LABEL_HASHES.sub("", raw.strip())).strip().rstrip(":").strip()
+    text = plain_text(raw.strip().strip("#").strip()).strip().rstrip(":").strip()
     return _LIST_NUMBER.sub("", text)
 
 

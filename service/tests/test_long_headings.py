@@ -10,7 +10,7 @@ import pytest
 from fakes import make_deps
 from meetingnotes import store
 from meetingnotes.core import action_items, docx, export
-from meetingnotes.core.code_match import heading
+from meetingnotes.core.code_match import heading, plain_text
 from meetingnotes.db.connection import connect
 
 MANY = 100_000
@@ -21,6 +21,10 @@ LINES = {
     "spaces last": "## Action items" + " " * MANY,
     "signs inside": "## Action " + "#" * MANY + "x",
     "both": "## Action " + "# " * (MANY // 2) + "x",
+    "bold": "**Action items**" + " " * MANY + "x",
+    "name over items": "## Action items\n### Kari" + " " * MANY + "x",
+    "name and signs over items": "## Action items\n### Kari " + "#" * MANY + "x",
+    "bold name over items": "## Action items\n**Kari**" + " " * MANY + "x",
 }
 
 
@@ -54,9 +58,18 @@ BEFORE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 def test_headings_are_read_as_before():
     chance = random.Random(296)
     for _ in range(20_000):
-        line = "".join(chance.choice("### \t\u00a0a.") for _ in range(chance.randrange(12)))
+        line = "".join(chance.choice("### \t\r\x1f\x85\u00a0\u2028a.") for _ in range(chance.randrange(12)))
         match = BEFORE.match(line)
         assert heading(line) == (match and (len(match[1]), match[2])), repr(line)
+
+
+def test_a_name_over_items_is_read_as_before():
+    hashes = re.compile(r"^\s*#+\s*|\s*#+\s*$")
+    chance = random.Random(296)
+    for _ in range(20_000):
+        line = "".join(chance.choice("### \t\u00a0a.:") for _ in range(chance.randrange(12)))
+        name = plain_text(hashes.sub("", line.strip())).strip().rstrip(":").strip()
+        assert action_items._label_text(line) == name, repr(line)
 
 
 @pytest.mark.parametrize("line, level", [

@@ -64,7 +64,7 @@ def _sections(version: int) -> dict[str, TopicKind | None]:
 
 _HEADING = re.compile(r"(#{1,6})\s+")
 _INDENT = re.compile(r"\s{0,3}(?=#)")
-_BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")
+_BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*+:?\s*+$")
 _PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&-]{1,40}?)\s*:\s*$")
 PSEUDO_LEVEL = 7
 # The first version of the words from which a hyphen can be any of the three.
