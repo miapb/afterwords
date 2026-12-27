@@ -12,6 +12,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from meetingnotes.core import action_items, compare, same_items, summary_words
+from meetingnotes.core.language import names_another_language
 from meetingnotes.core.merge import with_track_labels
 from meetingnotes.core.prompts import (
     DEFAULT_SUMMARY_TEMPLATE,
@@ -219,6 +220,7 @@ _MEETING_FIELDS = {
     "keep",
     "series_id",
     "type_id",
+    "other_language",
 }
 
 
@@ -1274,17 +1276,23 @@ def add_summary(
     job_id: int | None = None,
     engine_display_name: str | None = None,
     destination: str | None = None,
+    other_language: bool | None = None,
 ) -> Summary:
-    # The template can be deleted while the engine writes; the summary is kept without it.
-    cur = conn.execute(
-        "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown, created_at,"
-        " engine_display_name, destination)"
-        " VALUES (?, ?, ?, (SELECT id FROM templates WHERE id = ?), ?, ?, ?, ?, ?)",
-        (
-            meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(), engine_display_name,
-            destination,
-        ),
-    )
+    """other_language: its instructions name another language than the meeting's; None leaves what the
+    meeting has, as for an edit by hand."""
+    with transaction(conn):
+        # The template can be deleted while the engine writes; the summary is kept without it.
+        cur = conn.execute(
+            "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown,"
+            " created_at, engine_display_name, destination)"
+            " VALUES (?, ?, ?, (SELECT id FROM templates WHERE id = ?), ?, ?, ?, ?, ?)",
+            (
+                meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(),
+                engine_display_name, destination,
+            ),
+        )
+        if other_language is not None:
+            update_meeting(conn, meeting_id, other_language=int(other_language))
     row = conn.execute("SELECT * FROM summaries WHERE id = ?", (cur.lastrowid,)).fetchone()
     summary = Summary(**dict(row))
     try:
@@ -1927,10 +1935,24 @@ WITH hits (meeting_id, source, sort, ref_id, start_ms) AS (
 _HIT_SOURCES = 5
 
 
+def names_to_search(conn: sqlite3.Connection) -> dict[int, list[str]]:
+    """What each meeting is called and belongs to: its title, its series and its tags."""
+    names = {
+        r["id"]: [n for n in (r["title"], r["series"]) if n]
+        for r in conn.execute(
+            "SELECT m.id, m.title, s.name AS series FROM meetings m LEFT JOIN series s ON s.id = m.series_id"
+        )
+    }
+    for r in conn.execute("SELECT x.meeting_id, t.name FROM meeting_tags x JOIN tags t ON t.id = x.tag_id"):
+        names[r["meeting_id"]].append(r["name"])
+    return names
+
+
 def search(
     conn: sqlite3.Connection,
     match: str,
     *,
+    named: Sequence[int] = (),
     space: str | None = None,
     tag_id: int | None = None,
     status: str | None = None,
@@ -1942,15 +1964,17 @@ def search(
     hits_per_meeting: int = 5,
 ) -> SearchPage:
     """Meetings with a hit, newest first, and their first hits: own note, added notes, combined draft,
-    summary, then transcript in time order. match is an FTS5 expression; build it with core.search,
-    never from user text directly."""
+    summary, then transcript in time order. The meetings in named are found also without a
+    hit. match is an FTS5 expression; build it with core.search, never from user text directly."""
     where, args = _meeting_filters(space, tag_id, status, started_from, started_before, archived, table="m")
     rows = conn.execute(
         _SEARCH_HITS
-        + "SELECT m.*, COUNT(*) AS hit_count FROM hits h JOIN meetings m ON m.id = h.meeting_id"
+        + ", found (meeting_id, hit) AS ("
+        "SELECT meeting_id, 1 FROM hits UNION ALL SELECT value, 0 FROM json_each(?))"
+        " SELECT m.*, SUM(f.hit) AS hit_count FROM found f JOIN meetings m ON m.id = f.meeting_id"
         + (" WHERE " + " AND ".join(where) if where else "")
         + " GROUP BY m.id ORDER BY m.started_at DESC, m.id DESC",
-        (*[match] * _HIT_SOURCES, *args),
+        (*[match] * _HIT_SOURCES, json.dumps(list(named)), *args),
     ).fetchall()
     page = rows[offset : offset + limit]
     counts = {r["id"]: r["hit_count"] for r in page}
@@ -2039,7 +2063,8 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
 
 
 _ACTION_ITEM_SELECT = (
-    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space"
+    "SELECT a.*, g.title AS meeting_title, g.started_at AS meeting_started_at, g.space AS meeting_space,"
+    " g.text_language AS meeting_language"
     " FROM action_items a JOIN meetings g ON g.id = a.meeting_id"
 )
 
@@ -2633,6 +2658,30 @@ def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None
             # One summary must not stop the others, nor the service's start.
             log.warning("meeting %d action items not taken: %s", row["meeting_id"], type(exc).__name__)
     return done
+
+
+def backfill_other_language(conn: sqlite3.Connection) -> int:
+    """Look, for the summaries written before the app kept it, whether their type's instructions name
+    another language than the meeting's. By the instructions of today: the older ones are not kept.
+    Returns the number of meetings done."""
+    rows = conn.execute(
+        "SELECT g.id, g.language, t.prompt FROM meetings g JOIN templates t ON t.id ="
+        " (SELECT s.template_id FROM summaries s WHERE s.meeting_id = g.id AND s.engine != ?"
+        "  ORDER BY s.id DESC LIMIT 1)"
+        " WHERE g.other_language IS NULL AND g.language IS NOT NULL",
+        (EDITED_ENGINE,),
+    ).fetchall()
+    if not rows:  # Every later start: nothing else has to wait for a write that changes nothing.
+        return 0
+    # Worked out before the write, which nothing else can do meanwhile.
+    pairs = {(r["prompt"], r["language"]) for r in rows}
+    other = {pair: int(names_another_language(*pair)) for pair in pairs}
+    with transaction(conn):
+        conn.executemany(
+            "UPDATE meetings SET other_language = ? WHERE id = ? AND other_language IS NULL",
+            [(other[r["prompt"], r["language"]], r["id"]) for r in rows],
+        )
+    return len(rows)
 
 
 def list_action_items(

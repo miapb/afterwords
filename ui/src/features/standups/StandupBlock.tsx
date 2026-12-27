@@ -39,6 +39,7 @@ export function StandupBlock({ meeting, hasSummary }: { meeting: Meeting; hasSum
           <Choose
             key={`${view.data.found.map(updateKey).join('|')}#${view.data.logged.map(updateKey).join('|')}`}
             meetingId={meeting.id}
+            language={meeting.language}
             found={view.data.found}
             logged={view.data.logged}
           />
@@ -47,7 +48,7 @@ export function StandupBlock({ meeting, hasSummary }: { meeting: Meeting; hasSum
   )
 }
 
-function Choose({ meetingId, found, logged }: { meetingId: number; found: StandupUpdate[]; logged: StandupUpdate[] }) {
+function Choose({ meetingId, language, found, logged }: { meetingId: number; language: string | null; found: StandupUpdate[]; logged: StandupUpdate[] }) {
   const save = useLogMeetingStandup(meetingId)
   // What was logged stays on the list even when a redone summary no longer finds it.
   const all = [...found, ...logged.filter((u) => !found.some((f) => updateKey(f) === updateKey(u)))]
@@ -77,7 +78,11 @@ function Choose({ meetingId, found, logged }: { meetingId: number; found: Standu
             {updates.map((u) => (
               <Checkbox
                 key={updateKey(u)}
-                label={`${PART_WORDS[u.part]}: ${u.text}`}
+                label={
+                  <span>
+                    {PART_WORDS[u.part]}: <span lang={language ?? undefined}>{u.text}</span>
+                  </span>
+                }
                 checked={picked.has(updateKey(u))}
                 onChange={(on) => toggle(updateKey(u), on)}
               />

@@ -11,6 +11,7 @@ import { ShellGate } from './shell/ShellGate'
 import { QUESTION_WINDOW, WIDGET_WINDOW } from './shell/shell'
 import { TitleBar } from './shell/TitleBar'
 import frame from './shell/TitleBar.module.css'
+import { WindowZoom } from './shell/WindowZoom'
 import '@fontsource-variable/instrument-sans'
 import './styles/tokens.css'
 import './styles/global.css'
@@ -32,6 +33,7 @@ async function main() {
           (isTauri() ? (
             <div className={frame.window}>
               <TitleBar />
+              <WindowZoom />
               <div className={frame.body}>
                 <ShellGate>
                   <RecoveryGate>

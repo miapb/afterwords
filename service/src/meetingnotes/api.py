@@ -623,6 +623,10 @@ def create_app(
     def _backfill_action_items() -> None:
         db = deps.connect()
         try:
+            store.backfill_other_language(db)
+        except sqlite3.Error as exc:
+            log.warning("languages of older summaries not looked at: %s", type(exc).__name__)
+        try:
             taken = store.backfill_action_items(db, state.stop_backfill)
             if taken:
                 log.info("action items taken from %d summaries", taken)
@@ -1737,8 +1741,8 @@ def create_app(
     # POST, so the words searched for stay out of URLs and the access log.
     @app.post("/search", operation_id="searchMeetings", tags=["search"], responses={503: _PROBLEM})
     def search(body: m.SearchRequest) -> m.SearchResults:
-        """Meetings whose transcript, latest summary or note has every word, newest first, with the
-        same filters as listMeetings."""
+        """Meetings whose transcript, latest summary or note has every word, or whose title, series and
+        tags have them all together, newest first, with the same filters as listMeetings."""
         phrases = search_text.parse_query(body.q)
         match = search_text.match_expression(phrases)
         if match is None:
@@ -1748,9 +1752,11 @@ def create_app(
             with closing(deps.connect()) as db:
                 # All its reads see the same data, also when a meeting is deleted or renamed meanwhile.
                 db.execute("BEGIN")
+                names_of = store.names_to_search(db)
                 page = store.search(
                     db,
                     match,
+                    named=[i for i, names in names_of.items() if search_text.names_match(names, phrases)],
                     space=body.space,
                     tag_id=body.tag_id,
                     status=body.status,

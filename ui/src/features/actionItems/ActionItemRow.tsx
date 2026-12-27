@@ -106,7 +106,7 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
           />
         ) : (
           <label htmlFor={`action-item-${item.id}`} className={styles.task}>
-            {item.task}
+            <span lang={item.meeting_language ?? undefined}>{item.task}</span>
           </label>
         )}
         {note && (
@@ -129,7 +129,7 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
             href={routeHash(meetingsRoute(item.meeting_id))}
             title={`${item.meeting_title}, ${meetingDate(item.meeting_started_at)}`}
           >
-            <span className={styles.meetingTitle}>{item.meeting_title}</span>
+            <span lang={item.meeting_language ?? undefined} className={styles.meetingTitle}>{item.meeting_title}</span>
           </a>
         )}
         {showMeeting && <span className={styles.meetingDay}>{meetingDate(item.meeting_started_at)}</span>}

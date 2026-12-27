@@ -118,8 +118,8 @@ export function HomePage({ query, recording }: Props) {
                 ))}
               </span>
               <span className={styles.heroLabel}>{latest.status !== 'recording' ? 'Latest meeting' : stopped(latest.id) ? 'Recording stopped' : 'Recording now'}</span>
-              <span className={styles.heroTitle}>{latest.title}</span>
-              <span className={cx(styles.heroText, 'num')}>
+              <span lang={latest.text_language ?? undefined} className={styles.heroTitle}>{latest.title}</span>
+              <span lang={about ? (latest.text_language ?? undefined) : undefined} className={cx(styles.heroText, 'num')}>
                 {!detail.isPending && (about || heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id)))}
               </span>
               <span className={styles.heroButton}>Open meeting</span>
@@ -156,7 +156,7 @@ export function HomePage({ query, recording }: Props) {
                           }}
                         />
                         <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
-                          <span className={styles.task}>{item.task}</span>
+                          <span lang={item.meeting_language ?? undefined} className={styles.task}>{item.task}</span>
                           <span className={styles.meta}>
                             {isOverdue(item, today) && <span className={styles.overdue}>Overdue</span>}{' '}
                             {sharedWith(item) && `${sharedWith(item) ?? ''} · `}
@@ -199,7 +199,7 @@ export function HomePage({ query, recording }: Props) {
                           <span className={styles.month}>{started.toLocaleDateString(undefined, { month: 'short' })}</span>
                         </span>
                         <span className={styles.text}>
-                          <span className={styles.main}>{m.title}</span>
+                          <span lang={m.text_language ?? undefined} className={styles.main}>{m.title}</span>
                           <span className={cx(styles.meta, 'num')}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
                         </span>
                         {m.status === 'recording' && (
@@ -230,7 +230,7 @@ export function HomePage({ query, recording }: Props) {
                 <li key={d.meeting_id}>
                   <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
                     <span className={styles.text}>
-                      <span className={styles.main}>{d.title}</span>
+                      <span lang={d.language ?? undefined} className={styles.main}>{d.title}</span>
                       <span className={styles.meta}>
                         {d.count} found{d.series_id == null ? ' · no series yet' : ''}
                       </span>

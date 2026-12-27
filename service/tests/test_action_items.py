@@ -695,6 +695,15 @@ def test_add_edit_tick_and_delete_by_hand(deps, caplog):
         assert (item["task"], item["owner"], item["due_text"]) == ("Order TASK-U", None, "Friday")
         assert (item["due_date"], item["due_approximate"], item["source"]) == ("2026-12-04", True, "manual")
         assert item["meeting_title"] == "Planning" and item["meeting_space"] == "work"
+        assert item["meeting_language"] is None
+        conn = deps.connect()
+        store.update_meeting(conn, meeting_id, language="no")
+        conn.close()
+        assert client.get("/action-items").json()[0]["meeting_language"] == "no"
+        conn = deps.connect()
+        store.update_meeting(conn, meeting_id, other_language=1)
+        conn.close()
+        assert client.get("/action-items").json()[0]["meeting_language"] is None
         path = f"/meetings/{meeting_id}/action-items/{item['id']}"
 
         ticked = client.patch(path, json={"done": True}).json()
