@@ -64,10 +64,12 @@ def _sections(version: int) -> dict[str, TopicKind | None]:
 
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 _BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")
-_PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&-]{1,40}?)\s*:\s*$")
+_PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&'’-]{1,40}?)\s*:\s*$")
 PSEUDO_LEVEL = 7
 # The first version of the words from which a hyphen can be any of the three.
 _ALL_HYPHENS = 4
+# The first version from which "Points d'action:" is a heading without any marks.
+_APOSTROPHES = 5
 BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$")
 _LEAD = re.compile(r"^\s*\*\*([^*]{1,80})\*\*\s*:?\s*(.*)$")
 _OWNER_SPLIT = re.compile(r"\s+[-–—|]\s+")
@@ -237,6 +239,8 @@ def _section_name(line: str, version: int) -> tuple[str, int] | None:
             name = re.sub(r"[*_:#`]", "", match.group(1))
             name = re.sub(r"^\d+[.)]\s*", "", name).strip().lower()
             if pattern is _PLAIN_HEADING and not is_known_section(name, version):
+                return None
+            if pattern is _PLAIN_HEADING and version < _APOSTROPHES and re.search("['’]", name):
                 return None
             text = line.lstrip()
             level = len(text) - len(text.lstrip("#")) if pattern is _HEADING else PSEUDO_LEVEL

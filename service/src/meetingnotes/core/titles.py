@@ -23,7 +23,7 @@ Answer with the title alone on one line, without quotes or a full stop. If the s
 what the meeting was about, answer with the single word NONE."""
 
 _TAG = re.compile(r"<(?=\s*/?\s*summary\b)", re.IGNORECASE)
-_LABEL = re.compile(r"^(?:title|tittel)\s*:\s*", re.IGNORECASE)
+_LABEL = re.compile(r"^(?:title|tittel|titel|titre)\s*:\s*", re.IGNORECASE)
 _AROUND = "\"'`*_#“”„«»‘’ \t"
 
 

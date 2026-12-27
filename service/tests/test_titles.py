@@ -27,6 +27,8 @@ def test_only_the_title_a_recording_starts_with_is_a_default():
         ('  "Release planning for March."\n', "Release planning for March"),
         ("**Title: Release planning**", "Release planning"),
         ("# Tittel: Vaktliste for desember", "Vaktliste for desember"),
+        ("Titre : Ouverture de la boulangerie", "Ouverture de la boulangerie"),
+        ("Titel: Opening van de bakkerij", "Opening van de bakkerij"),
         ("«Pilot i Bergen»", "Pilot i Bergen"),
         ("NONE", None),
         ("None.", None),

@@ -2843,7 +2843,11 @@ def _update_found(
         return
     owner, due = item.owner, _due_columns_of(item)
     if is_same_line:
-        before, due_before = row["owner"], row["due_text"] or ""
+        # An earlier version took "Aucun" for a name and "non précisé" for a deadline: both say there is none.
+        before, due_before = (
+            None if action_items.is_nothing(row[name]) else row[name] for name in ("owner", "due_text")
+        )
+        due_before = due_before or ""
         # The first versions took Monday for the owner in "Cover the desk - Monday - Friday".
         span = action_items.match_key(f"{before} {due_before}")
         if before and not (due_before and span in action_items.match_key(item.task)):
@@ -2854,7 +2858,7 @@ def _update_found(
             if owner is None or item.task.startswith(owner):
                 # The label over "Kari gets the list" said whose it is.
                 owner = before
-        if item.task == row["task"] and not item.due_text:
+        if item.task == row["task"] and not item.due_text and due_before:
             due = row["due_text"], row["due_date"], row["due_approximate"]
         said = f"{row['task']} - {due_before}" if due_before else row["task"]
         if not action_items.says_all(said, item.task, owner, due[0]):
