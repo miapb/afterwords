@@ -4,24 +4,26 @@ import { useSyncExternalStore } from 'react'
 // one recording runs at a time. Kept where every window sees it, so it holds after a reload too.
 const KEY = 'meetingnotes.toldOthers'
 const listeners = new Set<() => void>()
-// Used when nothing can be stored.
-let kept: string | null = null
+// What could not be stored, until something can be again.
+let unstored: { value: string | null } | null = null
 
 function read(): string | null {
+  if (unstored) return unstored.value
   try {
     return window.localStorage.getItem(KEY)
   } catch {
-    return kept
+    return null
   }
 }
 
 function write(value: string | null) {
-  kept = value
+  unstored = null
   try {
     if (value === null) window.localStorage.removeItem(KEY)
     else window.localStorage.setItem(KEY, value)
   } catch {
     // It then lasts until the app closes.
+    unstored = { value }
   }
   for (const listener of listeners) listener()
 }

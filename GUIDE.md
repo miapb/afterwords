@@ -78,7 +78,7 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
    the window. **New meeting**, then **Record now** does the same. The arrow beside New recording starts
    the next meeting of a series, or a meeting of one type, see "Meeting types" below.
    Tell the others that you record. A line on the page reminds you, and **Copy notice** there gives you a
-   sentence for the call's chat. The line goes away when you copy the notice or close it. To turn it off,
+   sentence for the call's chat. The line goes away when you press that or close it. To turn it off,
    use **Remind me to tell the others** in Settings > Recording. The same sentence is there too, for the
    invitation, and under **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot

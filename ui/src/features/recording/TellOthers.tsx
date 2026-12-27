@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
-import { copyRecordingNotice, RECORDING_NOTICE } from '../../lib/recordingNotice'
+import { copyRecordingNotice, NOTICE_COPIED, RECORDING_NOTICE } from '../../lib/recordingNotice'
 import { markOthersTold, useOthersTold } from '../../lib/toldOthers'
 import styles from './TellOthers.module.css'
 
@@ -25,20 +25,32 @@ export function TellOthers({ meetingId, onCopied, onError, focusAfter }: Props) 
     const timer = window.setTimeout(() => setPlaced(true))
     return () => window.clearTimeout(timer)
   }, [])
-  if (told) return null
+  const [copied, setCopied] = useState(false)
 
   const putAway = () => {
     if (line.current?.contains(document.activeElement)) focusAfter()
     markOthersTold(meetingId)
+  }
+  const close = () => {
+    onError(null)
+    putAway()
   }
   const copy = () => {
     onError(null)
     copyRecordingNotice().then(
       () => {
         putAway()
+        setCopied(true)
         onCopied()
       },
       () => onError('Not copied: the clipboard could not be written.'),
+    )
+  }
+  if (told) {
+    return (
+      <p className="visually-hidden" role="status">
+        {copied && NOTICE_COPIED}
+      </p>
     )
   }
   return (
@@ -49,7 +61,7 @@ export function TellOthers({ meetingId, onCopied, onError, focusAfter }: Props) 
       <Button size="sm" title={RECORDING_NOTICE} onClick={copy}>
         Copy notice
       </Button>
-      <button type="button" className={cx(styles.close, 'press')} aria-label="Close the reminder" title="Close" onClick={putAway}>
+      <button type="button" className={cx(styles.close, 'press')} aria-label="Close the reminder" title="Close" onClick={close}>
         <Icon name="close" size={14} />
       </button>
     </div>

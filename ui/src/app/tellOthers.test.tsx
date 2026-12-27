@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import type { Scenario } from '../mocks/data'
+import { forgetOthersTold } from '../lib/toldOthers'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
@@ -13,8 +14,9 @@ afterEach(() => {
   stop?.()
   stop = null
   window.location.hash = ''
-  localStorage.clear()
   vi.restoreAllMocks()
+  forgetOthersTold()
+  localStorage.clear()
 })
 
 function renderApp(scenario: Scenario, hash = '#/') {
@@ -78,7 +80,9 @@ describe('the reminder to tell the others about a recording', () => {
     screen.getByRole('button', { name: 'Copy notice' }).focus()
     await user.keyboard('{Enter}')
     await waitFor(() => expect(screen.queryByText(LINE)).not.toBeInTheDocument())
-    expect(screen.getByText('Recording notice copied')).toBeInTheDocument()
+    // Shown in the bar, and read out from where the line was.
+    const copied = screen.getAllByText('Recording notice copied')
+    expect(copied.filter((el) => el.getAttribute('role') === 'status')).toHaveLength(1)
     // The keyboard goes on from the line under the title.
     expect(document.body).not.toHaveFocus()
 
@@ -98,6 +102,17 @@ describe('the reminder to tell the others about a recording', () => {
     await user.click(screen.getByRole('button', { name: 'Copy notice' }))
     expect(await screen.findByText('Not copied: the clipboard could not be written.')).toBeInTheDocument()
     expect(screen.getByText(LINE)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close the reminder' }))
+    expect(screen.queryByText(/^Not copied/)).not.toBeInTheDocument()
+  })
+
+  it('goes away also when nothing can be stored', async () => {
+    const { user } = await openRunning()
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full')
+    })
+    await user.click(screen.getByRole('button', { name: 'Close the reminder' }))
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument()
   })
 
   it('goes away when the notice is copied from the menu', async () => {
@@ -108,13 +123,16 @@ describe('the reminder to tell the others about a recording', () => {
   })
 
   it('can be closed for this recording, and comes back for the next', async () => {
-    const { db, user, id } = await openRunning()
+    const { db, user } = await openRunning()
     await user.click(screen.getByRole('button', { name: 'Close the reminder' }))
     expect(screen.queryByText(LINE)).not.toBeInTheDocument()
-    expect(localStorage.getItem('meetingnotes.toldOthers')).toBe(String(id))
-    // The recording ends, and its meeting's number could be given to the next one.
+    // The recording ends, and its meeting's number is given to the next one, as after a delete.
+    const next = db.recording
     db.recording = null
-    await waitFor(() => expect(localStorage.getItem('meetingnotes.toldOthers')).toBeNull(), { timeout: 5000 })
+    await screen.findByRole('button', { name: 'New recording' }, { timeout: 5000 })
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument()
+    db.recording = next
+    expect(await screen.findByText(LINE, {}, { timeout: 5000 })).toBeInTheDocument()
   })
 
   it('stays away when it is turned off in Settings', async () => {
