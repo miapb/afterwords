@@ -1,7 +1,14 @@
-"""Short moments of silence inside speech, as a headset, a busy PC or a program that removes noise
-can leave them. The voice model can take two people for one when there are many, so before it listens they are
-filled with the sound around them, as call apps fill what gets lost on the way. The files and the speech
-model keep them."""
+"""Silence that no microphone and no phone line gives, which confuses the voice model. Only that model
+hears the sound without it: the files and the speech model keep it.
+
+Short moments of silence inside speech come from a headset, a busy PC or a program that removes noise. The
+model can take two people for one when there are many, so they are filled with the sound around them, as call
+apps fill what gets lost on the way.
+
+Long ones come before a call begins, or between its first beep and the first word. After such a silence the
+model gives somebody who says little in the first half minute the name of whoever spoke before. The one at
+the start is left out, and the others get the faint noise of the recording's own quiet moments.
+"""
 
 import numpy as np
 
@@ -21,6 +28,20 @@ QUIET_PERCENTILE = 10
 BLOCK = SHORTEST // 2
 # So much of the sound on each side fills the gap.
 SIDE = 320
+
+# Long silences are looked for in blocks of 100 ms, and last five of them or more.
+LONG_BLOCK = 1600
+LONG_BLOCKS = LONGEST // LONG_BLOCK
+# Here a block's level is that of all its samples together, not of its loudest one. A long silence is so many
+# times quieter than the loud parts (52 dB), and than the quiet moments (18 dB).
+LONG_QUIETER_THAN_LOUD = 400
+LONG_QUIETER_THAN_QUIET = 8
+# Quiet moments that are not so many times quieter than the loud parts (30 dB) are no noise, but sound that
+# somebody would hear. Silence is not filled with it.
+NOISE_QUIETER_THAN_LOUD = 32
+# So many quiet blocks tell how the noise sounds, and so much of it is made at a time.
+NOISE_BLOCKS = 200
+NOISE_SAMPLES = 100 * LONG_BLOCK
 
 
 def silent_gaps(audio: np.ndarray) -> list[tuple[int, int]]:
@@ -67,3 +88,44 @@ def fill_silent_gaps(audio: np.ndarray) -> int:
 def _on_and_on(sound: np.ndarray, length: int) -> np.ndarray:
     """The sound, then the same backwards, and so on, so that no step in it can be heard as a click."""
     return np.resize(np.concatenate([sound, sound[::-1]]), length)
+
+
+def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
+    """Fills the long silences in place with the noise of the quiet moments, but for one at the very start.
+    Returns how many samples at the start to leave out, and how many silences were filled."""
+    blocks = audio[: len(audio) // LONG_BLOCK * LONG_BLOCK].reshape(-1, LONG_BLOCK)
+    # Without a copy of the sound: a long meeting is hundreds of MB.
+    levels = np.sqrt(np.einsum("ij,ij->i", blocks, blocks) / LONG_BLOCK)
+    loud = loud_level(audio)
+    limit = max(SILENT, loud / LONG_QUIETER_THAN_LOUD)
+    sound = levels[levels >= limit]
+    if not len(sound):
+        return 0, 0
+    quiet = float(np.percentile(sound, QUIET_PERCENTILE))
+    limit = max(SILENT, min(limit, quiet / LONG_QUIETER_THAN_QUIET))
+    silent = np.concatenate([[False], levels < limit, [False]])
+    edges = np.flatnonzero(silent[1:] != silent[:-1])
+    silences = [
+        (first * LONG_BLOCK, after * LONG_BLOCK)
+        for first, after in zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True)
+        if after - first >= LONG_BLOCKS
+    ]
+    start = 0
+    if silences and silences[0][0] == 0:
+        start = silences.pop(0)[1]
+    if not silences or quiet > loud / NOISE_QUIETER_THAN_LOUD:
+        return start, 0
+    alike = np.flatnonzero((levels >= limit) & (levels <= quiet))[:NOISE_BLOCKS]
+    noise = _noise_like(blocks[alike], quiet)
+    for first, after in silences:
+        audio[first:after] = np.resize(noise, after - first)
+    return start, len(silences)
+
+
+def _noise_like(blocks: np.ndarray, level: float) -> np.ndarray:
+    """NOISE_SAMPLES of steady noise that sounds as these blocks do on average. The same each time."""
+    power = np.mean(np.abs(np.fft.rfft(blocks, axis=1)) ** 2, axis=0)
+    spectrum = np.fft.rfft(np.random.default_rng(0).normal(size=NOISE_SAMPLES))
+    place = np.linspace(0, len(power) - 1, len(spectrum))
+    noise = np.fft.irfft(spectrum * np.interp(place, np.arange(len(power)), np.sqrt(power)), NOISE_SAMPLES)
+    return (noise * (level / np.sqrt(np.mean(noise**2)))).astype(np.float32)

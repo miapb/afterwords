@@ -106,6 +106,27 @@ def test_the_model_hears_no_silent_gap_in_speech_and_the_file_keeps_it(tmp_path)
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("seconds", [0, 0.5, 1, 3])
+def test_the_model_begins_where_the_call_does_and_the_turns_keep_their_place(tmp_path, seconds):
+    """After complete silence it gives an early line of a second person the first one's name."""
+    heard = []
+
+    class Listening(FakeModel):
+        def __call__(self, frames, memory):
+            heard.append(frames)
+            return super().__call__(frames, memory)
+
+    call = np.random.default_rng(1).normal(0, 0.1, 3 * RATE).astype(np.float32)
+    path = tmp_path / "call.wav"
+    # A click right before the call makes a short gap in the silence, which must not be filled first.
+    quiet = np.zeros(int(seconds * RATE), dtype=np.float32)
+    quiet[-6000:-5999] = 0.01
+    sf.write(path, np.concatenate([quiet, call]), RATE)
+    turns = nemotron(tmp_path, Listening()).diarize(path)
+    assert min(t.start_ms for t in turns) == seconds * 1000
+    assert sum(len(frames) for frames in heard) == pytest.approx(3 * RATE / HOP, abs=8)
+
+
 def test_a_number_below_what_was_found_is_followed(tmp_path):
     wav = write_wav(tmp_path / "system.wav", 9.0)
     three = FakeModel(plan=(0, 1, 2, 0, 1, 0, 1, 0, 1))
