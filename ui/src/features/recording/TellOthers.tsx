@@ -1,0 +1,57 @@
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '../../components/Button'
+import { Icon } from '../../components/Icon'
+import { cx } from '../../lib/cx'
+import { copyRecordingNotice, RECORDING_NOTICE } from '../../lib/recordingNotice'
+import { markOthersTold, useOthersTold } from '../../lib/toldOthers'
+import styles from './TellOthers.module.css'
+
+interface Props {
+  meetingId: number
+  onCopied: () => void
+  /** What went wrong with the copy, or null to take an earlier message away. */
+  onError: (message: string | null) => void
+  /** Where focus goes when the line goes away while it has the focus. */
+  focusAfter: () => void
+}
+
+/** One line on the page of a running recording: tell the others, with the notice to paste in the call's chat. */
+export function TellOthers({ meetingId, onCopied, onError, focusAfter }: Props) {
+  const told = useOthersTold(meetingId)
+  const line = useRef<HTMLDivElement>(null)
+  // The text comes a moment after its place, or a screen reader would not read it out by itself.
+  const [placed, setPlaced] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPlaced(true))
+    return () => window.clearTimeout(timer)
+  }, [])
+  if (told) return null
+
+  const putAway = () => {
+    if (line.current?.contains(document.activeElement)) focusAfter()
+    markOthersTold(meetingId)
+  }
+  const copy = () => {
+    onError(null)
+    copyRecordingNotice().then(
+      () => {
+        putAway()
+        onCopied()
+      },
+      () => onError('Not copied: the clipboard could not be written.'),
+    )
+  }
+  return (
+    <div ref={line} className={styles.line}>
+      <p className={styles.text} role="status">
+        {placed && 'Tell the others that you record'}
+      </p>
+      <Button size="sm" title={RECORDING_NOTICE} onClick={copy}>
+        Copy notice
+      </Button>
+      <button type="button" className={cx(styles.close, 'press')} aria-label="Close the reminder" title="Close" onClick={putAway}>
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  )
+}

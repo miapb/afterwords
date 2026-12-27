@@ -53,8 +53,9 @@ service's own terms and by your agreement with it, not by this app.
 ## Your part
 
 You decide what is recorded and where the text is sent. Before you record, tell the other participants
-and ask if it is OK. Settings > Recording, and "Copy recording notice" in a meeting's ··· menu, give
-you a sentence to paste into the invitation or the call chat. For work meetings, and for meetings
+and ask if it is OK. A line on the page of a running recording reminds you. It, Settings > Recording and
+"Copy recording notice" in a meeting's ··· menu give you a sentence to paste into the invitation or the
+call chat. For work meetings, and for meetings
 with people outside your organisation, follow your employer's rules, both for recording and for
 sending text to a service outside your PC. The people
 you record can ask you what you hold about them and ask you to delete it; deleting a meeting in the app
