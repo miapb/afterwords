@@ -50,6 +50,11 @@ export function useTypedValue({ saved, track, choices }: Options) {
     return problem === null
   }
 
+  const forget = () => {
+    setDraft(null)
+    setRefused(null)
+  }
+
   return {
     draft,
     error,
@@ -74,10 +79,12 @@ export function useTypedValue({ saved, track, choices }: Options) {
       sending.current = true
       track(run(value, save))
     },
-    /** Shows what is stored again. */
-    forget: () => {
-      setDraft(null)
-      setRefused(null)
+    /** Shows what is stored again. What waits is still saved. */
+    forget,
+    /** The same, and what waits is not saved any more. */
+    drop: () => {
+      waiting.current = null
+      forget()
     },
   }
 }

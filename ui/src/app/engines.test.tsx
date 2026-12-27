@@ -566,6 +566,28 @@ describe('a value corrected while the one before it is being saved', () => {
     expect(sent).toEqual(['http://localhost:8080/v1'])
   })
 
+  it('is saved in another field also after a click on the service that is saved', async () => {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const sent: (string | undefined)[] = []
+    const { user } = await startWithGroq(
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url, model } = (await request.clone().json()) as { base_url?: string; model?: string }
+        if (base_url) return
+        sent.push(model)
+        await held
+      }),
+    )
+    await user.type(screen.getByLabelText('Model'), 'model-one{Enter}{Control>}a{/Control}model-two')
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    arrive()
+    await waitFor(() => expect(sent).toEqual(['model-one', 'model-two']))
+    await delay(100)
+    expect(screen.getByLabelText('Model')).toHaveValue('model-two')
+  })
+
   it('goes away with its error on a click on the service that is saved', async () => {
     const { user, arrive } = await startWithGroq()
     arrive()
@@ -592,7 +614,7 @@ describe('a value corrected while the one before it is being saved', () => {
   })
 
   /** With Groq saved; the answer to the next change waits for `arrive`. */
-  async function startWithGroq() {
+  async function startWithGroq(...overrides: Handlers) {
     let arrive: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
       arrive = resolve
@@ -601,9 +623,10 @@ describe('a value corrected while the one before it is being saved', () => {
     const app = renderApp(
       'firstrun',
       '#/',
+      ...overrides,
       http.patch(url('/engines/openai'), async ({ request }) => {
-        const { base_url } = (await request.clone().json()) as { base_url: string }
-        if (base_url.includes('groq')) return
+        const { base_url } = (await request.clone().json()) as { base_url?: string }
+        if (!base_url || base_url.includes('groq')) return
         sent.push(base_url)
         await held
       }),
