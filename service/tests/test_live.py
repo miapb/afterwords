@@ -749,6 +749,22 @@ def test_the_transcribe_step_goes_on_where_the_recording_ended(conn, recording):
     assert recording.done is None
 
 
+def test_a_line_that_seems_to_begin_in_a_silence_is_still_there_afterwards(conn, recording):
+    transcriber = FakeLive(language="en")
+    lines = [said("we start", 1000), said("yes", 6000)]
+    transcriber.transcribe_next = lambda audio, track, **kwargs: LivePiece(lines, 9.6, transcribed=True)
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    recording.add(6)
+    hold_back(recording.writers["mic"], 3.5)
+    recording.add(0.5)
+    assert live.step() is True
+    recording.stop()
+    make_runner(make_ctx(conn, transcriber)).run_next()
+    mic = [s.text for s in store.get_segments(conn, recording.meeting.id, track="mic")]
+    assert mic == ["we start", "yes", "after"]
+
+
 def test_a_transcriber_that_cannot_go_on_does_the_whole_recording(conn, recording):
     recording.add(10)
     store.add_live_segments(conn, recording.meeting.id, "mic", [Segment(0, 1, "old", "mic")], 5000)

@@ -442,10 +442,13 @@ def open_gaps(path: Path) -> list[tuple[float, float]]:
 
 def before_gap(gaps: list[tuple[float, float]], start_s: float, piece: LivePiece) -> float:
     """How far a track is done after a piece from start_s: up to the first gap. But lines behind a gap would
-    then be written twice, so with those it is only done up to a gap that the piece ends in or right after."""
+    then be written twice, so with those it is only done up to a gap that the piece ends in or right after.
+    The transcribe step leaves out lines that begin after it, so all of them have to begin before the gap."""
     end_s = start_s + piece.seconds
+    last_ms = round(start_s * 1000) + max((line.start_ms for line in piece.segments), default=0)
     for first, last in gaps:
-        if start_s < first < end_s and (not piece.transcribed or end_s < last + GAP_S):
+        behind = end_s >= last + GAP_S or last_ms >= round(first * 1000)
+        if start_s < first < end_s and not (piece.transcribed and behind):
             return first
     return end_s
 
