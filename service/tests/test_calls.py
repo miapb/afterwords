@@ -1,7 +1,9 @@
 """Noticing calls: what counts as one, what is left out. With a real sound server: test_pulse.py."""
+import ctypes
 import logging
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -255,6 +257,38 @@ def test_a_web_view_counts_as_the_program_around_it():
     }
     look._file_name = lambda pid: look._processes()[pid][0]
     assert [look._name(pid) for pid in (10, 21, 30, 40)] == ["Microsoft Teams", "Microsoft Teams", None, None]
+
+
+def test_a_paused_stream_and_a_part_of_the_sound_server_use_no_microphone():
+    from meetingnotes.calls_linux import LinuxLook, _SourceOutputInfo
+    from meetingnotes.recorder import pulse
+
+    look = object.__new__(LinuxLook)
+    look._property = lambda stream, key: "zoom" if key == b"application.process.binary" else "1"
+
+    def found(**fields):
+        look._found = []
+        look._output_info(None, ctypes.pointer(_SourceOutputInfo(source=7, **fields)), 0, None)
+        return look._found
+
+    assert found(client=3) == [(7, "Zoom")]
+    assert found(client=3, corked=1) == []
+    assert found(client=pulse._UNSET) == []
+
+
+def test_a_sound_server_that_cannot_answer_is_a_failure_not_an_empty_list():
+    from meetingnotes.calls_linux import LinuxLook
+    from meetingnotes.recorder.core import DeviceLost
+
+    look = object.__new__(LinuxLook)
+    look._on_output, look._context, look._changed = None, None, True
+    look.pump, look.sources = lambda: None, list
+    look._lib = SimpleNamespace(pa_context_get_source_output_info_list=lambda *_: None)
+    look._start = lambda _operation: look._output_info(None, None, -1, None)
+    look.wait = lambda _done: None
+    for _ in range(2):
+        with pytest.raises(DeviceLost):
+            look.on_microphone()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")

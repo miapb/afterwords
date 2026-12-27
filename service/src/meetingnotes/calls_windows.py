@@ -85,6 +85,8 @@ class WindowsLook:
         return self._programs(_MICROPHONES)
 
     def playing(self) -> set[str]:
+        # Asked now and then only: Windows can have given a process number to another program by now.
+        self._names.pop(_SPEAKERS, None)
         return self._programs(_SPEAKERS)
 
     def close(self) -> None:
