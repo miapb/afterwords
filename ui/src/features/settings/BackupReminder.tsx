@@ -32,6 +32,17 @@ export function BackupReminder() {
   const damaged = data?.damaged === true
   const shown = data != null && !damaged && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
 
+  const folderProblem = data?.folder ? data.folder_problem : null
+  // The title says what failed: in a low window it is all there is room for.
+  const problem = start.isError
+    ? 'The backup could not start'
+    : data?.last_failure
+      ? 'The last backup failed'
+      : folderProblem
+        ? 'Backups cannot be made now'
+        : null
+  const title = problem ?? 'Back up your meetings'
+
   const snooze = () => {
     const until = Date.now() + SNOOZE_MS
     setSnoozedUntil(until)
@@ -53,7 +64,7 @@ export function BackupReminder() {
   return (
     <>
       {damaged && (
-        <section className={styles.reminder} aria-labelledby={titleId} role="alert">
+        <section className={cx(styles.reminder, styles.failed)} aria-labelledby={titleId} role="alert">
           <p id={titleId} className={styles.title}>
             Your meetings file is damaged
           </p>
@@ -66,10 +77,10 @@ export function BackupReminder() {
         </section>
       )}
       {shown && (
-        <section className={styles.reminder} aria-labelledby={titleId}>
+        <section className={cx(styles.reminder, problem && styles.failed)} aria-labelledby={titleId}>
           <div className={styles.head}>
             <p id={titleId} className={styles.title}>
-              Back up your meetings
+              {title}
             </p>
             <button
               type="button"
@@ -98,7 +109,7 @@ export function BackupReminder() {
               {errorText(start.error)}
             </p>
           )}
-          {data.folder !== '' && data.folder_problem && <p className={styles.text}>{data.folder_problem}</p>}
+          {folderProblem ? <p className={styles.text}>{folderProblem}</p> : data.last_failure && <p className={styles.text}>{data.last_failure.error}</p>}
         </section>
       )}
       <p className="visually-hidden" role="status">

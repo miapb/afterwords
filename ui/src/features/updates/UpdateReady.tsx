@@ -21,7 +21,7 @@ export function UpdateReady() {
       <p className={styles.text} role="status">
         {progress
           ? progressText(progress, info.version)
-          : `${versionName(info.version)} is ready to install. Your typed notes are saved first, and AfterWords asks before it stops a recording.`}
+          : `${versionName(info.version)} is ready to install. Your typed notes are saved first, and AfterWords asks before it stops a recording or a backup.`}
       </p>
       {progress && <UpdateProgress progress={progress} />}
       <div className={styles.actions}>

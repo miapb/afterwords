@@ -108,6 +108,10 @@
   gap: 6px;
 }
 
+.actions .cancel {
+  margin-left: auto;
+}
+
 .actions select {
   width: auto;
   max-width: 280px;

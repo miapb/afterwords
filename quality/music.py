@@ -20,7 +20,8 @@ import numpy as np
 import soundfile as sf
 from meetingnotes import transcribe_openvino
 from meetingnotes.config import Settings
-from meetingnotes.transcribe_openvino import OpenVinoTranscriber, only_listed_words, words_in
+from meetingnotes.core.loops import words_in
+from meetingnotes.transcribe_openvino import OpenVinoTranscriber, only_listed_words
 
 DATA = Path(__file__).parent / "data"
 RATE = 16_000
