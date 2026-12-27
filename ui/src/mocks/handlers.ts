@@ -607,6 +607,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const finishLanguage = (job: Job, language: string) => {
     const meeting = find(job.meeting_id)
     if (!meeting) return
+    // Until there is a new summary, the one that stands is not in the new language.
+    if (language !== meeting.language) meeting.other_language = true
     Object.assign(meeting, { language, status: 'done' })
     if (job.from_backup) {
       const until = new Date(Date.now() + db.settings.audio_retention_hours * HOUR_MS)
@@ -625,6 +627,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       job.state = 'failed'
       job.error = status.reason
     } else {
+      meeting.other_language = false
       const previous = db.summaries.filter((s) => s.meeting_id === meeting.id).at(-1)
       db.summaries.push({
         id: Math.max(0, ...db.summaries.map((s) => s.id)) + 1,
