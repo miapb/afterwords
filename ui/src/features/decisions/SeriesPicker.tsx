@@ -101,6 +101,7 @@ export function SeriesPicker({ meeting }: Props) {
               id={nameId}
               className={controls.input}
               value={name}
+              data-unsaved={name.trim() ? '' : undefined}
               maxLength={MAX_NAME_CHARS}
               data-autofocus
               onChange={(e) => setName(e.target.value)}
