@@ -85,6 +85,27 @@ def test_silence_needs_no_model(tmp_path):
     assert model.loads == []
 
 
+def test_the_model_hears_no_silent_gap_in_speech_and_the_file_keeps_it(tmp_path):
+    """With complete silence inside speech it takes two people for one."""
+    heard = []
+
+    class Listening(FakeModel):
+        def __call__(self, frames, memory):
+            heard.append(frames[: 3 * RATE // HOP])
+            return super().__call__(frames, memory)
+
+    audio = np.random.default_rng(1).normal(0, 0.1, 3 * RATE).astype(np.float32)
+    audio[RATE : RATE + 800] = 0
+    path = tmp_path / "call.wav"
+    sf.write(path, audio, RATE)
+    before = path.read_bytes()
+    assert nemotron(tmp_path, Listening()).diarize(path)
+    # The last frame reaches past the end of the recording.
+    frames = np.concatenate(heard)[:-3]
+    assert frames.mean(axis=1).min() > frames.mean() - 3
+    assert path.read_bytes() == before
+
+
 def test_a_number_below_what_was_found_is_followed(tmp_path):
     wav = write_wav(tmp_path / "system.wav", 9.0)
     three = FakeModel(plan=(0, 1, 2, 0, 1, 0, 1, 0, 1))

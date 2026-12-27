@@ -64,6 +64,12 @@ that were said stay, the others change. The sound up to the lines around it is t
 the list, and for a loop the whole part. A list the model refuses is left out for the rest of that track. All
 of this is logged.
 
+Without a word list the model can get stuck too, and what is said meanwhile is lost (`core/loops.py`). When it
+writes a syllable or a few words over and over within a line, the line is cut where they come again, and the
+sound after that is transcribed again. The same goes for one line many times in a row. What somebody can have
+said that often stays, unless other words come out the second time. Such a row in a quiet stretch, far quieter
+than the rest of the track, is left out: nobody talks there.
+
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
 it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and

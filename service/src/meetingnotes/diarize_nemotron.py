@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from meetingnotes import diarize_sherpa, modelfiles
+from meetingnotes.core.gaps import fill_silent_gaps
 from meetingnotes.core.voices import FRAMES_PER_STEP as FRAMES
 from meetingnotes.core.voices import (
     HOP,
@@ -143,6 +144,9 @@ class NemotronDiarizer:
         if is_silent(audio):
             return []
         self._get_files(report)
+        filled = fill_silent_gaps(audio)
+        if filled:
+            log.info("filled %d short silent gaps for the speaker model", filled)
         voices = self._voices(audio, lambda p: report(p * share))
         turns = voice_turns(voices if speakers is None else join_voices(voices, speakers))
         seconds, found = len(audio) / SAMPLE_RATE, len({t.label for t in turns})
