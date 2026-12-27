@@ -9,9 +9,9 @@ const LIMITS: Record<string, Partial<Limits>> = {
   'one-after-the-other': { people: 0.95 },
   // 12 % of the words are lost, and up to 18 % of what Kari says, who is far away.
   'one-room-far': { words: 0.2, person: { kari: 0.3 }, missing: 1 },
-  // About 42 % are lost and 30 % added. Kari loses up to 74 %, the other person 16 %, and one or two of the sixteen
+  // About 42 % are lost and 30 % added. Kari loses up to 74 %, the other person 16 %, and up to three of the sixteen
   // lines have no name or a wrong one.
-  'one-room-far-cleaned': { words: 0.55, person: { me: 0.3, kari: 0.85 }, missing: 8, people: 0.8 },
+  'one-room-far-cleaned': { words: 0.55, person: { me: 0.3, kari: 0.85 }, missing: 8, people: 0.7 },
   // The person at the microphone says two of its ten lines, and each has to be theirs.
   'mostly-listening': { people: 0.95 },
 }

@@ -11,8 +11,8 @@ export interface Limits {
   /** How many of the lines have to carry the name of the one who said them. */
   people: number
 }
-/** The app does up to 4 % each, and gets nearly all of the names. */
-const USUAL: Limits = { words: 0.12, person: {}, missing: 0, people: 0.85 }
+/** The app does up to 4 % each, and now and then gives one line the wrong name. */
+const USUAL: Limits = { words: 0.12, person: {}, missing: 0, people: 0.9 }
 const PERSON = 0.2
 /** The most seconds that a line may stand before or after its time. */
 const TIME_S = 4
@@ -46,6 +46,7 @@ export function expectWritten({ language, people, live, liveState, slow, wrongBy
   for (const [person, lost] of Object.entries(people.lost)) expect.soft(lost, `lost of ${person}`).toBeLessThan(limits.person[person] ?? PERSON)
   const nameless = Object.entries(people.own).filter(([, tag]) => tag === undefined)
   expect.soft(nameless.map(([person]) => person), 'people without a name of their own').toEqual([])
+  expect.soft(people.wrongFirst, 'people whose first line has another name').toEqual([])
   expect.soft(people.right, 'lines with the right name').toBeGreaterThan(limits.people)
   expect.soft(people.own.me, 'the name of the person at the microphone').toBe('me')
   expect.soft(wrongBy, 'seconds that a line stands wrong').toBeLessThan(TIME_S)

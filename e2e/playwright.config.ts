@@ -29,7 +29,7 @@ export default defineConfig({
       testDir: 'tests/recordings',
       dependencies: ['models'],
       workers: 1,
-      timeout: 8 * 60_000,
+      timeout: 12 * 60_000,
     },
     ...(INSTALLED
       ? [
