@@ -7,15 +7,21 @@
      whole side menu scrolls. */
   min-height: 120px;
   margin: 0 -16px 0 -14px;
+  container-type: inline-size;
 }
 
 .scroll {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   padding: 0 12px 24px 10px;
   transition: opacity 120ms ease 150ms;
+}
+
+/* On Windows the scrollbar takes 11 px. It stands in the padding, so the titles don't wrap sooner there. */
+.scroll > * {
+  width: calc(100cqw - 22px);
 }
 
 .updating {
