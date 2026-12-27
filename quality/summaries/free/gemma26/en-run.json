@@ -1,0 +1,10 @@
+{
+ "model": "first",
+ "seed": 1,
+ "spent": {
+  "seconds": 363,
+  "answers": 1,
+  "tokens_in": 4382,
+  "tokens_out": 943
+ }
+}

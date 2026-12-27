@@ -1,0 +1,13 @@
+{
+ "model": "gemma4:12b-it-qat",
+ "digest": "38044be4f923e5a55264ed7df4eaac2676651a905f735197c504045140c02bd3",
+ "ollama": "0.40.25",
+ "seed": 1,
+ "context": 8192,
+ "spent": {
+  "seconds": 383,
+  "answers": 1,
+  "tokens_in": 1432,
+  "tokens_out": 508
+ }
+}
