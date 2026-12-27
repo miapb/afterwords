@@ -203,7 +203,8 @@ def test_a_note_that_is_not_after_an_owner_stays_where_it_is(line):
     # Lena, Jonas, Ida and Ola may be who it is for, and Salad is not the first thing after the task.
     "Lena - Präsentation (mit Ola) - Freitag", "Jonas - Testing (with Ola) - Friday",
     "Ida og Jonas - Testing (med Ola) - fredag", "Party - food - Salad (with nuts) - Friday",
-    "Ola Nordmann (with Per): Bake the cake", "Ola Nordmann (with Per) - Bake the cake - Friday",
+    "Lena Berg - Präsentation (mit Ola) - Freitag", "Ola Nordmann (with Per): Bake the cake",
+    "Ola Nordmann (with Per) - Bake the cake - Friday",
 ])
 def test_a_word_the_app_does_not_know_is_not_the_owner_when_someone_else_can_be(line):
     assert read(line, frozenset()) == read(line, frozenset(), version=4)
@@ -218,6 +219,11 @@ def test_who_the_label_names_keeps_the_task(conn, label):
     meeting = meeting_as_left_by(3, conn, body)
     store.backfill_action_items(conn)
     assert [(i.task, i.owner, i.due_text) for i in listed(conn, meeting)] == said
+
+
+def test_a_company_that_helps_is_no_doubt():
+    said = read("Bake kaken - Kari (med hjelp fra Berg AS) - fredag")
+    assert said == ("Bake kaken (med hjelp fra Berg AS)", "Kari", "fredag")
 
 
 def test_a_deadline_in_brackets_is_still_one():
@@ -312,3 +318,35 @@ def test_a_tick_stays_when_the_summary_is_made_again(conn):
         summarize(conn, meeting, f"## Aufgaben\n- Saal buchen – Speaker 2\n\n{again}")
         assert [item.id for item in listed(conn, meeting) if item.done] == [cake.id], again
         assert len(listed(conn, meeting)) == 2, again
+
+
+OLA, PER = "- Bake a cake - Speaker 1 (with Ola)", "- Bake a cake - Speaker 1 (with Per)"
+HELP_FROM_OLA, HELP_FROM_PER = OLA.replace("with", "with help from"), PER.replace("with", "with help from")
+
+
+def table(day: str, *helpers: str) -> str:
+    rows = [f"| Bake a cake | Speaker 1 (with {name}) | {day} |" for name in helpers]
+    return "\n".join(["| Task | Owner | Due |", "|---|---|---|", *rows])
+
+
+@pytest.mark.parametrize("before, after, stays", [
+    # In another order, with the day in other words.
+    (f"{OLA} - Friday\n{PER} - Friday", f"{PER} - 2026-12-18\n{OLA} - 2026-12-18", True),
+    (table("Friday", "Ola", "Per"), table("2026-12-18", "Per", "Ola"), True),
+    # The notes in other words, a new task beside the other one, and one with a note and one without.
+    (f"{OLA}\n{PER}", f"{HELP_FROM_PER}\n{HELP_FROM_OLA}", False),
+    (f"{OLA}\n{PER}", f"{PER}\n{PER.replace('Per', 'Lise')}", False),
+    (f"{OLA}\n- Bake a cake - Speaker 1", f"- Bake a cake - Speaker 1 - Friday\n{OLA} - Friday", True),
+    (f"{OLA}\n{PER}", "- Bake a cake - Speaker 1\n- Bake the cake - Speaker 1", False),
+])
+def test_a_tick_does_not_go_to_the_task_that_somebody_else_helps_with(conn, before, after, stays):
+    meeting = store.create_notes_meeting(conn, title="Party", space="work", engine="claude_api").id
+    summarize(conn, meeting, f"## Action items\n{before}")
+    ticked, = (item for item in listed(conn, meeting) if "Ola" in item.task)
+    store.update_action_item(conn, meeting, ticked.id, done=True)
+    summarize(conn, meeting, f"## Action items\n{after}")
+    now = listed(conn, meeting)
+    done, = (item for item in now if item.done)
+    assert done.id == ticked.id and "Ola" in done.task
+    # When it is not sure which task it is now, both are open and the ticked one stays besides them.
+    assert len(now) == (2 if stays else 3)

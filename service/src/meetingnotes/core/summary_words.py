@@ -162,7 +162,7 @@ ENGLISH = Words(
         r"(?: (?:it|this|(?:the|this) (?:meeting|call)))?"
     ),
     with_pattern="with|together with|along with|(?:helped|assisted|supported) by",
-    not_help_pattern="with reservations?|as|in charge|lead|leads|leading",
+    not_help_pattern="with reservations?|(?-i:as)|in charge|lead|leads|leading",
     speaker_pattern=r"others|speaker \d+",
     months="""january jan | february feb | march mar | april apr | may | june jun | july jul | august aug |
         september sep sept | october oct | november nov | december dec""",

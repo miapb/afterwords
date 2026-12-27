@@ -212,13 +212,13 @@ class ExtractedItem:
 
     @property
     def task_alone(self) -> str:
-        """The task without the note on who helps, which the next summary can leave out or say otherwise."""
+        """The task without the note on who helps."""
         return self.task.removesuffix(f" ({self.note})")
 
     @property
     def first_part(self) -> str:
         """The task up to its first dash, when it has one."""
-        return _DASH.split(self.task_alone)[0]
+        return _DASH.split(self.task)[0]
 
 
 @dataclass(frozen=True)
@@ -787,7 +787,9 @@ def _notes_apart(plain: str, people: frozenset[str], has_label: bool) -> Iterabl
             continue
         named = said["who"].strip()
         before = plain[: edges[edges.index(start) - 1]] if start else ""
-        if _is_owner(named, people) or (before and not has_label and _can_be_for(named, before, people)):
+        # In "Lena Berg - Testing (with Ola)" Lena Berg may be who it is for.
+        is_after_task = before and not has_label and not all(map(_is_name, _AND.split(before)))
+        if _is_owner(named, people) or (is_after_task and _can_be_for(named, before, people)):
             without = f"{plain[:start]}{said['who']}{said['rest']}{plain[end:]}"
             yield without, _OWNER_LABEL.sub("", named), said["note"].strip()
 
