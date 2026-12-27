@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use serde::Serialize;
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder,
@@ -112,7 +113,7 @@ async fn pick_audio_file(window: tauri::WebviewWindow) -> Option<String> {
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("Audio", &["wav", "mp3", "flac", "ogg"])
+        .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a", "mp4"])
         .blocking_pick_file()?
         .into_path()
         .ok()?;
@@ -138,6 +139,51 @@ async fn check_for_update(app: AppHandle) -> Result<update::UpdateInfo, String> 
         return Err("A development build does not update itself.".to_string());
     }
     update::check(&app).await
+}
+
+#[derive(Serialize)]
+struct TestVersions {
+    on: bool,
+    current: String,
+}
+
+/// Whether the person also gets test versions, and the version they have.
+#[tauri::command]
+fn test_versions(app: AppHandle) -> TestVersions {
+    TestVersions {
+        on: wants_test_versions(&app),
+        current: app.package_info().version.to_string(),
+    }
+}
+
+/// Saves the choice. Gives the update that is still waiting: a test version no longer is when it is turned off.
+#[tauri::command]
+fn set_test_versions(app: AppHandle, on: bool) -> Result<Option<update::UpdateInfo>, String> {
+    let shell = app.state::<Shell>();
+    if shell.updating.load(Ordering::SeqCst) {
+        return Err(
+            "An update is on its way. Change this when AfterWords has opened again.".to_string(),
+        );
+    }
+    let mut state = lifecycle::load_state(&shell.state_file);
+    state.test_versions = on;
+    lifecycle::save_state(&shell.state_file, &state).map_err(|e| {
+        log::warn!("could not save the shell state: {e}");
+        "The choice could not be saved. Check that the disk is not full, and try again.".to_string()
+    })?;
+    log::info!("test versions: {}", if on { "on" } else { "off" });
+    let updates = app.state::<update::Updates>();
+    if !on {
+        update::drop_test(&updates);
+    }
+    Ok(update::pending(&updates)
+        .as_ref()
+        .map(update::UpdateInfo::of))
+}
+
+fn wants_test_versions(app: &AppHandle) -> bool {
+    app.try_state::<Shell>()
+        .is_some_and(|shell| lifecycle::load_state(&shell.state_file).test_versions)
 }
 
 /// The update the last look found, which the page shows when it opens after that look.
@@ -196,7 +242,9 @@ pub fn run() {
             open_page,
             check_for_update,
             pending_update,
-            install_update
+            install_update,
+            test_versions,
+            set_test_versions
         ])
         .setup(|app| {
             install_panic_hook();
@@ -339,6 +387,7 @@ fn update_and_restart(app: &AppHandle) {
         return;
     };
     let Some(pending) = update::pending(&app.state::<update::Updates>()) else {
+        update::show_progress(app, None);
         dialog::error(
             app,
             "No update is waiting. Look for updates again in Settings.",
@@ -349,6 +398,7 @@ fn update_and_restart(app: &AppHandle) {
         return;
     }
     let give_up = |message: Option<&str>| {
+        update::show_progress(app, None);
         busy(app, None);
         shell.quitting.store(false, Ordering::SeqCst);
         shell.updating.store(false, Ordering::SeqCst);
@@ -358,21 +408,32 @@ fn update_and_restart(app: &AppHandle) {
     };
     // Downloaded first, while the app goes on as usual, so a failed download never leaves it closed.
     log::info!("downloading update {}", pending.version);
-    let bytes = match tauri::async_runtime::block_on(update::download(&pending)) {
+    let show = |percent| {
+        update::show_progress(app, Some(update::Progress::Downloading { percent }));
+    };
+    show(None);
+    let download = update::download(&pending, |percent| show(Some(percent)));
+    let bytes = match tauri::async_runtime::block_on(download) {
         Ok(bytes) => bytes,
         Err(message) => return give_up(Some(&message)),
     };
+    log::info!("downloaded update {}", pending.version);
     // From here on as Quit in the tray menu.
     if shell.quitting.swap(true, Ordering::SeqCst) {
+        update::show_progress(app, None);
         shell.updating.store(false, Ordering::SeqCst);
         return;
     }
+    update::show_progress(app, Some(update::Progress::Closing));
     if !try_quit(app, &shell) {
         log::info!("update cancelled");
         return give_up(None);
     }
     log::info!("installing update {}", pending.version);
-    busy(app, Some("Installing the update…"));
+    busy(
+        app,
+        Some("Installing the update. AfterWords closes now and opens again by itself."),
+    );
     // As Quit: the service ends on its own, so the installer never has to stop it.
     shell.service.stop(service::STOP_WAIT);
     // The installer ends the app with process::exit, past Tauri's own exit.
@@ -453,8 +514,11 @@ fn sync_widget(app: &AppHandle) {
             let (x, y) = at.or_else(|| widget_corner(app)).unwrap_or((40.0, 40.0));
             let built = app_window(app, widget::LABEL)
                 .inner_size(widget::WIDTH, widget::HEIGHT)
+                .min_inner_size(widget::WIDTH, widget::HEIGHT)
+                .max_inner_size(widget::WIDTH, widget::HEIGHT)
                 .position(x, y)
-                .resizable(false)
+                // GTK makes a window that cannot be resized at least 200 high.
+                .resizable(cfg!(target_os = "linux"))
                 .maximizable(false)
                 .minimizable(false)
                 .always_on_top(true)
@@ -814,5 +878,32 @@ mod tests {
         assert!(is_app_url(&url("http://127.0.0.1:5173/"), true));
         assert!(!is_app_url(&url("http://127.0.0.1:5173/"), false));
         assert!(!is_app_url(&url("http://127.0.0.1:5174/"), true));
+    }
+
+    /// Without a line in build.rs and in a capability, a command only answers that it is not allowed, and only in
+    /// the real app.
+    #[test]
+    fn every_command_is_allowed_in_a_window() {
+        let handler = include_str!("lib.rs")
+            .split_once("generate_handler![")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .map(|(names, _)| names)
+            .unwrap();
+        let build = include_str!("../build.rs");
+        let windows = concat!(
+            include_str!("../capabilities/default.json"),
+            include_str!("../capabilities/widget.json")
+        );
+        let names: Vec<_> = handler
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .collect();
+        assert!(names.contains(&"test_versions"), "{names:?}");
+        for name in names {
+            assert!(build.contains(&format!("\"{name}\"")), "{name} in build.rs");
+            let grant = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert!(windows.contains(&grant), "{grant} in a capability");
+        }
     }
 }

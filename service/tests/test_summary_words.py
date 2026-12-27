@@ -21,7 +21,7 @@ from meetingnotes.core.summary_words import (
     VERSION,
     numbered,
 )
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from test_action_items import items, left_out
 from test_api import client_for
 from test_compare import database_at
@@ -134,7 +134,8 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     if words not in (NYNORSK, LATER_WORDS):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
-        assert empty <= {"ordinal_pattern", "part_of_today", "period_pattern"}
+        # English has no article that can be "it".
+        assert empty <= {"it", "ordinal_pattern", "part_of_today", "period_pattern"}
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():
@@ -376,7 +377,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     old.close()
 
     conn = connect(deps.db_path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.backfill_action_items(conn) == 10 + len(known)
     assert store.backfill_action_items(conn) == 0

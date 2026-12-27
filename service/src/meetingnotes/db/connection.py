@@ -12,11 +12,24 @@ from meetingnotes.db.safety import (
 
 def connect(path: Path | str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    migrate(conn)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        migrate(conn)
+    except BaseException:
+        # Not left to Python, which can keep it open for a while: Windows does not move an open file, and a
+        # restore moves this one away.
+        conn.close()
+        raise
     return conn
+
+
+def rollback(conn: sqlite3.Connection) -> None:
+    """Undo the open transaction, for use while an error is handled. On a full disk SQLite may already have
+    undone it, and a second time would raise an error of its own that hides the reason."""
+    if conn.in_transaction:
+        conn.execute("ROLLBACK")
 
 
 def _migration_files():
@@ -71,7 +84,7 @@ def migrate(conn: sqlite3.Connection, *, copy_first: bool = True) -> int:
                 conn.execute(f"PRAGMA user_version = {version}")
                 conn.execute("COMMIT")
             except Exception:
-                conn.execute("ROLLBACK")
+                rollback(conn)
                 raise
             current = version
     finally:

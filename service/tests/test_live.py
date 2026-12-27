@@ -1,18 +1,21 @@
 """The transcript of a running recording: reading the growing tracks, the pieces, and the hand over to
 the transcribe step."""
 import sqlite3
+from dataclasses import replace
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from fakes import FakeClock, FakeTranscriber, make_ctx, make_deps
-from meetingnotes import api, jobqueue, store
+from meetingnotes import api, jobqueue, pipeline, store
+from meetingnotes.core.word_times import packed
 from meetingnotes.live import (
     DETECT_SPEECH_S,
     LOOK_S,
     NEWEST_EVERY_S,
     PAUSE_S,
+    SLOW_PASS_S,
     LiveTranscript,
     NewestPace,
     read_track,
@@ -32,17 +35,24 @@ class FakeLive(FakeTranscriber):
         self.pieces = []
         self.gains = []
         self.wanted_speech = []
+        # What the language was asked for: the seconds of the longest piece, known and current.
+        self.asked = []
+        self.slow_pass_s = []
         self.starts = {}
         self.fail = False
         self.passes = 0
         # The seconds at the end of a finished stretch that are left for the next one.
         self.held_back = 0
+        self.on_language = lambda: None
         # Called when the model runs, as time goes by.
         self.on_pass = lambda: None
 
-    def live_language(self, tracks, speech_s):
+    def live_language(self, tracks, speech_s, known=(), current=None, slow_pass_s=None):
         self.wanted_speech.append(speech_s)
         heard = max((len(a) / TARGET_RATE for a, _ in tracks if a.any()), default=0)
+        self.asked.append((heard, list(known), current))
+        self.slow_pass_s.append(slow_pass_s)
+        self.on_language()
         return self.language if heard and heard >= speech_s else None
 
     def transcribe_next(
@@ -559,6 +569,68 @@ def make_runner(ctx):
     return jobqueue.JobRunner(ctx, set_low_priority=lambda low: None)
 
 
+def said(text, start_ms, track="mic"):
+    """A line of which each word takes 300 ms."""
+    starts = [start_ms / 1000 + 0.3 * i for i in range(len(text.split()))]
+    words = [(f" {word}", start, start + 0.3) for word, start in zip(text.split(), starts, strict=True)]
+    return Segment(start_ms, start_ms + 300 * len(words), text, track, words=packed(words, text, start_ms))
+
+
+class EarlyLive(FakeLive):
+    """What the microphone hears from 8 s on: "we start on Friday" and "then we rest". The first stretch is
+    said to end 600 ms too early, so its last two words are in the next one too."""
+
+    cut = False
+
+    def transcribe_next(self, audio, track, **kwargs):
+        piece = super().transcribe_next(audio, track, **kwargs)
+        first = not self.cut
+        if piece.transcribed:
+            self.cut = True
+            text, start_ms = ("we start on Friday", 8000) if first else ("On Friday then we rest", 0)
+            return replace(piece, segments=[said(text, start_ms)], seconds=8.6 if first else 10.0)
+        if piece.newest and not first:
+            return replace(piece, newest=[said("On Friday then", 0)])
+        return piece
+
+    def transcribe(self, audio_path, track, *, start_s=0.0, **kwargs):
+        done = super().transcribe(audio_path, track, start_s=start_s, **kwargs)
+        return replace(done, segments=[said("On Friday then we rest", round(start_s * 1000), track)])
+
+
+def test_words_at_the_cut_that_were_heard_twice_stand_there_once(conn, recording):
+    clock = FakeClock()
+    live = watch(conn, EarlyLive(), clock)
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    recording.add(12)
+    assert live.step() is True
+    # The line before it is the last one of the same track.
+    other = said("we start on Monday", 8900, "system")
+    store.add_live_segments(conn, recording.meeting.id, "system", [other], 12_000)
+    live.step()
+    assert recording.newest == ["then"]
+    recording.add(8)
+    clock.t += NEWEST_EVERY_S
+    assert live.step() is True
+    assert recording.lines == [
+        (8000, "we start on Friday"),
+        (8900, "we start on Monday"),
+        (9200, "then we rest"),
+    ]
+
+
+def test_nor_twice_where_the_transcribe_step_goes_on(conn, recording):
+    transcriber = EarlyLive(language="en")
+    recording.add(12)
+    live = watch(conn, transcriber, FakeClock())
+    store.update_meeting(conn, recording.meeting.id, language="en", label_speakers=False)
+    live.step()
+    recording.stop()
+    make_runner(make_ctx(conn, transcriber)).run_next()
+    mic = [s.text for s in store.get_segments(conn, recording.meeting.id, track="mic")]
+    assert mic == ["we start on Friday", "then we rest"]
+
+
 def test_the_transcribe_step_goes_on_where_the_recording_ended(conn, recording):
     transcriber = FakeLive()
     live = LiveTranscript(make_ctx(conn, transcriber))
@@ -713,3 +785,157 @@ def test_the_api_says_how_the_live_transcript_comes_along(tmp_path, monkeypatch)
         assert state() == "ended"
         conn.close()
         client.post("/recording/stop")
+
+
+def follow(live, clock, recording, seconds, **sound):
+    """The recording goes on for this long, on a PC that is fast enough for the newest words."""
+    for _ in range(seconds // 5):
+        recording.add(5, **sound)
+        clock.t += 5
+        while live.step():
+            pass
+
+
+def test_a_language_found_wrong_from_the_first_words_is_put_right_while_recording(conn, recording):
+    clock, transcriber = FakeClock(), FakeLive(language="sv")
+    live = watch(conn, transcriber, clock)
+    follow(live, clock, recording, 25)
+    heard = [current for _, _, current in transcriber.asked]
+    assert heard == [None] * len(heard) and store.get_meeting(conn, recording.meeting.id).language == "sv"
+    listened = transcriber.asked[-1][0]
+    lines = recording.lines
+    # Heard again when the recording is twice as long, over all of it, and the lines are written once more.
+    transcriber.language = "no"
+    transcriber.pieces.clear()
+    follow(live, clock, recording, 30)
+    assert transcriber.asked[len(heard) :] == [(2 * listened, [], "sv")]
+    # Time is short while recording.
+    assert set(transcriber.slow_pass_s) == {SLOW_PASS_S}
+    assert store.get_meeting(conn, recording.meeting.id).language == "no"
+    assert max(seconds for _, seconds, language in transcriber.pieces if language == "no") >= 2 * listened
+    starts = [start for start, _ in recording.lines]
+    assert starts[: len(lines)] == [start for start, _ in lines] and len(starts) == len(set(starts))
+
+def test_the_language_is_heard_again_only_until_it_is_sure(conn, recording):
+    clock, transcriber = FakeClock(), FakeLive()
+    live = watch(conn, transcriber, clock)
+    follow(live, clock, recording, 900)
+    again = [heard for heard, _, current in transcriber.asked if current]
+    # Twice as much each time, in pieces of a minute when it is long.
+    assert again == [30.0, 60.0, 120.0, 60.0, 60.0]
+    assert len(recording.lines) == len(set(recording.lines))
+
+def test_a_language_found_late_is_heard_again(conn, recording):
+    clock, transcriber = FakeClock(), FakeLive(language="sv")
+    live = watch(conn, transcriber, clock)
+    # The worker was busy with the meeting before. Only the first two minutes are listened to at first.
+    recording.add(400)
+    live.step()
+    assert transcriber.asked == [(120.0, [], None)]
+    transcriber.language = "no"
+    follow(live, clock, recording, 20)
+    assert store.get_meeting(conn, recording.meeting.id).language == "no"
+
+def test_a_silent_start_does_not_count_as_heard(conn, recording):
+    clock, transcriber = FakeClock(), FakeLive()
+    live = watch(conn, transcriber, clock)
+    follow(live, clock, recording, 400, mic=0.0)
+    follow(live, clock, recording, 300)
+    first = max(heard for heard, _, current in transcriber.asked if not current)
+    again = [heard for heard, _, current in transcriber.asked if current]
+    # Twice as much as at first, and once more later: only what was listened to counts.
+    assert again == [2 * first, 60.0]
+
+def test_a_slow_pc_does_not_hear_the_language_again_while_recording(conn, recording):
+    clock = FakeClock()
+    transcriber = FakeLive(language="sv")
+
+    def slow():
+        clock.t += 17
+        recording.add(17)
+
+    transcriber.on_pass = transcriber.on_language = slow
+    live = watch(conn, transcriber, clock)
+    recording.add(3)
+    while clock.t < 400:
+        if not live.step():
+            clock.t += 1
+            recording.add(1)
+    assert [current for _, _, current in transcriber.asked] == [None]
+
+
+def test_the_finished_transcript_is_in_the_language_of_the_whole_recording(conn, recording):
+    transcriber = FakeLive(language="sv")
+    ctx = make_ctx(conn, transcriber)
+    live = LiveTranscript(ctx)
+    recording.add(40)
+    while live.step():
+        pass
+    recording.add(600)
+    recording.stop()
+    transcriber.language = "no"
+    pipeline.transcribe(ctx, recording.meeting.id, lambda p: None)
+    # Three pieces of both tracks, not all of it, and as if there were no language yet.
+    assert transcriber.asked[-1] == (60.0, [], None) and transcriber.slow_pass_s[-1] is None
+    assert store.get_meeting(conn, recording.meeting.id).language == "no"
+    # All of it again, also what was written while recording.
+    assert transcriber.starts == {"mic": 0.0, "system": 0.0}
+    assert {text for _, text in recording.lines} == {"after"}
+    assert {call["language"] for call in transcriber.calls} == {"no"}
+
+
+@pytest.mark.parametrize("why", ["stopped while the language was heard", "failed in the new language"])
+def test_the_lines_from_while_recording_stay_until_the_new_ones_are_there(conn, recording, why):
+    transcriber = FakeLive(language="sv")
+    ctx = make_ctx(conn, transcriber)
+    live = LiveTranscript(ctx)
+    recording.add(40)
+    while live.step():
+        pass
+    lines = recording.lines
+    job = recording.stop()
+    transcriber.language = "no"
+    if why.startswith("stopped"):
+        transcriber.on_language = lambda: jobqueue.stop_transcription(conn, recording.meeting.id)
+    else:
+        transcriber.hook = lambda track: 1 / 0
+    runner = jobqueue.JobRunner(ctx)
+    for _ in range(jobqueue.MAX_ATTEMPTS):
+        runner.run_next()
+    assert store.get_job(conn, job.id).state == "failed"
+    assert lines and recording.lines == lines
+    stopped = why.startswith("stopped")
+    assert store.get_meeting(conn, recording.meeting.id).language == ("sv" if stopped else "no")
+    # Started again, all of it is written in the right language.
+    transcriber.on_language, transcriber.hook = lambda: None, None
+    jobqueue.retry(conn, recording.meeting.id)
+    runner.run_next()
+    assert store.get_meeting(conn, recording.meeting.id).language == "no"
+    assert transcriber.starts == {"mic": 0.0, "system": 0.0}
+    assert {text for _, text in recording.lines} == {"after"}
+
+
+def test_the_finished_transcript_goes_on_after_the_live_one_when_the_language_was_right(conn, recording):
+    transcriber = FakeLive()
+    ctx = make_ctx(conn, transcriber)
+    live = LiveTranscript(ctx)
+    recording.add(40)
+    while live.step():
+        pass
+    before = recording.lines
+    recording.stop()
+    pipeline.transcribe(ctx, recording.meeting.id, lambda p: None)
+    assert transcriber.starts["mic"] == 40.0
+    assert recording.lines[: len(before)] == before
+
+
+def test_the_languages_of_earlier_meetings_help_to_find_this_one(conn, recording):
+    for language in ("no", "no", "en", "no", "en"):
+        done = store.create_meeting(conn, title="Earlier", space="work", engine="ollama")
+        store.update_meeting(conn, done.id, language=language, status="done")
+        store.replace_segments(conn, done.id, [Segment(0, 900, "Hello", "mic")])
+    transcriber = FakeLive()
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    recording.add(25)
+    live.step()
+    assert transcriber.asked[0][1:] == (["no", "en"], None)

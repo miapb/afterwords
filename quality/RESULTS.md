@@ -3,6 +3,166 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, words that come twice where live text is cut
+
+While somebody talks on, live text writes the recording in parts, and the next part starts where the speech model says
+that a line began. When that is too early, the end of the line before it was written once more (#399). Now a word that
+both lines have, from the same moment, stands there once.
+
+Longer talk: three real English meetings (AMI), Norwegian parliament (NPSC) and read sentences in nine languages (FLEURS)
+one after another, with good sound and over a poor line. And the 36 invented calls of a minute described below, with
+short turns that break off in the middle of a sentence. All were cut as live text does it, from one to five starts.
+
+| | Cuts | The same sound twice, before | Now | Changed where nothing was twice |
+| --- | --- | --- | --- | --- |
+| Longer talk | 507 | 12 | 0 | 0 |
+| Invented calls | 147 | 1 | 0 | 0 |
+
+- **Where it happens.** 8 of the 12 are at three places in one lively English meeting. One each is in another meeting, and
+  in French, Danish and Swedish read sentences. The one in the calls is Danish. It was one word to five words, such as
+  "the things we thought of." and then "thought of so maybe".
+- **At all 13 those words stand there once now, as they were said** by the reference.
+- **Also where the recording ends.** In the English call over a poor line, played through the whole of live text, the rest
+  written after the recording began with "speak Catalan," once more. The app could not tell: the model gives "and..." at
+  the end of one line and "...then" at the start of the next as one word, and from there on no line of that stretch had
+  the times of its words. Such a word is now parted. In the calls 129 of 1,518 lines had no times, and now 4.
+- **Finished transcripts keep every line.** The 72 tracks of the calls have the same 586 lines, before and now. 14 that
+  begin with three dots start nearer to when they were said: 0.4 seconds off, it was 2.1.
+- **Words that are said again stay.** "Okay." at the end of one line and the start of the next, 48 seconds later, is
+  still there twice.
+- The model gives the last word of a line the same end in both parts, or 180 to 200 ms apart. The same word of another
+  sound ended at least 700 ms apart. The limit is 250 ms, and the word has to begin before the first one ended.
+
+**What stays:** when somebody stops in the middle of a sentence, the model can also write the next word before it is said,
+or the last one once more after the pause. That is so at 12 of the 147 cuts in the calls, and was the Danish case in #399.
+In the longer talk it is one "the". It is not the same sound, so nothing tells it from a word that was said twice. Two
+short lines that are both heard twice stay twice as well; there were none.
+
+## 2026-12-26, speech that sounds as on a phone
+
+Voice detection missed much of a voice without its bass, as on a phone or a small headset (#394). Now it listens a
+second time, to a copy with the bass made again (`core/speech_bass.py`). How sure it has to be, 50 %, is as before.
+
+36 invented calls of a minute between two people with short turns: 12 talks, each with headsets, over a loudspeaker
+and over a poor line. They are people talking from NB Samtale (CC0), and read sentences from FLEURS (CC BY 4.0). The
+poor line lets through only 300 to 3,400 Hz, from an echoing room, with hiss 15 dB below the speech. The shipped speech
+model ran on a processor. "Found" is the share of the speech that reaches the speech model.
+
+| The other person over a poor line | Calls | Found before | Found now | Wrong words before | Wrong words now |
+| --- | --- | --- | --- | --- | --- |
+| Norwegian, people talking | 4 | 58 % | 100 % | 64 % | 40 % |
+| Norwegian, read | 1 | 83 % | 100 % | 41 % | 15 % |
+| Swedish, read | 2 | 88 % | 100 % | 44 % | 32 % |
+| Danish, read | 2 | 61 % | 99 % | 75 % | 70 % |
+| Icelandic, read | 1 | 89 % | 100 % | 100 % | 100 % |
+| German, read | 1 | 31 % | 99 % | 82 % | 28 % |
+| English, read | 1 | 90 % | 100 % | 50 % | 43 % |
+| All | 12 | 68 % | 100 % | 64 % | 45 % |
+
+- **It is the same for more languages.** 25 read sentences each in Norwegian, Swedish, Danish, Icelandic, Finnish,
+  English, German, Dutch and French, with only 300 to 3,400 Hz: 86 to 100 % found before, 100 % now. The worst
+  recording of each language was at 0 to 100 % before, and at 94 % or more now.
+- **It is better while recording too.** Six of these calls with live text, wrong words of the other person before the
+  stop, words not written yet counted as wrong: 74 % before, 56 % now (German 88 and 50 %, Norwegian 83 and 51 %, Danish
+  78 and 59 %, English 62 and 55 %, Swedish 42 and 36 %, Icelandic 85 and 89 %, 2 words). The own words: 43 and 43 %.
+- **With good sound there are as many wrong words as before.** Headsets: 24 % of the own words and 27 % of the other
+  person's. Over a loudspeaker: 27 % and 26 %. Single calls go up or down by at most 4 words. In five minutes each of
+  three real meetings, a speech in parliament and read sentences the same stretches are found, but for 0.2 seconds.
+- **Silence, hiss, a fan, typing and music gave no words,** before and now: 8 pieces of music without a singer, as they
+  are, 20 dB lower and with only 300 to 3,400 Hz. A song with a singer gave
+  36 words before and 40 now, all sung. With only 300 to 3,400 Hz it gave three that nobody sang, before and now.
+- **Other sounds give a few more words that nobody said.** 25 kinds of real noise (ESC-50, two minutes each), a bird, a
+  whale and a dog, as they are and 20 dB lower, nearly two hours in all: 27 words before, 35 now. Eight pieces went from no
+  word to one: a sneeze (twice), a sip, pouring water, snoring, a crying baby, the bird and the whale. A siren gave 4
+  words and now 6, laughing 13 and now 11. A clock gave 6 and a vacuum cleaner 1, before and now. With only 300 to
+  3,400 Hz, one hour: none before, 5 now (a cough, a siren and a crying baby).
+- **A lower limit was no good.** Counted in moments of 32 ms, in ten of the calls: 30 % found before, 77 % with a limit
+  of 20 % instead of 50 % (18 % in the worst call), and 88 % in the copy with bass alone (73 % in the worst). Of the
+  noise and music, 20, 54 and 5 seconds were taken for speech.
+- It takes about 2 seconds more for half an hour of sound, twice that for a quiet track, and for three hours 0.2 GB
+  more memory.
+
+**Not measured:** a real call over a phone or a small headset. With such sound the speech model still mishears many
+words.
+
+## 2026-12-26, the language of a meeting with poor sound
+
+Two Norwegian calls came out as Swedish and Icelandic (#353). The language was decided once, from the first 15
+seconds of speech. Now it is heard in stretches from all of the recording, and their halves when they differ. The
+speech model mixes up Norwegian, Swedish, Danish, Icelandic and Faroese, so one of these that is new to the person
+counts only when three votes and three fifths of the sound heard as one of the five agree on it. That holds in the
+same way for each of the five. The finished transcript goes by the whole recording, also when there was live text in
+another language.
+
+200 invented meetings of 90 seconds: read sentences from FLEURS and, for Faroese, from Ravnursson (both CC BY 4.0),
+and for 34 of the 54 Norwegian ones people talking, from NB Samtale (CC0). They sound as over loudspeakers: only
+300 to 3,400 Hz, a room, noise 5 dB below the speech, and moments that drop out. The shipped speech model on a
+processor heard stretches of 15 or 30 seconds, and the app's own rule read its answers. The table is for the finished
+transcript, where the same rule holds with and without live text.
+
+| Right with poor sound | Before: the first 15 seconds | Now, meetings in Norwegian and English before | Now, no meetings before | Now, meetings in the same language before |
+| --- | --- | --- | --- | --- |
+| Norwegian | 46 of 54 | 52 of 54 | 51 of 54 | 52 of 54 |
+| Swedish | 21 of 27 | 26 of 27 | 26 of 27 | 27 of 27 |
+| Danish | 22 of 28 | 25 of 28 | 27 of 28 | 28 of 28 |
+| Icelandic | 20 of 22 | 22 of 22 | 22 of 22 | 22 of 22 |
+| Finnish | 10 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| English | 15 of 15 | 15 of 15 | 15 of 15 | 15 of 15 |
+| German | 9 of 14 | 14 of 14 | 14 of 14 | 14 of 14 |
+| Dutch | 7 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| French | 8 of 10 | 10 of 10 | 10 of 10 | 10 of 10 |
+| Faroese | 0 of 10 | 0 of 10 | 0 of 10 | 2 of 10 |
+
+- **With poor sound the model guesses, and it shows.** With good sound a stretch and each half of it get the same
+  language. With poor sound the halves of a Norwegian stretch are heard as Swedish, English or Icelandic.
+- **No Norwegian meeting comes out as Icelandic** in the finished transcript for somebody with Norwegian meetings, not
+  one of the 54. With two votes instead of three, 1 of 29 recordings of only 30 seconds did.
+- **What is new to somebody is a little harder.** For somebody with only Swedish meetings, 49 of 54 Norwegian ones
+  are right. For somebody with only Danish or Icelandic ones, 26 of 27 Swedish ones are. The three Danish meetings that
+  went wrong were heard in stretches of 15 seconds, and had no three votes for Danish.
+- **The rule was checked on meetings it was not made from.** It was chosen on 151 of these, and then tried on the
+  other 49, in Norwegian (19), Swedish, Danish and Icelandic (10 each). Each was tried for people who have meetings only
+  in the other languages. An earlier rule of the same day let Icelandic count only for somebody with Icelandic meetings
+  or with none in the five, asked for two thirds of the sound, and kept the language of the live text more easily.
+  With live text, 32 of 40 tries in Swedish were right with it and 40 of 40 now, in Danish also 32 and 40, in Icelandic
+  0 and 40, and in Norwegian 54 of 57 both times. Two of the ten Swedish meetings have just enough votes, three fifths.
+  The step from two votes to three, for the short recordings, came after these 49 had been looked at.
+- **Faroese is never heard.** The speech model takes it for Icelandic, English or German.
+- **A model made only for languages did not help.** SpeechBrain's (ECAPA-TDNN, VoxLingua107, Apache 2.0, 85 MB) was
+  right for 218 of 220 stretches with good sound. With this poor sound it called most of them Norwegian: right were 0 of
+  30 German stretches, 1 of 30 French and 12 of 30 Swedish ones.
+
+Measuring also found a crash (#357): asked for one token with word times, the engine ended the process on one of
+these stretches.
+
+**Not measured:** real calls, meetings in two languages, and calls with only short, single words. The stretches were
+cut at fixed times, so speech that voice detection misses with such sound (#394) is not in these numbers.
+
+## 2026-12-26, voices after the sound is converted to 16 kHz
+
+The app keeps sound at 16 kHz. Until now it converted 48 kHz without removing the tones above 8 kHz, which then fold
+back into the speech as noise (#349). The earlier measurements of the voice model used recordings that came at 16 kHz,
+so they did not show it. "Now" is with the `LowPass` in `recorder/core.py`.
+
+Real voices: 15 people from VCTK (48 kHz, read sentences, CC BY 4.0), put together by a one-off script as talks of up
+to 75 seconds, two people taking turns, every one with every other.
+
+| | Before | Now |
+| --- | --- | --- |
+| Two people found, of 105 pairs | 99 | 105 |
+| Two found, and over 90 % of the speech with the right one | 96 | 104 |
+| Speech with the right person | 96.9 % | 99.8 % |
+| One person found, of 15 who talk alone | 15 | 15 |
+| Wrong words of 1,814, ten of the people | 25 | 27 |
+
+- A film with two invented voices, as Windows reads it and started at 36 slightly different moments: both people in
+  1 before, in 36 now.
+- In ten made-up calls through loudspeakers, the others' voices in the microphone became 57 dB weaker, before 51 dB.
+- An hour of a 48 kHz stereo device takes about 10 s of one processor core for a track, before 7.5 s. The slowest
+  block of 50 ms took a few milliseconds.
+- Two wrong words more of 1,814 mean nothing: with a slightly weaker filter it was one fewer.
+- Read sentences in a quiet room are easier than a meeting. Nothing here says how much a real call gains.
+
 ## 2026-12-26, summaries that say "I"
 
 The app now asks for the first person about whoever recorded, after the transcript (#328). qwen3:14b wrote every

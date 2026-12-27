@@ -1,14 +1,15 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { errorText } from '../../api/errors'
-import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useSetOwnSpeaker } from '../../api/queries'
+import { useClearOwnSpeaker, useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useSetOwnSpeaker } from '../../api/queries'
 import { stopClip } from '../../lib/playClip'
 import type { MeetingDetail } from '../../api/types'
+import { Button } from '../../components/Button'
+import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { personColor } from '../../lib/personColor'
 import { canBeOwn, isRemovable, nameOf, needsName } from '../../lib/speakers'
 import styles from './People.module.css'
-import { RemoveSpeakerDialog } from './TranscriptDrawer'
 
 type Speaker = MeetingDetail['speakers'][number]
 
@@ -23,26 +24,39 @@ export function Avatar({ speaker, small }: { speaker: Speaker; small?: boolean }
 
 /** Everyone in the meeting, each name edited where it stands and saved on leaving the field. */
 export function PeopleList({ meetingId, speakers }: { meetingId: number; speakers: readonly Speaker[] }) {
+  const list = useRef<HTMLUListElement>(null)
+  const shown = useRef(speakers)
+  useEffect(() => {
+    const gone = shown.current.findIndex((before) => !speakers.some((s) => s.label === before.label))
+    shown.current = speakers
+    if (gone < 0 || document.activeElement !== document.body) return
+    // The keyboard was on someone who is no longer in the list, so it goes on to who is there now.
+    const names = list.current?.querySelectorAll('input') ?? []
+    names[Math.min(gone, names.length - 1)]?.focus()
+  }, [speakers])
   return (
-    <ul className={styles.list} aria-label="Participants">
+    <ul ref={list} className={styles.list} aria-label="Participants">
       {speakers.map((speaker) => (
         <li key={speaker.label}>
-          <Person meetingId={meetingId} speaker={speaker} />
+          <Person meetingId={meetingId} speaker={speaker} othersOnMic={speakers.some(canBeOwn)} />
         </li>
       ))}
     </ul>
   )
 }
 
-function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
+function Person({ meetingId, speaker, othersOnMic }: { meetingId: number; speaker: Speaker; othersOnMic: boolean }) {
   const rename = useRenameSpeaker(meetingId)
   const remove = useRemoveSpeaker(meetingId)
   const own = useSetOwnSpeaker(meetingId)
+  const notOwn = useClearOwnSpeaker(meetingId)
   const play = usePlaySpeakerClip(meetingId)
   const hasAudio = useMeeting(meetingId).data?.meeting.has_audio ?? false
   const [removing, setRemoving] = useState(false)
   const name = nameOf(speaker)
-  const problem = rename.error ?? remove.error ?? own.error ?? play.error
+  // The user stays in the list when their lines turned out to be someone else's.
+  const hasLines = !speaker.added && (!speaker.is_me || speaker.on_mic)
+  const problem = rename.error ?? remove.error ?? own.error ?? notOwn.error ?? play.error
 
   return (
     <div className={styles.row}>
@@ -54,7 +68,7 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
       />
       {speaker.display_name && !speaker.added && <span className={styles.label}>{speaker.label}</span>}
       <span className={styles.actions}>
-        {hasAudio && !speaker.added && (
+        {hasAudio && hasLines && (
           <button
             type="button"
             className={cx(styles.action, 'press')}
@@ -69,21 +83,36 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
           <button
             type="button"
             className={cx(styles.own, 'press')}
-            disabled={own.isPending}
-            onClick={() => own.mutate(speaker.label)}
+            // Not disabled while it is saved, which would drop the focus.
+            aria-disabled={own.isPending || undefined}
+            onClick={() => !own.isPending && own.mutate(speaker.label)}
             aria-label={`${name} is me`}
-            title="This voice is you. The two trade lines; redo the summary to correct it too."
+            title="Adds these lines to yours"
           >
             This is me
+          </button>
+        )}
+        {speaker.is_me && speaker.on_mic && othersOnMic && (
+          <button
+            type="button"
+            className={cx(styles.notOwn, 'press')}
+            aria-disabled={notOwn.isPending || undefined}
+            onClick={() => !notOwn.isPending && notOwn.mutate()}
+            title="Someone else was taken for you: these lines go to a new speaker. Redo the summary to correct it too."
+          >
+            Not me
           </button>
         )}
         {isRemovable(speaker) && (
           <button
             type="button"
             className={cx(styles.action, 'press')}
-            disabled={remove.isPending}
+            aria-disabled={remove.isPending || undefined}
             // Someone added by hand has no lines to lose, so there is nothing to confirm.
-            onClick={() => (speaker.added ? remove.mutate(speaker.label) : setRemoving(true))}
+            onClick={() => {
+              if (!speaker.added) setRemoving(true)
+              else if (!remove.isPending) remove.mutate(speaker.label)
+            }}
             aria-label={`Remove ${name}`}
             title="Remove"
           >
@@ -96,7 +125,7 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
           {errorText(problem)}
         </span>
       )}
-      {removing && <RemoveSpeakerDialog meetingId={meetingId} speaker={speaker} onClose={() => setRemoving(false)} />}
+      {isRemovable(speaker) && <RemoveSpeakerDialog open={removing} meetingId={meetingId} speaker={speaker} onClose={() => setRemoving(false)} />}
     </div>
   )
 }
@@ -128,7 +157,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
     setTyping(false)
     const value = draft.trim()
     // Emptied, or back to the detected label: the label is used again.
-    const displayName = value && value !== speaker.label ? value : null
+    const isLabel = speaker.is_me ? value.toLowerCase() === speaker.label : value === speaker.label
+    const displayName = value && !isLabel ? value : null
     setDraft(displayName ?? speaker.label)
     if (displayName === saved) return
     setSent({ displayName })
@@ -139,6 +169,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
       className={cx(styles.name, speaker.is_me && styles.me)}
       aria-label={`Name of ${speaker.label}`}
       value={draft}
+      // The field cuts long names off when there is no room.
+      title={name}
       maxLength={100}
       spellCheck={false}
       onChange={(e) => {
@@ -147,7 +179,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
       }}
       onBlur={save}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
+        // Saved with the keyboard still in the field, so it keeps its place in the list.
+        if (e.key === 'Enter') save()
         const before = saved ?? speaker.label
         if (e.key === 'Escape' && draft !== before) {
           // Undoes the typing first; the next Escape closes the panel or drawer.
@@ -158,5 +191,34 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
         }
       }}
     />
+  )
+}
+
+/** Asks first: the lines of a removed speaker go back to "others". */
+function RemoveSpeakerDialog({ open, meetingId, speaker, onClose }: { open: boolean; meetingId: number; speaker: Speaker; onClose: () => void }) {
+  const remove = useRemoveSpeaker(meetingId)
+  return (
+    <Dialog
+      open={open}
+      title={`Remove “${speaker.display_name ?? speaker.label}”?`}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose} autoFocus>
+            Cancel
+          </Button>
+          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(speaker.label, { onSuccess: onClose })}>
+            {remove.isPending ? 'Removing…' : 'Remove'}
+          </Button>
+        </>
+      }
+    >
+      <p>Their lines go back to “others”. The summary stays as it is.</p>
+      {remove.error && (
+        <p className={styles.error} role="alert">
+          {errorText(remove.error)}
+        </p>
+      )}
+    </Dialog>
   )
 }

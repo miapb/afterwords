@@ -10,7 +10,7 @@ import soundfile as sf
 
 from fakes import FakeClock, FakeSource
 from meetingnotes.config import Settings
-from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core
+from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core, wasapi
 from meetingnotes.recorder.core import SLACK_S, TARGET_RATE, LinearResampler
 from meetingnotes.recorder.wasapi import find_device, list_devices, open_sources
 
@@ -100,6 +100,284 @@ def test_sound_that_arrives_a_moment_late_leaves_no_hole_and_moves_nothing(tmp_p
 
     for path in (result.mic_path, result.system_path):
         assert np.all(read(path)[: 3 * TARGET_RATE - SLACK] != 0)
+
+
+def tone(first, count, rate=TARGET_RATE):
+    """A sound that is never the same twice, so that every moment of it can be found again."""
+    at = np.arange(first, first + count) / rate
+    return (0.4 * np.sin(2 * np.pi * (200 * at + 40 * at**2))).astype(np.float32)
+
+
+class HeldBackSource:
+    """Hears a sound all the time. `arrives` holds it back: a list of (time, delivered up to then), where None
+    is everything. After a quarter of a second it delivers `lag` later, as when its clock is slow."""
+
+    def __init__(self, clock, arrives=(), rate=TARGET_RATE, starts=0.0, lag=0.0):
+        self.clock, self.arrives, self.rate, self.lag = clock, arrives, rate, lag
+        self.began = clock.t
+        self.sent = round(starts * rate)
+
+    def open(self):
+        return self.rate
+
+    def close(self):
+        pass
+
+    def read(self):
+        now = self.clock.t - self.began
+        everything = heard = now - self.lag if now > 0.25 else now
+        for time_, up_to in self.arrives:
+            if now >= time_ - 1e-6:
+                heard = everything if up_to is None else up_to
+        upto = max(self.sent, round(heard * self.rate))
+        block = tone(self.sent, upto - self.sent, self.rate)
+        self.sent = upto
+        return block
+
+
+def record_held_back(tmp_path, seconds=6.0, mic=None, system=None):
+    clock = FakeClock()
+    sources = [HeldBackSource(clock, **(options or {})) for options in (mic, system)]
+    rec = Recorder(tmp_path / "rec", *sources, clock=clock, poll_interval=None)
+    rec.start()
+    for _ in range(round(seconds / STEP_S)):
+        clock.t += STEP_S
+        rec.step()
+    result = rec.stop()
+    return read(result.mic_path), read(result.system_path)
+
+
+def assert_heard(track, first_s, last_s):
+    first, last = round(first_s * TARGET_RATE), round(last_s * TARGET_RATE)
+    assert np.allclose(track[first:last], tone(first, last - first), atol=0.01)
+
+
+@pytest.mark.parametrize("rate", [TARGET_RATE, 44_100, 48_000])
+@pytest.mark.parametrize("lag", [0.0, 0.06])
+@pytest.mark.parametrize("stall", [0.1, 0.15, 0.2, 0.3, 0.5, 1.0, 2.0, 3.5])
+@pytest.mark.parametrize("track", ["mic", "system"])
+def test_sound_held_back_by_a_stall_is_kept_at_its_own_time(tmp_path, track, stall, lag, rate):
+    held = {"arrives": [(1.5, 1.5 - lag), (1.5 + stall, None)], "lag": lag, "rate": rate}
+    other = {"lag": lag, "rate": rate}
+    tracks = record_held_back(tmp_path, **{"mic": other, "system": other} | {track: held})
+    assert len(tracks[0]) == len(tracks[1])
+    # A little of the last moment is still in the device and the filter when the recording stops.
+    for samples in tracks:
+        assert_heard(samples, 0.0, 5.8)
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        [(3.0, 1.9), (3.05, 2.4), (3.1, None)],  # in three large parts
+        [(2.2, 1.6), (2.6, 1.7), (3.0, None)],  # a little now and then, silence between them
+        [(3.0 + n * STEP_S, 1.0 + n * 0.1) for n in range(40)] + [(5.0, None)],  # twice as fast
+    ],
+)
+@pytest.mark.parametrize("track", ["mic", "system"])
+def test_sound_held_back_can_come_in_parts(tmp_path, track, parts):
+    tracks = record_held_back(tmp_path, **{track: {"arrives": [(1.0, 1.0), *parts]}})
+    for samples in tracks:
+        assert_heard(samples, 0.0, 5.8)
+
+
+def test_the_computers_sound_can_be_held_back_after_silence(tmp_path):
+    # Nothing plays before 2 s. The device stalls half a second into the sound.
+    held = {"arrives": [(2.5, 2.5), (3.5, None)], "starts": 2.0}
+    mic, system = record_held_back(tmp_path, system=held)
+    assert not system[: 2 * TARGET_RATE - 1].any()
+    assert_heard(system, 2.0, 5.8)
+    assert_heard(mic, 0.0, 5.8)
+
+
+def test_two_stalls_shortly_after_each_other_lose_nothing(tmp_path):
+    held = {"arrives": [(1.0, 1.0), (2.0, None), (2.5, 2.5), (3.2, None)]}
+    for samples in record_held_back(tmp_path, mic=held, system=held):
+        assert_heard(samples, 0.0, 5.8)
+
+
+def test_sound_a_device_lost_in_a_stall_stays_silence_and_the_rest_keeps_its_time(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    run(rec, clock, 1.0, mic)
+    # Of the second of the stall, the device kept the last 0.4 s.
+    system.feed(0.4 - STEP_S)
+    run(rec, clock, 1.0, mic, system)
+    result = rec.stop()
+    heard = read(result.system_path)
+    begins = 2.0 + STEP_S - 0.4
+    assert np.all(heard[: TARGET_RATE - SLACK] != 0)
+    assert not heard[TARGET_RATE + SLACK : round((begins - SLACK_S) * TARGET_RATE)].any()
+    assert np.all(heard[round((begins + 0.01) * TARGET_RATE) : 3 * TARGET_RATE - SLACK] != 0)
+
+
+def test_sound_of_a_pause_that_comes_late_is_not_put_before_it(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    run(rec, clock, 0.5, system)
+    rec.pause()
+    run(rec, clock, 2.0, system)
+    rec.resume()
+    run(rec, clock, 0.5, system)
+    # The microphone held back 3 s: half a second before the pause, the pause, and half a second after it.
+    mic.feed(3.0)
+    run(rec, clock, 1.0, mic, system)
+    result = rec.stop()
+
+    heard = read(result.mic_path)
+    assert not heard[TARGET_RATE + SLACK : round(1.5 * TARGET_RATE)].any()
+    assert np.all(heard[round(1.5 * TARGET_RATE) : round(3.0 * TARGET_RATE) - SLACK] != 0)
+
+
+def test_sound_after_a_short_quiet_spell_gets_no_hole(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    # From here on both lag the clock by 80 ms. The computer plays nothing from 2.00 to 2.09.
+    for step in range(20, 80):
+        clock.t += STEP_S
+        mic.feed({20: 0.0, 21: 0.02}.get(step, STEP_S))
+        system.feed({20: 0.0, 21: 0.02, 41: 0.03, 42: 0.0, 43: 0.03}.get(step, STEP_S))
+        rec.step()
+    heard = read(rec.stop().system_path)
+    quiet = np.flatnonzero(heard[: 4 * TARGET_RATE - 2 * SLACK] == 0)
+    # Only the quiet spell itself may be silent.
+    assert np.all(np.diff(quiet) == 1)
+    assert abs(quiet[0] - 2.0 * TARGET_RATE) <= 0.01 * TARGET_RATE
+    assert abs(quiet[-1] - 2.09 * TARGET_RATE) <= 0.01 * TARGET_RATE
+
+
+def test_a_read_that_takes_long_moves_nothing_that_is_in_its_place(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic)
+    run(rec, clock, 1.0, mic, system)
+    take = system.read
+
+    def slow_read():
+        clock.t += 0.3
+        for source in (mic, system):
+            source.feed(0.3)
+        system.read = take
+        return take()
+
+    system.read = slow_read
+    run(rec, clock, 1.0, mic, system)
+    result = rec.stop()
+
+    heard = read(result.system_path)
+    assert len(heard) == len(read(result.mic_path))
+    assert abs(int(np.argmax(heard != 0)) - TARGET_RATE) <= 2
+    assert np.all(heard[TARGET_RATE + 2 : round(3.3 * TARGET_RATE) - SLACK] != 0)
+
+
+@pytest.mark.parametrize("end", ["pause", "stop"])
+def test_a_read_that_takes_long_at_the_end_keeps_its_sound(tmp_path, end):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    take = mic.read
+
+    def slow_read():
+        clock.t += 0.5
+        for source in (mic, system):
+            source.feed(0.5)
+        mic.read = take
+        return take()
+
+    mic.read = slow_read
+    if end == "pause":
+        rec.pause()
+        rec.resume()
+        run(rec, clock, 1.0, mic, system)
+    result = rec.stop()
+
+    seconds = 2.5 if end == "pause" else 1.5
+    assert result.duration_ms == pytest.approx(seconds * 1000, abs=100)
+    for path in (result.mic_path, result.system_path):
+        assert np.all(read(path)[: round(seconds * TARGET_RATE) - SLACK] != 0)
+
+
+def test_sound_from_after_the_pc_slept_moves_nothing_from_before(tmp_path):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic)
+    run(rec, clock, 2.0, mic, system)
+    clock.t += 3600
+    system.feed(0.8)
+    run(rec, clock, 1.0, mic, system)
+    heard = read(rec.stop().system_path)
+    assert abs(int(np.argmax(heard != 0)) - TARGET_RATE) <= 2
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        [(2.2, 2.12)],  # one short sound, while the microphone stalls
+        [(3.0, None)],
+        [(2.5, 2.3), (2.55, None)],
+    ],
+)
+@pytest.mark.parametrize("mic_stalls", [False, True])
+def test_the_computers_sound_never_comes_after_its_echo_when_devices_stall(tmp_path, parts, mic_stalls):
+    # Both lag by 80 ms. The computer is quiet for 2 s, and its first sound is held back.
+    mic = {"lag": 0.08, "arrives": [(1.8, 1.72), (2.4, None)] if mic_stalls else []}
+    system = {"lag": 0.08, "starts": 2.0, "arrives": [(0.0, 2.0), *parts]}
+    heard, played = record_held_back(tmp_path, mic=mic, system=system)
+    assert_heard(heard, 0.0, 5.8)
+    began = int(np.argmax(np.abs(played) > 0.01))
+    assert -SLACK - 5 <= began - 2 * TARGET_RATE <= 0.005 * TARGET_RATE
+
+
+@pytest.mark.parametrize("partial", [0, 7])
+def test_late_sound_that_cannot_be_saved_leaves_the_sound_before_it_as_it_was(tmp_path, partial):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 1.0, mic, system)
+    run(rec, clock, 1.0, system)
+    # A second stall just before, so that there is more silence that late sound could go into.
+    run(rec, clock, 0.3, mic, system)
+    run(rec, clock, 0.5, system)
+    restore = fail_writes(rec, 0, partial=partial)
+    mic.feed(0.5)
+    run(rec, clock, STEP_S, mic, system)
+    assert rec.status().save_problem == "other"
+    restore()
+    mic.feed(0.4)
+    run(rec, clock, 1.0, mic, system)
+    assert rec.status().save_problem is None
+    result = rec.stop()
+
+    heard = read(result.mic_path)
+    assert len(heard) == len(read(result.system_path))
+    assert np.allclose(heard[: TARGET_RATE - SLACK], 0.5, atol=1e-3)
+    assert np.all(heard[round(2.02 * TARGET_RATE) : round(2.3 * TARGET_RATE) - SLACK] > 0.4)
+    # Nothing was put into the gap of the stall that could not be saved.
+    assert not heard[round(2.31 * TARGET_RATE) : round(2.7 * TARGET_RATE)].any()
+    assert np.allclose(heard[-TARGET_RATE + 2 * SLACK : -SLACK], 0.5, atol=1e-3)
+
+
+@pytest.mark.parametrize("drift", [-0.002, -0.0002, 0.0002, 0.002])
+def test_a_stall_of_a_device_with_a_clock_of_its_own_loses_nothing(tmp_path, drift):
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    for step in range(2400):
+        clock.t += STEP_S
+        mic.feed(STEP_S * (1 + drift))
+        if step == 2320:
+            system.feed(21 * STEP_S)
+        elif not 2300 <= step < 2320:
+            system.feed(STEP_S * (1 + drift))
+        rec.step()
+    result = rec.stop()
+    mic_data, sys_data = read(result.mic_path), read(result.system_path)
+    assert abs(len(sys_data) - 120 * TARGET_RATE) <= SLACK
+    stalled = slice(round(114.5 * TARGET_RATE), round(116.5 * TARGET_RATE))
+    # What is missing, a slow clock has not delivered: 0.2 percent of a second or two.
+    for samples in (mic_data, sys_data):
+        assert np.sum(samples[stalled] == 0) <= 0.005 * TARGET_RATE
 
 
 def test_system_that_never_delivers_still_gets_a_full_length_silent_track(tmp_path):
@@ -228,6 +506,85 @@ def test_resampling_48k_stereo_to_16k_mono_keeps_length_and_signal(tmp_path):
     assert abs(len(data) - TARGET_RATE) <= 1
     expected = 0.25 * np.sin(2 * np.pi * 440 * np.arange(len(data)) / TARGET_RATE)
     assert np.max(np.abs(data - expected)) < 0.01
+
+
+def converted(path, samples, rate, block=None):
+    writer = TrackWriter(path)
+    for start in range(0, len(samples), block or len(samples)):
+        writer.write(samples[start : start + (block or len(samples))], rate)
+    writer.close()
+    return read(path)
+
+
+def loudness_db(samples, tone):
+    middle = samples[1000:-1000]
+    # Nothing at all would be minus infinity.
+    return 20 * np.log10(max(np.sqrt(np.mean(middle**2)), 1e-9) / np.sqrt(np.mean(tone**2)))
+
+
+@pytest.mark.parametrize("rate", [22_050, 24_000, 44_100, 48_000, 96_000])
+def test_tones_the_lower_rate_cannot_hold_do_not_fold_back(tmp_path, rate):
+    at = np.arange(rate) / rate
+    for hertz in (8_100, 8_500, *range(9_000, rate // 2, 1_000)):
+        tone = (0.5 * np.sin(2 * np.pi * hertz * at)).astype(np.float32)
+        assert loudness_db(converted(tmp_path / "x.wav", tone, rate), tone) < -40, hertz
+
+
+@pytest.mark.parametrize("rate", [22_050, 24_000, 44_100, 48_000, 96_000])
+def test_speech_stays_as_loud_at_a_lower_rate(tmp_path, rate):
+    at = np.arange(rate) / rate
+    # Drawing straight lines between samples dulls the top a little when there are few of them.
+    for hertz in (100, 300, 1_000, 3_000) if rate < 44_100 else (100, 300, 1_000, 3_000, 6_000):
+        tone = (0.5 * np.sin(2 * np.pi * hertz * at)).astype(np.float32)
+        assert abs(loudness_db(converted(tmp_path / "x.wav", tone, rate), tone)) < 1, hertz
+
+
+@pytest.mark.parametrize("rate", [44_100, 48_000])
+@pytest.mark.parametrize("block", [1, 7, 97, 480, 2_401])
+def test_small_blocks_give_the_same_sound_as_one(tmp_path, rate, block):
+    noise = np.random.default_rng(1).normal(0, 0.1, rate // 4).astype(np.float32)
+    whole = converted(tmp_path / "whole.wav", noise, rate)
+    parts = converted(tmp_path / "parts.wav", noise, rate, block)
+    assert len(whole) == len(parts) == TARGET_RATE // 4
+    assert np.max(np.abs(whole - parts)) < 1e-4
+
+
+@pytest.mark.parametrize("quiet_first", [False, True])
+def test_tracks_from_devices_with_different_rates_stay_in_step(tmp_path, quiet_first):
+    # The same click reaches a 16 kHz microphone and the computer's sound at 48 kHz.
+    tracks = []
+    for rate in (16_000, 48_000):
+        writer = TrackWriter(tmp_path / f"{rate}.wav")
+        sound = np.zeros(rate, dtype=np.float32)
+        sound[rate // 2 : rate // 2 + rate // 1000] = 0.5
+        for start in range(0, rate, rate // 20):
+            end_at = round((start / rate + 0.05) * TARGET_RATE)
+            # After a quiet spell the recorder says where the first block ends.
+            placed = end_at if quiet_first and start == rate // 20 * 9 else None
+            if not quiet_first or end_at >= TARGET_RATE // 2:
+                writer.write(sound[start : start + rate // 20], rate, end_at=placed, limit=end_at + 1600)
+        writer.pad_to(TARGET_RATE)
+        writer.close()
+        tracks.append(read(tmp_path / f"{rate}.wav"))
+    low, high = tracks
+    assert len(low) == len(high) == TARGET_RATE
+    assert abs(int(np.argmax(np.correlate(high, low, "full"))) - (TARGET_RATE - 1)) <= 1
+
+
+def test_a_file_whose_rate_changes_keeps_all_its_sound(tmp_path):
+    writer = TrackWriter(tmp_path / "x.wav")
+    writer.write(np.full(24_000, 0.5, dtype=np.float32), 48_000)
+    writer.write(np.full(22_050, 0.5, dtype=np.float32), 44_100)
+    writer.close()
+    assert abs(len(read(tmp_path / "x.wav")) - TARGET_RATE) <= 1
+
+
+def test_a_recording_is_not_longer_than_its_clock(tmp_path):
+    writer = TrackWriter(tmp_path / "x.wav")
+    writer.write(np.full(4_800, 0.5, dtype=np.float32), 48_000, limit=TARGET_RATE)
+    before = writer.frames
+    writer.close()
+    assert len(read(tmp_path / "x.wav")) == before
 
 
 def test_resampler_at_target_rate_passes_samples_through():
@@ -639,3 +996,119 @@ def test_a_recording_can_start_while_the_devices_are_listed(monkeypatch):
     with ThreadPoolExecutor(2) as threads:
         for job in [threads.submit(job) for _ in range(20) for job in (list_devices, record)]:
             job.result()
+
+
+class PluggedDevices(FakePyAudio):
+    """Windows with devices that come and go. As in PortAudio, the list is as old as its first instance."""
+
+    outputs = ["Speakers"]
+    default = "Speakers"
+    broken = ()
+
+    def __init__(self):
+        self.names = list(type(self).outputs)
+        self.first = type(self).default
+
+    def described(self, name):
+        rates = {"maxInputChannels": 0, "maxOutputChannels": 2, "defaultSampleRate": 48000}
+        return {"name": name, "index": self.names.index(name)} | rates
+
+    def get_device_info_generator_by_host_api(self, host_api_type):
+        return [self.described(name) | {"isLoopbackDevice": False} for name in self.names]
+
+    def get_default_wasapi_loopback(self):
+        return self.described(self.first) | {"maxInputChannels": 2}
+
+    def get_wasapi_loopback_analogue_by_dict(self, device):
+        return device | {"maxInputChannels": 2}
+
+    def open(self, input_device_index, **options):
+        if self.names[input_device_index] in type(self).broken:
+            raise OSError("cannot be opened")
+        opened.append(self.names[input_device_index])
+        return SimpleNamespace(is_active=lambda: True, close=lambda: None)
+
+
+opened = []
+
+
+@pytest.fixture
+def headset_away(monkeypatch):
+    """The others are recorded from the speakers, because the chosen headset is away."""
+
+    class Devices(PluggedDevices):
+        pass
+
+    clock = [100.0]
+    monkeypatch.setitem(
+        sys.modules, "pyaudiowpatch", SimpleNamespace(PyAudio=Devices, paFloat32=1, paWASAPI=13)
+    )
+    monkeypatch.setattr(wasapi.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(wasapi, "_default_endpoint_id", lambda capture: Devices.default)
+    monkeypatch.setattr(wasapi, "_active_endpoint_ids", lambda capture: frozenset(Devices.outputs))
+    opened.clear()
+    _, system = open_sources(Settings(system_device="Headset"))
+    system.open()
+
+    def read_later():
+        clock[0] += wasapi.DEFAULT_CHECK_S
+        return system.read()
+
+    assert opened == ["Speakers"]
+    assert len(read_later()) == 0
+    return Devices, system, read_later
+
+
+def test_a_chosen_device_is_used_again_when_it_is_put_back(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs = ["Speakers", "Headset"]
+    with pytest.raises(core.DeviceLost, match="back"):
+        read_later()
+    system.close()
+    system.open()
+    assert opened == ["Speakers", "Headset"]
+    devices.default = "Headset"
+    read_later()
+
+
+def test_the_default_device_is_followed_while_the_chosen_one_is_away(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs = ["Speakers", "Screen"]
+    devices.default = "Screen"
+    with pytest.raises(core.DeviceLost, match="default"):
+        read_later()
+    system.close()
+    system.open()
+    assert opened == ["Speakers", "Screen"]
+    read_later()
+
+
+def test_a_chosen_device_that_leaves_again_at_once_does_not_stop_the_track(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs, devices.broken = ["Speakers", "Headset"], ("Headset",)
+    with pytest.raises(core.DeviceLost, match="back"):
+        read_later()
+    system.close()
+    with pytest.raises(OSError):
+        system.open()
+    devices.outputs = ["Speakers"]
+    system.open()
+    assert opened == ["Speakers", "Speakers"]
+
+
+def test_a_chosen_device_is_found_while_the_default_cannot_be_opened(headset_away):
+    devices, system, read_later = headset_away
+    devices.broken = ("Speakers",)
+    system.close()
+    with pytest.raises(OSError):
+        system.open()
+    devices.outputs = ["Speakers", "Headset"]
+    system.open()
+    assert opened == ["Speakers", "Headset"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="asks Windows")
+def test_windows_tells_which_devices_can_be_used():
+    for capture in (True, False):
+        default = wasapi._default_endpoint_id(capture)
+        assert default is None or default in wasapi._active_endpoint_ids(capture)

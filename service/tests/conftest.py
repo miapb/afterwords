@@ -1,5 +1,7 @@
+import sqlite3
 import sys
 import types
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -7,6 +9,25 @@ import pytest
 from fakes import keyring_errors, make_deps
 from meetingnotes import exporter, logseq_api, modelfiles, speakers, speech_devices
 from meetingnotes.db.connection import connect
+
+
+@pytest.fixture(autouse=True)
+def new_databases_do_not_wait_for_the_disk(monkeypatch):
+    """On Windows, making a database waits for the disk after each migration, and tests that run side by
+    side wait for each other. That only matters when the power goes. Files that are there already, such as
+    damaged ones, are opened as in the app, and Linux keeps the wait."""
+    if sys.platform != "win32":
+        return
+    real = sqlite3.connect
+
+    def connect_quickly(database, *args, **kwargs):
+        is_new = not str(database).startswith("file:") and not Path(database).exists()
+        connection = real(database, *args, **kwargs)
+        if is_new:
+            connection.execute("PRAGMA synchronous = OFF")
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", connect_quickly)
 
 
 @pytest.fixture

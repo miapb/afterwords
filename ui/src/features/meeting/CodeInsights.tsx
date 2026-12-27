@@ -221,7 +221,7 @@ function Version({ insight: v, retrying, queueBusy, consent, onCancelRetry, onRe
               {retrying ? 'Retrying…' : 'Retry'}
             </Button>
             {consent && (
-              <Popover label={`Ask ${consent.name}?`} anchor={retryAnchor} trigger={retryButton} align="start" onClose={closeConsent}>
+              <Popover label={`Ask ${consent.name}?`} anchor={retryAnchor} trigger={retryButton} align="start" onClose={onCancelRetry}>
                 <CloudConsent {...consent} onCancel={closeConsent} />
               </Popover>
             )}
