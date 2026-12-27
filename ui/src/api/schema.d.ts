@@ -2665,6 +2665,24 @@ export interface components {
              */
             spaces: components["schemas"]["SpaceExportCount"][];
         };
+        /** Call */
+        Call: {
+            /**
+             * Id
+             * @description A new number for each call, from 1 at each start of the service
+             */
+            id: number;
+            /**
+             * Program
+             * @description The program's name, such as Zoom, never the title of a window
+             */
+            program: string;
+            /**
+             * Since
+             * @description When the program started to use the microphone
+             */
+            since: string;
+        };
         /** ChoiceBody */
         ChoiceBody: {
             /**
@@ -4858,6 +4876,16 @@ export interface components {
              */
             remind_to_tell_others: boolean;
             /**
+             * Notice Calls
+             * @description Look at which program uses the microphone, to notice a call. Off: nothing is looked at
+             */
+            notice_calls: boolean;
+            /**
+             * Calls Left Alone
+             * @description Programs that are never taken for a call, by the names in a call's program
+             */
+            calls_left_alone: string[];
+            /**
              * Archive After Days
              * @description Archive meetings older than this many days; null is off. Always sent
              */
@@ -4929,6 +4957,10 @@ export interface components {
             stop_after_silence_min?: number;
             /** Remind To Tell Others */
             remind_to_tell_others?: boolean;
+            /** Notice Calls */
+            notice_calls?: boolean;
+            /** Calls Left Alone */
+            calls_left_alone?: string[];
             /**
              * Archive After Days
              * @description null turns the archive rule off
@@ -5362,6 +5394,8 @@ export interface components {
             jobs: components["schemas"]["Job"][];
             /** Worker */
             worker: boolean;
+            /** @description A program that has used the microphone for 10 seconds or more; null while none does, and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent */
+            call?: components["schemas"]["Call"] | null;
         };
         /** StepTiming */
         StepTiming: {

@@ -17,6 +17,10 @@ nothing from it: no meetings, no statistics, no crash reports.
 - What each answer from a summary engine used: the time, the model, the number of tokens and the cost. It
   holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
   right.
+- Which program uses the microphone. To notice a call, the app looks at that every few seconds: only the
+  program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
+  no microphone for this, never reads the title of a window or a page, and saves nothing except the list of
+  programs you leave alone. Settings > Recording turns it off, and then nothing is looked at.
 - Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after
   uninstalling: remove them in Settings first, or delete the `MeetingNotes` entries there.
 

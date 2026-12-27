@@ -10885,6 +10885,32 @@
         ],
         "title": "BatchExportResult"
       },
+      "Call": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "A new number for each call, from 1 at each start of the service"
+          },
+          "program": {
+            "type": "string",
+            "title": "Program",
+            "description": "The program's name, such as Zoom, never the title of a window"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since",
+            "description": "When the program started to use the microphone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "program",
+          "since"
+        ],
+        "title": "Call"
+      },
       "ChoiceBody": {
         "properties": {
           "kind": {
@@ -15958,6 +15984,19 @@
             "title": "Remind To Tell Others",
             "description": "Ask on the page of a running recording to tell the others about it"
           },
+          "notice_calls": {
+            "type": "boolean",
+            "title": "Notice Calls",
+            "description": "Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
+          },
+          "calls_left_alone": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Calls Left Alone",
+            "description": "Programs that are never taken for a call, by the names in a call's program"
+          },
           "archive_after_days": {
             "anyOf": [
               {
@@ -16054,6 +16093,8 @@
           "audio_retention_hours",
           "stop_after_silence_min",
           "remind_to_tell_others",
+          "notice_calls",
+          "calls_left_alone",
           "default_language",
           "live_transcript",
           "openvino_model",
@@ -16109,6 +16150,20 @@
           "remind_to_tell_others": {
             "type": "boolean",
             "title": "Remind To Tell Others"
+          },
+          "notice_calls": {
+            "type": "boolean",
+            "title": "Notice Calls"
+          },
+          "calls_left_alone": {
+            "items": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Calls Left Alone"
           },
           "archive_after_days": {
             "anyOf": [
@@ -17082,6 +17137,17 @@
           "worker": {
             "type": "boolean",
             "title": "Worker"
+          },
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Call"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A program that has used the microphone for 10 seconds or more; null while none does, and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent"
           }
         },
         "type": "object",

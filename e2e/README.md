@@ -81,6 +81,7 @@ npm run test:recordings -- -g call   # one
 | `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
 | `phone-no`, `phone-en`, `phone-sv`, `phone-da`, `phone-de` | The two others sound as on a phone. The same call in every language that the app has, with the same voices and the same limits |
+| `notice-calls.spec.ts` | A pretend call in a real browser: noticed, through a mute and beside a recording, and over when it ends |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
 `scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
