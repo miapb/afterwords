@@ -19,6 +19,7 @@ import { RecordButton } from '../features/recording/RecordButton'
 import { RecordingPill } from '../features/recording/RecordingPill'
 import { barFloats } from '../features/recording/recorderKind'
 import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
+import { useUpdateProgressEvents } from '../features/updates/useUpdate'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { WhatsNew } from '../features/updates/ReleaseNotes'
 import { SearchBox } from '../features/sidebar/SearchBox'
@@ -43,6 +44,7 @@ import { liveJobsByMeeting } from '../lib/status'
 import { useLeaving } from '../lib/useLeaving'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
+import { forgetOthersTold } from '../lib/toldOthers'
 import { cx } from '../lib/cx'
 import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
@@ -65,6 +67,7 @@ const DRAWER_OUT_MS = 200
 const nothing = () => undefined
 
 export function App() {
+  useUpdateProgressEvents()
   const [route, navigate] = useRoute()
   const [chosenFilters, setFilters] = useState<Filters>(NO_FILTERS)
   const [notice, setNotice] = useState<string | null>(null)
@@ -116,6 +119,10 @@ export function App() {
   const meetings = useMeetings(query)
   const liveJobs = useMemo(() => liveJobsByMeeting(live.snapshot?.jobs), [live.snapshot?.jobs])
   const recording = live.snapshot?.recording
+  const idle = recording?.active === false
+  useEffect(() => {
+    if (idle) forgetOthersTold()
+  }, [idle])
 
   // A meeting waiting to be deleted stays hidden, also when Back leads to it.
   const routeId = route.view === 'meetings' ? route.meetingId : null
@@ -398,7 +405,7 @@ export function App() {
             tabIndex={-1}
             inert={sidebarOpen}
           >
-            {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} />}
+            {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} overMeeting={selectedId != null} />}
             <div key={route.view} className={cx(styles.column, 'enter')}>
               {route.view === 'settings' ? (
                 <SettingsPage theme={theme} section={route.section} />
