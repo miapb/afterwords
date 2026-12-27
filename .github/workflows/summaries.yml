@@ -18,12 +18,12 @@ jobs:
           (Get-Content packaging/trial/gemma-trial.ps1 -Raw).Replace("'UNKNOWN'", "'$h'") | Set-Content trial.ps1
       - name: The trial, in the PowerShell that Windows has
         shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File trial.ps1 -Folder C:\gemma-trial
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File trial.ps1 -Folder "C:\gemma trial" -Meetings 2
       - name: What came out
         if: always()
         shell: pwsh
         run: |
-          Get-Content C:\gemma-trial\result\times.txt, C:\gemma-trial\result\pc.txt
-          Get-ChildItem C:\gemma-trial\result | Format-Table Name, Length
-          Get-ChildItem C:\gemma-trial\result\engine-*.log | ForEach-Object { "== $_"; Get-Content $_ -Tail 12 }
-          Get-ChildItem C:\gemma-trial\result\*.json | ForEach-Object { "==> $($_.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($_)) }
+          Get-Content 'C:\gemma trial\result\*.txt'
+          Get-ChildItem 'C:\gemma trial\result' | Format-Table Name, Length
+          Get-ChildItem 'C:\gemma trial\result\engine-*.log' | ForEach-Object { "== $_"; Get-Content $_ -Tail 12 }
+          Get-ChildItem 'C:\gemma trial\result\*.json' | ForEach-Object { "==> $($_.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($_)) }
