@@ -7,9 +7,10 @@ ENGINE_NAMES = ("ollama", "claude_api", "openai")
 Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
-# "redo" runs from the summarize step for a meeting that is already processed; "label" adds speaker
-# labels to one, and summarizes again only when asked; "compare" compares and combines its notes;
-# "ask" answers one question about it; "code_insights" writes code insights from its code matches.
+# "redo" runs from the summarize step for a meeting that is already processed, or from the start when it has a
+# language of its own; "label" adds speaker labels to one, and summarizes again only when asked; "compare"
+# compares and combines its notes; "ask" answers one question about it; "code_insights" writes code insights
+# from its code matches.
 JobKind = Literal["process", "redo", "label", "compare", "ask", "code_insights"]
 # Jobs beside the meeting's own: they never change its status and are never its `job`.
 SIDE_JOB_KINDS = ("ask", "code_insights")
@@ -126,6 +127,12 @@ class Job:
     destination: str | None = None
     # A compare job that applies the owner's choices to the latest draft: the choices as JSON.
     compare_choices: str | None = None
+    # A redo job that starts with the recording, in this language, chosen by the person.
+    language: str | None = None
+    # Such a job of a meeting whose sound was gone: the folder with the backups to copy it back from, and
+    # whether all of it is there.
+    sound_from: str | None = None
+    sound_copied: bool = False
 
     @property
     def applies_choices(self) -> bool:

@@ -99,6 +99,8 @@ export interface MockMeeting {
   other_voices?: number | null
   room_voices?: number | null
   has_audio: boolean
+  audio_delete_after?: string | null
+  audio_deleted_at?: string | null
   tagIds: number[]
   series_id?: number | null
   type_id?: number | null
@@ -274,6 +276,8 @@ export interface MockBackup {
   /** For trying a failed backup: the sentence the next run fails with. */
   failNext: string | null
   everyDays: 0 | 1 | 7
+  /** The meetings whose sound the last backup has, for those that have none themselves any more. */
+  sound: number[]
 }
 
 const MIN = 60_000
@@ -1339,6 +1343,7 @@ function createBackup(scenario: Scenario, now: Date): MockBackup {
     automaticCount: never ? 0 : 2,
     failNext: null,
     everyDays: 7,
+    sound: [4],
   }
   if (scenario === 'backuprunning') {
     // Long enough to look at; started a while ago so the bar is part way.
@@ -1517,6 +1522,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       labels_state: labelled ? 'done' : null,
       labels_reason: null,
       has_audio: m.has_audio ?? false,
+      audio_delete_after: m.has_audio && m.status === 'done' ? iso(new Date(start.getTime() + (m.duration_ms ?? 0) + 24 * HOUR)) : null,
       recorded: m.recorded ?? true,
       note: m.note ?? '',
       otherNotes: (others ?? []).map(([author, body]) => ({
@@ -1550,6 +1556,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       attempts: 1,
       engine: null,
       applies_choices: false,
+      from_backup: false,
     can_stop: false,
     stopped: false,
       ...partial,

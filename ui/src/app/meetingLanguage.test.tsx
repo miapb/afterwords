@@ -1,11 +1,16 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
-import type { MockDb } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
+
+const shell = vi.hoisted(() => ({ canPickFolder: vi.fn(() => false), pickFolder: vi.fn<(start: string | null) => Promise<string | null>>() }))
+vi.mock('../shell/shell', async (original) => ({ ...(await original<typeof import('../shell/shell')>()), ...shell }))
+
+const gone = { has_audio: false, audio_deleted_at: '2026-03-02T09:00:00Z' }
 
 let stop: (() => void) | null = null
 
@@ -14,14 +19,20 @@ afterEach(() => {
   stop = null
   window.location.hash = ''
   localStorage.clear()
+  shell.canPickFolder.mockReset().mockReturnValue(false)
+  shell.pickFolder.mockReset()
 })
 
-function renderApp(hash: string, change: (db: MockDb) => void = () => undefined, scenario: 'default' | 'standup' = 'default') {
-  const { server, db } = createMockServer(scenario)
-  change(db)
+/** The page of an English meeting whose sound is still kept, unless `change` says otherwise. */
+function renderMeeting(change: Partial<typeof gone> & { series_id?: number | null } = {}, prepare?: (db: ReturnType<typeof createMockServer>['db']) => unknown) {
+  const { server, db } = createMockServer('default')
+  const meeting = db.meetings.find((m) => m.id === 1)
+  if (!meeting) throw new Error('no meeting')
+  Object.assign(meeting, change)
+  prepare?.(db)
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
-  window.location.hash = hash
+  window.location.hash = '#/meetings/1'
   const client = createQueryClient()
   const view = render(
     <Providers client={client}>
@@ -33,102 +44,234 @@ function renderApp(hash: string, change: (db: MockDb) => void = () => undefined,
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  const lastJob = () => db.jobs.filter((j) => j.meeting_id === 1).at(-1)
+  return { db, server, meeting, lastJob, user: userEvent.setup() }
 }
 
-const speak = (id: number, language: string | null) => (db: MockDb) => {
-  const meeting = db.meetings.find((m) => m.id === id)
-  if (!meeting) throw new Error(`no meeting ${String(id)}`)
-  meeting.language = language
-}
+const languageButton = () => screen.findByRole('button', { name: 'English', description: 'Change the language' })
 
-/** The language a screen reader takes for it; undefined is the page's own, English. */
-const languageOf = (el: Element | null | undefined) => {
-  if (!el) throw new Error('nothing to read')
-  return el.closest('[lang]:not(html)')?.getAttribute('lang') ?? undefined
-}
+describe("changing a meeting's language", () => {
+  it('transcribes the meeting again in the language that was picked', async () => {
+    const { user, lastJob } = renderMeeting()
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    const start = within(dialog).getByRole('button', { name: 'Transcribe again' })
+    expect(start).toBeDisabled()
 
-const TITLE = 'Weekly sync: release planning'
-const DECISION = 'The export dialog moves to the next release.'
+    const select = within(dialog).getByRole('combobox', { name: 'Language spoken' })
+    // Those of the person's other meetings come first; the one it has now is no choice.
+    const usual = await within(dialog).findByRole('group', { name: 'In your other meetings' })
+    expect(within(usual).getByRole('option', { name: 'Norwegian' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('option', { name: 'English' })).not.toBeInTheDocument()
+    await user.selectOptions(select, 'Norwegian')
+    await user.click(start)
 
-describe('the language of a meeting for screen readers', () => {
-  it("marks the meeting's own text with its language, and not the app's words", async () => {
-    const { user, db } = renderApp('#/meetings/1?tab=transcript', speak(1, 'no'))
-    const title = await screen.findByRole('button', { name: TITLE })
-    expect(languageOf(within(title).getByText(TITLE))).toBe('no')
-    // Its tooltip is the app's.
-    expect(languageOf(title)).toBeUndefined()
-
-    const summary = await screen.findByRole('region', { name: 'Summary' })
-    expect(languageOf(summary.querySelector('li, p'))).toBe('no')
-    expect(languageOf(within(summary).getByRole('button', { name: 'Edit the summary' }))).toBeUndefined()
-
-    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
-    await within(drawer).findAllByRole('listitem')
-    expect(languageOf(drawer.querySelector('[data-segment]'))).toBe('no')
-    expect(languageOf(within(drawer).getByRole('heading', { name: 'Transcript' }))).toBeUndefined()
-
-    const task = db.actionItems.find((i) => i.meeting_id === 1 && !i.done)?.task ?? ''
-    await user.click(screen.getByRole('tab', { name: /^Action items/ }))
-    expect(languageOf(await screen.findByText(task))).toBe('no')
-
-    await user.click(screen.getByRole('tab', { name: /^Decisions/ }))
-    const line = await screen.findByRole('group', { name: DECISION })
-    expect(languageOf(within(line).getByText(DECISION))).toBe('no')
-    expect(languageOf(within(line).getByRole('button', { name: 'Not a decision' }))).toBeUndefined()
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', step: 'transcribe' }))
+    expect(await screen.findByText(/Transcribing again in Norwegian, step 1 of 5/)).toBeInTheDocument()
+    // The button is gone meanwhile, so the keyboard goes on from what is said in its place.
+    const state = document.getElementById('meeting-state')
+    expect(state).toHaveTextContent(/Transcribing again in Norwegian/)
+    await waitFor(() => expect(state).toHaveFocus())
+    expect(dialog).not.toHaveAttribute('open')
   })
 
-  it('does not guess while the language is not known', async () => {
-    renderApp('#/meetings/1?tab=transcript', (db) => {
-      for (const m of db.meetings) m.language = null
-    })
-    await screen.findByRole('button', { name: TITLE })
-    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
-    await within(drawer).findAllByRole('listitem')
-    expect(document.querySelectorAll('body [lang]')).toHaveLength(0)
+  it('says before it starts what is written again, what stays and who gets the text', async () => {
+    const { user } = renderMeeting()
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(within(dialog).getByText('Written again').nextSibling).toHaveTextContent(/transcript, the summary/)
+    expect(within(dialog).getByText('Stays').nextSibling).toHaveTextContent(/Your notes, the title and tags/)
+    expect(await within(dialog).findByText(/The transcript and your notes are sent to .* to write the summary/)).toBeInTheDocument()
   })
 
-  it('gives each action item the language of its own meeting', async () => {
-    const { db, user } = renderApp('#/action-items', (d) => {
-      speak(1, 'no')(d)
-      for (const m of d.meetings) if (m.id !== 1) m.language = 'de'
-    })
-    await screen.findByRole('heading', { name: 'Action items', level: 1 })
-    const mine = db.actionItems.find((i) => i.meeting_id === 1 && !i.done)
-    const other = db.actionItems.find((i) => i.meeting_id !== 1 && !i.done)
-    expect(languageOf(await screen.findByText(mine?.task ?? ''))).toBe('no')
-    expect(languageOf(screen.getByText(other?.task ?? ''))).toBe('de')
-    expect(languageOf(screen.getAllByText(TITLE).find((el) => el.closest('a')))).toBe('no')
+  it('says when the summary cannot be written now, and where to mend that', async () => {
+    const { db, user } = renderMeeting()
+    db.engines.keyRefused.claude_api = true
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByText(/The new summary cannot be written now\. The key was refused\./)).toBeInTheDocument()
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    // The recording is kept for a short time only, so the transcript need not wait for the key.
+    expect(within(dialog).getByRole('button', { name: 'Transcribe again' })).toBeEnabled()
+    await user.click(within(dialog).getByRole('button', { name: 'Set up in Settings' }))
+    expect(dialog).not.toHaveAttribute('open')
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+  })
 
-    // Also as the list to select several from.
-    const more = screen.getAllByRole('button', { name: /^More/ })[0]
-    if (!more) throw new Error('no menu')
+  it('says that a key from outside the app has to be chosen first', async () => {
+    const { db, user } = renderMeeting()
+    Object.assign(db.engines.claudeApi, { keySet: false, keyFromEnv: true })
+    db.engines.setupDone = false
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByText(/The new summary cannot be written now\. The key in ANTHROPIC_API_KEY is not used/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['in a series', 1, true],
+    ['without a series', null, false],
+  ])('says what stays in the logs of a meeting %s', async (_, series_id, said) => {
+    const { user } = renderMeeting({ series_id })
+    await user.click(await languageButton())
+    const stays = within(screen.getByRole('dialog', { name: 'Change the language' })).getByText('Stays').nextSibling as HTMLElement
+    expect(within(stays).queryByText(/in the decision log or the standup log stays/) !== null).toBe(said)
+  })
+
+  it('is in the menu too, and gives the focus back', async () => {
+    const { user, lastJob } = renderMeeting()
+    await languageButton()
+    const more = screen.getByRole('button', { name: 'More actions' })
     await user.click(more)
-    await user.click(screen.getByRole('menuitem', { name: /^Select/ }))
-    expect(languageOf(screen.getByText(mine?.task ?? ''))).toBe('no')
-    expect(languageOf(screen.getByRole('checkbox', { name: `Select: ${String(mine?.task)}` }))).toBeUndefined()
+    await user.click(screen.getByRole('menuitem', { name: 'Change language' }))
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(more).toHaveFocus()
+    expect(lastJob()?.language).toBeFalsy()
   })
 
-  it('gives each search result the language of its own meeting', async () => {
-    const { user } = renderApp('#/meetings/1', speak(1, 'no'))
-    await user.type(await screen.findByRole('searchbox'), 'checklist')
-    const result = await screen.findByRole('region', { name: TITLE })
-    const [heading, hit] = within(result).getAllByRole('button')
-    if (!heading) throw new Error('no result')
-    expect(languageOf(within(heading).getByText(TITLE))).toBe('no')
-    expect(languageOf(hit?.querySelector('mark'))).toBe('no')
-    expect(languageOf(hit)).toBeUndefined()
+  it('keeps the meeting as it was when it is stopped', async () => {
+    const { user, meeting, lastJob } = renderMeeting()
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    await user.click(await screen.findByRole('button', { name: 'Stop transcribing' }))
+    expect(await languageButton()).toBeInTheDocument()
+    expect(meeting).toMatchObject({ status: 'done', language: 'en' })
+    expect(lastJob()?.state).toBe('done')
+    expect(screen.queryByText(/Transcription stopped/)).not.toBeInTheDocument()
   })
 
-  it('marks the front page and the standup log too', async () => {
-    renderApp('#/standups', (d) => {
-      for (const m of d.meetings) m.language = 'no'
-    }, 'standup')
-    const entry = (await screen.findAllByRole('listitem')).find((li) => li.querySelector('[data-part]') && !li.querySelector('li'))
-    expect(languageOf(entry?.querySelector('p > span'))).toBe('no')
-    expect(languageOf(entry?.querySelector('[data-part]'))).toBeUndefined()
-    window.location.hash = '#/'
-    const earlier = await screen.findByRole('region', { name: 'Earlier meetings' })
-    expect(within(earlier).getAllByRole('link').every((a) => a.querySelector('[lang="no"]'))).toBe(true)
+  it('says why it could not start, and stays open', async () => {
+    const { user, server } = renderMeeting()
+    server.use(
+      http.post('*/meetings/:id/transcribe-again', () => HttpResponse.json({ detail: 'The audio was deleted.' }, { status: 409 })),
+    )
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not started: The audio was deleted.')
+  })
+
+  it('says that the recording is gone, and what can still be done', async () => {
+    const { user, db } = renderMeeting(gone)
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(dialog).toHaveTextContent(/AfterWords needs the recording, and that was deleted on/)
+    expect(await within(dialog).findByText(`No backup in ${db.backup.folder} has it.`)).toBeInTheDocument()
+    expect(dialog).toHaveTextContent(/correct the summary by hand/)
+    expect(within(dialog).queryByRole('button', { name: 'Transcribe again' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('gets the recording back from a backup that still has it', async () => {
+    const { user, lastJob, server } = renderMeeting(gone, (db) => db.backup.sound.push(1))
+    let answer: (() => void) | undefined
+    server.use(http.get('*/meetings/:id/sound-in-backups', () => new Promise<undefined>((resolve) => (answer = () => resolve(undefined))), { once: true }))
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    close.focus()
+    const status = within(dialog).getByRole('status')
+    expect(status).toHaveTextContent('Looking for it in your backups…')
+    await waitFor(() => expect(answer).toBeDefined())
+    answer?.()
+    await waitFor(() => expect(status).toHaveTextContent(/^Your backup of .* still has it \(68\.2 MB\)\. Only this recording is copied back/))
+    // The same button, with the focus kept.
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    expect(dialog).toHaveTextContent(/The recording is deleted again after 24 hours/)
+    expect(dialog).not.toHaveTextContent(/correct the summary by hand/)
+
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', from_backup: true }))
+    expect(await screen.findByText(/Transcribing again in Norwegian/)).toBeInTheDocument()
+  })
+
+  it('looks in another folder', async () => {
+    shell.canPickFolder.mockReturnValue(true)
+    shell.pickFolder.mockResolvedValue('E:\\old backups')
+    const { user, db, lastJob } = renderMeeting(gone)
+    const before = db.backup.folder
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    const look = await within(dialog).findByRole('button', { name: 'Look in another folder' })
+    await user.click(look)
+    expect(shell.pickFolder).toHaveBeenCalledWith(before)
+    expect(await within(dialog).findByText(/still has it/)).toBeInTheDocument()
+    expect(look).toHaveFocus()
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ language: 'no', from_backup: true }))
+    // Where backups go is not changed by it.
+    expect(db.backup.folder).toBe(before)
+  })
+
+  it.each([
+    ['a folder that is not there', 'D:\\unplugged', /The backup folder does not exist\. Connect its drive/, 'Look in another folder'],
+    ['no backup folder', '', /No backup folder is chosen/, 'Choose folder'],
+  ])('says so when there is %s', async (_, folder, text, button) => {
+    shell.canPickFolder.mockReturnValue(true)
+    const { user } = renderMeeting(gone, (db) => (db.backup.folder = folder))
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByText(text)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: button })).toBeInTheDocument()
+  })
+
+  it('says so when the backups could not be looked through', async () => {
+    const { user, server } = renderMeeting(gone)
+    server.use(http.get('*/meetings/:id/sound-in-backups', () => HttpResponse.json({ detail: 'The drive is busy.' }, { status: 503 })))
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Your backups could not be looked through: The drive is busy.')
+    expect(within(dialog).queryByRole('button', { name: 'Transcribe again' })).not.toBeInTheDocument()
+  })
+
+  it('shows why the recording could not be copied back, and tries it again', async () => {
+    const { user, db, lastJob } = renderMeeting(gone)
+    const first = lastJob()
+    if (!first) throw new Error('no job')
+    const error = 'SoundBackError: The recording could not be copied back from the backup: the disk is full.'
+    db.jobs.push({ ...first, id: 900, kind: 'redo', language: 'no', from_backup: true, step: 'transcribe', step_index: 0, state: 'failed', error })
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(status).toHaveTextContent('could not be transcribed again in Norwegian: The recording could not be copied back from the backup: the disk is full.')
+    expect(status).not.toHaveTextContent('SoundBackError')
+    await user.click(within(status).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', from_backup: true, step: 'transcribe', state: 'running' }))
+  })
+
+  it('lets the person pick another engine when only the new summary failed', async () => {
+    const { user, db, lastJob } = renderMeeting()
+    const first = lastJob()
+    if (!first) throw new Error('no job')
+    db.engines.ollamaRunning = true
+    db.jobs.push({ ...first, id: 900, kind: 'redo', language: 'no', step: 'summarize', step_index: 3, state: 'failed', error: 'The key was refused.' })
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(status).toHaveTextContent('The summary could not be written: The key was refused.')
+    await user.click(within(status).getByRole('button', { name: /^Engine for the new try/ }))
+    await user.click(await screen.findByRole('menuitemradio', { name: /Ollama/ }))
+    await user.click(within(status).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', step: 'summarize', engine: 'ollama' }))
+  })
+
+  it('says that a new transcription failed, and tries it again', async () => {
+    const { user, db, lastJob } = renderMeeting()
+    const first = lastJob()
+    if (!first) throw new Error('no job')
+    db.jobs.push({ ...first, id: 900, kind: 'redo', language: 'no', step: 'transcribe', step_index: 0, state: 'failed', error: 'The speech model could not be loaded.' })
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(status).toHaveTextContent(
+      'This meeting could not be transcribed again in Norwegian: The speech model could not be loaded. The transcript and the summary you had are still here.',
+    )
+    expect(await languageButton()).toBeInTheDocument()
+    await user.click(within(status).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', step: 'transcribe', state: 'running' }))
   })
 })
