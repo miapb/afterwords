@@ -14,12 +14,21 @@ on:
         description: Only the meetings kept apart, before a release
         type: boolean
         default: false
+  # From Release check.
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: qwen3:14b
+      apart:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: summaries-${{ github.ref }}-${{ inputs.model }}-${{ inputs.apart }}
+  group: ${{ github.workflow }}-summaries-${{ github.ref }}-${{ inputs.model }}-${{ inputs.apart }}
   cancel-in-progress: true
 
 env:

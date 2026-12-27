@@ -81,10 +81,13 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
    `site:images` and `site:guide`, see `ui/README.md`.
 3. Run the checks under "Before each shared build" below.
-4. Open the pull request from `dev` to `main`. It also runs **Installed Windows app**: the tests of the whole
-   app in the installed app, with recordings and an update from the last release (`e2e/README.md`). Merge it
-   when all is green. The new version in `ui/package.json` then starts the workflow; a merge without a new
-   version builds nothing. Do not make the tag yourself: GitHub makes it when the draft is published.
+4. Open the pull request from `dev` to `main`. It also runs **Release check**, about 45 minutes: the tests of the
+   whole app in the installed Windows app with an update from the last release, the recordings, the same call in
+   every language with its summary (`e2e/README.md`), the Linux app, and the summaries of the meetings kept apart
+   (`quality/summaries/README.md`). Its last job, "Ready for a release", has one table and is red when a part is.
+   To know earlier, start Actions > **Release check** > Run workflow on `dev`. Merge the pull request when all is
+   green. The new version in `ui/package.json` then starts `release.yml`; a merge without
+   a new version builds nothing. Do not make the tag yourself: GitHub makes it when the draft is published.
 5. The workflow checks that the versions and the changelog match and that the version has no tag yet, runs
    `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
