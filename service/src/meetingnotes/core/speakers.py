@@ -208,10 +208,24 @@ def echoed_voices(
         if label is None:
             continue
         total[label] += segment.end_ms - segment.start_ms
-        during[label] += sum(
-            max(min(segment.end_ms, end) - max(segment.start_ms, start), 0) for start, end in spoken
-        )
+        during[label] += _during(segment, spoken)
     return {label for label, ms in total.items() if ms > 0 and during[label] >= ms * ECHO_SHARE}
+
+
+def without_echo(mic: Sequence[Segment], call: Sequence[Segment]) -> list[Segment]:
+    """The microphone's lines, those of the person that can be the call instead, coming out of the
+    loudspeakers, with no speaker: they are "me" too, and say nothing about who the person is."""
+    spoken = _joined([(s.start_ms, s.end_ms) for s in call])
+    return [
+        replace(s, speaker=None)
+        if s.speaker == ME_LABEL and _during(s, spoken) >= (s.end_ms - s.start_ms) * ECHO_SHARE
+        else s
+        for s in mic
+    ]
+
+
+def _during(segment: Segment, spans: list[tuple[int, int]]) -> int:
+    return sum(max(min(segment.end_ms, end) - max(segment.start_ms, start), 0) for start, end in spans)
 
 
 def _joined(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:

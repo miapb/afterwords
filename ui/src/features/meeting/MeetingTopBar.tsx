@@ -33,7 +33,8 @@ import {
   whereTextAfterStop,
   whereUnchecked,
 } from '../../lib/engines'
-import type { MeetingState } from '../../lib/status'
+import { isProcessed, type MeetingState } from '../../lib/status'
+import { languageName } from '../../lib/format'
 import { copyRecordingNotice } from '../../lib/recordingNotice'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
@@ -43,6 +44,7 @@ import { CopyForLlm } from './CopyForLlm'
 import { ExportForm, type ExportChoice } from './ExportForm'
 import { TypeSelect } from '../meetingTypes/TypeSelect'
 import { EngineMenu } from './EngineMenu'
+import { LanguageDialog } from './MeetingLanguage'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { PrintSheet } from './PrintSheet'
@@ -239,7 +241,7 @@ function MoreMenu({
   onFlash: (flash: Flash) => void
 }) {
   const { meeting } = detail
-  const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | 'export' | null>(null)
+  const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | 'language' | 'export' | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const drafts = useNoteDrafts()
@@ -260,6 +262,7 @@ function MoreMenu({
   const engines = useEngines().data
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
+  const language = meeting.recorded && meeting.language ? languageName(meeting.language) : null
   const comparing = state.kind === 'comparing'
   const blocked =
     state.kind === 'recording' ? 'Stop the recording first'
@@ -430,6 +433,9 @@ function MoreMenu({
       onSelect: () => setOpen('redo'),
     })
   }
+  if (language && isProcessed(state)) {
+    items.push({ key: 'language', label: 'Change language', onSelect: () => setOpen('language') })
+  }
   // An older service has neither field: no archive or keep then.
   if ('archived' in meeting && 'keep' in meeting) {
     const change = (patch: { archived?: boolean; keep?: boolean }, done: string) => {
@@ -541,6 +547,17 @@ function MoreMenu({
             }}
           />
         </Popover>
+      )}
+      {language && (
+        <LanguageDialog
+          meeting={meeting}
+          name={language}
+          open={open === 'language'}
+          onClose={() => {
+            setOpen(null)
+            trigger.current?.focus()
+          }}
+        />
       )}
       {open === 'delete' && (
         <Popover label="Delete this meeting?" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>

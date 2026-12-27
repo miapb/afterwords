@@ -368,6 +368,53 @@ describe('the app against the mock service', () => {
     expect(db.recording?.state).toBe('paused')
   })
 
+  it('keeps the focus on Pause while the service is slow, and takes one press at a time', async () => {
+    const { db, server, user } = renderApp('recording')
+    let presses = 0
+    let answer = (): void => undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    // Without an answer of its own, the mock service answers once this lets it.
+    server.use(http.post('*/recording/pause', async () => {
+      presses += 1
+      await slow
+    }))
+    const button = await screen.findByRole('button', { name: 'Pause recording' })
+    button.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    // A disabled button would lose the focus in a browser.
+    expect(button).toBeEnabled()
+    await user.keyboard('{Enter}')
+    answer()
+    expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
+    expect(presses).toBe(1)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(db.recording?.state).toBe('recording'))
+  })
+
+  it('keeps the focus on Pause with reduced motion too', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes('prefers-reduced-motion'),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    )
+    try {
+      const { user } = renderApp('recording')
+      const button = await screen.findByRole('button', { name: 'Pause recording' })
+      button.focus()
+      await user.keyboard('{Enter}')
+      expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
   it('announces when a recording starts and stops', async () => {
     const { user } = renderApp('empty')
     await user.click(await sideButton('New recording'))
