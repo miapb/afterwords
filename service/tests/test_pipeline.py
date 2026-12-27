@@ -56,7 +56,7 @@ def test_transcribe_stores_segments_per_track(conn, tmp_path):
     pipeline.transcribe(make_ctx(conn), meeting.id, lambda p: None)
     assert len(store.get_segments(conn, meeting.id, track="mic")) == 2
     assert len(store.get_segments(conn, meeting.id, track="system")) == 1
-    assert all(s.speaker is None for s in store.get_segments(conn, meeting.id))
+    assert all(s.speaker is None for s in store.get_segments(conn, meeting.id, raw_labels=True))
 
 
 def test_transcribe_splits_progress_across_tracks(conn, tmp_path):
