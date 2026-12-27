@@ -187,9 +187,10 @@ it; opening another meeting goes to its notes page.
 ## Decision log
 
 The meeting's Decisions tab holds its series (pick one, make one, or none) and, once it has
-one, the decision lines found in the summary. Each line is confirmed by the person: added to the log
+one, the decision lines found in the summary that wait for an answer: added to the log
 as a new decision or as a change to, or the dropping of, an earlier one (pre-selected when the service
-suggests one), or set aside as the same as before or not a decision. What the meeting added to the log
+suggests one), or set aside as the same as before or not a decision. Lines set aside, by the
+person or by the service, are listed at the bottom with Undo; a line in the log is shown there only. What the meeting added to the log
 is listed as cards with Edit (the wording) and Remove, and a decision can be typed by hand. Without a
 series, Add to the log opens the series menu first. See Decision log in `../service/README.md`.
 
@@ -389,12 +390,14 @@ Windows shows notifications as coming from PowerShell.
 - **Close and quit.** Closing the window hides it to the tray; recording and processing go on, and a
   notification says so the first time. Tray menu: Open, Start or Stop recording (with the defaults
   from the settings), Quit. Quit first asks the page to save typed notes
-  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, and if a recording runs
-  asks before stopping it through the API (so the audio is finalized) and quitting. If a meeting is
-  being processed it says that processing continues at the next start. Then the service is stopped
-  cleanly (above); the window, or the tray tooltip, says "Closing" while that runs. A second start of
-  the app shows and focuses the running one. On a Linux desktop without tray icons, such as GNOME
-  without an extension, closing the window is Quit: a hidden app could not be ended.
+  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, asks before it stops a
+  backup, and if a recording runs asks before stopping it through the API (so the audio is
+  finalized) and quitting. If that fails, as on a full disk, it says why and asks whether to quit all the
+  same: the next start finishes the recording. If a meeting is being processed it says that processing continues at the
+  next start. Then the service is stopped cleanly (above); the window, or the tray tooltip, says
+  "Closing" while that runs. A second start of the app shows and focuses the running one. On a Linux
+  desktop without tray icons, such as GNOME without an extension, closing the window is Quit: a
+  hidden app could not be ended.
 - **Size.** Ctrl with +, - and 0 sets the web view's zoom (`src/shell/WindowZoom.tsx`), from 50 to 200%, and
   the choice is kept in `meetingnotes.zoom`. The interface needs 720 px, so a window that is too narrow for the
   chosen size shows the largest that fits, and the chosen one comes back when it grows. In a browser tab the

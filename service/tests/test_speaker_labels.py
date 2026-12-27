@@ -653,6 +653,55 @@ def test_one_voice_at_the_microphone_stays_the_user(conn, tmp_path):
     assert mic_speakers(conn, meeting) == ["me"] * 3
 
 
+TALK = [Segment(i * 5000, i * 5000 + 4000, f"we talk about point {i}", "mic") for i in range(5)]
+
+
+def with_a_quiet_stretch(conn, tmp_path, quiet, level):
+    """A short recording whose end is quiet, and in which the voice model hears a second voice there. The
+    speech model writes one word over and over where nobody talks."""
+    lines = [Segment(55_000 + i * 1000, 56_000 + i * 1000, word, "mic") for i, word in enumerate(quiet)]
+    diarizer = TrackDiarizer(
+        mic=[SpeakerTurn(0, 24_000, "SPEAKER_00"), SpeakerTurn(57_000, 60_000, "SPEAKER_01")]
+    )
+    speech = FakeTranscriber({"mic": TALK + lines, "system": []})
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=True)
+    levels = [(s.start_ms, s.end_ms, 0.1) for s in TALK] + [(s.start_ms, s.end_ms, level) for s in lines]
+    write_levels(tmp_path / "a" / "mic.wav", levels)
+    assert runner(make_ctx(conn, transcriber=speech, diarizer=diarizer)).run_next()
+    return meeting
+
+
+@pytest.mark.parametrize(
+    ("quiet", "level", "speakers"),
+    [
+        (["Takk."] * 6, 0.025, {"me"}),
+        (["Takk."] * 6, 0.08, {"me", "Speaker 1"}),
+        (["Hei.", "Ja.", "Ja.", "Takk.", "Ja.", "Ha det."], 0.025, {"me", "Speaker 1"}),
+    ],
+)
+def test_one_quiet_word_over_and_over_is_nobody_but_somebody_who_talks_is(
+    conn, tmp_path, quiet, level, speakers
+):
+    meeting = with_a_quiet_stretch(conn, tmp_path, quiet, level)
+    assert set(mic_speakers(conn, meeting)) == speakers
+    assert len(store.get_segments(conn, meeting.id)) == len(TALK) + 6
+
+
+@pytest.mark.parametrize(
+    ("quiet", "level", "left"),
+    [
+        (["Takk."] * 6, 0.005, 0),
+        (["Takk."] * 6, 0.0, 0),
+        (["Takk."] * 6, 0.025, 6),
+        (["Hei.", "Ja.", "Ja.", "Ja.", "Ha det."], 0.005, 5),
+    ],
+)
+def test_one_word_over_and_over_where_nobody_talks_is_left_out(conn, tmp_path, quiet, level, left):
+    meeting = with_a_quiet_stretch(conn, tmp_path, quiet, level)
+    texts = [s.text for s in store.get_segments(conn, meeting.id)]
+    assert texts == [s.text for s in TALK] + quiet[:left]
+
+
 def test_a_silent_microphone_run_keeps_the_user(conn, tmp_path):
     assert mic_speakers(conn, room_meeting(conn, tmp_path, TrackDiarizer(mic=[]))) == ["me"] * 3
 

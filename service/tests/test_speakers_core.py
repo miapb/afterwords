@@ -10,10 +10,12 @@ from meetingnotes.core.speakers import (
     MINOR_SHARE,
     assign_speakers,
     cut_at_voices,
+    drop_made_up_speakers,
     drop_minor_speakers,
     fill_gaps,
     final_labels,
     labelled,
+    rows_of_one_line,
 )
 from meetingnotes.core.word_times import packed
 from meetingnotes.models import Segment
@@ -125,6 +127,39 @@ def test_a_speaker_right_at_the_floor_is_kept(longest):
     floor = min(MIN_SPEAKER_MS, int(longest * MINOR_SHARE))
     found = ["A", "B", "C"]
     assert drop_minor_speakers(found, [longest, floor, floor - 1]) == ["A", "B", None]
+
+
+# drop_made_up_speakers
+
+
+def said(*lines, pause_ms=0):
+    """One line a second, with this pause between them."""
+    step = 1000 + pause_ms
+    return [Segment(i * step, i * step + 1000, text, "mic") for i, text in enumerate(lines)]
+
+
+def test_one_line_over_and_over_is_a_row():
+    lines = said("Shall we begin?", *["Well."] * 2, " well", *["Well."] * 3, "Yes, let's.")
+    assert rows_of_one_line(lines) == [[1, 2, 3, 4, 5, 6]]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [],
+        said("Shall we begin?", "Yes.", "Yes.", "Yes."),
+        # Somebody who listens says yes every now and then.
+        said("Yes.", "Yes.", "Yes.", "Yes.", "Yes.", pause_ms=5000),
+    ],
+)
+def test_the_same_a_few_times_or_now_and_then_is_no_row(lines):
+    assert rows_of_one_line(lines) == []
+
+
+def test_a_voice_that_only_says_made_up_lines_is_nobody():
+    found = ["A", "MADE UP", "MADE UP", "B", None, "B"]
+    assert drop_made_up_speakers(found, {1, 2, 3}) == ["A", None, None, "B", None, "B"]
+    assert drop_made_up_speakers(found, set()) == found
 
 
 # final_labels

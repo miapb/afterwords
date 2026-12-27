@@ -176,6 +176,28 @@ summary. The status line shows which step it is on. A recording you have not nam
 from its summary, or from the names of the people you talked with when the summary is unclear; click the
 title to change it.</li>
 </ol>
+<h3>When a call starts</h3>
+<p>When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window comes up
+in the corner with <strong>Start recording</strong>. The cross means not now. It asks once for each call, and goes away when the call
+ends. AfterWords never starts a recording by itself. The window does not take the keyboard from your call: Alt+Tab
+reaches it.</p>
+<p>Behind the three dots, <strong>Copy recording notice</strong> copies a sentence for the call chat, so the others know, and <strong>Never
+ask for ...</strong> leaves that program alone from then on.</p>
+<p>To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
+does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
+in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
+microphone for a while, such as a voice message, can bring up the question too.</p>
+<p><strong>Ask when a call starts or ends</strong> in Settings &gt; Recording turns it off, and then nothing is looked at. The programs
+it never asks for are listed there too, and you can take them off the list.</p>
+<h3>When the call ends</h3>
+<p>When the call that you record is over, the same window asks <strong>Call over?</strong> Choose <strong>Stop recording</strong>, or the cross to go on.
+It comes about 15 seconds after the program lets go of the microphone and goes silent, or when nothing has been heard
+from the computer for a minute. It does not come when you only mute yourself while others talk, and it goes away when the
+program uses the microphone again. After the cross, it does not ask about that call again. AfterWords never
+stops the recording because a call ended without asking you, and does not ask this when you record a meeting in a room
+and no program uses the microphone.
+To stop a forgotten recording by itself, use <strong>Stop when the computer has been silent</strong> in Settings &gt; Recording.</p>
+<h3>After the recording</h3>
 <p>Transcribing uses the PC&#x27;s Intel graphics when it has them. Without, it can take as long as the meeting
 or longer, more so while other heavy programs run. <strong>Stop transcribing</strong> on the meeting&#x27;s page puts it
 off: the recording is kept, and <strong>Transcribe now</strong> starts it again. In Settings &gt; Transcription you can
@@ -253,7 +275,10 @@ pasted notes.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/combined-summary-dark.webp"/><img src="images/guide/combined-summary-light.webp" width="2560" height="1600" loading="lazy" alt="The combined summary of a meeting"/></picture>
 <h2 id="action-items">Action items</h2>
 <p>Action items from a summary are listed on the meeting&#x27;s own tab and on the <strong>Action items</strong> page in
-the side menu, grouped as overdue, this week, later and no date. Tick one when it is done. Owner,
+the side menu, grouped as overdue, this week, later and no date. When a deadline was said in words, such as
+&quot;Friday&quot; or &quot;next week&quot;, the item stands under this week or later by the day it means, and shows the words; point at
+them to see the day.
+Once that day has passed, it stands under no date, and is never called overdue. Tick an item when it is done. Owner,
 deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
 make the column wider or narrower.</p>
 <p>The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
@@ -265,12 +290,13 @@ share an item, write their names with a comma between; it is then found under ea
 <p>A decision log follows a meeting series, such as a weekly meeting with the same customer.</p>
 <ol>
 <li>Put the meeting in a series with <strong>Series</strong> under its title, then open its <strong>Decisions</strong> tab.</li>
-<li>New decisions go into the log by themselves when a meeting in a series is processed, and repeats
-are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
-<strong>Decisions</strong> tab. A new one waits too when it may be about a decision that the summary engine did not
-get, and the tab says so. That can happen in a series with more than 60 decisions, and with a service
-outside your PC. Such a service only gets decisions from meetings it has read itself, so never one
-that you added without a meeting.</li>
+<li>New decisions go into the log by themselves when a meeting in a series is processed. Lines
+that change or drop an earlier decision wait for you: confirm them on the <strong>Decisions</strong> tab. A new one
+waits too when it may be about a decision that the summary engine did not get, and the tab says so.
+That can happen in a series with more than 60 decisions, and with a service outside your PC. Such a
+service only gets decisions from meetings it has read itself, so never one that you added without a
+meeting. Repeats, and lines you marked as not a decision, stand at the bottom of the tab under
+<strong>Not added to the log</strong>, where <strong>Undo</strong> asks about them again.</li>
 <li><strong>Decision log</strong> in the side menu shows each decision of the series as it stands now. Open one to
 see its history: when it was agreed, changed or dropped, and in which meeting. <strong>By meeting</strong> shows
 the same log meeting by meeting, newest first.</li>

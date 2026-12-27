@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from meetingnotes import diarize_sherpa, modelfiles
+from meetingnotes.core.gaps import fill_silent_gaps
 from meetingnotes.core.voices import FRAMES_PER_STEP as FRAMES
 from meetingnotes.core.voices import (
     HOP,
@@ -174,6 +175,9 @@ class NemotronDiarizer:
         except Exception as exc:
             # The library's own text can hold paths; the class name says enough.
             raise SpeakersUnavailableError(LOAD_FAILED.format(type(exc).__name__)) from None
+        filled = fill_silent_gaps(audio)
+        if filled:
+            log.info("filled %d short silent gaps for the speaker model", filled)
         return voice_probabilities(model, audio, report)
 
 

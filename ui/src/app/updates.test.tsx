@@ -166,7 +166,7 @@ describe("updates", () => {
     const said = within(c).getByRole("status");
     const bar = within(c).getByRole("progressbar");
     const started =
-      /^Downloading AfterWords 0\.1\.2\. You can go on working\./;
+      /^Downloading AfterWords 0\.1\.2\. You can go on working\. .* if you are recording or a backup is being made\.$/;
     expect(said).toHaveTextContent(started);
     expect(bar).toHaveAttribute("aria-valuenow", "0");
     expect(button).toHaveTextContent("Downloading…");
