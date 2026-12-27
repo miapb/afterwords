@@ -13,6 +13,8 @@ export default defineConfig({
   workers: INSTALLED ? 1 : undefined,
   reporter: [['list'], ['html', { outputFolder: 'out/report', open: 'never' }]],
   expect: { timeout: 10_000 },
+  // Scrollbars take their room here too, as they do in the app on Windows.
+  use: { launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } },
   projects: [
     { name: 'invented meetings', testDir: 'tests/setup', testMatch: 'meetings.setup.ts' },
     { name: 'models', testDir: 'tests/setup', testMatch: 'models.setup.ts' },
