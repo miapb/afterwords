@@ -40,7 +40,8 @@ export function ServiceGuide({ guide, open }: { guide: Guide; open: boolean }) {
   )
 }
 
-function PageLink({ page }: { page: Page }) {
+/** A page that opens in the person's own browser. */
+export function PageLink({ page }: { page: Page }) {
   const [failed, setFailed] = useState(false)
   return (
     <span className={styles.page}>

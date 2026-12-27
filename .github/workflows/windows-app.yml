@@ -69,12 +69,19 @@ jobs:
           - name: loudspeakers
             run: --project=recordings --grep "mostly-listening|loudspeakers|both-at-once"
             sound: true
+          - name: phone
+            run: --project=recordings --grep "phone-"
+            sound: true
           - name: interrupted
-            # All that the two above leave.
-            run: --project=recordings --grep-invert "call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once"
+            # All that the three above leave.
+            run: --project=recordings --grep-invert "call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-"
             sound: true
           - name: update
             run: --project=update
+            offered: true
+          - name: test versions
+            run: --project=test-versions
+            offered: true
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,16 +104,19 @@ jobs:
         with:
           name: installer
           path: installer
-      - name: Get the last release, and what signs an update
+      - name: Get what signs an update
+        if: matrix.offered
+        run: |
+          echo "E2E_UPDATE=$(cygpath -w "$PWD"/installer/*-setup.exe)" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --prefix packaging/signer
+      - name: Get the last release
         if: matrix.name == 'update'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          echo "E2E_UPDATE=$(cygpath -w "$PWD"/installer/*-setup.exe)" >> "$GITHUB_ENV"
           gh release download --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
           (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
-          npm ci --ignore-scripts --prefix packaging/signer
       - name: Install the app
         shell: pwsh
         run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
