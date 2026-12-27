@@ -36,7 +36,7 @@ function bullet(text) {
 
 /** The changelog with the entries, and what stood under Unreleased, in a section for the version. */
 export function release(changelog, entries, version, date) {
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`${version} is not a version such as 0.4.0`)
+  if (!/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(version)) throw new Error(`${version} is not a version such as 0.4.0`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`${date} is not a date such as 2027-01-15`)
   if (changelog.includes(`\n## [${version}]`)) throw new Error(`CHANGELOG.md already has ${version}`)
   const start = '## [Unreleased]\n'
@@ -73,8 +73,8 @@ export function release(changelog, entries, version, date) {
   return `${changelog.slice(0, from)}${start}\n## [${version}] - ${date}\n\n${body}\n${links}`
 }
 
-// The date where the release is made, as 2027-01-15.
-function today() {
+/** The date where the release is made, as 2027-01-15. */
+export function today() {
   const now = new Date()
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
 }

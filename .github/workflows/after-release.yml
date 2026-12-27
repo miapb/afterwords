@@ -3,6 +3,9 @@ name: After a release
 # What the release run cannot check, because the files are not published yet: that they are the ones that were built,
 # that an app of the version before finds the new one, takes its signature and updates itself with its meetings
 # kept, and that the download page gives the new version. Also by hand, for the newest release.
+#
+# After a test version (packaging/README.md) it looks at the files, and that everyone who did not choose test
+# versions is still given the last release.
 on:
   release:
     types: [published]
@@ -25,11 +28,38 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      # What names the version, its files and their signatures.
+      LATEST: ${{ github.event.release.prerelease && 'latest-test.json' || 'latest.json' }}
     steps:
+      - name: A test version is marked as one, and is not given to everyone
+        if: ${{ github.event_name == 'release' && (github.event.release.prerelease || contains(github.event.release.tag_name, '-')) }}
+        env:
+          PUBLISHED: ${{ github.event.release.tag_name }}
+          MARKED: ${{ github.event.release.prerelease }}
+        run: |
+          if [ "$MARKED" != true ]; then
+            echo "::error::$PUBLISHED is a test version, but not marked as a pre-release. Edit the release, choose Set as a pre-release, and save."
+            exit 1
+          fi
+          [[ "$PUBLISHED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] || { echo "::error::$PUBLISHED is a pre-release, but its number is not that of a test version. If it is a release, take the mark off."; exit 1; }
+          if gh api "repos/$GH_REPO/releases/tags/$PUBLISHED" --jq '.assets[].name' | grep -qx latest.json; then
+            echo "::error::$PUBLISHED has a latest.json, which only a release may have. Delete that file from it."
+            exit 1
+          fi
+          tag="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          given="$(curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.json" | jq -r .version)"
+          echo "Everyone else is given $given, from $tag"
+          [[ "v$given" = "$tag" && "$given" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
       - id: newest
         env:
           PUBLISHED: ${{ github.event.release.tag_name }}
+          MARKED: ${{ github.event.release.prerelease }}
         run: |
+          if [ "$MARKED" = true ]; then
+            echo "version=${PUBLISHED#v}" >> "$GITHUB_OUTPUT"
+            gh release download "$PUBLISHED" --dir .
+            exit
+          fi
           # The one that apps in use are given, which a test version never is.
           tag="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
           if [ -n "$PUBLISHED" ] && [ "$PUBLISHED" != "$tag" ]; then
@@ -54,13 +84,14 @@ jobs:
       - name: latest.json names this version, its files and their signatures
         env:
           VERSION: ${{ steps.newest.outputs.version }}
+          FROM: ${{ github.event.release.prerelease && format('download/{0}', github.event.release.tag_name) || 'latest/download' }}
         run: |
-          curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.json" | tee served.json | jq 'del(.notes)'
-          cmp served.json latest.json
-          [ "$(jq -r .version latest.json)" = "$VERSION" ]
+          curl -fsSL "https://github.com/$GH_REPO/releases/$FROM/$LATEST" | tee served.json | jq 'del(.notes)'
+          cmp served.json "$LATEST"
+          [ "$(jq -r .version "$LATEST")" = "$VERSION" ]
           check() {
-            [ "$(jq -r --arg system "$1" '.platforms[$system].url' latest.json)" = "https://github.com/$GH_REPO/releases/download/v$VERSION/$2" ]
-            [ "$(jq -r --arg system "$1" '.platforms[$system].signature' latest.json)" = "$(cat "$2.sig")" ]
+            [ "$(jq -r --arg system "$1" '.platforms[$system].url' "$LATEST")" = "https://github.com/$GH_REPO/releases/download/v$VERSION/$2" ]
+            [ "$(jq -r --arg system "$1" '.platforms[$system].signature' "$LATEST")" = "$(cat "$2.sig")" ]
           }
           shopt -s nullglob
           for file in *-setup.exe; do check windows-x86_64 "$file"; done
