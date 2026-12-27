@@ -54,8 +54,8 @@ jobs:
             tests: --grep=call|quiet-microphone|norwegian|one-room
           - name: loudspeakers
             tests: --grep=mostly-listening|loudspeakers|both-at-once
-          - name: phone-no
-            tests: --grep=phone-no
+          - name: phone
+            tests: --grep=phone-
             model: qwen3:14b
           # All that the others don't have, so a new test is never left out.
           - name: interrupted

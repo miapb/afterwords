@@ -45,8 +45,9 @@ def room(rng: np.random.Generator, metres: float, direct: float) -> np.ndarray:
 
 
 def over_phone(sound: np.ndarray) -> np.ndarray:
-    """What is left on a phone line: 300 to 3,400 Hz, 8,000 steps a second with 256 levels, a hiss, and now and
-    then a twentieth of a second that never arrives."""
+    """What is left on a phone line: 300 to 3,400 Hz, 8,000 steps a second with 256 levels, and a hiss. Now and
+    then a twentieth of a second never arrives, and the phone fills it with the sound before it, softer and
+    softer."""
     rng = np.random.default_rng(5)
     slower = RATE // 8000
     sound = sound[: len(sound) // slower * slower]
@@ -55,15 +56,14 @@ def over_phone(sound: np.ndarray) -> np.ndarray:
     notes[(pitch < 300) | (pitch > 3400)] = 0
     line = np.fft.irfft(notes[: len(sound) // slower // 2 + 1], len(sound) // slower) / slower
     line += rng.normal(0, db(-50), len(line))
-    line = np.sign(line) * np.log1p(255 * np.abs(line)) / np.log(256)
-    line = np.round(line * 127) / 127
+    line = np.round(np.sign(line) * np.log1p(255 * np.abs(line)) / np.log(256) * 127) / 127
     line = np.sign(line) * np.expm1(np.abs(line) * np.log(256)) / 255
+    lost, before = 400, 160
     for at in np.cumsum(rng.exponential(4 * 8000, size=len(line) // 8000)).astype(int):
-        line[at : at + 400] = 0
-    back = np.zeros(len(notes), complex)
-    heard = np.fft.rfft(line)
-    back[: len(heard)] = heard * slower
-    return np.fft.irfft(back, len(sound)).astype(np.float32)
+        if before <= at < len(line) - lost:
+            line[at : at + lost] = np.resize(line[at - before : at], lost) * np.linspace(1, 0.2, lost)
+    heard = np.fft.rfft(line) * slower
+    return np.fft.irfft(np.pad(heard, (0, len(notes) - len(heard))), len(sound)).astype(np.float32)
 
 
 def talk() -> dict[str, tuple[str, str, str]]:
@@ -112,9 +112,8 @@ class Scene:
             at = int(start * RATE)
             own[at : at + len(sounds[line])] = sounds[line]
             end = start + len(sounds[line]) / RATE
-            self.said.append(
-                {"person": person, "track": track, "language": language, "text": text, "start": start, "end": end}
-            )
+            what = {"person": person, "track": track, "language": language, "text": text}
+            self.said.append(what | {"start": start, "end": end})
             start = max(end, self.said[-2]["end"] if len(self.said) > 1 else 0) + pause
         for person, sound in self.people.items():
             if person in mic:

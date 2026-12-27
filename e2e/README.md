@@ -54,7 +54,7 @@ not part of a pull request. GitHub runs them at night when dev has changed. For 
 transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
 recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, which
 person lost the most, how many lines have the right name, how long the live text took and how long the rest took after
-Stop.
+Stop. In every one of them the meeting's language and the number of people have to be right too.
 GitHub's computers are too slow to show the newest words with the app's own speech model, so one test checks that part
 with a small, quick and less exact model (`rig/small-model.ts`).
 
@@ -64,7 +64,7 @@ a virtual machine with `pulseaudio` and `pulseaudio-utils`. The first time downl
 (about 900 MB) to where AfterWords would look for it too, `~/.cache/huggingface/hub`.
 
 ```
-npm run test:recordings              # all of them, about 26 minutes
+npm run test:recordings              # all of them, about 36 minutes
 npm run test:recordings -- -g call   # one
 ```
 
@@ -80,12 +80,28 @@ npm run test:recordings -- -g call   # one
 | `one-room-far-cleaned` | The same after noise removal, which many PCs and headsets do: it takes the weak voice for noise too |
 | `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
+| `phone-no`, `phone-en`, `phone-sv`, `phone-da`, `phone-de` | The two others sound as on a phone. The same call in every language that the app has, with the same voices and the same limits |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
 `scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
 lines are spoken by synthetic voices and `scenes/make_speech.py` makes them. After a change of `one-room-far`, run
 `scenes/make_cleaned.py`: it removes the noise with [RNNoise](https://github.com/xiph/rnnoise). Never add a recording of
 a real person.
+
+### From the call to the summary
+
+The other tests get their summaries from a stand-in. On GitHub the calls over a phone line go all the way: `qwen3:14b`,
+the model that the app suggests for Ollama, writes the summary on the same machine, for nothing. The test then looks at the
+summary's language, the title, the decisions, the action items and who has them (`rig/judge-summary.ts`). It asks
+whether the whole way works, in every language. How good summaries are is measured in
+[`quality/summaries/`](../quality/summaries/README.md). To run it yourself, start [Ollama](https://ollama.com) with the
+model and set `SUMMARY_MODEL=qwen3:14b`. Without that, only the transcript is checked.
+
+What is said in these calls is in `scenes/phone.json`. When the app gets another language, add the call there, have
+`scenes/make_phone.py` speak it, and name the language in `scenes/scene.py`, `phone.spec.ts`, `rig/judge-summary.ts` and
+the workflow.
+
+### The voices and the noise
 
 The app loses a lot of `one-room-far-cleaned`: about 40 % of the words, and 70 % of what the weak person says. Its limits
 only say that this must not get much worse, and that the two people still have a name each. When the app gets better at
@@ -98,6 +114,10 @@ The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English o
 Norwegian one learned from [NVCC](https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/) (the National
 Library of Norway, CC0).
 
+The calls over a phone line are spoken by [Chatterbox Multilingual](https://huggingface.co/ResembleAI/chatterbox)
+(Resemble AI, MIT), which speaks all the languages. Its voices are made after the synthetic ones of the English lines, not
+after recordings of a person, and it puts a mark into the sound that says it is synthetic.
+
 ## The installed Windows app
 
 The same tests, and some more, also run in the app as people get it. **Actions > Installed Windows app** builds the
@@ -108,7 +128,7 @@ about half an hour.
 | Part | What it does |
 | --- | --- |
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
-| `calls`, `loudspeakers`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone |
+| `calls`, `loudspeakers`, `phone`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone. The summaries come from the stand-in |
 | `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved and while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. After it, your branch refuses an update that is not signed with the right key |
 
