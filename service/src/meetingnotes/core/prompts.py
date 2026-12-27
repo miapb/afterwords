@@ -1,3 +1,5 @@
+import os
+
 # The parts that the meeting types share. Every type has the Decisions and Action items sections, under
 # those names: the decision log and the action items are read from them.
 _INTRO = """\
@@ -32,6 +34,15 @@ _ACTION_ITEMS = """\
   as a name alone. Give a deadline only when one was said: as a date like 2026-03-27 when the
   meeting's date makes the day certain, otherwise in the words that were used.
 """
+if os.environ.get("TWEAK"):  # only a trial on this branch
+    _SECTIONS = _SECTIONS.replace(
+        "each under a Markdown heading with the section's name and no number.",
+        'each under a Markdown heading with the section\'s name and no number, as in "## Decisions".',
+    )
+    _ACTION_ITEMS = _ACTION_ITEMS[: _ACTION_ITEMS.index("Give a deadline")] + (
+        "Give a deadline\n  only when one was said, in the words that were used, as in \"Friday\", \"week 3\" or "
+        "\"before\n  Christmas\". Do not work out the date yourself.\n"
+    )
 # Small models copied the word "task" from the line above into the summary. The general type keeps its
 # words, so that a stored default still counts as unedited.
 _TYPE_ACTION_ITEMS = _ACTION_ITEMS.replace(

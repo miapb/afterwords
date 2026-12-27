@@ -17,6 +17,11 @@ on:
         default: "1"
       parallel:
         default: "6"
+      tweak:
+        default: ""
+      evidence:
+        description: A folder with answers, whose items are looked up
+        default: ""
 
 permissions:
   contents: read
@@ -42,6 +47,8 @@ jobs:
       MODEL: ${{ matrix.model }}
       MEETINGS: ${{ matrix.meetings }}
       SEED: ${{ inputs.seed }}
+      TWEAK: ${{ inputs.tweak }}
+      EVIDENCE: ${{ inputs.evidence }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,11 +82,18 @@ jobs:
           lscpu | grep "Model name"; free -m; df -h /
           docker cp "${{ job.services.ollama.id }}:/usr/lib/ollama" "$RUNNER_TEMP/ollama"
           curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/model.gguf" "${MODEL%%#*}"
-          LD_LIBRARY_PATH="$RUNNER_TEMP/ollama" "$RUNNER_TEMP/ollama/llama-server" -m "$RUNNER_TEMP/model.gguf" --port 8099 \
+          LD_LIBRARY_PATH="$RUNNER_TEMP/ollama" "$RUNNER_TEMP/ollama/llama-server" -m "$RUNNER_TEMP/model.gguf" --port 8099 --swa-full \
             --host 127.0.0.1 --offline -c 8192 -np 1 --jinja --no-repack --cache-ram 0 --reasoning-budget 0 > server.log 2>&1 &
           for _ in $(seq 120); do curl -sf http://127.0.0.1:8099/health && break; sleep 5; done
           # shellcheck disable=SC2086 # Several names.
-          PYTHONPATH=../quality/summaries uv run --frozen python ../quality/summaries/with_llama_server.py first "$SEED" $MEETINGS
+          if [ -n "$EVIDENCE" ]; then
+            mkdir -p ../quality/summaries/out; cp -r "../quality/summaries/$EVIDENCE" ../quality/summaries/out/first
+            uv run --frozen python ../quality/summaries/evidence.py http://127.0.0.1:8099/v1 g out/first $MEETINGS
+            uv run --frozen python ../quality/summaries/evidence.py http://127.0.0.1:8099/v1 g out/first $MEETINGS --spoil
+            rm -r ../quality/summaries/out/first
+          else
+            uv run --frozen python ../quality/summaries/with_llama_server.py first "$SEED" $MEETINGS
+          fi
           grep -E "tokens per second" server.log | tail -4
           ps -eo rss,comm --sort=-rss | grep -m1 llama
         working-directory: service
