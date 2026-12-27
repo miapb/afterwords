@@ -691,7 +691,7 @@ earlier decision. A meeting put in a series after its summary gets the word matc
 redone.
 Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
-lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
+lists the meetings with lines nobody answered, newest first. `GET /meetings/{id}/earlier` lists the meetings held
 before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
 the next version of one in the same series),
