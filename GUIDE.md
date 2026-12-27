@@ -13,6 +13,9 @@ invented sample meetings.
   decisions to go through and your open action items.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
   decisions. Under the title are its tags, its series, its type and who took part.
+- **Size**: press Ctrl and + to make everything in the window bigger, Ctrl and - to make it smaller, and
+  Ctrl and 0 for the normal size. AfterWords remembers the size. In a narrow window it only gets as big as there
+  is room for.
 
 ![The front page with the latest meetings and open action items](docs/images/front-page.png)
 
