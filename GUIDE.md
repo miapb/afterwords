@@ -263,6 +263,9 @@ meetings. A hit opens the meeting at that place. It also finds meetings by their
 With a tag chosen in the side menu, or the archive open, only those meetings are searched. The field says so,
 and **Search all meetings** under the results looks in the rest too, with the same words.
 
+**With the keyboard:** F6 goes from the list of meetings to the open meeting, and back. The arrow keys move in
+the list, and Enter opens a meeting.
+
 ## Share a meeting
 
 The meeting's ··· menu has:
