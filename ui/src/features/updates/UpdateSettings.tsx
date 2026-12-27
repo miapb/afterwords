@@ -114,7 +114,7 @@ export function UpdateSettings() {
                   {shellErrorText(choose.error)}
                 </p>
               )}
-              {choice.on && !isTestVersion(choice.current) && (
+              {choice.on && !progress && !isTestVersion(choice.current) && (
                 <div className={styles.formActions}>
                   <p className={styles.hint}>
                     For a copy with the sound, back up before you update.

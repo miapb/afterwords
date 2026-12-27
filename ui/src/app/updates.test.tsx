@@ -337,6 +337,8 @@ describe("test versions", () => {
       expect(said).toHaveTextContent(/^Downloading test version 0\.2\.0-beta\.1\./),
     );
     expect(choice).toBeDisabled();
+    // The app would close under a backup that is started now.
+    expect(within(s).queryByRole("button", { name: "Go to Backup" })).not.toBeInTheDocument();
 
     act(() => shell.progress?.({ state: "closing" }));
     await waitFor(() =>

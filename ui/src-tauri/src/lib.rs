@@ -160,6 +160,11 @@ fn test_versions(app: AppHandle) -> TestVersions {
 #[tauri::command]
 fn set_test_versions(app: AppHandle, on: bool) -> Result<Option<update::UpdateInfo>, String> {
     let shell = app.state::<Shell>();
+    if shell.updating.load(Ordering::SeqCst) {
+        return Err(
+            "An update is on its way. Change this when AfterWords has opened again.".to_string(),
+        );
+    }
     let mut state = lifecycle::load_state(&shell.state_file);
     state.test_versions = on;
     lifecycle::save_state(&shell.state_file, &state).map_err(|e| {

@@ -5,7 +5,7 @@
 //! Test versions are pre-releases with a `latest-test.json` instead. Only an app where the person chose "Also get
 //! test versions" looks for them, beside its look for releases, and takes the higher of the two.
 //!
-//! The page never gets the updater plugin itself, only these three commands. Installing goes the same
+//! The page never gets the updater plugin itself, only the commands in lib.rs. Installing goes the same
 //! way as Quit in the tray menu (typed notes saved, a recording or queued work confirmed, the service
 //! stopped cleanly) and only then starts the installer, which closes the app.
 
