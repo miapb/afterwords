@@ -25,6 +25,7 @@ from meetingnotes.core.summary_words import (
     GERMAN,
     LANGUAGES,
     LATER_WORDS,
+    MORE_WORDS,
     NYNORSK,
     SWEDISH,
     VERSION,
@@ -173,12 +174,14 @@ def test_the_person_who_recorded_says_what_they_do(line):
     assert (item.task, item.owner, item.due_text) == (line, line.split()[0], "fredag")
 
 
-@pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later", "fr", "nl"))
+@pytest.mark.parametrize(
+    "words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later", "more", "fr", "nl")
+)
 def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
         for name in words.listed(kind):
             assert section_kind(name) == (None if kind == "other" else kind), name
-    if words not in (NYNORSK, LATER_WORDS):
+    if words not in (NYNORSK, LATER_WORDS, MORE_WORDS):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
         # English has no article that can be "it", and "want" is not in its does_pattern.
