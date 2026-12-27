@@ -10,7 +10,7 @@ import soundfile as sf
 
 from fakes import FakeClock, FakeSource
 from meetingnotes.config import Settings
-from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core
+from meetingnotes.recorder import Recorder, RecorderStateError, TrackWriter, core, wasapi
 from meetingnotes.recorder.core import SLACK_S, TARGET_RATE, LinearResampler
 from meetingnotes.recorder.wasapi import find_device, list_devices, open_sources
 
@@ -718,3 +718,119 @@ def test_a_recording_can_start_while_the_devices_are_listed(monkeypatch):
     with ThreadPoolExecutor(2) as threads:
         for job in [threads.submit(job) for _ in range(20) for job in (list_devices, record)]:
             job.result()
+
+
+class PluggedDevices(FakePyAudio):
+    """Windows with devices that come and go. As in PortAudio, the list is as old as its first instance."""
+
+    outputs = ["Speakers"]
+    default = "Speakers"
+    broken = ()
+
+    def __init__(self):
+        self.names = list(type(self).outputs)
+        self.first = type(self).default
+
+    def described(self, name):
+        rates = {"maxInputChannels": 0, "maxOutputChannels": 2, "defaultSampleRate": 48000}
+        return {"name": name, "index": self.names.index(name)} | rates
+
+    def get_device_info_generator_by_host_api(self, host_api_type):
+        return [self.described(name) | {"isLoopbackDevice": False} for name in self.names]
+
+    def get_default_wasapi_loopback(self):
+        return self.described(self.first) | {"maxInputChannels": 2}
+
+    def get_wasapi_loopback_analogue_by_dict(self, device):
+        return device | {"maxInputChannels": 2}
+
+    def open(self, input_device_index, **options):
+        if self.names[input_device_index] in type(self).broken:
+            raise OSError("cannot be opened")
+        opened.append(self.names[input_device_index])
+        return SimpleNamespace(is_active=lambda: True, close=lambda: None)
+
+
+opened = []
+
+
+@pytest.fixture
+def headset_away(monkeypatch):
+    """The others are recorded from the speakers, because the chosen headset is away."""
+
+    class Devices(PluggedDevices):
+        pass
+
+    clock = [100.0]
+    monkeypatch.setitem(
+        sys.modules, "pyaudiowpatch", SimpleNamespace(PyAudio=Devices, paFloat32=1, paWASAPI=13)
+    )
+    monkeypatch.setattr(wasapi.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(wasapi, "_default_endpoint_id", lambda capture: Devices.default)
+    monkeypatch.setattr(wasapi, "_active_endpoint_ids", lambda capture: frozenset(Devices.outputs))
+    opened.clear()
+    _, system = open_sources(Settings(system_device="Headset"))
+    system.open()
+
+    def read_later():
+        clock[0] += wasapi.DEFAULT_CHECK_S
+        return system.read()
+
+    assert opened == ["Speakers"]
+    assert len(read_later()) == 0
+    return Devices, system, read_later
+
+
+def test_a_chosen_device_is_used_again_when_it_is_put_back(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs = ["Speakers", "Headset"]
+    with pytest.raises(core.DeviceLost, match="back"):
+        read_later()
+    system.close()
+    system.open()
+    assert opened == ["Speakers", "Headset"]
+    devices.default = "Headset"
+    read_later()
+
+
+def test_the_default_device_is_followed_while_the_chosen_one_is_away(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs = ["Speakers", "Screen"]
+    devices.default = "Screen"
+    with pytest.raises(core.DeviceLost, match="default"):
+        read_later()
+    system.close()
+    system.open()
+    assert opened == ["Speakers", "Screen"]
+    read_later()
+
+
+def test_a_chosen_device_that_leaves_again_at_once_does_not_stop_the_track(headset_away):
+    devices, system, read_later = headset_away
+    devices.outputs, devices.broken = ["Speakers", "Headset"], ("Headset",)
+    with pytest.raises(core.DeviceLost, match="back"):
+        read_later()
+    system.close()
+    with pytest.raises(OSError):
+        system.open()
+    devices.outputs = ["Speakers"]
+    system.open()
+    assert opened == ["Speakers", "Speakers"]
+
+
+def test_a_chosen_device_is_found_while_the_default_cannot_be_opened(headset_away):
+    devices, system, read_later = headset_away
+    devices.broken = ("Speakers",)
+    system.close()
+    with pytest.raises(OSError):
+        system.open()
+    devices.outputs = ["Speakers", "Headset"]
+    system.open()
+    assert opened == ["Speakers", "Headset"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="asks Windows")
+def test_windows_tells_which_devices_can_be_used():
+    for capture in (True, False):
+        default = wasapi._default_endpoint_id(capture)
+        assert default is None or default in wasapi._active_endpoint_ids(capture)

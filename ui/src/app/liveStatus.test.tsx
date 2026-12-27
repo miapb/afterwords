@@ -96,6 +96,14 @@ describe('a recording that cannot be saved', () => {
 })
 
 describe('a recording stopped on a full disk', () => {
+  // In the afternoon the recording is the latest meeting: the sample data also has one at 11:30 today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 15, 15, 0) })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('says so until there is space, and no longer that it records', async () => {
     const { db } = renderApp('recording')
     await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' })

@@ -13,9 +13,9 @@ from fakes import SECRET_SPEECH, make_deps, write_wav
 from meetingnotes import backup, cli, store
 from meetingnotes.config import Settings
 from meetingnotes.db import safety
-from meetingnotes.db.connection import connect, migrate
+from meetingnotes.db.connection import connect, known_version, migrate
 
-LATEST = 35
+LATEST = known_version()
 
 
 def old_database(path, monkeypatch, version=3):
