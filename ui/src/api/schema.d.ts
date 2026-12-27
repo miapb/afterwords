@@ -2336,6 +2336,11 @@ export interface components {
             /** Meeting Space */
             meeting_space: string;
             /**
+             * Meeting Language
+             * @description A code such as no; null while it is not known
+             */
+            meeting_language: string | null;
+            /**
              * Position
              * @description Order within the meeting: the summary's order, then the rest
              */
@@ -3080,6 +3085,11 @@ export interface components {
              * @description null without a meeting
              */
             meeting_title?: string | null;
+            /**
+             * Meeting Language
+             * @description null without a meeting, or while it is not known
+             */
+            meeting_language?: string | null;
         };
         /** DecisionVersionPatch */
         DecisionVersionPatch: {
@@ -3869,6 +3879,11 @@ export interface components {
              * @description The type its latest summary was written with; null without one, or when that type is deleted. Always sent
              */
             summary_type_id?: number | null;
+            /**
+             * Text Language
+             * @description The language of the title, the summary and what is taken from it, as a code such as no. Usually the meeting's; null when it is not known, as when the summary's instructions ask for another one. Always sent
+             */
+            text_language?: string | null;
             /** Tags */
             tags: components["schemas"]["Tag"][];
             /** @description The meeting's latest job, whatever its state */
@@ -4171,6 +4186,11 @@ export interface components {
             meeting_id: number;
             /** Title */
             title: string;
+            /**
+             * Language
+             * @description A code such as no; null while it is not known
+             */
+            language: string | null;
             /**
              * Started At
              * Format: date-time
@@ -5330,6 +5350,16 @@ export interface components {
             meeting_id: number;
             /** Meeting Title */
             meeting_title: string;
+            /**
+             * Title Language
+             * @description A code such as no; null while it is not known
+             */
+            title_language: string | null;
+            /**
+             * Meeting Language
+             * @description The language of the updates; null while it is not known
+             */
+            meeting_language: string | null;
             /**
              * Said On
              * Format: date

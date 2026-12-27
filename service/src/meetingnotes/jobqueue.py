@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from meetingnotes import priority, store
+from meetingnotes.awake import keep_awake_when_plugged_in
 from meetingnotes.config import Settings
 from meetingnotes.core.ask import MAX_QUESTIONS, AskError, clean_question
 from meetingnotes.core.compare import (
@@ -144,7 +145,8 @@ class JobRunner:
             return False
         if self._before_job:
             self._before_job()
-        self._run(job)
+        with keep_awake_when_plugged_in():
+            self._run(job)
         return True
 
     def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> None:

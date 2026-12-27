@@ -6,6 +6,7 @@ import pytest
 
 from fakes import FakeDiarizer, FakeEngine, FakeTranscriber, make_ctx, make_deps, queue_meeting, write_wav
 from meetingnotes import jobqueue, pipeline, store
+from meetingnotes.engines import EngineError
 from meetingnotes.jobqueue import JobRunner
 from meetingnotes.models import Segment
 from meetingnotes.ports import LiveTranscriber, SpeakerTurn
@@ -124,6 +125,21 @@ def test_what_the_person_wrote_stays(conn, tmp_path):
     assert store.get_meeting(conn, meeting.id).title == "My title"
     items = {i.task: i.done for i in store.list_action_items(conn, meeting_id=meeting.id)}
     assert items == {"Book the hall": False, "Ring kommunen": True, "Mine": False}
+
+
+def test_the_old_summary_is_not_marked_with_the_new_language(conn, tmp_path):
+    ctx, meeting = swedish_meeting(conn, tmp_path)
+    assert meeting.text_language == "sv"
+    ctx.engine_for = lambda name: FakeEngine(error=EngineError("not now"))
+    jobqueue.transcribe_again(conn, meeting.id, "no")
+    runner(ctx).run_next()
+    after = store.get_meeting(conn, meeting.id)
+    assert (after.language, after.text_language) == ("no", None)
+
+    ctx.engine_for = lambda name: FakeEngine(reply="Again")
+    jobqueue.retry(conn, meeting.id)
+    runner(ctx).run_next()
+    assert store.get_meeting(conn, meeting.id).text_language == "no"
 
 
 @pytest.mark.parametrize("track", ["mic", "system"])

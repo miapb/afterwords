@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { ActionItem } from '../../api/types'
@@ -24,6 +24,7 @@ import {
   type StateFilter,
 } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
+import { isOtherYear } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -79,7 +80,10 @@ export function ActionItemsPage() {
   // Picking several to delete: null while the list is the usual one.
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null)
   const sized = useRef<HTMLDivElement>(null)
-  const { style: columnStyle, handle } = useColumnSizing(sized)
+  const { style, handle } = useColumnSizing(sized)
+  // A year needs more room, only when one of the dates has it.
+  const withYear = shown.some((i) => isOtherYear(new Date(i.meeting_started_at), today))
+  const columnStyle = withYear ? ({ ...style, '--col-day': '96px' } as CSSProperties) : style
   const startPicking = (item: ActionItem) => {
     setPicked(new Set([item.id]))
     // The row is redrawn as one to select, without its menu.
@@ -237,7 +241,7 @@ export function ActionItemsPage() {
                         setPicked(next)
                       }}
                     />
-                    <span className={styles.selectTask}>{item.task}</span>
+                    <span lang={item.meeting_language ?? undefined} className={styles.selectTask}>{item.task}</span>
                     {ownerOf(item) && <span className={styles.selectOwner}>{ownerOf(item)}</span>}
                   </label>
                 </li>

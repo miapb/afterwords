@@ -10204,6 +10204,18 @@
             "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Meeting Space"
           },
+          "meeting_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Language",
+            "description": "A code such as no; null while it is not known"
+          },
           "position": {
             "type": "integer",
             "title": "Position",
@@ -10334,6 +10346,7 @@
           "meeting_title",
           "meeting_started_at",
           "meeting_space",
+          "meeting_language",
           "position",
           "task",
           "owner",
@@ -11790,6 +11803,18 @@
             ],
             "title": "Meeting Title",
             "description": "null without a meeting"
+          },
+          "meeting_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Language",
+            "description": "null without a meeting, or while it is not known"
           }
         },
         "type": "object",
@@ -13592,6 +13617,18 @@
             "title": "Summary Type Id",
             "description": "The type its latest summary was written with; null without one, or when that type is deleted. Always sent"
           },
+          "text_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Language",
+            "description": "The language of the title, the summary and what is taken from it, as a code such as no. Usually the meeting's; null when it is not known, as when the summary's instructions ask for another one. Always sent"
+          },
           "tags": {
             "items": {
               "$ref": "#/components/schemas/Tag"
@@ -14278,6 +14315,18 @@
             "type": "string",
             "title": "Title"
           },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "A code such as no; null while it is not known"
+          },
           "started_at": {
             "type": "string",
             "format": "date-time",
@@ -14306,6 +14355,7 @@
         "required": [
           "meeting_id",
           "title",
+          "language",
           "started_at",
           "series_id",
           "count"
@@ -16977,6 +17027,30 @@
             "type": "string",
             "title": "Meeting Title"
           },
+          "title_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Language",
+            "description": "A code such as no; null while it is not known"
+          },
+          "meeting_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Language",
+            "description": "The language of the updates; null while it is not known"
+          },
           "said_on": {
             "type": "string",
             "format": "date",
@@ -17014,6 +17088,8 @@
           "id",
           "meeting_id",
           "meeting_title",
+          "title_language",
+          "meeting_language",
           "said_on",
           "person",
           "part",

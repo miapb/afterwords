@@ -183,8 +183,9 @@ model. Settings > **Usage and cost** has the totals for this month, last month, 
 you pay. For a service whose price AfterWords does not know, you see the tokens only.
 
 **Since last time** shows above the tabs when the meeting is in a series and its earlier meetings left
-something: action items that are still open, to tick there, and decisions to go through. It is open while
-you record, and folded when you open a meeting that has a summary. Nothing is sent to an engine for it.
+something: action items that are still open, to tick there, and decisions to go through. What the latest
+meeting left comes first. It is open while you record, and folded when you open a meeting that has a
+summary. Nothing is sent to an engine for it.
 
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the

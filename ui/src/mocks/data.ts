@@ -88,6 +88,8 @@ export interface MockMeeting {
   ended_at: string | null
   duration_ms: number | null
   language: string | null
+  /** Its summary was asked for in another language. */
+  other_language?: boolean
   space: Space
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
   /** False for a meeting made without a recording, for notes only. */
@@ -120,7 +122,7 @@ export interface MockMeeting {
 }
 
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
-export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
+export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space' | 'meeting_language'>
 
 export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
 

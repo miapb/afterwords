@@ -5,6 +5,7 @@ import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { formatDay, groupItems, isOverdue, isUnnamedVoice, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
+import { formatDayOf } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { useTicks } from '../actionItems/useTicks'
@@ -36,15 +37,17 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
   const [showAll, setShowAll] = useState(false)
   const id = useId()
 
-  const from = new Set(earlier.map((e) => e.meeting_id))
+  // The meetings come newest first, so what was agreed last time is not behind older items.
+  const place = new Map(earlier.map((e, index) => [e.meeting_id, index]))
   // One ticked here stays in its place, so it can be unticked.
   const items = groupItems(
-    all.filter((i) => from.has(i.meeting_id)),
+    all.filter((i) => place.has(i.meeting_id)),
     today,
     ticks.doneAs,
   )
     .filter((g) => g.key !== 'done')
     .flatMap((g) => g.items)
+    .sort((a, b) => (place.get(a.meeting_id) ?? 0) - (place.get(b.meeting_id) ?? 0))
   const decisions = earlier.filter((e) => e.to_decide > 0)
   const failed = [meetings, actionItems].filter((q) => q.isError && !q.data)
   if (failed.length > 0) {
@@ -67,8 +70,7 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
   ].filter(Boolean)
   const shown = showAll ? items : items.slice(0, ITEMS)
   const shownDecisions = showAll ? decisions : decisions.slice(0, DECISIONS)
-  const day = (startedAt: string) =>
-    new Date(startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  const day = (startedAt: string) => formatDayOf(new Date(startedAt), today, { weekday: 'short', day: 'numeric', month: 'short' })
 
   return (
     <section className={styles.section} aria-labelledby={`${id}-title`}>
@@ -99,7 +101,7 @@ export function SinceLastTime({ meeting, startOpen }: Props) {
                     onChange={() => ticks.tick(item, !item.done)}
                   />
                   <span className={styles.text}>
-                    <span className={cx(item.done && styles.done)}>{item.task}</span>
+                    <span lang={item.meeting_language ?? undefined} className={cx(item.done && styles.done)}>{item.task}</span>
                     <span className={cx(styles.meta, 'num')}>
                       {owner && <span>{owner}</span>}
                       {due &&
