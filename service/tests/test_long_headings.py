@@ -10,7 +10,7 @@ import pytest
 from fakes import make_deps
 from meetingnotes import store
 from meetingnotes.core import action_items, docx, export
-from meetingnotes.core.code_match import heading, plain_text
+from meetingnotes.core.summary_lines import heading, plain_text
 from meetingnotes.db.connection import connect
 
 MANY = 100_000

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from meetingnotes import decisions, store
 from meetingnotes.core.action_items import is_action_heading, is_none_line, match_key, parse_due
-from meetingnotes.core.code_match import plain_text
+from meetingnotes.core.summary_lines import plain_text
 
 from meetings import AMI, APART, HERE, INVENTED, LONG, Known, Meeting, add_to_app, all_in
 

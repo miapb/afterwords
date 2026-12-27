@@ -15,9 +15,9 @@ from meetingnotes.core.action_items import (
     match_key,
     parse_due,
 )
-from meetingnotes.core.code_match import section_kind
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
+from meetingnotes.core.summary_lines import section_kind
 from meetingnotes.core.summary_words import (
     DANISH,
     DUTCH,

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 
-from meetingnotes.core.code_match import (
+from meetingnotes.core.summary_lines import (
     BULLET,
     PSEUDO_LEVEL,
     SummaryLine,

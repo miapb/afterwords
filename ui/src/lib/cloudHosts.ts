@@ -3,14 +3,12 @@
  * only. The key keeps its first name, so hosts accepted before questions existed still count.
  */
 export const CLOUD_HOSTS_KEY = 'meetingnotes.compareCloudHosts'
-// Code from the linked folders is asked about on its own: agreeing to send meeting text does not cover it.
-export const CODE_CLOUD_HOSTS_KEY = 'meetingnotes.codeCloudHosts'
 // The old single flag was given for Claude alone, so it no longer counts for any host.
 const OLD_COMPARE_CLOUD_KEY = 'meetingnotes.compareCloudAcknowledged'
 
-export function storedHosts(key = CLOUD_HOSTS_KEY): string[] {
+export function storedHosts(): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    const value: unknown = JSON.parse(localStorage.getItem(CLOUD_HOSTS_KEY) ?? '[]')
     return Array.isArray(value) ? value.filter((h): h is string => typeof h === 'string') : []
   } catch {
     return []
@@ -18,11 +16,11 @@ export function storedHosts(key = CLOUD_HOSTS_KEY): string[] {
 }
 
 /** Adds the host to the accepted ones; returns them all. */
-export function acceptHost(host: string, key = CLOUD_HOSTS_KEY): string[] {
-  const hosts = [...storedHosts(key).filter((h) => h !== host), host]
+export function acceptHost(host: string): string[] {
+  const hosts = [...storedHosts().filter((h) => h !== host), host]
   try {
-    localStorage.setItem(key, JSON.stringify(hosts))
-    if (key === CLOUD_HOSTS_KEY) localStorage.removeItem(OLD_COMPARE_CLOUD_KEY)
+    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(hosts))
+    localStorage.removeItem(OLD_COMPARE_CLOUD_KEY)
   } catch {
     // Kept for this session only.
   }

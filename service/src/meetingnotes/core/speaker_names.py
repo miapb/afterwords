@@ -6,8 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from meetingnotes.core.action_items import match_key
-from meetingnotes.core.code_match import plain_hyphens
 from meetingnotes.core.speakers import SPEAKER_PREFIX
+from meetingnotes.core.summary_lines import plain_hyphens
 from meetingnotes.core.summary_words import pattern
 from meetingnotes.models import ME_LABEL
 
