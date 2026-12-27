@@ -32,9 +32,9 @@ SIDE = 320
 # Long silences are looked for in blocks of 100 ms, and last five of them or more.
 LONG_BLOCK = 1600
 LONG_BLOCKS = LONGEST // LONG_BLOCK
-# So one that does not begin with a block is seen from 0.6 seconds on. Here a block's level is that of all its
-# samples together, not of its loudest one. A long silence is so many times quieter than the loud parts (52 dB),
-# and than the quiet moments (18 dB).
+# So one that does not begin with a block is seen from 0.6 seconds on. Here a block's level is that of all
+# its samples together, not of its loudest one. A long silence is so many times quieter than the loud parts
+# (52 dB), and than the quiet moments (18 dB).
 LONG_QUIETER_THAN_LOUD = 400
 LONG_QUIETER_THAN_QUIET = 8
 # Quiet moments that are not so many times quieter than the loud parts (30 dB) are no noise, but sound that
