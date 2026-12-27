@@ -12,8 +12,9 @@ ES_CONTINUOUS = 0x80000000
 
 @contextmanager
 def keep_awake() -> Iterator[None]:
-    """Windows does not put the PC to sleep by itself in the meantime; the screen may turn off. The request
-    belongs to the thread that makes it, so it also ends with that thread. Never raises itself."""
+    """Windows does not put the PC to sleep by itself in the meantime; the screen may turn off. On battery,
+    newer laptops end the request five minutes after the time they are set to sleep. It belongs to the thread
+    that makes it, so it also ends with that thread. Never raises itself."""
     asked = _request(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
     try:
         yield
