@@ -122,8 +122,7 @@ after recordings of a person, and it puts a mark into the sound that says it is 
 
 The same tests, and some more, also run in the app as people get it. **Actions > Installed Windows app** builds the
 installer, installs it on a clean GitHub machine and opens it. Playwright then drives the window of the app itself. It
-runs every Monday, for the pull request that makes a release, and for your branch with **Run workflow**. That takes
-about half an hour.
+runs every Monday, before a release, and for your branch with **Run workflow**. That takes about half an hour.
 
 | Part | What it does |
 | --- | --- |
@@ -141,6 +140,12 @@ choose the release's tag, so that its own tests are used.
 
 These tests add drivers, fill the disk, switch off the network and change settings of the whole machine, so they
 refuse to run anywhere but on GitHub. Don't get around that on a PC that is in use.
+
+## Before a release
+
+**Actions > Release check** starts all of it on one commit: this, the recordings, the Linux app and the summaries of the
+meetings kept apart. It also starts by itself for the pull request that makes a release. Its last job, "Ready for a
+release", shows each part and the same call in every language side by side, and is red when a part is.
 
 ## Write one
 
