@@ -8,6 +8,8 @@
 
 .percent {
   min-width: 4ch;
+  /* Also while there is no number yet, so nothing moves when it comes. */
+  min-height: 1lh;
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
   text-align: right;
