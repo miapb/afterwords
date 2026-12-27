@@ -10,14 +10,33 @@ name: Release
 # with the updater key (repository secrets TAURI_SIGNING_PRIVATE_KEY and
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD), and latest.json tells installed apps where to find it: the app
 # reads it from the latest published release that is not a pre-release.
+#
+# The workflow Test version (test-version.yml) calls it too, with a number such as 0.5.0-beta.1. Then the code
+# comes from dev, the number is written into the copy that is built, and the draft is a pre-release with
+# latest-test.json instead of latest.json. So no app in use can take it for a release, whatever happens to the draft.
 on:
   push:
     branches: [main]
     paths: [ui/package.json]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      test_version:
+        description: The number of the test version
+        type: string
+        required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: true
 
 permissions:
   contents: read
+
+env:
+  # Empty for a release.
+  TEST_VERSION: ${{ inputs.test_version }}
 
 jobs:
   # A merge can change ui/package.json without a new version, such as an updated package. Then nothing is
@@ -55,9 +74,9 @@ jobs:
     needs: wanted
     if: ${{ needs.wanted.outputs.build == 'true' }}
     # One build at a time. Set here and not for the whole workflow, because a merge without a new version
-    # would otherwise take the place of a release that waits.
+    # would otherwise take the place of a release that waits. So would a test version.
     concurrency:
-      group: release
+      group: ${{ inputs.test_version && 'test-version' || 'release' }}
       cancel-in-progress: false
     runs-on: windows-latest
     timeout-minutes: 90
@@ -69,9 +88,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Write the number of a test version into the files
+        if: ${{ inputs.test_version }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/dev || { echo "::error::This commit is not in dev"; exit 1; }
+          mapfile -t existing < <(git tag --list 'v*')
+          [ "${#existing[@]}" -gt 0 ] || { echo "::error::Found no earlier version to compare with"; exit 1; }
+          node packaging/test-version.mjs "$TEST_VERSION" "${existing[@]}"
       - name: Check the version against main, the versions and the changelog
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit is not on main"; exit 1; }
+          if [ -z "$TEST_VERSION" ]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit is not on main"; exit 1; }
+          fi
           v="$(node -p "require('./ui/package.json').version")"
           if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::error::v$v is already tagged"; exit 1; fi
           echo "v$v" > tag.txt
@@ -168,6 +196,8 @@ jobs:
   linux:
     needs: build
     uses: ./.github/workflows/linux.yml
+    with:
+      test_version: ${{ inputs.test_version || '' }}
     permissions:
       contents: read
 
@@ -198,6 +228,16 @@ jobs:
         with:
           name: linux
           path: packaging/out/installer
+      # The number comes from the build job's files. What is signed as a test version must say that it is one,
+      # and the other way round, before the step that has the key.
+      - name: Check what the number says
+        run: |
+          tag="$(cat tag.txt)"
+          if [ -n "$TEST_VERSION" ]; then
+            [[ "$tag" = "v$TEST_VERSION" && "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] || { echo "::error::$tag is not the test version $TEST_VERSION"; exit 1; }
+          else
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$tag is not the number of a release"; exit 1; }
+          fi
       # The installer's line stays first: the README's PowerShell line reads that one.
       - name: Check the checksums
         working-directory: packaging/out/installer
@@ -243,9 +283,11 @@ jobs:
             base64 -d "$file.sig" > "$RUNNER_TEMP/file.minisig"
             minisign -V -m "$file" -p "$RUNNER_TEMP/updater.pub" -x "$RUNNER_TEMP/file.minisig"
           done
+      # A test version has it under another name, where apps in use don't look.
       - name: Write latest.json
         env:
           REPO: ${{ github.repository }}
+          LATEST: ${{ inputs.test_version && 'latest-test.json' || 'latest.json' }}
         run: |
           tag="$(cat tag.txt)"
           shopt -s nullglob
@@ -259,9 +301,9 @@ jobs:
             for file in packaging/out/installer/*-setup.exe; do entry windows-x86_64 "$file"; done
             for file in packaging/out/installer/*.AppImage; do entry linux-x86_64 "$file"; done
           } | jq -s --arg version "${tag#v}" --rawfile notes notes.md --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{version: $version, notes: $notes, pub_date: $date, platforms: add}' > latest.json
-          jq -e '.platforms["windows-x86_64"].signature' latest.json > /dev/null
-          cat latest.json
+            '{version: $version, notes: $notes, pub_date: $date, platforms: add}' > "$LATEST"
+          jq -e '.platforms["windows-x86_64"].signature' "$LATEST" > /dev/null
+          cat "$LATEST"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: update
@@ -269,7 +311,7 @@ jobs:
           path: |
             packaging/out/installer/*.sig
             packaging/out/installer/SHA256SUMS.txt
-            latest.json
+            ${{ inputs.test_version && 'latest-test.json' || 'latest.json' }}
 
   # Only this job can write to the repository or get a signing token, and it runs nothing from the
   # checkout: the build's install scripts never see these permissions.
@@ -313,7 +355,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tag="$(cat tag.txt)"
+          kind=() title="AfterWords ${tag#v}" latest=latest.json
+          if [ -n "$TEST_VERSION" ]; then
+            kind=(--prerelease) title="$title (test version)" latest=latest-test.json
+            {
+              echo "**This is a test version.** It comes earlier than a release and can have faults. If you don't"
+              echo "want to test, take the [latest release](https://github.com/$GH_REPO/releases/latest) instead."
+              echo
+              cat notes.md
+            } > test-notes.md
+            mv test-notes.md notes.md
+          fi
           shopt -s nullglob
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "AfterWords ${tag#v}" \
+          gh release create "$tag" --draft "${kind[@]}" --target "$GITHUB_SHA" --title "$title" \
             --notes-file notes.md packaging/out/installer/*-setup.exe packaging/out/installer/*.AppImage \
-            packaging/out/installer/SHA256SUMS.txt packaging/out/installer/*.sig latest.json
+            packaging/out/installer/SHA256SUMS.txt packaging/out/installer/*.sig "$latest"
