@@ -80,6 +80,7 @@ npm run test:recordings -- -g call   # one
 | `one-room-far-cleaned` | The same after noise removal, which many PCs and headsets do: it takes the weak voice for noise too |
 | `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
+| `notice-calls.spec.ts` | A pretend call in a real browser: noticed, through a mute and beside a recording, and over when it ends |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
 `scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
