@@ -22,6 +22,7 @@ import { cx } from '../../lib/cx'
 import { parseDayKey } from '../../lib/dates'
 import { LOG_CONTENTS, readLogContents, saveLogContents, type LogContents } from '../../lib/exportContents'
 import { chooseSaveFolder } from '../../lib/saveFolder'
+import { useOutcome, type Done } from '../../lib/useOutcome'
 import controls from '../../styles/controls.module.css'
 import { ExportForm } from '../meeting/ExportForm'
 import { PrintSheet } from '../meeting/PrintSheet'
@@ -90,7 +91,20 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
   const actions = useLogVersionActions()
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Decision | null>(null)
+  const { said, done } = useOutcome()
+  const title = useRef<HTMLHeadingElement>(null)
+  const cards = useRef<HTMLUListElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  /** The decision itself, or the one that took its place, or the title when there is none. */
+  const cardOf = (id: number) => {
+    const index = byNumber.findIndex((d) => d.id === id)
+    return () => {
+      const heads = [...(cards.current?.querySelectorAll<HTMLElement>('[data-decision]') ?? [])]
+      return heads.find((h) => h.dataset.decision === String(id)) ?? heads[Math.min(index, heads.length - 1)] ?? title.current
+    }
+  }
   const decisions = log.data ?? []
+  const byNumber = [...decisions].sort((a, b) => a.number - b.number)
   const versions = decisions.flatMap((d) => d.versions).sort((a, b) => a.number - b.number || a.id - b.id)
   const meetings = new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))
   const error = actions.setKind.error ?? actions.setText.error ?? actions.remove.error ?? actions.removeDecision.error
@@ -100,7 +114,9 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
       <header className={styles.head}>
         <div className={styles.headText}>
           <p className={styles.muted}>Decision log</p>
-          <h1 className={styles.pageTitle}>{shown.name}</h1>
+          <h1 ref={title} className={styles.pageTitle} tabIndex={-1}>
+            {shown.name}
+          </h1>
           {log.data && (
             <p className={styles.muted}>
               {[
@@ -141,7 +157,7 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
             ))}
           </div>
           <ExportLog seriesId={shown.id} />
-          <Button variant="primary" disabled={adding} onClick={() => setAdding(true)}>
+          <Button ref={addButton} variant="primary" disabled={adding} onClick={() => setAdding(true)}>
             <Icon name="plus" size={14} /> Add decision
           </Button>
         </div>
@@ -152,8 +168,18 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
             withDay
             decisions={decisions}
             busy={record.isPending}
-            onCancel={() => setAdding(false)}
-            onRecord={(body) => record.mutate(body, { onSuccess: () => setAdding(false) })}
+            onCancel={() => {
+              setAdding(false)
+              done('', () => addButton.current)
+            }}
+            onRecord={(body) =>
+              record.mutate(body, {
+                onSuccess: () => {
+                  setAdding(false)
+                  done(`Added to the log: ${body.text}`, () => addButton.current)
+                },
+              })
+            }
           />
           {record.error && (
             <p className={styles.error} role="alert">
@@ -174,15 +200,13 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
       )}
       {decisions.length > 0 &&
         (view === 'decision' ? (
-          <ul className={styles.cards}>
-            {[...decisions]
-              .sort((a, b) => a.number - b.number)
-              .map((d) => (
-                <DecisionCard key={d.id} decision={d} actions={actions} onDelete={() => setDeleting(d)} />
-              ))}
+          <ul ref={cards} className={styles.cards}>
+            {byNumber.map((d) => (
+              <DecisionCard key={d.id} decision={d} actions={actions} done={done} onRemoved={cardOf(d.id)} onDelete={() => setDeleting(d)} />
+            ))}
           </ul>
         ) : (
-          <Timeline decisions={decisions} versions={versions} actions={actions} />
+          <Timeline decisions={decisions} versions={versions} actions={actions} done={done} onRemoved={() => title.current} />
         ))}
       <Dialog
         open={deleting !== null}
@@ -195,11 +219,20 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
             </Button>
             <Button
               variant="danger"
-              disabled={actions.removeDecision.isPending}
+              busy={actions.removeDecision.isPending}
               onClick={() => {
                 actions.setKind.reset()
                 actions.remove.reset()
-                if (deleting) actions.removeDecision.mutate(deleting.id, { onSettled: () => setDeleting(null) })
+                if (!deleting) return
+                const next = cardOf(deleting.id)
+                actions.removeDecision.mutate(deleting.id, {
+                  onSuccess: () => {
+                    // Closed first, as it holds the focus until then.
+                    setDeleting(null)
+                    done(`Deleted D-${String(deleting.number)}`, next)
+                  },
+                  onError: () => setDeleting(null),
+                })
               }}
             >
               Delete
@@ -209,6 +242,9 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
       >
         <p>The decision leaves the log with its whole history. The meetings and their summaries stay. This cannot be undone.</p>
       </Dialog>
+      <span className="visually-hidden" role="status">
+        {said}
+      </span>
     </>
   )
 }
@@ -216,10 +252,21 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
 /** The oldest version of a decision is where it was agreed, so only the later ones can be corrected. */
 const firstIds = (decisions: readonly Decision[]) => new Set(decisions.map((d) => d.versions.at(-1)?.id))
 
+interface Outcomes {
+  done: Done
+  /** Where the keyboard goes on when a line has left the log. */
+  onRemoved: () => HTMLElement | null | undefined
+}
+
 /** One decision as it stands now, with the meetings that agreed, changed or dropped it underneath. */
-function DecisionCard({ decision, actions, onDelete }: { decision: Decision; actions: VersionActions; onDelete: () => void }) {
+function DecisionCard({ decision, actions, done, onRemoved, onDelete }: Outcomes & { decision: Decision; actions: VersionActions; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const closeEditor = (said: string) => {
+    setEditing(false)
+    done(said, () => editButton.current)
+  }
   const historyId = useId()
   const latest = decision.versions[0]
   const first = decision.versions.at(-1)
@@ -234,17 +281,10 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
 
   return (
     <li className={styles.card} data-dropped={dropped ? '' : undefined}>
-      <div className={styles.cardDelete}>
-        <Button icon="edit" variant="ghost" size="sm" disabled={editing} onClick={() => setEditing(true)}>
-          {`Edit D-${String(decision.number)}`}
-        </Button>
-        <Button icon="trash" variant="ghost" size="sm" onClick={onDelete}>
-          {`Delete D-${String(decision.number)}`}
-        </Button>
-      </div>
       <button
         type="button"
         className={cx(styles.cardHead, 'press')}
+        data-decision={decision.id}
         aria-expanded={open}
         aria-controls={open ? historyId : undefined}
         onClick={() => setOpen(!open)}
@@ -263,14 +303,23 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
           <Icon name="chevron" size={16} />
         </span>
       </button>
+      {/* At the top right, but read after the decision they belong to. */}
+      <div className={styles.cardDelete}>
+        <Button ref={editButton} icon="edit" variant="ghost" size="sm" disabled={editing} onClick={() => setEditing(true)}>
+          {`Edit D-${String(decision.number)}`}
+        </Button>
+        <Button icon="trash" variant="ghost" size="sm" onClick={onDelete}>
+          {`Delete D-${String(decision.number)}`}
+        </Button>
+      </div>
       {editing && (
         <div className={styles.cardEdit}>
           <TextEditor
             text={latest.text}
             busy={actions.setText.isPending}
-            onCancel={() => setEditing(false)}
+            onCancel={() => closeEditor('')}
             onSave={(text) =>
-              actions.setText.mutate({ id: latest.id, meetingId: latest.meeting_id ?? null, text }, { onSuccess: () => setEditing(false) })
+              actions.setText.mutate({ id: latest.id, meetingId: latest.meeting_id ?? null, text }, { onSuccess: () => closeEditor(`Saved: ${text}`) })
             }
           />
         </div>
@@ -281,7 +330,7 @@ function DecisionCard({ decision, actions, onDelete }: { decision: Decision; act
             <li key={v.id} className={styles.step} data-latest={v === latest ? '' : undefined}>
               <div className={styles.stepHead}>
                 <span className={styles.stepDay}>{dayText(v.decided_on)}</span>
-                <KindMenu version={v} first={v === first} alone={decision.versions.length === 1} actions={actions} />
+                <KindMenu version={v} first={v === first} alone={decision.versions.length === 1} actions={actions} done={done} onRemoved={onRemoved} />
                 {v === latest && decision.versions.length > 1 && <span className={styles.muted}>latest</span>}
               </div>
               <p className={styles.entryText}>
@@ -309,7 +358,7 @@ function VersionSource({ version }: { version: DecisionVersion }) {
   )
 }
 
-interface KindMenuProps {
+interface KindMenuProps extends Outcomes {
   version: DecisionVersion
   /** Where the decision was agreed: it stays agreed, and stays while later lines build on it. */
   first: boolean
@@ -318,7 +367,7 @@ interface KindMenuProps {
 }
 
 /** The kind of one line as a menu, to correct it or take the line out of the log. */
-function KindMenu({ version, first, alone, actions }: KindMenuProps) {
+function KindMenu({ version, first, alone, actions, done, onRemoved }: KindMenuProps) {
   const to = { id: version.id, meetingId: version.meeting_id ?? null }
   const busy = actions.setKind.isPending || actions.remove.isPending
   const items: MenuItem[] = [
@@ -330,7 +379,7 @@ function KindMenu({ version, first, alone, actions }: KindMenuProps) {
       disabled: busy || (first && kind !== 'agreed'),
       onSelect: () => {
         actions.remove.reset()
-        if (kind !== version.kind) actions.setKind.mutate({ ...to, kind })
+        if (kind !== version.kind) actions.setKind.mutate({ ...to, kind }, { onSuccess: () => done(`${KIND_WORDS[kind]}: ${version.text}`, onRemoved) })
       },
     })),
     {
@@ -340,7 +389,7 @@ function KindMenu({ version, first, alone, actions }: KindMenuProps) {
       disabled: busy || (first && !alone),
       onSelect: () => {
         actions.setKind.reset()
-        actions.remove.mutate(to)
+        actions.remove.mutate(to, { onSuccess: () => done(`Removed from the log: ${version.text}`, onRemoved) })
       },
     },
   ]
@@ -360,28 +409,37 @@ function KindMenu({ version, first, alone, actions }: KindMenuProps) {
   )
 }
 
-interface TimelineProps {
+interface TimelineProps extends Outcomes {
   decisions: readonly Decision[]
   versions: DecisionVersion[]
   actions: VersionActions
 }
 
 /** The same log meeting by meeting, newest first. */
-function Timeline({ decisions, versions, actions }: TimelineProps) {
+function Timeline({ decisions, versions, actions, done, onRemoved }: TimelineProps) {
   const newest = new Set(decisions.map((d) => d.versions[0]?.id))
   const first = firstIds(decisions)
   const later = new Set(decisions.filter((d) => d.versions.length > 1).map((d) => d.id))
   const days = [...new Set(versions.map((v) => v.decided_on))].sort().reverse()
+  const list = useRef<HTMLOListElement>(null)
+  const order = days.flatMap((day) => versions.filter((v) => v.decided_on === day).map((v) => v.id))
+  /** The menu of the line that took the place of a removed one. */
+  const placeOf = (id: number) => () => {
+    const menus = list.current?.querySelectorAll<HTMLElement>('[data-entry] button') ?? []
+    return menus[Math.min(order.indexOf(id), menus.length - 1)] ?? onRemoved()
+  }
   return (
-    <ol className={styles.timeline}>
+    <ol ref={list} className={styles.timeline}>
       {days.map((day) => (
-        <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} first={first} later={later} actions={actions} />
+        <Day key={day} day={day} versions={versions.filter((v) => v.decided_on === day)} newest={newest} first={first} later={later} actions={actions} done={done} placeOf={placeOf} />
       ))}
     </ol>
   )
 }
 
 interface DayProps {
+  done: Done
+  placeOf: (versionId: number) => Outcomes['onRemoved']
   day: string
   versions: DecisionVersion[]
   newest: Set<number | undefined>
@@ -392,7 +450,7 @@ interface DayProps {
 }
 
 /** One meeting day on the timeline. A line a later meeting changed or dropped is dimmed. */
-function Day({ day, versions, newest, first, later, actions }: DayProps) {
+function Day({ day, versions, newest, first, later, actions, done, placeOf }: DayProps) {
   const headingId = useId()
   const meetings = [...new Set(versions.map((v) => v.meeting_id).filter((id) => id != null))]
   return (
@@ -407,9 +465,9 @@ function Day({ day, versions, newest, first, later, actions }: DayProps) {
       </h2>
       <ul className={styles.entries}>
         {versions.map((v) => (
-          <li key={v.id} className={styles.entry} data-replaced={newest.has(v.id) ? undefined : ''}>
+          <li key={v.id} className={styles.entry} data-entry data-replaced={newest.has(v.id) ? undefined : ''}>
             <span className={styles.number}>D-{v.number}</span>
-            <KindMenu version={v} first={first.has(v.id)} alone={!later.has(v.decision_id)} actions={actions} />
+            <KindMenu version={v} first={first.has(v.id)} alone={!later.has(v.decision_id)} actions={actions} done={done} onRemoved={placeOf(v.id)} />
             <p className={styles.entryText}>
               {v.text}
               {v.person && <span className={styles.muted}> ({v.person})</span>}
