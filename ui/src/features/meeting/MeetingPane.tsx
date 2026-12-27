@@ -197,6 +197,7 @@ function MeetingView({
   const view = comparisonOpen ? 'comparison' : null
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
+  const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const queueBusy = queue?.some((j) => j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
@@ -340,7 +341,7 @@ function MeetingView({
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta} id={MEETING_STATE_ID} tabIndex={-1}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
-            <StatusMeta state={state} recorder={liveRecording?.state} left={left} />
+            <StatusMeta state={state} recorder={liveRecording?.state} left={left} waitsForOther={waitsForOther} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
             {!meeting.recorded ? (
               <span>No recording</span>
@@ -446,7 +447,15 @@ function MeetingView({
   )
 }
 
-function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: RecordingStatus['state'] | undefined; left: string | null }) {
+interface StatusProps {
+  state: MeetingState
+  recorder: RecordingStatus['state'] | undefined
+  left: string | null
+  /** Another meeting is being worked on, so this one waits for it. */
+  waitsForOther: boolean
+}
+
+function StatusMeta({ state, recorder, left, waitsForOther }: StatusProps) {
   switch (state.kind) {
     case 'recording':
       return recorder === 'paused' || recorder === 'stopped' ? (
@@ -457,18 +466,23 @@ function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: 
           Recording now
         </span>
       )
-    case 'queued':
+    case 'queued': {
+      const what = state.redo
+        ? 'Summary redo queued'
+        : state.again
+          ? `Queued to be transcribed again in ${state.again}`
+          : state.labels
+            ? 'Speaker labels queued'
+            : waitsForOther
+              ? 'Queued'
+              : 'Getting ready'
       return (
         <span>
-          {state.redo
-            ? 'Summary redo queued, starts after the current meeting'
-            : state.again
-              ? `Queued to be transcribed again in ${state.again}, starts after the current meeting`
-              : state.labels
-                ? 'Speaker labels queued, starts after the current meeting'
-                : 'Queued, starts after the current meeting'}
+          {what}
+          {waitsForOther && ', starts after the current meeting'}
         </span>
       )
+    }
     case 'processing': {
       const what = state.redo ? 'Redoing the summary' : state.labels ? `Adding speaker labels: ${state.step.toLowerCase()}` : state.step
       const detail = state.detail ? state.detail.charAt(0).toLowerCase() + state.detail.slice(1) : ''

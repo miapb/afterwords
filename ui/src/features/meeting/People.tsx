@@ -177,7 +177,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
       }}
       onBlur={save}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
+        // Saved with the keyboard still in the field, so it keeps its place in the list.
+        if (e.key === 'Enter') save()
         const before = saved ?? speaker.label
         if (e.key === 'Escape' && draft !== before) {
           // Undoes the typing first; the next Escape closes the panel or drawer.
