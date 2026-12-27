@@ -5,7 +5,7 @@ import type { ActionItem, Meeting, MeetingsQuery, RecordingStatus } from '../../
 import { Button } from '../../components/Button'
 import button from '../../components/Button.module.css'
 import { Icon } from '../../components/Icon'
-import { formatDay, groupItems, isMine, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
+import { dueHint, formatDay, groupItems, hintMeaning, isMine, isOverdue, listedDay, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { excerpt } from '../../lib/excerpt'
 import { formatLength, formatTime } from '../../lib/format'
@@ -37,6 +37,24 @@ function heroText(m: Meeting, open: number, overdue: number, found: number): str
 
 /** The owners of an item the user has with others; their own alone needs no name on this page. */
 const sharedWith = (item: ActionItem) => (item.owners.length > 1 ? ownerOf(item) : null)
+
+/** The item's day, or the words it is listed by, such as "Friday". Words whose day has passed say nothing here. */
+function Due({ item, today }: { item: ActionItem; today: Date }) {
+  const day = setDate(item)
+  if (day) return `${formatDay(day, today)} · `
+  const hint = dueHint(item)
+  const meaning = hintMeaning(item, today)
+  if (!hint || !meaning || !listedDay(item, today)) return null
+  return (
+    <>
+      <span aria-hidden="true" title={meaning}>
+        {hint}
+      </span>
+      <span className="visually-hidden">{meaning}</span>
+      {' · '}
+    </>
+  )
+}
 
 interface Props {
   /** The meeting list's own query, so the page follows its filters. */
@@ -141,7 +159,9 @@ export function HomePage({ query, recording }: Props) {
                           <span lang={item.meeting_language ?? undefined} className={styles.task}>{item.task}</span>
                           <span className={styles.meta}>
                             {isOverdue(item, today) && <span className={styles.overdue}>Overdue</span>}{' '}
-                            {[sharedWith(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null, item.meeting_title].filter(Boolean).join(' · ')}
+                            {sharedWith(item) && `${sharedWith(item) ?? ''} · `}
+                            <Due item={item} today={today} />
+                            {item.meeting_title}
                           </span>
                         </a>
                       </li>
