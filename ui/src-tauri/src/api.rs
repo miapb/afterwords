@@ -14,6 +14,9 @@ pub struct Snapshot {
     /// Missing from a service older than this shell.
     #[serde(default)]
     pub silence_stop: Option<SilenceStop>,
+    /// A backup is being made.
+    #[serde(default)]
+    pub backup: bool,
     #[serde(default)]
     pub call_question: Option<CallQuestion>,
 }
@@ -182,6 +185,10 @@ mod tests {
         let snap: Snapshot = serde_json::from_str(json).unwrap();
         assert!(snap.recording.active);
         assert_eq!(snap.silence_stop, None);
+        // A service older than this shell says nothing of a backup.
+        assert!(!snap.backup);
+        let newer = json.replace(r#""worker": true"#, r#""worker": true, "backup": true"#);
+        assert!(serde_json::from_str::<Snapshot>(&newer).unwrap().backup);
         assert_eq!(snap.call_question, None);
         assert_eq!(
             snap.jobs,

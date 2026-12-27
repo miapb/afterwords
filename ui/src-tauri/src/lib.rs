@@ -857,11 +857,12 @@ fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
     sync_question(app, None);
     let flush = flush_notes(app, shell);
     log::info!("notes flush before quit: {flush:?}");
-    let state = match api(app, CHECK_TIMEOUT) {
-        None => Some((false, 0)),
-        Some(api) => api.state().ok().map(|s| (s.recording.active, s.jobs.len())),
+    let (state, backup) = match api(app, CHECK_TIMEOUT).map(|api| api.state()) {
+        None => (Some((false, 0)), false),
+        Some(Ok(s)) => (Some((s.recording.active, s.jobs.len())), s.backup),
+        Some(Err(_)) => (None, false),
     };
-    for confirm in lifecycle::quit_confirmations(flush, lifecycle::service_check(state)) {
+    for confirm in lifecycle::quit_confirmations(flush, lifecycle::service_check(state), backup) {
         show_main(app);
         if !dialog::ask(app, lifecycle::question(confirm)) {
             return false;

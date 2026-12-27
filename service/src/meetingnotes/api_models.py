@@ -1080,6 +1080,7 @@ class StateSnapshot(BaseModel):
     )
     jobs: list[Job] = Field(description="Queued and running jobs, running first")
     worker: bool
+    backup: bool = Field(description="A backup is being made; the service stops it when it ends")
     call: Call | None = Field(
         default=None,
         description="A program that has used the microphone for 10 seconds or more; null while none does, and"

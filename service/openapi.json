@@ -17252,6 +17252,11 @@
             "type": "boolean",
             "title": "Worker"
           },
+          "backup": {
+            "type": "boolean",
+            "title": "Backup",
+            "description": "A backup is being made; the service stops it when it ends"
+          },
           "call": {
             "anyOf": [
               {
@@ -17281,7 +17286,8 @@
           "recording",
           "silence_stop",
           "jobs",
-          "worker"
+          "worker",
+          "backup"
         ],
         "title": "StateSnapshot"
       },

@@ -564,7 +564,7 @@ def create_recovery_app(
     async def live_state() -> m.StateSnapshot:
         # The desktop shell asks this before it quits and for the tray icon.
         return m.StateSnapshot(
-            revision=0, recording=_not_recording(), silence_stop=None, jobs=[], worker=False
+            revision=0, recording=_not_recording(), silence_stop=None, jobs=[], worker=False, backup=False
         )
 
     restore_api.add_routes(app, restores)
@@ -930,6 +930,7 @@ def create_app(
             ),
             jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
+            backup=state.backup is not None,
             call=m.Call.model_validate(asdict(call)) if call is not None else None,
             call_question=call_question(),
         )
