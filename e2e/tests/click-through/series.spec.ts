@@ -21,6 +21,23 @@ test('a series gets a new name, and is deleted with its decisions while its meet
   await expect(page.getByRole('button', { name: 'Series: Bakery plans' })).toHaveCount(0)
 })
 
+test('the search finds a meeting by its series, also under a new name', async ({ app }) => {
+  const { page } = app
+  const series = await app.newSeries('Harbour club')
+  await app.api('PUT', '/meetings/4/series', { series_id: series.id })
+  await app.go('/')
+  const box = page.getByPlaceholder('Search all meetings')
+  const results = page.getByRole('list', { name: 'Search results' })
+  await box.fill('harbour')
+  await expect(results.getByRole('listitem').filter({ hasText: 'Series: Harbour club' })).toHaveCount(1)
+  await expect(results.locator('mark')).toHaveText(['Harbour'])
+  await app.api('PATCH', `/series/${String(series.id)}`, { name: 'Lighthouse club' })
+  await expect(page.getByText('No meetings match “harbour”.')).toBeVisible()
+  await box.fill('lighthouse')
+  await results.getByRole('button').first().click()
+  await expect(page.getByRole('button', { name: 'Series: Lighthouse club' })).toBeVisible()
+})
+
 test('a new summary follows the type chosen on the meeting', async ({ app }) => {
   const { page } = app
   await app.go('/meetings/1')

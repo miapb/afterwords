@@ -561,8 +561,8 @@ export function useUpdateMeeting(id: number) {
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
       // Which meetings of a series come before which.
       if ('started_at' in patch || 'archived' in patch) void queryClient.invalidateQueries({ queryKey: keys.series })
+      if ('archived' in patch || 'title' in patch) void queryClient.invalidateQueries({ queryKey: ['search'] })
       if ('archived' in patch) {
-        void queryClient.invalidateQueries({ queryKey: ['search'] })
         void queryClient.invalidateQueries({ queryKey: keys.actionItems() })
       }
       if ('archived' in patch || 'keep' in patch) void queryClient.invalidateQueries({ queryKey: ['retentionPreview'] })
@@ -987,6 +987,7 @@ export function useMeetingTag(id: number) {
         old ? { ...old, meeting: { ...old.meeting, tags } } : old,
       )
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
       void queryClient.invalidateQueries({ queryKey: keys.tags })
     },
   })
@@ -1020,6 +1021,7 @@ export function useDeleteTag() {
 function invalidateTagged(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: keys.tags })
   void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+  void queryClient.invalidateQueries({ queryKey: ['search'] })
   void queryClient.invalidateQueries({ queryKey: ['meeting'] })
 }
 
@@ -1469,7 +1471,10 @@ export function useRenameSeries() {
   return useMutation({
     mutationFn: ({ id, name }: { id: number; name: string }) =>
       api((c) => c.PATCH('/series/{series_id}', { params: { path: { series_id: id } }, body: { name } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      return queryClient.invalidateQueries({ queryKey: keys.series })
+    },
   })
 }
 
@@ -1484,6 +1489,7 @@ export function useDeleteSeries() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.series })
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
       // Its meetings, and what their Decisions tabs say about the log.
       void queryClient.invalidateQueries({ queryKey: ['meeting'] })
     },
@@ -1599,6 +1605,7 @@ export function useSetMeetingSeries(meetingId: number) {
       void queryClient.invalidateQueries({ queryKey: keys.series })
       void queryClient.invalidateQueries({ queryKey: keys.meetingDecisions(meetingId) })
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
     },
   })
 }
