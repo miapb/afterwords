@@ -125,6 +125,14 @@ class Scene:
         """The hiss of a microphone in a quiet office."""
         self.mic += np.random.default_rng(1).normal(0, db(level), len(self.mic)).astype(np.float32)
 
+    def wait(self, seconds: float) -> None:
+        """Puts so much complete silence before all the sound there is so far. Noise added later is in it too."""
+        before = np.zeros(int(seconds * RATE), np.float32)
+        self.mic, self.system = (np.concatenate([before, sound]) for sound in (self.mic, self.system))
+        for line in self.said:
+            line["start"] += seconds
+            line["end"] += seconds
+
     def ventilation(self, level: float) -> None:
         """The air in a room: the deeper, the louder, down to 50 Hz."""
         notes = np.fft.rfft(np.random.default_rng(4).normal(size=len(self.mic)))
@@ -218,9 +226,11 @@ def norwegian() -> Scene:
 
 
 def phone(language: str) -> Scene:
-    """The same call in each language of the app. The two others sound as on a phone."""
+    """The same call in each language of the app. The two others sound as on a phone. The recording starts
+    before the call, as it does for people. A call that begins at once did not show #524."""
     scene = Scene([line for line in talk() if line.startswith(f"phone-{language}-")])
     scene.system = over_phone(scene.system)
+    scene.wait(1)
     scene.noise(-62)
     return scene
 
@@ -230,7 +240,8 @@ SCENES = {
     for f in (call, quiet_microphone, mostly_listening, loudspeakers, both_at_once, one_room, one_room_far,
               one_room_far_cleaned, one_after_the_other, norwegian)
 }
-SCENES |= {f"phone-{language}": partial(phone, language) for language in ("no", "en", "sv", "da", "de", "fr", "nl")}
+LANGUAGES = ("no", "en", "sv", "da", "de", "fr", "nl")
+SCENES |= {f"phone-{language}": partial(phone, language) for language in LANGUAGES}
 
 
 if __name__ == "__main__":
