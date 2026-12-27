@@ -3154,8 +3154,9 @@ def create_app(
     @app.post("/export/batch", operation_id="exportMeetings", tags=["export"], responses=EXPORT_PROBLEMS)
     async def export_meetings(body: m.BatchExportRequest) -> m.BatchExportResult:
         """Exports every meeting in the space, with the tag and in the date range, as files or to
-        Logseq. Meetings still recording or being processed are skipped. Other requests are served
-        between meetings."""
+        Logseq. Without parts a file holds the summary, or for a meeting that has none its combined
+        summary or its notes. Meetings still recording or being processed are skipped. Other requests are
+        served between meetings."""
         if body.tag_id is not None:
             tag_or_404(body.tag_id)
         folder = logseq_or_409() if body.target == "logseq" else exporter.export_dir(deps.settings)
