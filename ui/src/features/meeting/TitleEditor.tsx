@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { cx } from '../../lib/cx'
+import { useFocusBack } from '../../lib/useFocusBack'
 import styles from './MeetingPane.module.css'
 
 interface Props {
@@ -16,6 +17,7 @@ export function TitleEditor({ title, language, onSave }: Props) {
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const { button, closing } = useFocusBack(draft != null, ref)
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -25,6 +27,7 @@ export function TitleEditor({ title, language, onSave }: Props) {
   }, [draft])
 
   const cancel = () => {
+    closing()
     setDraft(null)
     setError(null)
   }
@@ -62,7 +65,7 @@ export function TitleEditor({ title, language, onSave }: Props) {
   if (draft == null) {
     return (
       <h1 id="meeting-title" className={styles.title}>
-        <button type="button" className={styles.titleButton} onClick={() => setDraft(title)} title="Edit the title">
+        <button ref={button} type="button" className={styles.titleButton} onClick={() => setDraft(title)} title="Edit the title">
           <span lang={language ?? undefined}>{title}</span>
         </button>
       </h1>

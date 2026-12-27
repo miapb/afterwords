@@ -374,6 +374,25 @@ describe('action items page', () => {
     expect(await screen.findByRole('checkbox', { name: 'Taken after the start' })).toBeInTheDocument()
   })
 
+  it("gives a meeting's owners room for their names, until the person chooses a width", async () => {
+    const names = 'Aleksander Haugland, Bjørn-Åge Kvamme'
+    const { user } = renderApp('#/meetings/1', (db) => {
+      const item = db.actionItems.find((i) => i.meeting_id === 1)
+      if (item) item.owner = names
+    })
+    await openTab(user, 'Action items')
+    expect(await screen.findByDisplayValue(names)).toHaveAttribute('title', names)
+    const handle = screen.getByRole('separator', { name: 'Width of the Owner column' })
+    const width = () => Number(handle.getAttribute('aria-valuenow'))
+    expect(width()).toBeGreaterThan(272)
+    handle.focus()
+    await user.keyboard('{Home}')
+    expect(width()).toBe(80)
+    // Back to the usual width, which fits the names again.
+    await user.keyboard('{Enter}')
+    expect(width()).toBeGreaterThan(272)
+  })
+
   it('widens a column from the keyboard and keeps the width', async () => {
     const { user } = renderApp('#/action-items')
     const handle = await screen.findByRole('separator', { name: 'Width of the Owner column' })
