@@ -6,6 +6,7 @@ import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Field } from '../../components/Field'
 import { ErrorState, Loading } from '../../components/States'
+import { useNameField } from '../../lib/useNameField'
 import controls from '../../styles/controls.module.css'
 import { TypeSelect } from '../meetingTypes/TypeSelect'
 import { cx } from '../../lib/cx'
@@ -116,15 +117,10 @@ function NewType({ from, onCancel, onMade }: { from: Template; onCancel: () => v
 }
 
 function OwnType({ type, onDeleted }: { type: Template; onDeleted: () => void }) {
-  const [name, setName] = useState(type.name)
   const [confirm, setConfirm] = useState(false)
   const rename = useUpdateTemplate()
   const remove = useDeleteMeetingType()
-  const saveName = () => {
-    const typed = name.trim()
-    if (!typed) setName(type.name)
-    else if (typed !== type.name) rename.mutate({ id: type.id, name: typed }, { onError: () => setName(type.name) })
-  }
+  const field = useNameField(type.name, (name) => rename.mutateAsync({ id: type.id, name }))
   return (
     <div className={styles.ownType}>
       <Field label="Name">
@@ -132,13 +128,8 @@ function OwnType({ type, onDeleted }: { type: Template; onDeleted: () => void })
           <input
             id={id}
             className={controls.input}
-            value={name}
             maxLength={50}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={saveName}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
+            {...field}
           />
         )}
       </Field>

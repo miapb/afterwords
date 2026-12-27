@@ -56,6 +56,12 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
       else focusInstead()
     }, 0)
 
+  // Another owner can take the row out of the list, and the keyboard with it.
+  const refocusIfGone = () =>
+    window.setTimeout(() => {
+      if (document.activeElement === document.body && !document.getElementById(menuId(item.id))) focusInstead()
+    }, 0)
+
   const save = (patch: ActionItemPatch) => {
     setProblem(null)
     return onSave(patch).catch((error: unknown) => {
@@ -115,7 +121,7 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
         )}
       </div>
       <div className={styles.fields}>
-        <OwnerField item={item} people={people} onSave={(owner) => save({ owner })} />
+        <OwnerField item={item} people={people} onSave={(owner) => save({ owner }).then(refocusIfGone)} />
         <DateField item={item} done={done} today={today} onSave={(day) => save({ due_text: day }).then(refocus)} />
         {showMeeting && (
           <a
@@ -238,17 +244,24 @@ function TaskEditor({ task, onSave, onDone }: { task: string; onSave: (task: str
 function OwnerField({ item, people, onSave }: { item: ActionItem; people: readonly PersonChoice[]; onSave: (owner: string | null) => Promise<unknown> }) {
   const saved = ownerOf(item)
   const [draft, setDraft] = useState<string | null>(null)
+  // The name on its way, so that leaving the field does not send it again.
+  const sent = useRef<string | null>(null)
 
   const save = (next: string) => {
-    if (next === saved) {
+    if (next === sent.current) return
+    if (next === saved && sent.current === null) {
       setDraft(null)
       return
     }
     setDraft(next)
-    onSave(next || null).then(
-      () => setDraft(null),
-      () => setDraft(null),
-    )
+    sent.current = next
+    const answered = () => {
+      if (sent.current !== next) return
+      sent.current = null
+      // Not what was typed since then.
+      setDraft((now) => (now === next ? null : now))
+    }
+    onSave(next || null).then(answered, answered)
   }
 
   return (
@@ -270,8 +283,9 @@ function OwnerField({ item, people, onSave }: { item: ActionItem; people: readon
         if (draft !== null) save(draft.trim())
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-        else if (e.key === 'Escape' && draft !== null) {
+        if (e.key === 'Enter') {
+          if (draft !== null) save(draft.trim())
+        } else if (e.key === 'Escape' && draft !== null) {
           e.stopPropagation()
           setDraft(null)
         }
