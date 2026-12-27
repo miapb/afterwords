@@ -1,5 +1,7 @@
+import { mkdirSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type { InstalledApp } from '../../rig/installed-app.ts'
+import { powershell, type InstalledApp } from '../../rig/installed-app.ts'
 import { judgeTrack } from '../../rig/judge.ts'
 import { expect, finished, mix, startRecording, test, written } from '../recordings/record.ts'
 
@@ -65,6 +67,34 @@ test.describe('with meetings', () => {
     await installed.ended()
     await installed.open()
     expect((await summary()).body_markdown).toBe(EDITED)
+  })
+
+  test('Quit during a backup asks first; No goes on with it, and Yes keeps nothing of it', async ({ app }) => {
+    const installed = app as InstalledApp
+    const [sound, folder] = [join(app.data, 'audio', '1'), join(app.folder, 'backups')]
+    mkdirSync(sound, { recursive: true })
+    mkdirSync(folder)
+    // So large that it takes longer than to answer.
+    powershell(`fsutil file createnew '${join(sound, 'mic.wav')}' ${4 * 1024 ** 3}`)
+    await app.api('PUT', '/backup/folder', { folder })
+    const backup = () => app.api<{ running: object | null; last: object | null }>('GET', '/backup')
+    const quitDuringBackup = async () => {
+      await app.api('POST', '/backup')
+      installed.desktop('tray-quit')
+      await openQuestion(installed, 'A backup is being made.')
+    }
+    await quitDuringBackup()
+    installed.desktop('answer', NO)
+    await expect.poll(async () => (await backup()).running, { timeout: 180_000 }).toBeNull()
+    expect((await backup()).last).not.toBeNull()
+    const kept = readdirSync(folder)
+    expect(kept).toHaveLength(1)
+
+    await quitDuringBackup()
+    installed.desktop('answer', YES)
+    await installed.ended()
+    expect(app.log).toContain('service stopped cleanly')
+    expect(readdirSync(folder)).toEqual(kept)
   })
 })
 
