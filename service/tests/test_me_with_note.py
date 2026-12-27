@@ -71,6 +71,7 @@ def test_the_one_who_recorded_is_the_user(language):
         who = f"{me} ({note})"
         for line in (
             f"{task} - {who} - {day}", f"{task} – {who} ({day})", f"{task} ({who}, {day})",
+            f"{task} ({who} - {day})",
             f"{who}: {task} - {day}", f"{who} - {task} - {day}",
         ):
             found = read(line)
@@ -160,7 +161,8 @@ def test_a_tick_stays_with_the_user_when_two_have_the_same_task(conn):
     "Ich (die Person, die aufgenommen hat)", "Meg (opptakeren)",
 ])
 @pytest.mark.parametrize("line", [
-    "Send it - {}", "Send it - {} - Friday", "{}: Send it", "Send it ({}, Friday)",
+    "Send it - {}", "Send it - {} - Friday", "{}: Send it", "Send it ({}, Friday)", "Send it ({} - Friday)",
+    "[ ] {}: Send it - Friday", "[ ] {} - Send it",
 ])
 def test_an_older_meeting_gets_it_right_and_shows_it_once(conn, who, line):
     body = f"## Action items\n- {line.format(who)}"
@@ -174,3 +176,13 @@ def test_an_older_meeting_gets_it_right_and_shows_it_once(conn, who, line):
     assert ME.person(now.owner) == "Mona"
     summary, = store.list_summaries(conn, meeting)
     assert store.listed_lines(conn, summary) == [(0, 2)]
+
+
+def test_an_older_table_with_numbers_shows_once(conn):
+    body = "## Action items\n| # | Owner | Task |\n|---|---|---|\n| 1 | Jeg (møteopptaker) | Send it |"
+    meeting = meeting_as_left_by(3, conn, body)
+    store.backfill_action_items(conn)
+    item, = store.list_action_items(conn, meeting_id=meeting)
+    assert (ME.person(item.owner), item.task) == ("Mona", "Send it")
+    summary, = store.list_summaries(conn, meeting)
+    assert store.listed_lines(conn, summary) == [(0, 4)]

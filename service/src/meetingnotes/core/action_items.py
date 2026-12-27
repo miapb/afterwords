@@ -126,13 +126,14 @@ _ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
 # Only where it is all that says who it is for, or starts the line: "Book a demo with Meg (the recorder)"
 # is about her. The "me" in the note is in small letters, since "me (Meg)" can be two people.
 _WORD_WITH_NOTE = re.compile(
-    rf"(?P<before>(?:^|\s[-–—|]\s|(?P<open>\()|(?:(?<=[\s(;,])|^)(?:{_any('owner_label')})\s*:)[\s*_]*)"
+    r"(?P<before>(?:^(?:\[[ xX]\])?|(?:^|\s)[-–—|]\s|(?P<open>\()|"
+    rf"(?:(?<=[\s(;,])|^)(?:{_any('owner_label')})\s*:)[\s*_]*)"
     rf"(?P<word>[^\W\d_]{{1,4}})[*_]*\s*\([\s«»\"'“”„‘’*_]*(?:(?-i:{pattern('me_pattern')})|"
     rf"{pattern('recorded_pattern')})[\s«»\"'“”„‘’*_]*\)[*_]*",
     re.IGNORECASE,
 )
 _AFTER_OWNER = re.compile(r"\s*(?:\.?$|[-–—|](?:\s|$)|[,;)(:])")
-_AFTER_OWNER_IN_LIST = re.compile(r"\s*(?:[,;][^()]*)?\)\s*\.?$")
+_AFTER_OWNER_IN_LIST = re.compile(r"\s*(?:(?:[,;]|[-–—|]\s)[^()]*)?\)\s*\.?$")
 _WHO_AND_WHEN = re.compile(
     r"(?P<task>.*?)(?P<dash>\s[-–—|]\s+|^)(?P<who>(?:(?!\s[-–—|]\s)[^()])+?)\s*\((?P<due>[^()]+)\)"
     r"(?:\s[-–—|]\s+(?P<last>[^()]*?))?\s*\.?"
