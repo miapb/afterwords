@@ -4,9 +4,9 @@ from datetime import date
 import pytest
 
 from meetingnotes.core.action_items import is_action_heading, parse_due
-from meetingnotes.core.code_match import plain_text
 from meetingnotes.core.markdown_links import replace_links
 from meetingnotes.core.search import plain_line
+from meetingnotes.core.summary_lines import plain_text
 
 
 @pytest.mark.parametrize(

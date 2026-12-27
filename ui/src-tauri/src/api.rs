@@ -14,6 +14,15 @@ pub struct Snapshot {
     /// Missing from a service older than this shell.
     #[serde(default)]
     pub silence_stop: Option<SilenceStop>,
+    #[serde(default)]
+    pub call_question: Option<CallQuestion>,
+}
+
+/// Its window asks the service for the rest.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct CallQuestion {
+    /// "record" or "stop".
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -173,6 +182,7 @@ mod tests {
         let snap: Snapshot = serde_json::from_str(json).unwrap();
         assert!(snap.recording.active);
         assert_eq!(snap.silence_stop, None);
+        assert_eq!(snap.call_question, None);
         assert_eq!(
             snap.jobs,
             vec![JobRef {
