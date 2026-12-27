@@ -30,6 +30,7 @@ import {
   readBarSlot,
   SIDEBAR_FOLD_ID,
   SIDEBAR_FOLDED_KEY,
+  SIDEBAR_ID,
   SIDEBAR_OVERLAY_QUERY,
   SIDEBAR_SHOW_ID,
   SidebarToggleContext,
@@ -50,6 +51,7 @@ import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
 import { OpenSettingsContext } from './openSettings'
 import { meetingsRoute, parseRoute, settingsRoute, type Route } from './route'
+import { focusPage, focusSideMenu, isSwitchKey } from './switchPane'
 import { useRoute } from './useRoute'
 import { useTheme } from './useTheme'
 
@@ -106,6 +108,8 @@ export function App() {
   )
   const sidebarTrigger = useRef<HTMLElement | null>(null)
   const sidebarWasOpen = useRef(false)
+  // Where F6 is going while the side menu comes or goes for it.
+  const switchingTo = useRef<'menu' | 'page' | null>(null)
   // A settings section chosen in the overlay: its heading takes focus once the page can.
   const settingsSection = useRef<string | null>(null)
   const theme = useTheme()
@@ -174,16 +178,19 @@ export function App() {
   // changed underneath has lost its button, so focus goes to the page instead.
   useEffect(() => {
     if (sidebarOpen) {
-      document.getElementById(SEARCH_INPUT_ID)?.focus()
+      if (switchingTo.current === 'menu') focusSideMenu(SIDEBAR_ID)
+      else document.getElementById(SEARCH_INPUT_ID)?.focus()
     } else if (sidebarWasOpen.current) {
       const trigger = sidebarTrigger.current
       const heading = settingsSection.current && document.getElementById(`${settingsSection.current}-title`)
       settingsSection.current = null
-      if (heading) heading.focus()
+      if (switchingTo.current === 'page') focusPage(MAIN_ID)
+      else if (heading) heading.focus()
       else if (trigger?.isConnected) trigger.focus()
       else if (!overlayDrawer) focusMain()
     }
     sidebarWasOpen.current = sidebarOpen
+    switchingTo.current = null
   }, [sidebarOpen, overlayDrawer])
   // A time in an answer swaps the Ask panel for the transcript; focus would otherwise be lost with the panel.
   const focusTranscript = useRef(false)
@@ -195,8 +202,10 @@ export function App() {
   // After the side menu is folded away or brought back by its button, focus goes to the other button.
   const foldFocus = useRef<string | null>(null)
   useEffect(() => {
-    if (foldFocus.current) document.getElementById(foldFocus.current)?.focus()
+    if (switchingTo.current === 'menu') focusSideMenu(SIDEBAR_ID)
+    else if (foldFocus.current) document.getElementById(foldFocus.current)?.focus()
     foldFocus.current = null
+    switchingTo.current = null
   }, [folded])
   const [leaving, setLeaving] = useState(false)
   const leavingTimer = useRef<number | undefined>(undefined)
@@ -239,6 +248,31 @@ export function App() {
       else fold(true, TITLEBAR_SIDEBAR_ID)
     }
   })
+  const switchPane = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    switchPane.current = () => {
+      if (document.getElementById(SIDEBAR_ID)?.contains(document.activeElement)) {
+        if (!sidebarOpen) focusPage(MAIN_ID)
+        else {
+          switchingTo.current = 'page'
+          setSidebarOpen(false)
+        }
+      } else if (sidebarToggle.away && !sidebarOpen) {
+        switchingTo.current = 'menu'
+        sidebarToggle.show()
+      } else focusSideMenu(SIDEBAR_ID)
+    }
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isSwitchKey(event)) return
+      event.preventDefault()
+      // Not behind a dialog, which keeps the keyboard.
+      if (!event.repeat && !document.querySelector('dialog[open]')) switchPane.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const settingsShown = route.view === 'settings' && !sidebarOverlay
   useEffect(() => {
     if (!inBar) return
