@@ -79,6 +79,8 @@ export function useTypedValue({ saved, track, choices }: Options) {
       sending.current = true
       track(run(value, save))
     },
+    /** A value is on its way, so what is stored can be another one than what is shown as saved. */
+    isSending: () => sending.current,
     /** Shows what is stored again. What waits is still saved. */
     forget,
     /** The same, and what waits is not saved any more. */

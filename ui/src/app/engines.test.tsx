@@ -566,6 +566,134 @@ describe('a value corrected while the one before it is being saved', () => {
     expect(sent).toEqual(['http://localhost:8080/v1'])
   })
 
+  it.each([
+    ['address', 'http://localhost:8080/v1'],
+    ['model', 'model-one'],
+  ])('does not come after a service that is chosen while a first %s is saved', async (name, first) => {
+    const { db, user, arrive, order } = await startWithGroqLate()
+    const label = name === 'address' ? 'Address' : 'Model'
+    await user.type(screen.getByLabelText(label), `{Control>}a{/Control}${first}{Enter}`)
+    await waitFor(() => expect(order).toEqual([`${first} sent`]))
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    // Shown at once, though it waits.
+    expect(screen.getByRole('button', { name: 'Mistral' })).toHaveAttribute('aria-pressed', 'true')
+    await delay(50)
+    arrive()
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('https://api.mistral.ai/v1'))
+    expect(order).toEqual([`${first} sent`, `${first} answered`, 'https://api.mistral.ai/v1 sent', 'https://api.mistral.ai/v1 answered'])
+    expect(await screen.findByLabelText('Address')).toHaveValue('https://api.mistral.ai/v1')
+    expect(screen.getByLabelText('Model')).toHaveValue('')
+  })
+
+  it.each(['saved', 'refused'] as const)('goes back to the service from before when that is chosen, and the address was %s', async (answer) => {
+    const { db, user, arrive, order } = await startWithGroqLate(answer)
+    db.engines.openai.model = 'kept'
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1')
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    await waitFor(() => expect(order).toHaveLength(1))
+    arrive()
+    await waitFor(() => expect(order).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText('Choosing Groq…')).not.toBeInTheDocument())
+    expect(db.engines.openai).toMatchObject({ baseUrl: 'https://api.groq.com/openai/v1', model: answer === 'refused' ? 'kept' : '' })
+    expect(screen.getByLabelText('Address')).toHaveValue('https://api.groq.com/openai/v1')
+    expect(screen.getByRole('button', { name: 'Groq' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('is not tested before the service that is chosen after it is saved', async () => {
+    const order: string[] = []
+    const { user, arrive } = await startWithGroqLate('saved', [
+      http.post(url('/engines/openai/test'), () => {
+        order.push('tested')
+      }),
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url } = (await request.clone().json()) as { base_url?: string }
+        if (!base_url?.includes('mistral')) return
+        await delay(100)
+        order.push('Mistral saved')
+      }),
+    ])
+    await user.type(screen.getByLabelText('Model'), 'model-one{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    arrive()
+    await waitFor(() => expect(order).toEqual(['Mistral saved', 'tested']))
+  })
+
+  it('keeps the name of an own service when a service that was chosen meanwhile is not saved after all', async () => {
+    const { db, user, arrive } = await startWithGroqLate()
+    db.engines.openai = { ...db.engines.openai, baseUrl: 'http://localhost:9090/v1', name: 'My server' }
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    // The page reads the own service.
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(screen.getByLabelText('Address')).toHaveValue('http://localhost:9090/v1'))
+    await user.type(screen.getByLabelText('Model'), 'model-one{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1{Enter}')
+    arrive()
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('http://localhost:8080/v1'))
+    expect(db.engines.openai.name).toBe('My server')
+  })
+
+  it('leaves no refused display name behind when the saved service is chosen', async () => {
+    const { user, arrive } = await startWithGroqLate('saved', [
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url, display_name } = (await request.clone().json()) as { base_url?: string; display_name?: string }
+        return base_url === undefined && display_name ? HttpResponse.json({ detail: 'disk full' }, { status: 503 }) : undefined
+      }),
+    ])
+    arrive()
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Display name'), '{Control>}a{/Control}Mine{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('Display name')).toBeInvalid())
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    expect(screen.getByLabelText('Display name')).toBeValid()
+    expect(screen.getByLabelText('Display name').closest('details')).not.toBeNull()
+  })
+
+  it('leaves a display name alone that is being typed when the address is saved', async () => {
+    const { db, user, arrive, order } = await startWithGroqLate()
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1{Enter}')
+    await user.type(screen.getByLabelText('Display name'), '{Control>}a{/Control}My ser')
+    arrive()
+    await waitFor(() => expect(order).toHaveLength(2))
+    await delay(100)
+    expect(screen.getByLabelText('Display name')).toHaveValue('My ser')
+    expect(screen.getByLabelText('Display name')).toHaveFocus()
+    await user.keyboard('ver{Enter}')
+    await waitFor(() => expect(db.engines.openai.name).toBe('My server'))
+    await delay(100)
+    expect(screen.getByLabelText('Display name')).toHaveValue('My server')
+  })
+
+  /** With Groq saved; the first change after it waits for `arrive`, and `order` says what came when. */
+  async function startWithGroqLate(answer: 'saved' | 'refused' = 'saved', overrides: Handlers = []) {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const order: string[] = []
+    const app = renderApp(
+      'firstrun',
+      '#/',
+      ...overrides,
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url, model } = (await request.clone().json()) as { base_url?: string; model?: string }
+        const what = base_url ?? model
+        if (!what || what.includes('groq')) return
+        order.push(`${what} sent`)
+        const isFirst = order.length === 1
+        if (isFirst) await held
+        order.push(`${what} answered`)
+        return isFirst && answer === 'refused' ? HttpResponse.json({ detail: 'disk full' }, { status: 503 }) : undefined
+      }),
+    )
+    await app.user.click(await screen.findByRole('radio', { name: 'OpenAI or another service' }))
+    await app.user.click(screen.getByRole('button', { name: 'Groq' }))
+    await screen.findByLabelText('API key')
+    return { ...app, arrive, order }
+  }
+
   it('is saved in another field also after a click on the service that is saved', async () => {
     let arrive: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
