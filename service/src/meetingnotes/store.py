@@ -2889,7 +2889,9 @@ def _update_found(
         before, due_before = row["owner"], row["due_text"] or ""
         # The first versions took Monday for the owner in "Cover the desk - Monday - Friday".
         span = action_items.match_key(f"{before} {due_before}")
-        if before and not (due_before and span in action_items.match_key(item.task)):
+        is_span = due_before and span in action_items.match_key(item.task)
+        # And they took "Jeg vil at Lena booker skolen" for a task of the one who wants it.
+        if before and not is_span and not action_items.is_wish_of(before, item.task):
             is_unsure = owner != before and not (owner and action_items.is_known(owner, people))
             if is_unsure and action_items.says_all(before, item.task, None, None):
                 # "Kari (Sales) - Send it", when Kari (Sales) got another name since: it was read right.

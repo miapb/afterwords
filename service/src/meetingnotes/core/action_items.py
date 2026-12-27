@@ -122,6 +122,9 @@ _DAY_IN_BRACKETS = 4
 _FIRST_ME = 4
 # The first version that knows the user in "me (the one who recorded)".
 _ME_WITH_NOTE = 4
+# The first version that knows that "Jeg vil at Lena booker skolen" is not for the one who wants it.
+_WANTS_OF_OTHERS = 4
+_WANTS = re.compile(rf"\s+(?:{pattern('wants_pattern')})\b", re.IGNORECASE)
 _ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
 # Only where it is all that says who it is for, or starts the line: "Book a demo with Meg (the recorder)"
 # is about her. The "me" in the note is in small letters, since "me (Meg)" can be two people.
@@ -873,6 +876,8 @@ def _starts_with_owner(
     match = _start(people, version >= _FIRST_ME).match(plain)
     if not match:
         return None
+    if match["said"] and version >= _WANTS_OF_OTHERS and is_wish_of(match["said"], plain):
+        return None
     task = plain[match.end() :].strip() if match["colon"] else plain
     # "Jag" alone would be somebody with that name.
     owner = match["owner"] or (match["first_me"] or "").casefold() or match["said"]
@@ -897,6 +902,11 @@ def _start(people: frozenset[str], has_first_me: bool) -> re.Pattern:
         rf"|(?P<said>(?:{several}|{speaker}(?<=\d)){does % pattern('does_pattern')}|{me}"
         rf"|(?P<first_me>{first_me}))"
     )
+
+
+def is_wish_of(owner: str, task: str) -> bool:
+    """Whether the task is what the owner wants somebody else to do: "Jeg vil at Lena booker skolen"."""
+    return task.startswith(owner) and bool(_WANTS.match(task, len(owner)))
 
 
 def only_me(text: str, version: int = VERSION) -> str:

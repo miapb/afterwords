@@ -747,7 +747,8 @@ Anything else in those brackets, as in `Kari (unclear)`, leaves the line as it i
 other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`,
 each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or
 anything else is left out. `me (the one who recorded)` and `Jeg («me»)` are only `me` and `Jeg` where
-they say who it is for; what a summary can say of that person is in `recorded_pattern`.
+they say who it is for; what a summary can say of that person is in `recorded_pattern`. `Jeg vil at
+Lena booker skolen` is not for the one who wants it (`wants_pattern`).
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
