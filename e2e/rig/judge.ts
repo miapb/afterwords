@@ -75,12 +75,13 @@ function find(track: Track, said: Said[], written: Written[]) {
   const spoken = spokenWords(lines)
   const got = written
     .filter((line) => line.track === track)
-    // A line can have no name.
-    .flatMap((line) => wordsOf(line.text).map((word, i, all) => ({ word, speaker: line.speaker || undefined, start: line.start, i, all: all.length })))
+    .flatMap((line) => wordsOf(line.text).map((word, i, all) => ({ word, speaker: line.speaker, start: line.start, i, all: all.length })))
   const pairs = matching(spoken.map((w) => w.word), got.map((w) => w.word))
   const heard = lines.map((line, index): Heard => {
     const own = pairs.filter(([a]) => spoken[a]!.index === index)
-    return { ...line, words: wordsOf(line.text).length, written: own.length, tag: mostly(count(own.map(([, b]) => got[b]!.speaker))) }
+    // Words without a name count too: a line where most have none has no tag.
+    const tag = mostly(count(own.map(([, b]) => got[b]!.speaker ?? ''))) || undefined
+    return { ...line, words: wordsOf(line.text).length, written: own.length, tag }
   })
   const used = new Set(pairs.map(([, b]) => b))
   // How much later than it was said each written line stands, when it begins with the right word and most of the rest
