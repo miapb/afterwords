@@ -9,8 +9,8 @@ from datetime import date, datetime
 from typing import Literal
 
 from meetingnotes.core.action_items import is_action_heading
-from meetingnotes.core.code_match import heading
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.summary_lines import heading
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 
 Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]

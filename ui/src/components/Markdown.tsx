@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkNumberInText } from '../lib/numberInText'
@@ -66,26 +65,13 @@ interface Props {
   phrases?: readonly Phrase[]
   /** The language it is written in, for screen readers; null while it is not known. */
   language?: string | null
-  /** Shows a piece of inline code another way, such as a file the text may point at; null keeps it as code. */
-  inlineCode?: (code: string) => ReactNode | null
 }
 
-export function MarkdownView({ text, phrases = [], language, inlineCode }: Props) {
+export function MarkdownView({ text, phrases = [], language }: Props) {
   const rehypePlugins: Options['rehypePlugins'] = phrases.length > 0 ? [markSearchWords(phrases)] : []
-  const shown: Components = inlineCode
-    ? {
-        ...components,
-        // A code block has a language class or a line break; only inline code is offered.
-        code: ({ className, children }) => {
-          const code = textOf(children)
-          const other = code != null && !className && !code.includes('\n') ? inlineCode(code) : null
-          return other ?? <code className={className}>{children}</code>
-        },
-      }
-    : components
   return (
     <div lang={language ?? undefined} className={styles.prose}>
-      <Markdown remarkPlugins={[remarkGfm, remarkNumberInText]} rehypePlugins={rehypePlugins} components={shown} skipHtml>
+      <Markdown remarkPlugins={[remarkGfm, remarkNumberInText]} rehypePlugins={rehypePlugins} components={components} skipHtml>
         {text}
       </Markdown>
     </div>
