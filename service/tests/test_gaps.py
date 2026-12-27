@@ -83,7 +83,7 @@ def level(audio):
     return float(np.sqrt(np.mean(audio**2)))
 
 
-@pytest.mark.parametrize("seconds", [0.5, 3.0, 60.0])
+@pytest.mark.parametrize("seconds", [0.1, 0.2, 0.5, 3.0, 60.0])
 @pytest.mark.parametrize("noise", [0.0, 0.0001])
 def test_the_silence_before_a_call_is_left_out(seconds, noise):
     audio = silences(seconds, "call")
@@ -104,6 +104,17 @@ def test_a_later_silence_gets_the_noise_of_the_quiet_moments():
     for start, seconds in ((9, 2), (19, 0.5), (27.5, 1)):
         filled = audio[int(start * RATE) : int((start + seconds) * RATE)]
         assert level(filled) == pytest.approx(0.003, rel=0.2)
+
+
+@pytest.mark.parametrize("after_a_block", [0, 1, 800, 1599])
+def test_half_a_second_of_silence_is_found_wherever_it_begins(after_a_block):
+    audio = silences("call")
+    start = 4 * RATE + 1600 + after_a_block
+    audio[start : start + LONGEST + 1] = 0
+    assert drop_long_silences(audio) == (0, 1)
+    # What is left at its ends is a short gap.
+    fill_silent_gaps(audio)
+    assert np.count_nonzero(audio[start : start + LONGEST + 1] == 0) < SHORTEST
 
 
 def test_silence_is_not_filled_with_sound_that_somebody_would_hear():
@@ -128,7 +139,7 @@ def test_silence_is_not_filled_with_the_ends_of_words():
     assert np.array_equal(audio, before)
 
 
-@pytest.mark.parametrize("audio", [silences("call"), silences("call", 0.4, "call"), np.zeros(0, np.float32)])
+@pytest.mark.parametrize("audio", [silences("call"), silences("call", 0.3, "call"), np.zeros(0, np.float32)])
 def test_a_recording_without_long_silences_stays_as_it_is(audio):
     before = audio.copy()
     assert drop_long_silences(audio) == (0, 0) and np.array_equal(audio, before)

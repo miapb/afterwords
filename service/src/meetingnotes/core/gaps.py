@@ -29,12 +29,12 @@ BLOCK = SHORTEST // 2
 # So much of the sound on each side fills the gap.
 SIDE = 320
 
-# Long silences are looked for in blocks of 100 ms, and last five of them or more.
+# Long silences are looked for in blocks of 100 ms. One of half a second has four whole ones in it, wherever
+# it begins. At the very start one is enough: a silence of 0.2 seconds there already does the harm.
 LONG_BLOCK = 1600
-LONG_BLOCKS = LONGEST // LONG_BLOCK
-# So one that does not begin with a block is seen from 0.6 seconds on. Here a block's level is that of all
-# its samples together, not of its loudest one. A long silence is so many times quieter than the loud parts
-# (52 dB), and than the quiet moments (18 dB).
+LONG_BLOCKS = LONGEST // LONG_BLOCK - 1
+# Here a block's level is that of all its samples together, not of its loudest one. A long silence is so many
+# times quieter than the loud parts (52 dB), and than the quiet moments (18 dB).
 LONG_QUIETER_THAN_LOUD = 400
 LONG_QUIETER_THAN_QUIET = 8
 # Quiet moments that are not so many times quieter than the loud parts (30 dB) are no noise, but sound that
@@ -106,7 +106,7 @@ def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
     silences = [
         (first * LONG_BLOCK, after * LONG_BLOCK)
         for first, after in zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True)
-        if after - first >= LONG_BLOCKS
+        if first == 0 or after - first >= LONG_BLOCKS
     ]
     start = 0
     if silences and silences[0][0] == 0:
