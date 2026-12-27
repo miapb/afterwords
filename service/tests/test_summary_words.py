@@ -181,10 +181,10 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     if words not in (NYNORSK, LATER_WORDS):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
-        # English has no article that can be "it".
+        # English has no article that can be "it", and "want" is not in its does_pattern.
         assert empty <= {
             "it", "within_pattern", "ordinal_pattern", "part_of_today", "period_pattern", "first_me_pattern",
-            "short_me_pattern",
+            "short_me_pattern", "wants_pattern",
         }  # fmt: skip
 
 

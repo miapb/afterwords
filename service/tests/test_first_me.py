@@ -80,10 +80,9 @@ def test_what_i_do_is_mine(language):
 
 
 @pytest.mark.parametrize("line", [
-    "Je veux que Lena réserve l'école", "Je veux qu'Ola réserve l'école", "Ik wil dat Lena de school boekt",
-    "J'ai envoyé la liste", "J'espère que Lena vient", "JE bookt de school", "Je stuurt de lijst",
+    "J'envoie peut-être la liste", "J'ai envoyé la liste", "J'espère que Lena vient", "JE bookt de school", "Je stuurt de lijst",
 ])
-def test_what_i_want_or_did_in_french_and_dutch_is_not_for_me(line):
+def test_what_is_no_task_of_mine_in_french_and_dutch(line):
     assert read(line, version=5).owner is None
 
 
@@ -159,7 +158,10 @@ def test_older_meetings_get_it_right_and_keep_their_ticks(conn, version):
     ]
 
 
-@pytest.mark.parametrize("line", ["Jag bokar skolan", "Jeg booker skolen", "Ich buche die Schule"])
+@pytest.mark.parametrize("line", [
+    "Jag bokar skolan", "Jeg booker skolen", "Ich buche die Schule", "Je réserve l'école",
+    "J'envoie la liste", "Ik boek de school",
+])
 def test_an_older_item_stays_with_the_person_over_it(conn, line):
     meeting = meeting_as_left_by(3, conn, f"## Action items\n### Lena\n- {line}\n- Send the list")
     before = listed(conn, meeting)
