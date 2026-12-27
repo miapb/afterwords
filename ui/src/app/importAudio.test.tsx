@@ -50,7 +50,7 @@ function renderApp() {
 
 async function openImport(user: ReturnType<typeof userEvent.setup>) {
   await screen.findAllByText('Weekly sync: release planning')
-  await user.click(screen.getByRole('button', { name: 'New meeting' }))
+  await user.click(screen.getByRole('button', { name: 'More ways to start' }))
   await user.click(screen.getByRole('menuitem', { name: /^From an audio file/ }))
 }
 

@@ -464,7 +464,7 @@
 
   /* The chosen widths are for the columns, which are not shown here. */
   .ownerCell {
-    width: 116px;
+    width: min(var(--owner-names, 116px), 100%);
   }
 
   .date {

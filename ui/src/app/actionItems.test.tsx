@@ -178,6 +178,25 @@ describe('action items page', () => {
     expect(names()).not.toContain('Kari')
   })
 
+  it('takes a name with another hyphen for the same person', async () => {
+    const { user } = renderApp('#/action-items', (db) => {
+      for (const item of db.actionItems) {
+        if (item.task === OVERDUE) item.owner = 'Anne\u2011Marie'
+        if (item.task === DONE) item.owner = 'Anne-Marie'
+      }
+    })
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE })
+    const owner = screen.getByRole('combobox', { name: 'Owner' })
+    await user.click(show('Done'))
+    await user.selectOptions(owner, 'Anne-Marie')
+    expect(owner).toHaveValue('Anne-Marie')
+    expect(screen.getAllByRole('checkbox')).toEqual([box(DONE)])
+    await user.click(show('Open'))
+    expect(owner).toHaveValue('Anne\u2011Marie')
+    expect(screen.getAllByRole('checkbox')).toEqual([box(OVERDUE)])
+  })
+
   it('filters by meeting, together with the owner', async () => {
     const { db, user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
@@ -198,6 +217,8 @@ describe('action items page', () => {
 
     await user.click(show('Done'))
     expect(screen.getByText('Nothing done for Kari from this meeting yet.')).toBeInTheDocument()
+    expect(meeting).toHaveValue('1')
+    expect(options(meeting)).toEqual(['All meetings', expect.stringContaining(`${title}, `)])
     await user.click(show('Open'))
     await user.selectOptions(owner, 'Everyone')
     await user.selectOptions(meeting, 'All meetings')
@@ -351,6 +372,25 @@ describe('action items page', () => {
     db.actionItems.push({ ...taken, id: 99, task: 'Taken after the start' })
     db.revision += 1
     expect(await screen.findByRole('checkbox', { name: 'Taken after the start' })).toBeInTheDocument()
+  })
+
+  it("gives a meeting's owners room for their names, until the person chooses a width", async () => {
+    const names = 'Aleksander Haugland, Bjørn-Åge Kvamme'
+    const { user } = renderApp('#/meetings/1', (db) => {
+      const item = db.actionItems.find((i) => i.meeting_id === 1)
+      if (item) item.owner = names
+    })
+    await openTab(user, 'Action items')
+    expect(await screen.findByDisplayValue(names)).toHaveAttribute('title', names)
+    const handle = screen.getByRole('separator', { name: 'Width of the Owner column' })
+    const width = () => Number(handle.getAttribute('aria-valuenow'))
+    expect(width()).toBeGreaterThan(272)
+    handle.focus()
+    await user.keyboard('{Home}')
+    expect(width()).toBe(80)
+    // Back to the usual width, which fits the names again.
+    await user.keyboard('{Enter}')
+    expect(width()).toBeGreaterThan(272)
   })
 
   it('widens a column from the keyboard and keeps the width', async () => {

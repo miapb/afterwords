@@ -45,15 +45,14 @@ class Settings:
     label_speakers_default: bool = True
     # A file saved while labels were off from the start does not have this.
     labels_from_start: bool = True
-    # The Code tab on meetings; it only shows while a code folder is linked. 0.1.2 saved this as
-    # show_code_tab, on by default, in every settings file: that one is not read, so it is off for all.
-    code_tab: bool = False
     # Longer audio is not labelled (the meeting is still processed), to bound the CPU time.
     speaker_labels_max_minutes: int = 180
     audio_retention_hours: int = 24
     # Stops a recording when the computer audio of a call has been silent this long; 0 is off.
     # The others in a call are often quiet for a minute or two, so shorter limits are refused.
     stop_after_silence_min: int = 0
+    # The line on the recording page that asks to tell the others about the recording.
+    remind_to_tell_others: bool = True
     # Archive or delete meetings older than this many days; None is off (the default). Delete must
     # be more days than archive when both are set.
     archive_after_days: int | None = None

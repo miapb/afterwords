@@ -47,6 +47,8 @@ SETTINGS_NAME = "settings.json"
 AUDIO_FOLDER = "audio"
 MANIFEST_NAME = "backup.json"
 RECORD_NAME = "last-backup.json"
+# The desktop app gives the service its version in this, such as 0.5.0 or, for a test version, 0.5.0-beta.1.
+VERSION_ENV = "MEETINGNOTES_APP_VERSION"
 MARKER_NAME = "unfinished.json"
 FOLDER_PREFIX = "AfterWords backup "
 TEMP_PREFIX = ".MeetingNotes unfinished "
@@ -141,6 +143,9 @@ class VerifyReport:
 
 
 def app_version() -> str:
+    # The desktop app's own number, which for a test version differs from the package's.
+    if version := os.environ.get(VERSION_ENV):
+        return version
     try:
         return metadata.version("meetingnotes")
     except metadata.PackageNotFoundError:

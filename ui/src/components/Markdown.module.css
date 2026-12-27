@@ -175,3 +175,15 @@
 .image {
   color: var(--muted);
 }
+
+@media (forced-colors: active) {
+  .prose input[type='checkbox']:checked {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .prose input[type='checkbox']:checked::before {
+    background: HighlightText;
+  }
+}

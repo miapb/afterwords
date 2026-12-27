@@ -101,7 +101,8 @@ export function filterItems(
 /** The item's owner as shown: one or more people, or a team. Empty when nobody was named for sure. */
 export const ownerOf = (item: Pick<ActionItem, 'owner'>) => item.owner?.trim() ?? ''
 
-const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
+// Some models write one of the other hyphens in "Anne-Marie", as in plain_hyphens in the service's summary_lines.py.
+export const ownerKey = (owner: string) => owner.trim().replace(/[\u2010\u2011]/g, '-').toLocaleLowerCase()
 
 /** Whether the item is this person's, alone or with others. */
 export const isOf = (item: Pick<ActionItem, 'owners'>, person: string) => item.owners.some((o) => ownerKey(o) === ownerKey(person))
@@ -120,7 +121,7 @@ export function ownerWithout(item: Pick<ActionItem, 'owners'>, person: string, n
   return names.filter((o, i) => names.findIndex((n) => ownerKey(n) === ownerKey(o)) === i).join(', ') || null
 }
 
-/** The people named on the items, once each whatever the case, sorted. */
+/** The people named on the items, once each whatever the case and the hyphen, sorted. */
 export function ownersOf(items: readonly ActionItem[]): string[] {
   const found = new Map<string, string>()
   for (const name of items.flatMap((item) => item.owners)) {
@@ -130,7 +131,7 @@ export function ownersOf(items: readonly ActionItem[]): string[] {
 }
 
 // As in speaker_pattern in the service's summary_words.py.
-const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher) \d+(?!\w)|(?:others|andre|övriga|andere)$)/i
+const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher|intervenante?|locuteur|locutrice|orateur|spreker) \d+(?!\w)|(?:others|andre|övriga|andere|autres|les autres|anderen)$)/i
 
 /** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. Andra is also a first name. */
 export const isUnnamedVoice = (owner: string) => UNNAMED.test(owner.trim()) || owner.trim() === 'andra'
@@ -157,6 +158,12 @@ export function peoplePicker(people: readonly KnownPerson[], items: readonly Act
   // Both newest first, so the first meeting met is someone's latest.
   for (const p of people) {
     if (isUnnamedVoice(p.name)) continue
+    const known = everyone.get(ownerKey(p.name))
+    if (known) {
+      p.meeting_ids.forEach((id) => known.meetings.add(id))
+      known.isMe ||= p.is_me
+      continue
+    }
     const from = meetingLabel(p.last_meeting_title, p.last_meeting_started_at)
     everyone.set(ownerKey(p.name), { name: p.name, isMe: p.is_me, from, meetings: new Set(p.meeting_ids) })
   }
