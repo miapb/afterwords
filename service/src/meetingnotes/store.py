@@ -74,6 +74,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
     data["label_speakers"] = bool(data["label_speakers"])
     data["recorded"] = bool(data["recorded"])
     data["keep"] = bool(data["keep"])
+    data["title_from_app"] = bool(data["title_from_app"])
     return Meeting(**data)
 
 
@@ -271,9 +272,13 @@ def move_meetings_to_engine(conn: sqlite3.Connection, old: str, new: str) -> int
     return cursor.rowcount
 
 
-def replace_title(conn: sqlite3.Connection, meeting_id: int, old: str, new: str) -> bool:
-    """False when the title is no longer the old one, as when the person changed it meanwhile."""
-    cursor = conn.execute("UPDATE meetings SET title = ? WHERE id = ? AND title = ?", (new, meeting_id, old))
+def give_title(conn: sqlite3.Connection, meeting: Meeting, title: str) -> bool:
+    """Give the meeting a title from its summary. False when it no longer has the one it was read with, as
+    when the person wrote one meanwhile, also with the same words."""
+    cursor = conn.execute(
+        "UPDATE meetings SET title = ?, title_from_app = 1 WHERE id = ? AND title = ? AND title_from_app = ?",
+        (title, meeting.id, meeting.title, int(meeting.title_from_app)),
+    )
     return cursor.rowcount == 1
 
 
@@ -285,6 +290,9 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
         _check_engine(fields["engine"])
     if "space" in fields:
         _check_space(conn, fields["space"])
+    if "title" in fields:
+        # A person wrote it, see give_title.
+        fields["title_from_app"] = 0
     if fields:
         sets = ", ".join(f"{k} = ?" for k in fields)
         conn.execute(f"UPDATE meetings SET {sets} WHERE id = ?", (*fields.values(), meeting_id))
@@ -2665,7 +2673,8 @@ def _paired(
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, day_of(item.due.date, item.due_text), by_hand, item.maybe_owner,
+            item.named, action_items.only_me(label), day_of(item.due.date, item.due_text), by_hand,
+            item.maybe_owner,
             *action_items.without_articles(item.task), **state,
         )
 
@@ -2972,7 +2981,8 @@ def _update_found(
     is_same_line: bool,
 ) -> None:
     """Give an item what the app reads from its line now. One that the person changed keeps its texts, and
-    nothing that an item said is taken away when it is from the same line."""
+    nothing that an item said is taken away when it is from the same line, but for an owner who only wants
+    that somebody else does it."""
     conn.execute(
         "UPDATE action_items SET match_key = ?, read_from = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
         (action_items.match_key(item.task), item.read_from, summary_id, row["id"]),
@@ -2984,12 +2994,18 @@ def _update_found(
         before, due_before = row["owner"], row["due_text"] or ""
         # The first versions took Monday for the owner in "Cover the desk - Monday - Friday".
         span = action_items.match_key(f"{before} {due_before}")
-        if before and not (due_before and span in action_items.match_key(item.task)):
+        is_span = due_before and span in action_items.match_key(item.task)
+        # And they took "Jeg vil at Lena booker skolen" for a task of the one who wants it. A label over it
+        # with the same name still counts.
+        label = (row["read_from"] or "").partition("\n")[0]
+        is_wish = action_items.is_wish_of(before or "", item.task)
+        is_wish = is_wish and action_items.match_key(before) != action_items.match_key(label)
+        if before and not is_span and not is_wish:
             is_unsure = owner != before and not (owner and action_items.is_known(owner, people))
             if is_unsure and action_items.says_all(before, item.task, None, None):
                 # "Kari (Sales) - Send it", when Kari (Sales) got another name since: it was read right.
                 return
-            if owner is None or item.task.startswith(owner):
+            if owner is None or re.match(rf"{re.escape(owner)}(?!\w)", item.task, re.IGNORECASE):
                 # The label over "Kari gets the list" said whose it is.
                 owner = before
         if item.task == row["task"] and not item.due_text:

@@ -357,7 +357,7 @@ The running service does not serve the schema.
 | --- | --- |
 | Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC, OGG, M4A or MP4 file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
-| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again. A title that the app took from the earlier summary (`meetings.title_from_app`) is replaced, one that a person wrote is not) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
@@ -744,9 +744,15 @@ y)`, `task - deadline`, and these, which need someone the app knows: a participa
 list`, the last only with a word from `does_pattern` after the name; these two may end with ` -
 Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`, `week 2 - week 4`, `50 -
 100 people`) splits nothing, unless the second day comes before the first (`28 December - 3 January`
-does not). A line of any other shape is all task: nothing is guessed. An owner is a name, several
-(`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one
-(`Kari?`, `Ola or Kari`) or anything else is left out.
+does not). The deadline can also stand in brackets after who it is for (`Send the list - Kari
+(Friday)`, `Kari (deadline: Friday)`), and in a table's owner column when the row has no other. Someone the app does not know is only taken
+from `task - owner (deadline)`, not under a label that says who it is for.
+Anything else in those brackets, as in `Kari (unclear)`, leaves the line as it is. A line of any
+other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`,
+each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or
+anything else is left out. `me (the one who recorded)` and `Jeg («me»)` are only `me` and `Jeg` where
+they say who it is for; what a summary can say of that person is in `recorded_pattern`. `Jeg vil at
+Lena booker skolen` is not for the one who wants it (`wants_pattern`).
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
@@ -814,10 +820,10 @@ item that the earlier reading did not have is matched to the stored ones as afte
 if it is none of them. One that it had gets the task, owner and deadline that the app reads now,
 unless the person changed it or it would then say less than before; when it is gone, the person
 deleted it, and it stays away. An owner it had is replaced only by one that the line itself or the
-label over it names. An item that was made of a sentence that says there are none is removed when it
-is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same task and
-it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
-showing its own lines.
+label over it names, and taken away only from a wish (`Jeg vil at Lena booker skolen`). An item that
+was made of a sentence that says there are none is removed when it is not ticked or changed. Nothing
+else is, and ticks stay. When several lines gave the same task and it can't be told which of them
+was deleted, the meeting is left as it is, and its summary goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in

@@ -81,7 +81,10 @@ export function NameCombobox({ value, people, typed, onType, onPick, onCancel, w
             e.stopPropagation()
             setOpen(false)
             onCancel?.()
-          } else input.onKeyDown?.(e)
+          } else {
+            if (e.key === 'Enter') setOpen(false)
+            input.onKeyDown?.(e)
+          }
         }}
       />
       {(listed || hinted) && (

@@ -126,15 +126,17 @@ where you want it.
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
+**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. When the app
+writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
+title that you typed stays, and so does every title from before version 0.5.0.
 
 If a meeting was written in the wrong language, click the language beside the date, or choose **Change
 language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
-again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
-same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
-the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
-separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
-sooner if you chose so in Settings > Audio.
+again, and so is a title that the app wrote. Your notes, a title you typed, the tags and the tasks you ticked
+or changed stay, names you gave stay with the same voice, and the summary you had is kept as an earlier
+version. What the meeting has in the decision log or the standup log stays as it is: correct that on its
+Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
+deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
 
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
@@ -257,6 +259,9 @@ switch that hides the tab.
 
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
 meetings. A hit opens the meeting at that place.
+
+**With the keyboard:** F6 goes from the list of meetings to the open meeting, and back. The arrow keys move in
+the list, and Enter opens a meeting.
 
 ## Share a meeting
 
