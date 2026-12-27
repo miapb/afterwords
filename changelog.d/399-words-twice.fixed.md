@@ -1,0 +1,1 @@
+With live text on, a few words could stand twice in the transcript, at the end of one line and again at the start of the next. When the same moment was written twice, those words now stand there once.

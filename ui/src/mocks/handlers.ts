@@ -7,16 +7,11 @@ import type {
   BackupStatus,
   RestoreStatus,
   BatchExportRequest,
-  CodeInsight,
   DecisionKind,
   MeetingDecisions,
   RecordDecision,
   RecordDecisionByHand,
   SetAsideDecision,
-  CodeInsights,
-  CodeMatches,
-  CodeRepo,
-  CodeRepoCreate,
   CompareInfo,
   Comparison,
   EngineName,
@@ -51,7 +46,6 @@ import { EDITED_SINCE_STARTED, EDITED_SINCE_UPDATE_STARTED } from '../lib/compar
 import {
   actionItemLines,
   backupRecord,
-  DEFAULT_CODE_PROMPT,
   DEFAULT_COMBINE_PROMPT,
   DEFAULT_RESOLVE_PROMPT,
   DEFAULT_SUMMARY_PROMPT,
@@ -65,13 +59,11 @@ import {
   SPEECH_DOWNLOAD_MS,
   SPEECH_MODEL_BYTES,
   type MockActionItem,
-  type MockCodeInsight,
   type MockDb,
   STANDUP_TYPE_ID,
   typePrompt,
   type MockSeries,
   type MockMeeting,
-  type MockRepo,
   type MockSpace,
   type MockUse,
 } from './data'
@@ -103,9 +95,6 @@ const REDO_MS = 4_000
 const DOWNLOAD_MS = 3_000
 const COMPARE_MS = 6_000
 const ASK_MS = 3_500
-const INSIGHTS_MS = 4_000
-// As the service: only matches this strong are sent for code insights.
-const STRONG_MATCH = 0.75
 const MAX_QUESTION_CHARS = 2000
 const SPEAKER_MODEL = 'NVIDIA Nemotron 3 Diarization'
 const SPEAKER_BYTES = 120_479_872
@@ -241,9 +230,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   })
 
   const latestJob = (id: number): Job | null => db.jobs.filter((j) => j.meeting_id === id).at(-1) ?? null
-  // As the service: a question or code insights never hide the meeting's own job.
+  // As the service: a question never hides the meeting's own job.
   const ownJob = (id: number): Job | null =>
-    db.jobs.filter((j) => j.meeting_id === id && j.kind !== 'ask' && j.kind !== 'code_insights').at(-1) ?? null
+    db.jobs.filter((j) => j.meeting_id === id && j.kind !== 'ask').at(-1) ?? null
 
   const questionOut = (q: Question): Question => {
     const job = db.jobs.find((j) => j.id === q.job_id)
@@ -584,10 +573,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (elapsed >= ASK_MS) finishAsk(job)
         continue
       }
-      if (job.kind === 'code_insights') {
-        if (elapsed >= INSIGHTS_MS) finishCodeInsights(job)
-        continue
-      }
       // Keeps a processing meeting processing, so mock mode always has one to look at.
       const index = Math.floor(elapsed / STEP_MS) % 2
       job.step_index = index
@@ -644,7 +629,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     if (m.status === 'recording') return `meeting ${m.id} is recording; stop it first`
     const last = latestJob(m.id)
     if (last?.state === 'running' || last?.state === 'queued') {
-      if (last.kind === 'code_insights') return `meeting ${m.id} is writing code insights; try again when it is done`
       return last.kind === 'ask'
         ? `meeting ${m.id} is answering a question; ask again when it is done`
         : `meeting ${m.id} is being processed; try again when it is done`
@@ -683,111 +667,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       engine,
       destination: destinationKey(db.settings, db.engines, engine),
     })
-
-  /** The strongest match of each topic and its second best, as the service picks what to send. */
-  const strongMatches = (m: MockMeeting) =>
-    (db.codeMatches.get(m.id)?.topics ?? []).flatMap((t) => t.matches.filter((x) => x.score >= STRONG_MATCH).slice(0, 2))
-
-  /** The service's checks before code insights, with its wording. */
-  const insightsProblem = (m: MockMeeting): string | null => {
-    if (m.status === 'recording') return `meeting ${m.id} is recording; stop it first`
-    const last = latestJob(m.id)
-    if (last?.state === 'running' || last?.state === 'queued') {
-      if (last.kind === 'code_insights') return `meeting ${m.id} is writing code insights; try again when it is done`
-      if (last.kind === 'ask') return `meeting ${m.id} is answering a question; try again when it is done`
-      return `meeting ${m.id} is being processed; try again when it is done`
-    }
-    if (m.recorded && m.status !== 'done') return `meeting ${m.id} can get code insights once processing is done`
-    if (!db.summaries.some((s) => s.meeting_id === m.id)) return `meeting ${m.id} has no summary to write code insights from`
-    if (db.repos.length === 0) return `meeting ${m.id}: no repo folder is linked`
-    if (!db.codeMatches.has(m.id)) return `meeting ${m.id} was not looked up in the code yet; look in the code first`
-    if (strongMatches(m).length === 0) return `meeting ${m.id}: no match in the code is strong enough to write code insights`
-    return null
-  }
-
-  const insightOut = ({ summary_id, ...v }: MockCodeInsight): CodeInsight => {
-    const job = db.jobs.find((j) => j.id === v.job_id)
-    const state = v.state === 'pending' ? job?.state : undefined
-    const latest = db.summaries.filter((s) => s.meeting_id === v.meeting_id).at(-1)?.id ?? null
-    return {
-      ...v,
-      job_state: state === 'queued' || state === 'running' ? state : null,
-      asked_engine: job?.engine ?? null,
-      summary_changed: summary_id != null && summary_id !== latest,
-    }
-  }
-
-  const codeInsightsOut = (m: MockMeeting): CodeInsights => {
-    const reason = insightsProblem(m)
-    const engine = engineOf(m.engine)
-    return {
-      meeting_id: m.id,
-      versions: db.codeInsights.filter((v) => v.meeting_id === m.id).reverse().map(insightOut),
-      has_strong_matches: strongMatches(m).length > 0,
-      threshold: STRONG_MATCH,
-      can_write: reason == null,
-      reason,
-      engine: m.engine,
-      label: engine.label,
-      is_local: engine.is_local,
-      destination: engine.destination ?? 'this PC',
-      host: engine.host ?? null,
-    }
-  }
-
-  const queueCodeInsights = (m: MockMeeting, engine: EngineName) =>
-    newJob(m.id, {
-      kind: 'code_insights',
-      step: 'code_insights',
-      step_index: 0,
-      step_count: 1,
-      progress_known: false,
-      engine,
-      destination: destinationKey(db.settings, db.engines, engine),
-    })
-
-  /** A stand-in for the model: names the first file it was sent, and one it was not. */
-  const finishCodeInsights = (job: Job) => {
-    job.state = 'done'
-    job.progress = 1
-    const insight = db.codeInsights.find((v) => v.job_id === job.id && v.state === 'pending')
-    const meeting = find(job.meeting_id)
-    if (!insight || !meeting) return
-    const engine = job.engine ?? meeting.engine
-    const failure = engineOf(engine).reason
-    if (failure) {
-      job.state = 'failed'
-      job.error = failure
-      Object.assign(insight, { state: 'failed', error: failure })
-      bump()
-      return
-    }
-    const sent = strongMatches(meeting)
-    const first = sent[0]
-    Object.assign(insight, {
-      state: 'done',
-      body_markdown: first
-        ? `**Likely changes**\n\n- \`${first.path}\`${first.symbol ? ` (${first.symbol})` : ''} is where the topic is handled.\n- \`src/elsewhere/helpers.py\` might change too; it was not sent, so this is a guess.\n\n**Risks and open questions**\n\n- The snippets do not show the callers.`
-        : '',
-      nothing_found: !first,
-      files: sent.map((x) => ({
-        repo_id: x.repo_id,
-        repo_name: x.repo_name,
-        path: x.path,
-        symbol: x.symbol,
-        start_line: Math.max(1, x.line - 3),
-        end_line: x.line + 26,
-      })),
-      referenced: first ? [first.path] : [],
-      engine,
-      model: engineModel(engine),
-      engine_display_name: engineOf(engine).display_name,
-      destination: engineOf(engine).destination,
-      summary_id: db.summaries.filter((s) => s.meeting_id === meeting.id).at(-1)?.id ?? null,
-      finished_at: iso(new Date()),
-    } satisfies Partial<MockCodeInsight>)
-    bump()
-  }
 
   /** A stand-in for the model: points at the line that shares the most words with the question. */
   const finishAsk = (job: Job) => {
@@ -1287,7 +1166,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     folder: spaceFolder(s),
     is_default: s.key === defaultSpace(),
     meeting_count: db.meetings.filter((m) => m.space === s.key).length,
-    repo_count: db.repos.filter((r) => r.space === s.key).length,
   })
   const NO_SPACE = 'that space does not exist'
   const spaceMissing = (key: string | null | undefined) => key != null && !db.spaces.some((s) => s.key === key)
@@ -1418,94 +1296,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return job
   }
 
-  const repoOut = (r: MockRepo): CodeRepo => ({
-    id: r.id,
-    name: r.name,
-    path: r.path,
-    space: r.space,
-    created_at: r.created_at,
-    index_state: r.index_state,
-    index_error: r.index_error,
-    // A run over an indexed folder shows a share; a first run is still listing its files.
-    index_progress: r.index_state === 'indexing' && r.last_indexed_at ? 0.42 : null,
-    last_indexed_at: r.last_indexed_at,
-    file_count: r.file_count,
-    symbol_count: r.symbol_count,
-    chunk_count: r.chunk_count,
-    skipped_count: r.skipped_count,
-    truncated: r.truncated,
-  })
-  const findRepo = (id: unknown) => db.repos.find((r) => r.id === Number(id))
-
-  /** A change to a repo makes the stored matches of its space stale, as in the service. */
-  const reposChanged = (space: MockRepo['space']) => {
-    for (const [meetingId, stored] of db.codeMatches) {
-      if (find(meetingId)?.space === space) stored.stale = true
-    }
-    bump()
-  }
-
-  /** Finishes mock index runs whose time is up. */
-  const advanceRepos = () => {
-    for (const r of db.repos) {
-      if (r.index_state !== 'indexing' || r.indexDoneAt == null || Date.now() < r.indexDoneAt) continue
-      r.indexDoneAt = null
-      if (r.gone) {
-        r.index_state = 'missing'
-      } else {
-        r.index_state = 'ready'
-        r.index_error = null
-        r.last_indexed_at = iso(new Date())
-        if (r.file_count === 0) {
-          r.file_count = 64
-          r.symbol_count = 301
-          r.chunk_count = 190
-        }
-      }
-      reposChanged(r.space)
-    }
-  }
-
-  const startIndex = (r: MockRepo) => {
-    if (r.index_state === 'indexing') return
-    r.index_state = 'indexing'
-    r.indexDoneAt = Date.now() + db.indexMs
-    bump()
-  }
-
-  const codeMatchesOut = (m: MockMeeting): CodeMatches => {
-    const stored = db.codeMatches.get(m.id)
-    return {
-      meeting_id: m.id,
-      space: m.space,
-      repo_count: db.repos.length,
-      computed: stored != null,
-      computed_at: stored?.computed_at ?? null,
-      summary_id: stored?.summary_id ?? null,
-      stale: stored?.stale ?? false,
-      topic_count: stored?.topic_count ?? 0,
-      threshold: 0.6,
-      topics: stored?.topics ?? [],
-    }
-  }
-
-  const ROOT = /^[a-z]:[\\/]?$/i
-  const linkProblem = (body: CodeRepoCreate) => {
-    const folder = body.path.trim()
-    const name = body.name?.trim()
-    if (!/^[a-z]:[\\/]/i.test(folder) && !ROOT.test(folder)) {
-      return json({ detail: [{ loc: ['body', 'path'], msg: 'Value error, must be a full path to a folder on this PC, not a relative or network path', type: 'value_error' }] }, 422)
-    }
-    if (name != null && (name.length === 0 || name.length > 100)) {
-      return json({ detail: [{ loc: ['body', 'name'], msg: 'String should have 1 to 100 characters', type: 'string_too_long' }] }, 422)
-    }
-    if (ROOT.test(folder)) return problem(409, 'a drive or file system root cannot be linked; choose the repo folder')
-    if (/missing|does-not-exist/i.test(folder)) return problem(409, 'the repo folder does not exist or is not a folder')
-    const key = (p: string) => p.replace(/[\\/]+$/, '').toLowerCase()
-    if (db.repos.some((r) => key(r.path) === key(folder))) return problem(409, 'this folder is linked already')
-    return null
-  }
-
   return [
     http.all(url('/*'), ({ request }) => {
       if (!authorized(request)) return problem(401, 'unauthorized')
@@ -1543,7 +1333,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
     http.get(url('/events/state'), () => {
       advanceJobs()
-      advanceRepos()
       const jobs = db.jobs
         .filter((j) => j.state === 'running' || j.state === 'queued')
         .sort((a, b) => (a.state === b.state ? 0 : a.state === 'running' ? -1 : 1))
@@ -2066,7 +1855,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (latestJob(m.id)?.state === 'running') return problem(409, `meeting ${m.id} is being processed; try again when it is done`)
       db.meetings = db.meetings.filter((x) => x.id !== m.id)
       db.questions = db.questions.filter((q) => q.meeting_id !== m.id)
-      db.codeInsights = db.codeInsights.filter((v) => v.meeting_id !== m.id)
       db.actionItems = db.actionItems.filter((i) => i.meeting_id !== m.id)
       bump()
       return new HttpResponse(null, { status: 204 })
@@ -2470,7 +2258,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (moveTo === space.key || spaceMissing(moveTo) || moveTo == null) return problem(409, 'choose another space for the meetings to move to')
       const wasDefault = defaultSpace() === space.key
       for (const m of db.meetings) if (m.space === space.key) m.space = moveTo
-      for (const r of db.repos) if (r.space === space.key) r.space = moveTo
       db.spaces = db.spaces.filter((s) => s !== space)
       if (wasDefault) db.settings = { ...db.settings, default_space: moveTo }
       bump()
@@ -3003,7 +2790,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!t) return problem(404, `template ${String(params.id)} not found`)
       const prompts: Partial<Record<Template['kind'], string>> = {
         summary: t.id === 1 ? DEFAULT_SUMMARY_PROMPT : typePrompt(t.label),
-        code_insights: DEFAULT_CODE_PROMPT,
         combine: DEFAULT_COMBINE_PROMPT,
         resolve: DEFAULT_RESOLVE_PROMPT,
       }
@@ -3228,158 +3014,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const folder = body.target === 'file' ? exportFolder() : db.settings.logseq_graph_dir
       const spaces = db.spaces.filter((s) => written.has(s.key)).map((s) => ({ space: s.key, name: s.name, count: written.get(s.key) ?? 0 }))
       return json({ target: body.target, folder, matched: found.length, created, replaced, skipped, failed: 0, spaces })
-    }),
-
-    http.get(url('/code/repos'), ({ request }) => {
-      advanceRepos()
-      const space = new URL(request.url).searchParams.get('space')
-      return json(db.repos.filter((r) => !space || r.space === space).map(repoOut))
-    }),
-
-    http.post(url('/code/repos'), async ({ request }) => {
-      const body = (await request.json()) as CodeRepoCreate
-      const refused = linkProblem(body)
-      if (refused) return refused
-      const folder = body.path.trim().replace(/[\\/]+$/, '')
-      const created: MockRepo = {
-        id: Math.max(0, ...db.repos.map((r) => r.id)) + 1,
-        name: body.name?.trim() ?? (folder.split(/[\\/]/).at(-1) ?? folder),
-        path: folder,
-        space: body.space ?? defaultSpace(),
-        created_at: iso(new Date()),
-        index_state: 'new',
-        index_error: null,
-        last_indexed_at: null,
-        file_count: 0,
-        symbol_count: 0,
-        chunk_count: 0,
-        skipped_count: 0,
-        truncated: false,
-        indexDoneAt: null,
-        gone: false,
-      }
-      db.repos.push(created)
-      if (body.index) startIndex(created)
-      reposChanged(created.space)
-      return json(repoOut(created), 201)
-    }),
-
-    http.get(url('/code/repos/:id'), ({ params }) => {
-      advanceRepos()
-      const r = findRepo(params.id)
-      return r ? json(repoOut(r)) : problem(404, `repo ${String(params.id)} not found`)
-    }),
-
-    http.delete(url('/code/repos/:id'), ({ params }) => {
-      const r = findRepo(params.id)
-      if (!r) return problem(404, `repo ${String(params.id)} not found`)
-      db.repos = db.repos.filter((x) => x !== r)
-      for (const stored of db.codeMatches.values()) {
-        stored.topics = stored.topics
-          .map((t) => ({ ...t, matches: t.matches.filter((x) => x.repo_id !== r.id) }))
-          .filter((t) => t.matches.length > 0)
-      }
-      reposChanged(r.space)
-      return new HttpResponse(null, { status: 204 })
-    }),
-
-    http.post(url('/code/repos/:id/index'), ({ params }) => {
-      const r = findRepo(params.id)
-      if (!r) return problem(404, `repo ${String(params.id)} not found`)
-      startIndex(r)
-      return json(repoOut(r), 202)
-    }),
-
-    http.get(url('/meetings/:id/code-matches'), ({ params }) => {
-      const m = find(params.id)
-      return m ? json(codeMatchesOut(m)) : problem(404, `meeting ${String(params.id)} not found`)
-    }),
-
-    http.get(url('/meetings/:id/code-insights'), ({ params }) => {
-      const m = find(params.id)
-      // A service from before code insights has no such route.
-      if (db.noCodeInsights) return problem(404, 'Not Found')
-      return m ? json(codeInsightsOut(m)) : problem(404, `meeting ${String(params.id)} not found`)
-    }),
-
-    http.post(url('/meetings/:id/code-insights'), async ({ params, request }) => {
-      const m = find(params.id)
-      if (db.noCodeInsights) return problem(404, 'Not Found')
-      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const body = (await request.json().catch(() => ({}))) as { engine?: EngineName | null }
-      const reason = insightsProblem(m)
-      if (reason) return problem(409, reason)
-      const job = queueCodeInsights(m, body.engine ?? m.engine)
-      const insight: MockCodeInsight = {
-        id: Math.max(0, ...db.codeInsights.map((v) => v.id)) + 1,
-        meeting_id: m.id,
-        job_id: job.id,
-        summary_id: db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.id ?? null,
-        state: 'pending',
-        job_state: null,
-        body_markdown: null,
-        nothing_found: false,
-        partial: false,
-        files: [],
-        referenced: [],
-        summary_changed: false,
-        note: null,
-        error: null,
-        engine: null,
-        asked_engine: null,
-        model: null,
-        engine_display_name: null,
-        destination: null,
-        created_at: iso(new Date()),
-        finished_at: null,
-      }
-      db.codeInsights.push(insight)
-      bump()
-      return json({ insight: insightOut(insight), job }, 202)
-    }),
-
-    http.post(url('/meetings/:id/code-insights/:iid/retry'), ({ params }) => {
-      const m = find(params.id)
-      const insight = db.codeInsights.find((v) => v.meeting_id === Number(params.id) && v.id === Number(params.iid))
-      if (!m || !insight) return problem(404, `meeting ${String(params.id)} has no code insights ${String(params.iid)}`)
-      if (insight.state !== 'failed') return problem(409, `meeting ${m.id}: code insights ${insight.id} did not fail`)
-      const reason = insightsProblem(m)
-      if (reason) return problem(409, reason)
-      const old = db.jobs.find((j) => j.id === insight.job_id)
-      const job = queueCodeInsights(m, old?.engine ?? m.engine)
-      Object.assign(insight, { state: 'pending', error: null, job_id: job.id })
-      db.jobs = db.jobs.filter((j) => j !== old)
-      bump()
-      return json({ insight: insightOut(insight), job }, 202)
-    }),
-
-    http.delete(url('/meetings/:id/code-insights/:iid'), ({ params }) => {
-      const insight = db.codeInsights.find((v) => v.meeting_id === Number(params.id) && v.id === Number(params.iid))
-      if (!insight) return problem(404, `meeting ${String(params.id)} has no code insights ${String(params.iid)}`)
-      const job = db.jobs.find((j) => j.id === insight.job_id)
-      if (insight.state === 'pending' && job?.state === 'running') {
-        return problem(409, `meeting ${insight.meeting_id}: code insights ${insight.id} are being written; try again when done`)
-      }
-      db.codeInsights = db.codeInsights.filter((v) => v !== insight)
-      if (job?.state === 'queued' || job?.state === 'failed') db.jobs = db.jobs.filter((j) => j !== job)
-      bump()
-      return new HttpResponse(null, { status: 204 })
-    }),
-
-    http.post(url('/meetings/:id/code-matches'), ({ params }) => {
-      const m = find(params.id)
-      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
-      const stored = db.codeMatches.get(m.id)
-      const summaryId = db.summaries.filter((s) => s.meeting_id === m.id).at(-1)?.id ?? null
-      db.codeMatches.set(m.id, {
-        computed_at: iso(new Date()),
-        summary_id: summaryId,
-        stale: false,
-        topic_count: stored?.topic_count ?? 0,
-        topics: stored?.topics ?? [],
-      })
-      bump()
-      return json(codeMatchesOut(m))
     }),
 
     http.get(url('/logseq'), () => json(logseqStatus())),
