@@ -3654,6 +3654,11 @@ export interface components {
              */
             delete_rule_off: boolean;
             /**
+             * Now Sent To
+             * @description The service that new summaries go to, when the restored settings name another one than before and it is not on this PC
+             */
+            now_sent_to?: string | null;
+            /**
              * Undo Id
              * @description The item that undoes it, while that is still kept
              */

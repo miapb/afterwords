@@ -996,6 +996,8 @@ What was set aside is kept for 30 days and can be restored in the same way, whic
 - The backup folder and schedule chosen now are kept.
 - "Delete old meetings" is turned off, because it would delete the restored meetings again. Settings says
   so. Audio that comes back is kept for the audio retention time from then on, and at least 24 hours.
+- When the settings that come back send new summaries to another service outside this PC than before,
+  Settings names it, until another one is chosen.
 - A restore needs free space for the whole backup plus 64 MB, and does not start during a recording or a
   backup.
 
