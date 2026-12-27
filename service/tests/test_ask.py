@@ -403,6 +403,20 @@ def test_a_waiting_question_says_whether_its_job_is_queued_or_running(adeps):
     assert answered["job_state"] is None and answered["job_progress"] is None
 
 
+def test_a_question_says_who_asks_when_the_summary_has_another_hyphen(adeps, engine):
+    meeting_id = add_meeting(adeps)
+    conn = adeps.connect()
+    store.add_summary(
+        conn, meeting_id, engine="ollama", model="m", template_id=None,
+        body_markdown="## Summary\nAnne\u2011Marie offered to call.\n",
+    )
+    store.remember_own_name(conn, meeting_id, "Anne-Marie")
+    jobqueue.ask_question(conn, meeting_id, QUESTION, settings=adeps.settings)
+    adeps.job_runner(conn).run_next()
+    assert 'In this summary, "Anne-Marie" is the person who asks.' in engine.calls[-1][1]
+    conn.close()
+
+
 def test_a_question_says_which_name_in_the_summary_is_the_person_who_asks(adeps, engine):
     meeting_id = add_meeting(adeps)
     conn = adeps.connect()
