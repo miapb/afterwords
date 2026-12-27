@@ -232,8 +232,6 @@ export function App() {
         return
       }
       sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      // A field in the drawer saves when it loses the focus, which one that is taken away never does.
-      sidebarTrigger.current?.blur()
       setOverlayDrawer(false)
       if (askShown) showView(null)
       setSidebarOpen(true)
