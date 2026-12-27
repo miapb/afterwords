@@ -728,7 +728,9 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
         closed = closed or (len(parts) == 3 and short)
         rest = (before_last if closed else plain)[dashes[0].end() :]
         return _in_order(rest, first, last if closed else "", people)
-    sure = None if _is_name(first) and _may_be_article(middle, people) else sure_owner(middle, people)
+    may_be_first = sure_owner(first, people) or _is_missing(first)
+    is_task = may_be_first and _may_be_article(middle, people)
+    sure = None if is_task else sure_owner(middle, people)
     is_owner = sure or _is_missing(middle) or _UNCLEAR.search(middle)
     if not starts and not _OWNER_LABEL.match(parts[-2]):
         is_day = _is_clear_day(middle) or _is_day_span(middle)

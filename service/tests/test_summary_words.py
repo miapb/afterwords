@@ -385,6 +385,7 @@ def test_a_heading_with_an_apostrophe_needs_no_marks():
     ("Kari finalise le contrat", "Kari"),
     ("Kari met the customer", None),
     ("Kari bellen", None),
+    ("alle - Sjekke en Tesla - en uke", None),
     ("Berit - Bestille et Teams-rom - fredag", None),
     ("Envoyer l'offre - Julien et Camille - vendredi", "Julien et Camille"),
     ("Offerte sturen - Daan en Lotte - vrijdag", "Daan en Lotte"),
