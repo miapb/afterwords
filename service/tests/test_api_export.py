@@ -278,6 +278,31 @@ def test_migration_17_keeps_earlier_exports_and_takes_the_new_targets(tmp_path, 
         conn.close()
 
 
+def test_migration_43_takes_an_earlier_export_as_the_full_one(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    old = database_at(path, monkeypatch, 42)
+    old.executescript(
+        """
+        INSERT INTO meetings (id, title, started_at, space, status, engine, created_at)
+          VALUES (1, 'A', '2026-12-01T10:00:00+00:00', 'work', 'done', 'ollama', 'c');
+        INSERT INTO exports (id, meeting_id, target, folder, rel_path, sha256, exported_at)
+          VALUES (7, 1, 'word', 'f', 'a.docx', 's', 't');
+        """
+    )
+    old.close()
+
+    conn = connect(path)
+    try:
+        assert store.get_export(conn, 1, "word", "f").rel_path == "a.docx"
+        assert store.get_export(conn, 1, "word", "f", "executive") is None
+        store.save_export(conn, 1, "word", "f", "b.docx", "s", "executive")
+        assert store.get_export(conn, 1, "word", "f").rel_path == "a.docx"
+        conn.execute("DELETE FROM meetings")
+        assert conn.execute("SELECT COUNT(*) FROM exports").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
 # Logseq
 
 

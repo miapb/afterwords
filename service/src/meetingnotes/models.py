@@ -303,7 +303,8 @@ class Question:
 
 @dataclass(frozen=True)
 class ExportRecord:
-    """The file a meeting was last exported to in one folder; rel_path is relative to that folder."""
+    """The file one kind of a meeting's text was last exported to in one folder; rel_path is relative to that
+    folder."""
 
     meeting_id: int
     target: ExportTarget
@@ -311,6 +312,7 @@ class ExportRecord:
     rel_path: str
     sha256: str
     exported_at: str
+    kind: str
 
 
 @dataclass(frozen=True)

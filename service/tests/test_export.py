@@ -324,6 +324,15 @@ def test_file_stem_uses_the_local_date_and_title():
     assert export.file_stem(late).startswith("2026-03-02 ")
 
 
+def test_file_stem_ends_with_the_kind_unless_it_is_the_full_one():
+    assert export.file_stem(MEETING, "executive") == "2026-03-02 Weekly sync (executive summary)"
+    long = export.file_stem(replace(MEETING, title="a" * 300), "executive")
+    assert long.endswith("a (executive summary)")
+    # The kind stays whole in the last numbered name too.
+    *_, last = export.candidate_stems(long)
+    assert last == f"{long} ({export.MAX_NUMBER})" and len(last) <= export.MAX_STEM_CHARS
+
+
 def test_collision_names_count_up_within_the_cap():
     assert list(export.candidate_stems("Sync"))[:3] == ["Sync", "Sync (2)", "Sync (3)"]
     long = "x" * export.MAX_STEM_CHARS
