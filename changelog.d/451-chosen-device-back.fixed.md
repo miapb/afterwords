@@ -1,0 +1,1 @@
+When the microphone or headset you chose in Settings is connected again during a recording, AfterWords goes back to it within a few seconds. Until then it records the default device, also when that changes.
