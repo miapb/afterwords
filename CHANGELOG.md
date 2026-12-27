@@ -37,6 +37,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - While you record, the words show up a few seconds after they are said, not half a minute. The newest ones
   are grey, as they can still change. A PC that is too slow for it works as before.
 - The transcript comes in shorter pieces, about every 10 seconds, each with its own time.
+- While you record, the top of the page says "After Stop, the text goes to" and the service you chose, not
+  "Sent to", as nothing is sent before you stop.
 - New summaries say "I" about you. Once you have typed your own name in a meeting, they use that name in
   every meeting, and the summary engine you chose gets it with the transcript.
 - **This is me** beside a participant now adds that voice to yours, for when you were heard as two people. If
@@ -125,6 +127,12 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 ### Security
 
 - A key is only saved for the service you see when you save it.
+- If the PC has a Claude key in `ANTHROPIC_API_KEY`, AfterWords writes summaries with it only after you have
+  chosen Claude in the app. If a summary waits for that, open Settings > Engines, choose **Use as default**
+  for Claude, and press **Retry** on the meeting.
+- Ollama models that run on Ollama's own servers, with names that end in "-cloud" or ":cloud", are now
+  refused, so that Ollama in AfterWords always means that the text stays on your PC. Choose a model that is
+  downloaded instead.
 
 ## [0.3.1] - 2026-12-24
 
