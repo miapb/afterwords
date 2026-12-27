@@ -96,7 +96,7 @@ export function RestoreDialog({ choice, folder, broken, onClose }: Props) {
               Cancel
             </Button>
             {!running && (
-              <Button variant="primary" aria-disabled={preparing} onClick={() => void begin(unsaved)}>
+              <Button variant={unsaved ? 'danger' : 'primary'} aria-disabled={preparing} onClick={() => void begin(unsaved)}>
                 {unsaved ? 'Restore anyway' : choice === 'empty' ? 'Start without meetings' : 'Restore'}
               </Button>
             )}
