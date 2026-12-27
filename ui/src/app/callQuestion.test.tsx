@@ -45,6 +45,8 @@ describe('the question about a call', () => {
     await user.click(screen.getByRole('button', { name: 'Start recording' }))
     await waitFor(() => expect(db.recording).not.toBeNull())
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    // Nothing was copied, so the page of the recording still reminds.
+    expect(localStorage.getItem('meetingnotes.toldOthers')).toBeNull()
   })
 
   it.each([

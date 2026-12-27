@@ -9,9 +9,8 @@ import { copyRecordingNotice } from '../../lib/recordingNotice'
 import { markOthersTold } from '../../lib/toldOthers'
 import { fitQuestion } from '../../shell/shell'
 import styles from './CallQuestion.module.css'
-import pill from './RecordingPill.module.css'
 
-/** The question about a call: a small window on top of other apps that looks like the recorder it becomes. */
+/** The question about a call: a small window on top of other apps in the recorder's colours. */
 export function CallQuestion() {
   useTheme()
   const question = useLiveState().snapshot?.call_question
@@ -38,11 +37,11 @@ export function CallQuestion() {
 }
 
 interface AskProps {
-  /** What a screen reader hears: the bar itself has hardly any words. */
+  /** What a screen reader hears: the card itself has hardly any words. */
   title: string
   text: string
   error: Error | null
-  /** What stands above the bar while it is open. */
+  /** What stands above the card while it is open. */
   above?: ReactNode
   /** The first button is the yes. */
   children: ReactNode
@@ -72,7 +71,7 @@ function Ask({ title, text, error, above, children, onEscape }: AskProps) {
         {error && <p className={cx(styles.above, styles.error)}>{errorText(error)}</p>}
       </div>
       {above}
-      <div className={styles.bar} data-tauri-drag-region>
+      <div className={styles.card} data-tauri-drag-region>
         <LogoMark className={styles.logo} />
         {children}
       </div>
@@ -95,7 +94,7 @@ function Stop({ callId, program }: { callId: number; program: string }) {
       </span>
       <button
         type="button"
-        className={cx(pill.stop, 'press')}
+        className={cx(styles.yes, 'press')}
         aria-disabled={busy}
         onClick={() => {
           if (!busy) stop.mutate()
@@ -129,7 +128,7 @@ function Record({ callId, program }: { callId: number; program: string }) {
       ({ meeting_id }) => {
         if (told.current && meeting_id != null) markOthersTold(meeting_id)
       },
-      // The bar shows what went wrong.
+      // The card shows what went wrong.
       () => undefined,
     )
   }
@@ -182,7 +181,7 @@ function Record({ callId, program }: { callId: number; program: string }) {
       </span>
       <button
         type="button"
-        className={cx(pill.stop, 'press')}
+        className={cx(styles.yes, 'press')}
         aria-disabled={busy}
         onClick={record}
       >

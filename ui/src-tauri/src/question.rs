@@ -2,9 +2,9 @@
 //! also is. The page in it decides what it says; its height follows what is in it.
 
 pub const LABEL: &str = "question";
-pub const WIDTH: f64 = 400.0;
+pub const WIDTH: f64 = 320.0;
 /// Until the page has said how high it is.
-pub const FIRST_HEIGHT: f64 = crate::widget::HEIGHT;
+pub const FIRST_HEIGHT: f64 = 90.0;
 pub const MIN_HEIGHT: f64 = crate::widget::HEIGHT;
 pub const MAX_HEIGHT: f64 = 700.0;
 const MARGIN: f64 = 24.0;
@@ -46,8 +46,8 @@ mod tests {
     #[test]
     fn starts_in_the_bottom_right_corner_or_above_the_widget() {
         let work = (0.0, 0.0, 2880.0, 1548.0);
-        assert_eq!(corner(work, 1.5, look("record").1), (1496.0, 962.0));
-        assert_eq!(corner(work, 1.5, look("stop").1), (1496.0, 908.0));
+        assert_eq!(corner(work, 1.5, look("record").1), (1576.0, 918.0));
+        assert_eq!(corner(work, 1.5, look("stop").1), (1576.0, 864.0));
     }
 
     #[test]
