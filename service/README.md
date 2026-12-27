@@ -740,9 +740,12 @@ y)`, `task - deadline`, and these, which need someone the app knows: a participa
 list`, the last only with a word from `does_pattern` after the name; these two may end with ` -
 Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`, `week 2 - week 4`, `50 -
 100 people`) splits nothing, unless the second day comes before the first (`28 December - 3 January`
-does not). A line of any other shape is all task: nothing is guessed. An owner is a name, several
-(`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one
-(`Kari?`, `Ola or Kari`) or anything else is left out.
+does not). The deadline can also stand in brackets after who it is for (`Send the list - Kari
+(Friday)`, `Kari (deadline: Friday)`), and in a table's owner column when the row has no other.
+Anything else in those brackets, as in `Kari (unclear)`, leaves the line as it is. A line of any
+other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`,
+each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or
+anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
