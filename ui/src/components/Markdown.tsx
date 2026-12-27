@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { remarkNumberInText } from '../lib/numberInText'
 import { matchSpans, type Phrase } from '../lib/search'
 import styles from './Markdown.module.css'
 
@@ -84,7 +85,7 @@ export function MarkdownView({ text, phrases = [], language, inlineCode }: Props
     : components
   return (
     <div lang={language ?? undefined} className={styles.prose}>
-      <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={shown} skipHtml>
+      <Markdown remarkPlugins={[remarkGfm, remarkNumberInText]} rehypePlugins={rehypePlugins} components={shown} skipHtml>
         {text}
       </Markdown>
     </div>

@@ -1,5 +1,6 @@
 import hashlib
 import sqlite3
+import threading
 from importlib import resources
 
 import pytest
@@ -157,6 +158,24 @@ def test_replace_segments_for_one_track_leaves_the_other(conn):
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "mic"), Segment(0, 1, "b", "system")])
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "c", "mic")], track="mic")
     assert sorted(s.text for s in store.get_segments(conn, meeting.id)) == ["b", "c"]
+
+
+def test_speaker_labels_wait_while_something_else_is_saved(conn, tmp_path):
+    meeting = new_meeting(conn)
+    store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "system")])
+    line = store.get_segments(conn, meeting.id)[0].id
+    other = connect(tmp_path / "test.db")
+    other.execute("BEGIN IMMEDIATE")
+    other.execute("UPDATE meetings SET title = 'New title' WHERE id = ?", (meeting.id,))
+    done = threading.Timer(0.2, other.execute, ["COMMIT"])
+    done.start()
+    try:
+        store.set_segment_speakers(conn, meeting.id, {line: "S1"})
+    finally:
+        done.join()
+        other.close()
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == ["S1"]
+    assert store.get_meeting(conn, meeting.id).title == "New title"
 
 
 def test_renamed_speaker_shows_display_name(conn):

@@ -104,6 +104,36 @@ describe('compare notes without a meeting', () => {
 })
 
 describe('notes from others', () => {
+  it('has no Combined summary tab on a recording until someone’s notes are added from the menu', async () => {
+    const { user, db } = renderApp('#/meetings/4')
+    const tab = () => screen.queryByRole('tab', { name: /^Combined summary/ })
+    expect(await screen.findByRole('tab', { name: /^Decisions/ })).toBeInTheDocument()
+    expect(tab()).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Add someone’s notes/ }))
+    expect(tab()).toHaveAttribute('aria-selected', 'true')
+    const form = within(others()).getByRole('form', { name: 'Add notes' })
+    expect(within(form).getByRole('textbox', { name: 'Whose notes' })).toHaveFocus()
+    await user.type(within(form).getByRole('textbox', { name: 'Whose notes' }), 'Colleague A')
+    // A look at another tab leaves the way back to what was typed.
+    await openTab(user, /^Decisions/)
+    await openTab(user, /^Combined summary/)
+    expect(within(form).getByRole('textbox', { name: 'Whose notes' })).toHaveValue('Colleague A')
+    await user.type(within(form).getByRole('textbox', { name: 'Notes' }), 'We start in March.')
+    await user.click(within(form).getByRole('button', { name: 'Add notes' }))
+    await within(others()).findByRole('article', { name: 'Notes from Colleague A' })
+
+    // The notes bring the tab from now on, and the menu no longer offers a second way to the same form.
+    window.location.hash = '#/meetings/1'
+    await screen.findByRole('heading', { level: 1, name: db.meetings.find((m) => m.id === 1)?.title })
+    window.location.hash = '#/meetings/4'
+    await screen.findByRole('heading', { level: 1, name: db.meetings.find((m) => m.id === 4)?.title })
+    expect(tab()).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.queryByRole('menuitem', { name: /^Add someone’s notes/ })).not.toBeInTheDocument()
+  })
+
   it('adds pasted notes, refuses the owner names, edits and deletes', async () => {
     const { user, db } = renderApp('#/meetings/12')
     await openTab(user, /^Combined summary/)
