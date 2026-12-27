@@ -35,7 +35,12 @@ def keep_awake_when_plugged_in(look_s: float = LOOK_S) -> Iterator[None]:
     done = threading.Event()
     # On a thread of its own: a job can wait for an engine for minutes without a chance to look.
     thread = threading.Thread(target=_hold_when_plugged_in, args=(done, look_s), name="awake", daemon=True)
-    thread.start()
+    try:
+        thread.start()
+    except RuntimeError as exc:
+        log.warning("the PC is not kept awake: %s", type(exc).__name__)
+        yield
+        return
     try:
         yield
     finally:

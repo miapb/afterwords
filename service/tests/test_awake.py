@@ -1,6 +1,5 @@
 """The PC does not fall asleep by itself while AfterWords records or, when plugged in, works on a meeting."""
 import ctypes
-import os
 import sys
 import threading
 import time
@@ -177,22 +176,43 @@ def test_the_pc_stays_awake_during_a_job_and_not_after_it(conn, tmp_path, monkey
     assert ("step" in holding) is (step == "transcribe")
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="asks Windows")
-def test_windows_knows_that_it_must_stay_awake(tmp_path):
-    def kept_awake():
-        state = ctypes.c_uint32(0)
-        # 16 is SystemExecutionState: what all programs and drivers ask for together.
-        assert ctypes.WinDLL("powrprof").CallNtPowerInformation(16, None, 0, ctypes.byref(state), 4) == 0
-        return bool(state.value & awake.ES_SYSTEM_REQUIRED)
+def test_a_job_runs_also_when_the_pc_cannot_be_kept_awake(plugged_in, monkeypatch, caplog):
+    def refuse(self):
+        raise RuntimeError("can't start new thread")
 
-    if kept_awake() and not os.environ.get("CI"):
-        pytest.skip("something else keeps this PC awake, such as music or a call")
-    until(lambda: not kept_awake())
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    ran = []
     with awake.keep_awake_when_plugged_in():
-        until(kept_awake)
-    until(lambda: not kept_awake())
+        ran.append(1)
+    assert ran
+    assert "RuntimeError" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="asks Windows")
+def test_windows_knows_that_it_must_stay_awake(tmp_path, monkeypatch, caplog):
+    def asked(state=KEEP):
+        """What this thread had asked for. Not what keeps the PC awake: other programs do that too."""
+        call = ctypes.WinDLL("kernel32").SetThreadExecutionState
+        call.argtypes, call.restype = (ctypes.c_uint32,), ctypes.c_uint32
+        return call(state)
+
+    with awake.keep_awake():
+        assert asked() == KEEP
+    assert asked(awake.ES_CONTINUOUS) == awake.ES_CONTINUOUS
+
+    found = []
     rec = Recorder(tmp_path / "rec", *no_devices(), poll_interval=0.001)
+    rec.step = lambda: found.append(asked())
     rec.start()
-    until(kept_awake)
+    until(lambda: found)
     rec.stop()
-    until(lambda: not kept_awake())
+    assert set(found) == {KEEP}
+
+    awake._plugged_in()
+    assert "GetSystemPowerStatus" not in caplog.text
+    found.clear()
+    # The first look is before the request.
+    monkeypatch.setattr(awake, "_plugged_in", lambda: found.append(asked() if found else 0) or True)
+    with awake.keep_awake_when_plugged_in(look_s=0.001):
+        until(lambda: len(found) > 2)
+    assert set(found[1:]) == {KEEP}
