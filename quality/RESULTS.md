@@ -26,6 +26,13 @@ every line has the name of the person who said it:
 | French | 6 of 23 | 23 | 2 of 8 | 8 | 1 of 4 | 4 |
 | Dutch | 9 of 23 | 23 | 2 of 8 | 8 | 1 of 4 | 4 |
 
+- **Many silences at once.** The same call with 0.3 seconds of silence before it and 1 to 11 silences of 10 ms to 1.5
+  seconds at any place, 12 calls in each language (84): before, every one had a line with the wrong name or only one
+  person. Now none has.
+- **In the installed Windows app** (`test (phone)`), 93 to 100 % of what is said has the right name in 14 calls in two
+  runs, in seven languages, and the early line is right in all 14. Before it was 86 to 93 % in 25 calls, and the early
+  line was wrong in all 25. A later line can still get the wrong name now and then: in 2 of the 14 calls, before in 8 of
+  25. The voice model alone does not show it with the same call, so something in how the sound reaches the app does it.
 - **Real recordings with 3 seconds of silence before them.** Every fourth recording of `voices.py` (66), made to sound
   as on a phone. The number of people is the same in all of them. Speech with the right name, before and now: English
   with two people 97.4 and 97.2 %, English groups 80.8 and 81.6 %, Norwegian with two people 98.5 and 99.2 %, Norwegian
