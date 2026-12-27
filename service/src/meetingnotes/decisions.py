@@ -85,8 +85,8 @@ class Pending:
     count: int
 
 
-# Only the newest meetings are asked about; older ones would nag for ever.
-PENDING_MEETINGS = 30
+# Of the meetings before one in its series, only the newest are looked through; older ones would nag for ever.
+EARLIER_TO_DECIDE = 30
 
 
 @dataclass(frozen=True)
@@ -413,11 +413,11 @@ def _outcomes(conn: sqlite3.Connection, meeting_id: int) -> dict[str, Outcome]:
 
 
 def pending(conn: sqlite3.Connection) -> list[Pending]:
-    """The newest meetings that still have found decisions to say something about, newest first."""
+    """The meetings that still have found decisions to say something about, newest first. Every meeting is
+    looked through: until someone answers, the log says that an older decision still stands."""
     rows = conn.execute(
         "SELECT id, title, started_at, series_id FROM meetings WHERE archived_at IS NULL"
-        " ORDER BY started_at DESC, id DESC LIMIT ?",
-        (PENDING_MEETINGS,),
+        " ORDER BY started_at DESC, id DESC"
     ).fetchall()
     found: list[Pending] = []
     for row in rows:
@@ -433,8 +433,8 @@ def _to_decide(conn: sqlite3.Connection, meeting_id: int) -> int:
 
 
 def earlier_meetings(conn: sqlite3.Connection, meeting_id: int) -> list[EarlierMeeting]:
-    """The meetings held before this one in its series, newest first; none without a series. As in
-    pending, only the newest are looked through for decisions."""
+    """The meetings held before this one in its series, newest first; none without a series. Only
+    the newest are looked through for decisions."""
     rows = conn.execute(
         "SELECT e.id, e.title, e.started_at FROM meetings e JOIN meetings m ON m.series_id = e.series_id"
         " WHERE m.id = ? AND e.archived_at IS NULL AND (e.started_at, e.id) < (m.started_at, m.id)"
@@ -442,7 +442,7 @@ def earlier_meetings(conn: sqlite3.Connection, meeting_id: int) -> list[EarlierM
         (meeting_id,),
     ).fetchall()
     return [
-        EarlierMeeting(*row, _to_decide(conn, row["id"]) if index < PENDING_MEETINGS else 0)
+        EarlierMeeting(*row, _to_decide(conn, row["id"]) if index < EARLIER_TO_DECIDE else 0)
         for index, row in enumerate(rows)
     ]
 

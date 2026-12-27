@@ -40,7 +40,7 @@ const typeId = (db: ReturnType<typeof renderApp>['db'], label: string) => db.tem
 describe('meeting types', () => {
   it('records as a type, or as the next meeting of a series, which brings its type', async () => {
     const { db, user } = renderApp('#/', 'standup')
-    await user.click(await screen.findByRole('button', { name: 'Choose a type or series to record' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Retro' }))
     expect(await screen.findByRole('button', { name: 'Type: Retro' })).toBeInTheDocument()
     expect(db.meetings.at(-1)).toMatchObject({ status: 'recording', type_id: typeId(db, 'Retro'), series_id: null })
@@ -48,7 +48,7 @@ describe('meeting types', () => {
 
   it('records the next meeting of a series', async () => {
     const { db, user } = renderApp('#/', 'standup')
-    await user.click(await screen.findByRole('button', { name: 'Choose a type or series to record' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(await screen.findByRole('menuitem', { name: /^Team standup/ }))
     expect(await screen.findByRole('button', { name: 'Type: Standup' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Series: Team standup' })).toBeInTheDocument()

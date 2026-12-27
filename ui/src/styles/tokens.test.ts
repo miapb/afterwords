@@ -50,6 +50,8 @@ const PAIRS = [
   ['--warm-text', '--warm-tint'],
   ['--ok-text', '--ok-tint'],
   ['--danger-text', '--bg'],
+  ['--on-accent', '--danger'],
+  ['--text', '--field'],
 ] as const
 
 describe.each(Object.entries(themes))('text contrast, %s', (_, tokens) => {

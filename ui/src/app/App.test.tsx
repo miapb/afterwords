@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
-import type { Scenario } from '../mocks/data'
+import { MOCK_CONNECTION } from '../api/connection'
+import type { MockDb, Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
@@ -48,6 +49,13 @@ function mockWidth(width: number) {
       removeEventListener: () => undefined,
     } as unknown as MediaQueryList
   })
+}
+
+const OTHER_WAYS = ['Notes without a recording', 'From an audio file', 'Compare notes']
+
+/** A recording started from the tray or the small window. */
+function startElsewhere(db: MockDb) {
+  db.recording = { meetingId: 1, state: 'recording', startedAt: Date.now(), pausedMs: 0, pausedAt: null }
 }
 
 /** A button in the side menu; the first home page has a New recording of its own. */
@@ -115,6 +123,7 @@ describe('the app against the mock service', () => {
     expect(
       within(status).getByText('The summary could not be written: Ollama is not running at http://127.0.0.1:11434.'),
     ).toBeInTheDocument()
+    expect(status).toHaveClass('failed')
     await user.click(within(status).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(db.jobs.filter((j) => j.meeting_id === 3).at(-1)?.state).toBe('running'))
   })
@@ -147,15 +156,110 @@ describe('the app against the mock service', () => {
     expect(field).toHaveFocus()
   })
 
-  it('starts a recording from the side menu', async () => {
-    const { user, db } = renderApp('default', '#/meetings/1')
-    await screen.findByRole('heading', { name: 'Weekly sync: release planning', level: 1 })
-    // Offered once the recorder's own button is.
-    await screen.findByRole('button', { name: 'New recording' })
-    await user.click(screen.getByRole('button', { name: 'New meeting' }))
-    await user.click(screen.getByRole('menuitem', { name: /^Record now/ }))
+  it('has one button in the side menu that records at once, and the other ways behind its arrow', async () => {
+    const { user, db } = renderApp('standup', '#/meetings/1')
+    await user.click(await sideButton('More ways to start'))
+    const menu = screen.getByRole('menu', { name: 'Ways to start a meeting' })
+    expect(within(menu).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Record the next meeting in', 'Record as', 'Other ways'])
+    expect(within(within(menu).getByRole('group', { name: 'Other ways' })).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(OTHER_WAYS)
+    await user.keyboard('{Escape}')
+    expect(await sideButton('More ways to start')).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'New meeting' })).not.toBeInTheDocument()
+
+    await user.click(await sideButton('New recording'))
     await waitFor(() => expect(db.recording).not.toBeNull())
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps the ways without a recording while one runs', async () => {
+    const { user, db } = renderApp('recording', '#/')
+    const count = db.meetings.length
+    await user.click(await sideButton('Add notes or a file'))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(OTHER_WAYS)
+    await user.click(screen.getByRole('menuitem', { name: 'Notes without a recording' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Notes on the side{Enter}')
+    expect(await screen.findByRole('heading', { name: 'Notes on the side', level: 1 })).toBeInTheDocument()
+    expect(db.meetings).toHaveLength(count + 1)
+    expect(db.recording).not.toBeNull()
+  })
+
+  it('closes the notes form when a recording starts, and keeps it closed after', async () => {
+    const { user, db } = renderApp('default', '#/action-items')
+    await user.click(await screen.findByRole('button', { name: 'Hide the side menu' }))
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument())
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Notes without a recording' }))
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'New recording' }))
+    const recorder = await screen.findByRole('region', { name: /^Recorder/ })
+    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+    await user.click(within(recorder).getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByRole('button', { name: 'New recording' })).toBeInTheDocument()
+    expect(db.recording).toBeNull()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('does not say why an earlier start failed while a recording runs', async () => {
+    const { user, db, server } = renderApp('default', '#/action-items')
+    server.use(http.post(`${MOCK_CONNECTION.baseUrl}/recording/start`, () => HttpResponse.json({ detail: 'No microphone was found.' }, { status: 409 })))
+    await user.click(await sideButton('New recording'))
+    expect(await screen.findByText('No microphone was found.')).toBeInTheDocument()
+    startElsewhere(db)
+    expect(await sideButton('Add notes or a file')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('No microphone was found.')).not.toBeInTheDocument())
+  })
+
+  it('says why a start failed after a recording that could not be saved', async () => {
+    const { user, db, server } = renderApp('recording', '#/action-items')
+    if (!db.recording) throw new Error('not recording')
+    db.recording.state = 'stopped'
+    db.recording.saveProblem = 'disk_full'
+    server.use(http.post(`${MOCK_CONNECTION.baseUrl}/recording/start`, () => HttpResponse.json({ detail: 'The last recording could not be saved yet.' }, { status: 409 })))
+    await user.click(await sideButton('New recording'))
+    expect(await screen.findByText('The last recording could not be saved yet.')).toBeInTheDocument()
+    // Still there once the state of the recorder has been read again.
+    await act(() => new Promise((done) => setTimeout(done, 1500)))
+    expect(screen.getByText('The last recording could not be saved yet.')).toBeInTheDocument()
+  })
+
+  it('says that a start failed, also when another way was chosen meanwhile', async () => {
+    const { user, server } = renderApp('default', '#/action-items')
+    let answer: () => void = () => undefined
+    const waiting = new Promise<void>((done) => (answer = done))
+    server.use(
+      http.post(`${MOCK_CONNECTION.baseUrl}/recording/start`, async () => {
+        await waiting
+        return HttpResponse.json({ detail: 'No microphone was found.' }, { status: 409 })
+      }),
+    )
+    await user.click(await sideButton('New recording'))
+    await user.click(await sideButton('More ways to start'))
+    await user.click(screen.getByRole('menuitem', { name: 'Notes without a recording' }))
+    expect(await sideButton('Starting…')).toBeDisabled()
+    answer()
+    expect(await screen.findByText('No microphone was found.')).toBeInTheDocument()
+  })
+
+  it('keeps the open menu in reach of the keyboard when a recording starts from elsewhere', async () => {
+    const { user, db } = renderApp('default', '#/action-items')
+    await user.click(await sideButton('More ways to start'))
+    expect(screen.getByRole('menuitem', { name: 'General' })).toHaveFocus()
+    startElsewhere(db)
+    await sideButton('Add notes or a file')
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Notes without a recording' })).toHaveFocus())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(await sideButton('Add notes or a file')).toHaveFocus()
+  })
+
+  it('has the same ways in the top bar while the side menu is hidden', async () => {
+    const { user } = renderApp('default', '#/action-items')
+    await user.click(await screen.findByRole('button', { name: 'Hide the side menu' }))
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Meetings and settings' })).not.toBeInTheDocument())
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(expect.arrayContaining(['Retro', ...OTHER_WAYS]))
+    await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
+    expect(await screen.findByRole('heading', { name: 'Notes comparison', level: 1 })).toBeInTheDocument()
   })
 
   it('shows one settings section at a time, picked in the settings menu', async () => {
@@ -182,7 +286,7 @@ describe('the app against the mock service', () => {
     await user.click(within(side).getByRole('button', { name: 'Settings' }))
     await within(side).findByRole('navigation', { name: 'Settings sections' })
     expect(within(side).queryByRole('region', { name: 'All meetings' })).not.toBeInTheDocument()
-    expect(within(side).queryByRole('button', { name: 'New meeting' })).not.toBeInTheDocument()
+    expect(within(side).queryByRole('button', { name: 'More ways to start' })).not.toBeInTheDocument()
     await user.click(within(side).getByRole('button', { name: 'Tags' }))
 
     await user.click(within(side).getByRole('button', { name: 'Back to meetings' }))
@@ -360,6 +464,9 @@ describe('the app against the mock service', () => {
 
   it('sends a missing microphone to the recording settings', async () => {
     const { user } = renderApp('nomic')
+    await user.click(await sideButton('More ways to start'))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(OTHER_WAYS)
+    await user.keyboard('{Escape}')
     await user.click(await screen.findByRole('button', { name: 'Microphone not available' }))
     expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/settings/recording')
