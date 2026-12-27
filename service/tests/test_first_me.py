@@ -94,7 +94,7 @@ def test_other_lines_with_jag_are_left_as_they_are(line):
     assert (read(line).task, read(line).owner) == (read(line, version=3).task, read(line, version=3).owner)
 
 
-def meeting_as_left_by(version: int, conn, body: str) -> str:
+def meeting_as_left_by(version: int, conn, body: str) -> int:
     """A meeting with the items that an earlier version of the app read from its summary."""
     meeting = store.create_notes_meeting(
         conn, title="Sync", space="work", engine="claude_api", started_at="2026-12-17T12:00:00+00:00"
@@ -118,7 +118,7 @@ def meeting_as_left_by(version: int, conn, body: str) -> str:
     return meeting
 
 
-def listed(conn, meeting: str) -> list:
+def listed(conn, meeting: int) -> list:
     return sorted(store.list_action_items(conn, meeting_id=meeting), key=lambda item: item.position)
 
 
