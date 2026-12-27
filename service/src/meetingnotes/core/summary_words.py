@@ -63,6 +63,8 @@ class Words:
     me_pattern: str = ""
     # That word with its capital, which is the person who recorded where a line starts with it: "Jag bokar".
     first_me_pattern: str = ""
+    # What a summary can say of that person in brackets: "me (the one who recorded)".
+    recorded_pattern: str = ""
     speaker_pattern: str = ""
     # January to December, and Monday to Sunday, with the short forms of each after a space.
     months: str = ""
@@ -133,6 +135,11 @@ ENGLISH = Words(
         everyone | team""",
     not_owner_pattern="before|after|by|until|from|for|when|during|this|next",
     me_pattern="me|i",
+    recorded_pattern=(
+        r"(?:the )?(?:meeting |call )?recorder|(?:the )?user|(?:the )?(?:one|person|participant|user) "
+        r"(?:who|that) (?:recorded|records|is recording|made the recording)"
+        r"(?: (?:it|this|(?:the|this) (?:meeting|call)))?"
+    ),
     speaker_pattern=r"others|speaker \d+",
     months="""january jan | february feb | march mar | april apr | may | june jun | july jul | august aug |
         september sep sept | october oct | november nov | december dec""",
@@ -197,6 +204,10 @@ NORWEGIAN = Words(
     group="annet | andre | generelt | diverse | øvrig | øvrige | resten | alle | felles | teamet",
     not_owner_pattern="før|etter|innen|til|fra|når|under|denne|neste",
     me_pattern="meg|jeg",
+    recorded_pattern=(
+        r"(?:møte)?opptaker(?:en)?|brukeren|(?:den|personen|brukeren|hun|han) som (?:gjorde opptaket|"
+        r"(?:tok|tar|har tatt) opp(?: (?:det|(?:dette )?møtet|samtalen))?)"
+    ),
     speaker_pattern="andre",
     months="""januar | februar | mars | april | mai | juni | juli | august | september | oktober okt |
         november | desember des""",
@@ -258,6 +269,10 @@ NYNORSK = Words(
     not_owner_pattern="innan|frå",
     # As the summary writes it, but not the company EG.
     me_pattern="(?-i:[Ee]g)",
+    recorded_pattern=(
+        r"(?:møte)?opptakar(?:en)?|brukaren|(?:den|personen|brukaren|ho|han) som (?:gjorde opptaket|"
+        r"(?:tok|tek|har teke) opp(?: (?:det|(?:dette )?møtet|samtalen))?)"
+    ),
     weekdays="måndag | tysdag | onsdag | torsdag | fredag | laurdag | sundag",
     # "By" here, but "before" in Swedish, where the day alone says something else.
     before="innan",
@@ -322,6 +337,10 @@ SWEDISH = Words(
     not_owner_pattern=r"före|efter|innan|inom|från|för|när|under|denna|detta|nästa|till(?=(?-i:\s+[a-zåäö\d]))",
     me_pattern="(?-i:mig|jag)",
     first_me_pattern="(?-i:Jag)",
+    recorded_pattern=(
+        r"(?:mötes)?inspelare(?:n)?|användaren|(?:den|personen|användaren|hon|han) som "
+        r"(?:gjorde inspelningen|(?:spelade|spelar|har spelat) in(?: (?:det|mötet|detta möte|samtalet))?)"
+    ),
     speaker_pattern=r"andra|övriga|talare \d+",
     months="""januari | februari | mars | april | maj | juni | juli | augusti | september | oktober okt |
         november | december""",
@@ -396,6 +415,10 @@ DANISH = Words(
         gruppen""",
     not_owner_pattern="før|efter|inden|til|fra|når|under|denne|næste",
     me_pattern="(?-i:mig)|jeg",
+    recorded_pattern=(
+        r"(?:møde)?optager(?:en)?|brugeren|(?:den|personen|brugeren|hun|han),? (?:der|som) "
+        r"(?:lavede optagelsen|(?:optog|optager|har optaget)(?: (?:det|mødet|dette møde|samtalen))?)"
+    ),
     speaker_pattern=r"andre|taler \d+",
     months="""januar | februar | marts | april | maj | juni | juli | august | september | oktober okt |
         november | december""",
@@ -477,6 +500,12 @@ GERMAN = Words(
         verschiedenes | übrige | übriges | rest | alle | gemeinsam | team | das team""",
     not_owner_pattern="vor|nach|bis|für|wenn|während|diese[nrs]?|nächste[nrs]?|kommende[nrs]?",
     me_pattern="(?-i:mich)|ich",
+    recorded_pattern=(
+        r"(?:(?:der|die) )?(?:aufnehmende|aufzeichnende|benutzer(?:in)?|nutzer(?:in)?)|"
+        r"(?:(?:die )?person|der(?:jenige)?|die(?:jenige)?)(?:,? (?:der|die))? "
+        r"(?:(?:es|das meeting|das treffen|das gespräch|die besprechung|die sitzung|die aufnahme) )?"
+        r"(?:aufgenommen|aufgezeichnet|gemacht) hat"
+    ),
     speaker_pattern=r"andere|sprecher \d+",
     months="""januar jänner | februar | märz mrz | april | mai | juni | juli | august | september |
         oktober okt | november | dezember dez""",
