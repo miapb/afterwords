@@ -311,7 +311,8 @@ SWEDISH = Words(
     team_pattern=r"alla|(?:hela )?(?:\w+ )?\w*(?:team|teamet|gruppen|avdelningen)",
     not_team_pattern=r"för|per|i|på|till|med|av|från|(?:mål|ålders|kund|användar)grupp\w+",
     does_pattern=(
-        "ska|skall|måste|bör|vill|kan|får|tar|skickar|följer|kollar|kontrollerar|bokar|beställer|kontaktar|"
+        # "Jag vill att Lena bokar skolan" is Lena's.
+        r"ska|skall|måste|bör|vill(?!\s+att\b)|kan|får|tar|skickar|följer|kollar|kontrollerar|bokar|beställer|kontaktar|"
         "ringer|gör|skriver|undersöker|uppdaterar|hittar|delar|förbereder|pratar|tittar|frågar|lägger|hämtar|"
         "ordnar|organiserar|samordnar|presenterar|testar|rättar|levererar|skapar|sätter"
     ),

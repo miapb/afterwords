@@ -2893,7 +2893,7 @@ def _update_found(
             if is_unsure and action_items.says_all(before, item.task, None, None):
                 # "Kari (Sales) - Send it", when Kari (Sales) got another name since: it was read right.
                 return
-            if owner is None or item.task.startswith(owner):
+            if owner is None or re.match(rf"{re.escape(owner)}(?!\w)", item.task, re.IGNORECASE):
                 # The label over "Kari gets the list" said whose it is.
                 owner = before
         if item.task == row["task"] and not item.due_text:

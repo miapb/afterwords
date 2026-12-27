@@ -636,7 +636,7 @@ def _read_line(text: str, people: frozenset[str], version: int, has_label: bool 
     line = _read_parts(plain, people, version)
     if version >= _DAY_IN_BRACKETS and (apart := _day_apart(plain, people, has_label)):
         other = _read_parts(apart, people, version)
-        if other.owner and line.owner in (None, other.owner):
+        if other.owner and (line.owner or other.owner).casefold() == other.owner.casefold():
             return other
     return line
 

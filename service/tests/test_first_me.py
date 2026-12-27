@@ -53,7 +53,12 @@ SENTENCES = {
 
 
 def test_every_language_of_the_app_is_here():
-    assert len(SENTENCES) == len([words for words in LANGUAGES if words.me_pattern])
+    # LATER_WORDS is no language of its own.
+    languages = [words for words in LANGUAGES if words.weekdays]
+    assert len(SENTENCES) == len(languages), (
+        "Add the same sentences in the new language to SENTENCES, one of them with the short form of its word"
+        " for I if it has one, such as J'envoie."
+    )
 
 
 @pytest.mark.parametrize("language", SENTENCES)
@@ -74,40 +79,74 @@ def test_jag_can_be_a_name_too():
     assert read("Jag bokar skolan", jag).owner == read("Jag: boka skolan", jag).owner == "Jag"
 
 
+def test_the_deadline_after_the_same_word_is_read():
+    item = read("Jag bokar skolan - Jag (fredag)")
+    assert (item.task, item.owner, item.due_text) == ("Jag bokar skolan", "Jag", "fredag")
+
+
 @pytest.mark.parametrize("line", [
     # Not the start of a Swedish sentence, or unsure who.
     "Jag tester skolen", "Jag books the school", "Jag: boka skolan", "Jag eller Lena bokar skolan",
-    "Jag ska kanske boka", "JAG bokar skolan", "Jagarna bokar skolan", "Be Jag boka skolan",
+    "Jag ska kanske boka", "Jag vill att Lena bokar skolan",
+    "JAG bokar skolan", "Jagarna bokar skolan", "Be Jag boka skolan",
 ])
 def test_other_lines_with_jag_are_left_as_they_are(line):
     assert (read(line).task, read(line).owner) == (read(line, version=3).task, read(line, version=3).owner)
 
 
-BODY = "## Åtgärder\n- Jag bokar skolan\n- Jag ska göra affischen - fredag\n- Kolla priset - Lena - fredag"
-
-
-@pytest.mark.parametrize("version", [1, 2, 3])
-def test_older_meetings_get_it_right_and_keep_their_ticks(tmp_path, monkeypatch, version):
-    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+def meeting_as_left_by(version: int, conn, body: str) -> str:
+    """A meeting with the items that an earlier version of the app read from its summary."""
     meeting = store.create_notes_meeting(
         conn, title="Sync", space="work", engine="claude_api", started_at="2026-12-17T12:00:00+00:00"
     ).id
-    store.add_summary(
-        conn, meeting, engine="claude_api", model="m", template_id=None, body_markdown=BODY
+    summary = store.add_summary(
+        conn, meeting, engine="claude_api", model="m", template_id=None, body_markdown=body
     )
-    # As an earlier version of the app left them: nobody's, one done and one given to Lena by hand.
-    conn.execute("UPDATE action_items SET owner = NULL WHERE meeting_id = ? AND owner = 'jag'", (meeting,))
+    conn.execute("DELETE FROM action_items WHERE meeting_id = ?", (meeting,))
+    for item in action_items.extract(body, THURSDAY, version=version).items:
+        conn.execute(
+            "INSERT INTO action_items (meeting_id, position, task, owner, due_text, due_date, source,"
+            " summary_id, match_key, read_from, in_summary, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'summary', ?, ?, ?, 1, 'x', 'x')",
+            (meeting, item.line, item.task, item.owner, item.due_text, item.due.date and str(item.due.date),
+             summary.id, action_items.match_key(item.task), item.read_from if version == 3 else None),
+        )
     conn.execute(
         "UPDATE action_item_runs SET words = ?, listed_lines = ? WHERE meeting_id = ?",
         (version, json.dumps([]), meeting),
     )
-    before = sorted(store.list_action_items(conn, meeting_id=meeting), key=lambda item: item.position)
+    return meeting
+
+
+def listed(conn, meeting: str) -> list:
+    return sorted(store.list_action_items(conn, meeting_id=meeting), key=lambda item: item.position)
+
+
+@pytest.fixture
+def conn(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    yield conn
+    conn.close()
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_older_meetings_get_it_right_and_keep_their_ticks(conn, version):
+    body = "## Action items\n- Jag bokar skolan\n- Jag ska göra affischen\n- Kolla priset - Lena - fredag"
+    meeting = meeting_as_left_by(version, conn, body)
+    before = listed(conn, meeting)
     assert [item.owner for item in before] == [None, None, "Lena"]
     store.update_action_item(conn, meeting, before[0].id, done=True)
     store.update_action_item(conn, meeting, before[1].id, owner="Lena")
     store.backfill_action_items(conn)
-    after = sorted(store.list_action_items(conn, meeting_id=meeting), key=lambda item: item.position)
-    conn.close()
-    assert [(item.id, item.owner, item.done) for item in after] == [
+    assert [(item.id, item.owner, item.done) for item in listed(conn, meeting)] == [
         (before[0].id, "jag", True), (before[1].id, "Lena", False), (before[2].id, "Lena", False),
     ]
+
+
+@pytest.mark.parametrize("line", ["Jag bokar skolan", "Jeg booker skolen", "Ich buche die Schule"])
+def test_an_older_item_stays_with_the_person_over_it(conn, line):
+    meeting = meeting_as_left_by(3, conn, f"## Action items\n### Lena\n- {line}\n- Send the list")
+    before = listed(conn, meeting)
+    conn.execute("UPDATE action_items SET owner = 'Lena' WHERE meeting_id = ?", (meeting,))
+    store.backfill_action_items(conn)
+    assert [(item.id, item.owner) for item in listed(conn, meeting)] == [(item.id, "Lena") for item in before]
