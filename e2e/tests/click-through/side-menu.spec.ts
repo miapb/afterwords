@@ -78,10 +78,11 @@ test('the meetings and the tags both have room in an ordinary window', async ({ 
   }
   await app.go('/')
   const menu = page.locator('#sidebar')
-  await expect(menu.getByText('Back up your meetings')).toBeVisible()
-  const list = menu.locator('[data-side-list]')
+  const reminder = menu.getByText('Back up your meetings')
+  await expect(reminder).toBeVisible()
   const tags = menu.getByRole('region', { name: 'Tags' })
   const tagRows = tags.locator('[aria-pressed]')
+  const meetings = menu.locator('[data-side-list] li')
   // How many rows stand whole inside the part that scrolls.
   const whole = (rows: typeof tagRows) =>
     rows.evaluateAll((all) => {
@@ -92,10 +93,10 @@ test('the meetings and the tags both have room in an ordinary window', async ({ 
       }
       return all.filter((row) => row.getBoundingClientRect().bottom <= area(row).bottom + 0.5).length
     })
-  expect(await whole(list.locator('li'))).toBeGreaterThanOrEqual(4)
+  await expect.poll(() => whole(meetings)).toBeGreaterThanOrEqual(4)
   await tags.getByRole('button', { name: /^Show all \d/ }).click()
   await expect(tags.getByRole('button', { name: 'Show fewer' })).toBeVisible()
-  expect(await whole(list.locator('li')), 'meetings beside all tags').toBeGreaterThanOrEqual(4)
+  await expect.poll(() => whole(meetings), 'meetings beside all tags').toBeGreaterThanOrEqual(4)
   const seen = await whole(tagRows)
   expect(seen, 'tags').toBeGreaterThanOrEqual(4)
   // Part of the next tag shows that there are more.
@@ -104,6 +105,19 @@ test('the meetings and the tags both have room in an ordinary window', async ({ 
   expect(rows.y + rows.height - next.y, 'the next tag').toBeGreaterThan(8)
   expect(await menu.locator('> div').first().evaluate((e) => e.scrollHeight - e.clientHeight), 'the menu itself').toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'the window').toBe(0)
+
+  // Without the reminder the tags get what it took.
+  await menu.getByRole('button', { name: 'Hide until tomorrow' }).click()
+  await expect(reminder).toBeHidden()
+  await expect.poll(() => whole(tagRows), 'tags without the reminder').toBeGreaterThanOrEqual(6)
+  expect(await whole(meetings), 'meetings without the reminder').toBeGreaterThanOrEqual(4)
+  // A chosen tag from further down stays in view after the four that are always shown.
+  const chosen = tags.getByRole('button', { name: /^Topic 9 / })
+  await chosen.click()
+  await tags.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(tagRows).toHaveCount(5)
+  await expect(chosen).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => whole(tagRows), 'the chosen tag').toBe(5)
 })
 
 test.describe('in a low window, or at a large size', () => {

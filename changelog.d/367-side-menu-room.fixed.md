@@ -1,1 +1,1 @@
-In a window of ordinary height, the side menu keeps room for at least four meetings, also with all tags shown and the reminder to back up.
+In a window of ordinary height, the side menu gives the list of meetings more room, also when all tags or the reminder to back up are showing.

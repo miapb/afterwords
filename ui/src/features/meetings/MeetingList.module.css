@@ -1,7 +1,7 @@
 .list {
   display: flex;
   /* A share of its own, about four meetings, so neither the tags nor a notice take all of a low window. */
-  flex: 1 1 var(--list-room, 264px);
+  flex: 1 1 var(--list-room, 272px);
   flex-direction: column;
   /* The tags give way before the meetings do, down to LIST_MIN in tagsHeight.ts. With less room than that the
      whole side menu scrolls. */
