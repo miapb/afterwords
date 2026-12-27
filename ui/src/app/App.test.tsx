@@ -7,7 +7,7 @@ import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
-import { openNotes } from './openTab'
+import { openNotes, openParticipants } from './openTab'
 
 let stop: (() => void) | null = null
 
@@ -644,9 +644,9 @@ describe('the app against the mock service', () => {
     expect(screen.getByRole('dialog', { name: 'Participants' })).toBeInTheDocument()
   })
 
-  it('renames a speaker in the transcript', async () => {
+  it('shows a name given under Participants in the transcript', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    const input = await screen.findByRole('textbox', { name: 'Name of Speaker 1' })
+    const input = (await openParticipants(user)).getByRole('textbox', { name: 'Name of Speaker 1' })
     await user.clear(input)
     await user.type(input, 'Product owner{Enter}')
     await waitFor(() =>
@@ -654,7 +654,8 @@ describe('the app against the mock service', () => {
         'Product owner',
       ),
     )
-    expect((await screen.findAllByText('Product owner')).length).toBeGreaterThan(1)
+    const transcript = screen.getByRole('complementary', { name: 'Transcript' })
+    expect((await within(transcript).findAllByText('Product owner')).length).toBeGreaterThan(1)
   })
 
   it('adds a participant by hand, and makes two speakers one when they get the same name', async () => {
@@ -685,7 +686,7 @@ describe('the app against the mock service', () => {
     const { user, db } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     expect(meeting?.segments.some((s) => s.speaker === 'Speaker 1')).toBe(true)
-    const people = await screen.findByRole('list', { name: 'Participants' })
+    const people = (await openParticipants(user)).getByRole('list', { name: 'Participants' })
     await user.click(within(people).getByRole('button', { name: 'Remove Speaker 1' }))
     const dialog = screen.getByRole('dialog', { name: 'Remove “Speaker 1”?' })
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
@@ -696,13 +697,15 @@ describe('the app against the mock service', () => {
 
   it('removes one speaker after asking, and never the user or “others”', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
-    const people = await screen.findByRole('list', { name: 'Participants' })
+    const people = (await openParticipants(user)).getByRole('list', { name: 'Participants' })
     await user.click(within(people).getByRole('button', { name: 'Remove Speaker 2' }))
     expect(screen.queryByRole('button', { name: 'Remove me' })).not.toBeInTheDocument()
     const dialog = screen.getByRole('dialog', { name: 'Remove “Speaker 2”?' })
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.speakers.map((s) => s.label)).toEqual(['me', 'Speaker 1', 'others']))
     await waitFor(() => expect(within(people).queryByRole('button', { name: 'Remove Speaker 2' })).not.toBeInTheDocument())
+    // The keyboard goes on to who has the place now, not back to the start of the page.
+    await waitFor(() => expect(within(people).getByRole('textbox', { name: 'Name of others' })).toHaveFocus())
     expect(screen.queryByRole('button', { name: 'Remove others' })).not.toBeInTheDocument()
     expect(within(people).getByRole('button', { name: 'Remove Speaker 1' })).toBeInTheDocument()
   })
@@ -819,13 +822,6 @@ describe('the app against the mock service', () => {
       const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
       await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Close the transcript' })).toHaveFocus())
 
-      // Escape in a name field only undoes the typing.
-      const field = await within(drawer).findByRole('textbox', { name: 'Name of Speaker 1' })
-      await user.type(field, 'x')
-      await user.keyboard('{Escape}')
-      expect(field).toHaveValue('Speaker 1')
-      expect(screen.getByRole('complementary', { name: 'Transcript' })).toBeInTheDocument()
-      within(drawer).getByRole('button', { name: 'Close the transcript' }).focus()
       await user.keyboard('{Escape}')
       expect(screen.queryByRole('complementary', { name: 'Transcript' })).not.toBeInTheDocument()
       expect(toggle).toHaveFocus()

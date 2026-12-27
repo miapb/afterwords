@@ -25,41 +25,12 @@
   font-size: var(--fs-label);
 }
 
-/* The meeting's tabs with what opens beside it at the end. Stays in view while the page scrolls. */
-.tabRow {
-  container: tabrow / inline-size;
-  position: sticky;
-  top: -28px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-  border-bottom: 1px solid var(--hair);
-  background: var(--bg);
-}
-
-/* Too narrow for the tabs and the buttons side by side: the tabs get the whole row, the buttons the next. */
-@container meeting (max-width: 620px) {
-  .tabRow {
-    flex-wrap: wrap;
-    row-gap: 6px;
-    border-bottom: 0;
-  }
-
-  .tabRow > [data-tabs] {
-    flex-basis: 100%;
-    border-bottom: 1px solid var(--hair);
-  }
-}
-
 .right {
   display: flex;
   flex: none;
   align-items: center;
   gap: 6px;
   margin-right: -8px;
-  margin-left: auto;
 }
 
 .ghost {
@@ -108,12 +79,21 @@
 .cloud {
   display: inline-flex;
   flex: 0 1 auto;
-  min-width: 0;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   height: 32px;
   padding: 0 10px;
   white-space: nowrap;
+}
+
+.cloud > svg {
+  flex: none;
+}
+
+.cloudText {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .saved {
@@ -209,16 +189,7 @@
   margin-top: 6px;
 }
 
-.cloud svg {
-  flex: none;
-}
-
-.cloudText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Beside the drawer the bar is short; the cloud notice keeps its icon and its title. */
+/* A short bar: the cloud notice keeps its icon and its title, so the buttons keep their words. */
 @container topbar (max-width: 480px) {
   .cloudText {
     position: absolute;
@@ -230,9 +201,16 @@
   }
 }
 
-/* A short tab row: the toggles keep their icon and their name (for screen readers and as their
-   title), so the tabs keep the room. */
-@container tabrow (max-width: 840px) {
+/* A longer message, such as what was not saved, needs the room more for as long as it shows. */
+@container topbar (max-width: 620px) {
+  .left:has([data-long]) .cloud {
+    display: none;
+  }
+}
+
+/* No room for the words either: the buttons keep their icon and their name, for screen readers and as
+   their title. */
+@container topbar (max-width: 500px) {
   .transcriptText {
     position: absolute;
     width: 1px;
