@@ -442,6 +442,16 @@ def test_meetings_with_decisions_nobody_answered_are_listed_until_they_are(deps)
         assert [p["meeting_id"] for p in client.get("/decisions/pending").json()] == [second]
 
 
+def test_a_decision_that_waits_in_an_old_meeting_is_listed_however_many_came_after(deps):
+    old = add_meeting(deps, FIRST, "2026-01-05T09:00:00+00:00", title="Old")
+    for day in range(1, 41):
+        add_meeting(deps, "", f"2026-{2 + day // 29:02}-{1 + day % 28:02}T09:00:00+00:00")
+    with client_for(deps) as client:
+        assert [p["meeting_id"] for p in client.get("/decisions/pending").json()] == [old]
+        client.patch(f"/meetings/{old}", json={"archived": True})
+        assert client.get("/decisions/pending").json() == []
+
+
 def test_a_decision_is_added_by_hand_without_a_meeting(deps):
     with client_for(deps) as client:
         series = client.post("/series", json={"name": "Customer X"}).json()["id"]

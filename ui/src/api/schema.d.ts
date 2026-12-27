@@ -1097,7 +1097,7 @@ export interface paths {
         };
         /**
          * List Pending Decisions
-         * @description The newest meetings with found decisions nobody has said anything about yet.
+         * @description The meetings with found decisions nobody has said anything about yet, newest first.
          */
         get: operations["listPendingDecisions"];
         put?: never;

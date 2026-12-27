@@ -2341,9 +2341,12 @@ def create_app(
         return [m.Decision.model_validate(asdict(d)) for d in decisions.series_decisions(conn(), series_id)]
 
     @app.get("/decisions/pending", operation_id="listPendingDecisions", tags=["decisions"])
-    async def list_pending_decisions() -> list[m.PendingDecisions]:
-        """The newest meetings with found decisions nobody has said anything about yet."""
-        return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
+    def list_pending_decisions() -> list[m.PendingDecisions]:
+        """The meetings with found decisions nobody has said anything about yet, newest first."""
+        # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
+        with closing(deps.connect()) as db:
+            db.execute("BEGIN")
+            return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(db)]
 
     @app.get(
         "/meetings/{meeting_id}/earlier",
