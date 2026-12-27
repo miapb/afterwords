@@ -1081,6 +1081,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
+| `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
 | `notice_calls` | `true` | Look every 3 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
 | `calls_left_alone` | empty | Programs that are never taken for a call, by the names the app shows, such as `Zoom` |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |

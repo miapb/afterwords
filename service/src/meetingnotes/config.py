@@ -57,6 +57,8 @@ class Settings:
     # Stops a recording when the computer audio of a call has been silent this long; 0 is off.
     # The others in a call are often quiet for a minute or two, so shorter limits are refused.
     stop_after_silence_min: int = 0
+    # The line on the recording page that asks to tell the others about the recording.
+    remind_to_tell_others: bool = True
     # Look at which program uses the microphone, to notice a call (calls.py).
     notice_calls: bool = True
     # Programs that are never taken for a call, by the names the app shows.
