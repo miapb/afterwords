@@ -30,7 +30,7 @@ function weekEnd(today: Date): string {
   return dayKey(end)
 }
 
-/** The day a person chose or that was said as a date; a day worked out from "Friday" does not count. */
+/** The day a person chose or that was said as a date; a day worked out from "Friday" is guessedDay. */
 export function setDate(item: ActionItem): string | null {
   return item.due_approximate ? null : (item.due_date ?? null)
 }
@@ -41,8 +41,26 @@ export function dueHint(item: ActionItem): string | null {
   return said && !setDate(item) ? said : null
 }
 
+/** The day worked out from what was said, such as "Friday": a guess, which is shown only beside the words. */
+export function guessedDay(item: ActionItem): string | null {
+  return item.due_approximate ? (item.due_date ?? null) : null
+}
+
+/** What the hint means, in a sentence for whoever points at it or hears it. */
+export function hintMeaning(item: ActionItem, today: Date, locale?: string): string | null {
+  const hint = dueHint(item)
+  const day = guessedDay(item)
+  return hint && `Said in the meeting: ${hint}${day ? `. Taken to mean ${formatDay(day, today, locale)}` : ''}`
+}
+
+/** The day the item is listed by. A guess counts until it has passed, so it never makes an item overdue. */
+export function listedDay(item: ActionItem, today: Date): string | null {
+  const guess = guessedDay(item)
+  return setDate(item) ?? (guess && guess >= dayKey(today) ? guess : null)
+}
+
 export function dueGroup(item: ActionItem, today: Date): DueGroup {
-  const date = setDate(item)
+  const date = listedDay(item, today)
   if (!date) return 'none'
   const now = dayKey(today)
   if (date < now) return 'overdue'
@@ -53,8 +71,8 @@ export function isOverdue(item: ActionItem, today: Date): boolean {
   return !item.done && dueGroup(item, today) === 'overdue'
 }
 
-const byDue = (a: ActionItem, b: ActionItem) =>
-  (setDate(a) ?? '').localeCompare(setDate(b) ?? '') ||
+const byDue = (today: Date) => (a: ActionItem, b: ActionItem) =>
+  (listedDay(a, today) ?? '').localeCompare(listedDay(b, today) ?? '') ||
   b.meeting_started_at.localeCompare(a.meeting_started_at) ||
   a.position - b.position
 
@@ -74,8 +92,8 @@ export function groupItems(items: readonly ActionItem[], today: Date, doneAs: Re
     if (doneAs.get(item.id) ?? item.done) done.push(item)
     else open[dueGroup(item, today)].push(item)
   }
-  const groups: Group[] = (['overdue', 'week', 'later', 'none'] as const).map((key) => ({ key, items: open[key].sort(byDue) }))
-  done.sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? '') || byDue(a, b))
+  const groups: Group[] = (['overdue', 'week', 'later', 'none'] as const).map((key) => ({ key, items: open[key].sort(byDue(today)) }))
+  done.sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? '') || byDue(today)(a, b))
   groups.push({ key: 'done', items: done })
   return groups.filter((g) => g.items.length > 0)
 }
