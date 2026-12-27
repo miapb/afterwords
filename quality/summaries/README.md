@@ -117,7 +117,7 @@ GitHub app for iPhone does not show the button. Afterwards, delete the key at Op
 A small local model makes other mistakes than Claude, which the app recommends. The numbers of one say little about
 the other.
 
-The decision log, Compare, Ask and the Code tab are not measured here.
+The decision log, Compare and Ask are not measured here.
 
 ## Saved answers
 

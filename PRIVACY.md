@@ -34,7 +34,6 @@ installed.
 | The new summary, as text, and the meeting's language | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
-| Pieces of code from folders you linked, and the summary | The summary engine you chose | Only when you press "Write code insights" |
 | Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
 | A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
 | A request for the speaker model file | Hugging Face | Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off |
@@ -45,8 +44,8 @@ installed.
 The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
 anywhere either.
 
-The app shows where the text goes on every meeting and when you start a recording. For questions,
-comparisons and code insights it also asks you once before text goes to an address it has not been
+The app shows where the text goes on every meeting and when you start a recording. For questions
+and comparisons it also asks you once before text goes to an address it has not been
 sent to before. What the service at that address does with the text is set by that
 service's own terms and by your agreement with it, not by this app.
 

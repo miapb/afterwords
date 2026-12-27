@@ -1,0 +1,121 @@
+"""The lines of a meeting summary, each with the kind of section it is in. No engine is asked.
+Section names are known in the languages of summary_words.py."""
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Literal
+
+from meetingnotes.core.markdown_links import replace_links
+from meetingnotes.core.summary_words import VERSION, every
+
+SectionKind = Literal["action", "decision", "question", "topic"]
+
+
+@lru_cache
+def _sections(version: int) -> dict[str, SectionKind | None]:
+    """Section names and their kinds, as that version of the words knew them."""
+    names: dict[str, SectionKind | None] = dict.fromkeys(every("other", version))
+    for kind in ("action", "decision", "question", "topic"):
+        names.update(dict.fromkeys(every(kind, version), kind))
+    return names
+
+
+_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+_BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")
+_PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&-]{1,40}?)\s*:\s*$")
+PSEUDO_LEVEL = 7
+# The first version of the words from which a hyphen can be any of the three.
+_ALL_HYPHENS = 4
+BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$")
+
+
+@dataclass(frozen=True)
+class SummaryLine:
+    index: int
+    text: str
+    # The kind of section the line is in; a heading line starts its own section.
+    section: SectionKind | None
+    # The section's name, lowercased, when the line is a heading.
+    heading: str | None = None
+    # Inside a code fence, or the fence line itself.
+    fenced: bool = False
+    # A heading's level: 1 to 6 for "#" headings, PSEUDO_LEVEL for a bold line or "Name:".
+    level: int | None = None
+
+
+def summary_lines(summary_markdown: str, version: int = VERSION) -> list[SummaryLine]:
+    """Every line of a summary with the section it belongs to. Text before the first heading is a topic."""
+    lines: list[SummaryLine] = []
+    section: SectionKind | None = "topic"
+    in_fence = False
+    for index, raw in enumerate(summary_markdown.splitlines()):
+        if raw.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence
+            lines.append(SummaryLine(index, raw, section, fenced=True))
+            continue
+        if in_fence:
+            lines.append(SummaryLine(index, raw, section, fenced=True))
+            continue
+        found = _section_name(as_read(raw, version), version) if raw.strip() else None
+        heading, level = found if found else (None, None)
+        if heading is not None:
+            section = section_kind(heading, version)
+        lines.append(SummaryLine(index, raw, section, heading, level=level))
+    return lines
+
+
+def section_kind(name: str, version: int = VERSION) -> SectionKind | None:
+    """The kind of a known section name; "topic" for any other heading."""
+    return _sections(version).get(_section_of(name, version), "topic")
+
+
+def is_known_section(name: str, version: int = VERSION) -> bool:
+    return _section_of(name, version) in _sections(version)
+
+
+def _section_of(name: str, version: int) -> str:
+    """ "Decisions (agreed)" is the decisions; the versions before 3 did not know that. A note after another
+    name is a part of it, but see is_action_heading in action_items.py."""
+    bare = without_note(name).strip()
+    return bare if version >= 3 and _sections(version).get(bare) == "decision" else name
+
+
+def without_note(text: str) -> str:
+    """The text without a note in brackets at its end: "Friday (tentative)" is "Friday"."""
+    end = text.rstrip()
+    if not end.endswith(")"):
+        return text
+    # From the first "(" after the ")" before, found without a regex, which is slow on many "(".
+    start = end.find("(", end.rfind(")", 0, -1) + 1)
+    return text if start == -1 else end[:start].rstrip()
+
+
+def _section_name(line: str, version: int) -> tuple[str, int] | None:
+    for pattern in (_HEADING, _BOLD_LINE, _PLAIN_HEADING):
+        match = pattern.match(line)
+        if match:
+            name = re.sub(r"[*_:#`]", "", match.group(1))
+            name = re.sub(r"^\d+[.)]\s*", "", name).strip().lower()
+            if pattern is _PLAIN_HEADING and not is_known_section(name, version):
+                return None
+            text = line.lstrip()
+            level = len(text) - len(text.lstrip("#")) if pattern is _HEADING else PSEUDO_LEVEL
+            return name, level
+    return None
+
+
+def plain_hyphens(text: str) -> str:
+    """With "-" for the hyphens "‐" and "‑", which look the same and which some models write: "2026‑12‑18"."""
+    return text.replace("\u2010", "-").replace("\u2011", "-")
+
+
+def as_read(line: str, version: int) -> str:
+    """A line of a summary as that version of the words read it."""
+    return plain_hyphens(line) if version >= _ALL_HYPHENS else line
+
+
+def plain_text(text: str) -> str:
+    # Emphasis marks go; the underscores inside snake_case names stay.
+    text = replace_links(text, lambda label, _: label)
+    text = re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text)
+    return " ".join(text.split())

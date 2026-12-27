@@ -6,7 +6,7 @@ from typing import Literal
 
 from meetingnotes.core.action_items import match_key
 from meetingnotes.core.ask import STOP_WORDS
-from meetingnotes.core.code_match import BULLET
+from meetingnotes.core.summary_lines import BULLET
 
 Part = Literal["done", "next", "blocker"]
 PARTS: tuple[Part, ...] = ("done", "next", "blocker")

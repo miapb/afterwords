@@ -218,14 +218,14 @@ export function compareRun(meeting: Meeting, live?: Job): CompareRun {
 }
 
 /**
- * Each meeting's own job. A question or code insights never are: they leave the meeting as it is, as the
+ * Each meeting's own job. A question never is: it leaves the meeting as it is, as the
  * service's `job` does.
  */
 export function liveJobsByMeeting(jobs: readonly Job[] | undefined): Map<number, Job> {
   const map = new Map<number, Job>()
   for (const job of jobs ?? []) {
     // Running first in the snapshot, so the first one per meeting wins.
-    if (job.kind !== 'ask' && job.kind !== 'code_insights' && !map.has(job.meeting_id)) map.set(job.meeting_id, job)
+    if (job.kind !== 'ask' && !map.has(job.meeting_id)) map.set(job.meeting_id, job)
   }
   return map
 }

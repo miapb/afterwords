@@ -33,7 +33,6 @@ from meetingnotes.engines.openai_compat import check_base_url
 from meetingnotes.models import (
     ActionItemSource,
     ArchivedFilter,
-    CodeInsightState,
     JobKind,
     JobState,
     LabelsState,
@@ -54,7 +53,7 @@ EngineName = Literal["ollama", "claude_api", "openai"]
 EngineLabel = Literal["free", "fast", "custom"]
 KeyEngineName = Literal["claude_api", "openai"]
 StepName = Literal[
-    "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask", "code_insights"
+    "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"
 ]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 LogseqContent = Literal["executive", "summary", "all"]
@@ -176,9 +175,8 @@ class Job(BaseModel):
         description="redo: a summary redo of a processed meeting, or the whole of it transcribed again when"
         " language is set; label: speaker labels added to one;"
         " compare: compare and combine the meeting's notes (one step, compare); ask: answer one question"
-        " about the meeting (one step, ask; it does not change the meeting's status); code_insights: write"
-        " code insights from its code matches (one step, code_insights; like ask). Only process jobs"
-        " fail the meeting; the others leave it done"
+        " about the meeting (one step, ask; it does not change the meeting's status). Only process jobs fail"
+        " the meeting; the others leave it done"
     )
     with_summary: bool = Field(description="A label job that also writes the summary again")
     state: JobState
@@ -186,7 +184,7 @@ class Job(BaseModel):
     progress_known: bool = Field(
         default=True,
         description="Whether the current step reports progress as it goes. False for steps that are one"
-        " call with nothing to measure (merge, summarize, compare, ask, code_insights): show the step"
+        " call with nothing to measure (merge, summarize, compare, ask): show the step"
         " without a percent"
         " then."
         " Always sent",
@@ -921,7 +919,6 @@ class Space(BaseModel):
     folder: str = Field(description="Where its Markdown exports go")
     is_default: bool = Field(description="New meetings go here unless another space is chosen")
     meeting_count: int
-    repo_count: int
 
 
 class SpaceCreate(Request):
@@ -1125,7 +1122,6 @@ class SettingsOut(BaseModel):
     default_engine: EngineName
     label_speakers_default: bool
     speaker_labels_max_minutes: int
-    code_tab: bool = Field(description="Show the Code tab on meetings while a code folder is linked")
     audio_retention_hours: int
     stop_after_silence_min: int = Field(
         description="Stop a recording when the computer audio of a call has been silent this many"
@@ -1164,7 +1160,6 @@ class SettingsPatch(Request):
     default_engine: EngineName | MISSING = MISSING
     label_speakers_default: bool | MISSING = MISSING
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
-    code_tab: bool | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
@@ -1600,174 +1595,6 @@ class ExportFolders(BaseModel):
     logseq_db_graph: str = Field(description="The chosen Logseq database graph; empty when none is chosen")
     obsidian_vault_dir: str
     obsidian_problem: str | None = Field(description="Why Send to Obsidian cannot run now")
-
-
-# Where in the code
-
-RepoIndexStateName = Literal["new", "indexing", "ready", "missing", "failed"]
-CodeTopicKind = Literal["action", "decision", "question", "topic", "identifier", "file", "term"]
-
-
-def _repo_folder(value: str) -> str:
-    if not is_local_folder(value):
-        raise ValueError("must be a full path to a folder on this PC, not a relative or network path")
-    return value
-
-
-RepoFolder = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500), AfterValidator(_repo_folder)
-]
-RepoName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-
-
-class CodeRepo(BaseModel):
-    id: int
-    name: str
-    path: str = Field(description="Absolute folder path on this PC")
-    space: SpaceName = Field(description="Only meetings of this space are matched against this repo")
-    created_at: str
-    index_state: RepoIndexStateName = Field(
-        description="new: never indexed; indexing: a run is going; ready: indexed; missing: the folder"
-        " is not there (the last index is kept); failed: see index_error"
-    )
-    index_error: str | None = Field(description="Why the last run did not finish; no file names")
-    index_progress: float | None = Field(
-        default=None,
-        description="While indexing: the share of the files gone through, 0 to 1; null while the files"
-        " are still being listed, or when no run is going",
-    )
-    last_indexed_at: str | None
-    file_count: int
-    symbol_count: int
-    chunk_count: int
-    skipped_count: int = Field(
-        description="Files left out by the last run: ignored, secrets, binaries, lock files, large files"
-    )
-    truncated: bool = Field(description="The repo has more files than are indexed")
-
-
-class CodeRepoCreate(Request):
-    path: RepoFolder
-    space: SpaceName | None = Field(default=None, description="The default space when missing")
-    name: RepoName | None = Field(default=None, description="Shown name; the folder name when missing")
-    index: bool = Field(default=True, description="Start indexing at once, in the background")
-
-
-class CodeMatch(BaseModel):
-    repo_id: int
-    repo_name: str
-    path: str = Field(description="Relative to the repo folder, with forward slashes")
-    symbol: str | None = Field(description="The function, class or other name that matched; null for a file")
-    kind: str | None = Field(description="The symbol's kind, such as function, class, method, table")
-    line: int = Field(description="1-based line of the symbol, or of the first matching line")
-    score: float = Field(ge=0, le=1, description="How much of the topic the match covers")
-
-
-class CodeTopic(BaseModel):
-    index: int = Field(description="Position among the topics found in the summary")
-    text: str
-    kind: CodeTopicKind
-    matches: list[CodeMatch] = Field(description="Best first; never empty")
-
-
-class CodeMatches(BaseModel):
-    meeting_id: int
-    space: SpaceName
-    repo_count: int = Field(description="Repos linked to the meeting's space; 0 means none to search")
-    computed: bool = Field(description="False until the matches were made once")
-    computed_at: str | None
-    summary_id: int | None = Field(description="The summary version the topics came from")
-    stale: bool = Field(
-        description="The summary, the meeting's space or a repo of that space changed since; ask for"
-        " new matches with findCodeMatches"
-    )
-    topic_count: int = Field(description="Topics found in the summary, with or without a match")
-    threshold: float = Field(description="The lowest score a match needs")
-    topics: list[CodeTopic] = Field(description="Only topics with a match strong enough, in summary order")
-
-
-class CodeInsightsRequest(Request):
-    engine: EngineName | None = Field(
-        default=None, description="Engine for this run; null uses the meeting's"
-    )
-
-
-class SentFile(BaseModel):
-    repo_id: int
-    repo_name: str
-    path: str = Field(description="Relative to the repo folder, with forward slashes")
-    symbol: str | None = Field(description="The symbol the match named; null for a file")
-    start_line: int = Field(description="1-based first line sent")
-    end_line: int = Field(description="Last line sent")
-
-
-class CodeInsight(BaseModel):
-    id: int
-    meeting_id: int
-    job_id: int | None = Field(
-        description="The job that writes it, or wrote it last; null once that job is gone"
-    )
-    state: CodeInsightState = Field(
-        description="pending: queued or being written (see job_state); failed: see error"
-    )
-    job_state: Literal["queued", "running"] | None = Field(
-        None, description="While pending: queued, waiting for other work of the queue, or running"
-    )
-    body_markdown: str | None = Field(description="The answer; set when done, empty when nothing_found")
-    nothing_found: bool = Field(description="The engine found nothing in the snippets worth saying")
-    partial: bool = Field(description="Some snippets were left out to fit the engine's input limit")
-    files: list[SentFile] = Field(description="The snippets that were sent; empty until done")
-    referenced: list[str] = Field(
-        description="Paths of sent files that the answer names, in its order. Only these may be shown as"
-        " links; any other path in the answer is the model's own and stays plain text"
-    )
-    summary_changed: bool = Field(description="Written from an earlier summary than the latest")
-    error: str | None = Field(description="Why it failed, as a sentence to show; never the engine's own text")
-    note: str | None = Field(
-        None,
-        description="When done: our own sentence on matched code that was not sent, such as a folder whose"
-        " ignored files git could not check; null when everything matched was sent",
-    )
-    engine: str | None = Field(description="The engine that wrote it; null until done")
-    asked_engine: EngineName | None = Field(
-        None, description="The engine its job uses, which a retry uses again; null once that job is gone"
-    )
-    model: str | None
-    engine_display_name: str | None = Field(None, description="The engine's name when it wrote it")
-    destination: str | None = Field(
-        None, description="Where the engine sent the text when it wrote it, in words"
-    )
-    created_at: datetime
-    finished_at: datetime | None
-
-
-class CodeInsights(BaseModel):
-    meeting_id: int
-    versions: list[CodeInsight] = Field(description="Newest first")
-    has_strong_matches: bool = Field(
-        description="The stored matches hold at least one at or above threshold. False: there is nothing to"
-        " send, so no engine is asked and the interface offers no button"
-    )
-    threshold: float = Field(description="The lowest match score whose code is sent")
-    can_write: bool
-    reason: str | None = Field(description="Why code insights cannot be written now")
-    engine: EngineName = Field(description="The engine a new run would use: the meeting's")
-    label: EngineLabel
-    is_local: bool = Field(
-        description="False: the summary, the topics and code snippets from the linked folders are sent to"
-        " the engine's service; true: nothing leaves this PC. The transcript and the notes are never sent"
-    )
-    destination: str = Field(
-        description='Who would get the text, in words: "this PC", or the service and its host'
-    )
-    host: str | None = Field(
-        description="The host the text is sent to; null for Ollama"
-    )
-
-
-class CodeInsightQueued(BaseModel):
-    insight: CodeInsight
-    job: Job
 
 
 # Backup
