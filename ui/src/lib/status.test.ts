@@ -183,6 +183,13 @@ describe('meetingState', () => {
     expect(meetingState(meeting({ status: 'queued' }), { ...again, state: 'queued' })).toMatchObject({ kind: 'queued', redo: false, again: 'Norwegian' })
   })
 
+  it('leaves only the summary to do again once the new transcript is in', () => {
+    const failed = job({ kind: 'redo', language: 'no', state: 'failed', error: 'The key was refused.' })
+    expect(meetingState(meeting({ has_audio: true, job: failed }))).toMatchObject({ kind: 'failed', redo: false, summary: false })
+    const written = { ...failed, step: 'summarize', step_index: 3 }
+    expect(meetingState(meeting({ job: written }))).toMatchObject({ kind: 'failed', redo: true, summary: true })
+  })
+
   it('leaves a new transcription that failed as it is once there is no sound to try again', () => {
     const failed = job({ kind: 'redo', language: 'no', state: 'failed', error: 'No model.' })
     const kept = meetingState(meeting({ has_audio: true, job: failed }))

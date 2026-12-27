@@ -1,7 +1,8 @@
-import { useId, useState } from 'react'
+import { use, useId, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useEngines, useSettings, useSoundInBackups, useTranscribeAgain, useTranscriptLanguages } from '../../api/queries'
-import type { Meeting } from '../../api/types'
+import type { EngineStatus, Meeting } from '../../api/types'
+import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { formatSize } from '../../lib/backup'
@@ -85,7 +86,7 @@ export function LanguageDialog({ meeting, name, open, onClose }: Props) {
       {possible && (
         <>
           <LanguageSelect meeting={meeting} open={open} value={picked} onChange={setPicked} />
-          <WhatHappens meeting={meeting} />
+          <WhatHappens meeting={meeting} onLeave={close} />
         </>
       )}
       {again.error && (
@@ -182,9 +183,17 @@ function LanguageSelect({ meeting, open, value, onChange }: { meeting: Meeting; 
   )
 }
 
-function WhatHappens({ meeting }: { meeting: Meeting }) {
+/** Why the engine cannot write the summary now. */
+function notReady(engine: EngineStatus): string | null {
+  if (!engine.usable) return engine.reason ?? 'The engine is not ready.'
+  return engine.needs_choice ? 'The key in ANTHROPIC_API_KEY is not used until you choose Claude in the app.' : null
+}
+
+function WhatHappens({ meeting, onLeave }: { meeting: Meeting; onLeave: () => void }) {
   const engines = useEngines()
+  const openSettings = use(OpenSettingsContext)
   const engine = findEngine(engines.data, meeting.engine)
+  const problem = engine ? notReady(engine) : null
   const hours = useSettings().data?.audio_retention_hours
   const until = meeting.has_audio && meeting.audio_delete_after ? formatDateTime(new Date(meeting.audio_delete_after)) : null
   return (
@@ -194,14 +203,31 @@ function WhatHappens({ meeting }: { meeting: Meeting }) {
         <dd>The transcript, the summary, and the tasks and decisions in it.</dd>
         <dt>Stays</dt>
         <dd>
-          Your notes, the title and tags, and tasks you ticked, changed or added. Names you gave stay with the same voice.
-          The summary you have now is kept as an earlier version.
+          Your notes, the title and tags, and tasks you ticked, changed or added. Names you gave stay with the same voice,
+          but voices you made one can become separate again. The summary you have now is kept as an earlier version.
+          {meeting.series_id != null && ' What this meeting has in the decision log or the standup log stays as it is.'}
         </dd>
       </dl>
       <p className={styles.note}>
         The transcript you have now stays until the new one is ready. That can take a while.{' '}
         {engine ? (cloudNotice(engine) ?? 'Nothing leaves this PC.') : whereUnchecked(engines) ? WHERE_UNCHECKED : ''}
       </p>
+      {problem && (
+        <p className={styles.note}>
+          The new summary cannot be written now. {problem} The transcript is still written again, and you can try the summary
+          again after it.{' '}
+          <button
+            type="button"
+            className={styles.noteLink}
+            onClick={() => {
+              onLeave()
+              openSettings(ENGINES_SECTION_ID)
+            }}
+          >
+            Set up in Settings
+          </button>
+        </p>
+      )}
       {until && (
         <p className={styles.note}>
           The recording is kept until {until}. After that, the language can only be changed when one of your backups has it.

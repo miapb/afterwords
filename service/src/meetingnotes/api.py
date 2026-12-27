@@ -1964,7 +1964,7 @@ def create_app(
         meeting_or_404(meeting_id)
         # First, so that a line written meanwhile is asked for again.
         revision = store.revision(conn())
-        segments = with_track_labels(store.get_segments(conn(), meeting_id))
+        segments = store.get_segments(conn(), meeting_id)
         return m.Transcript(
             revision=revision,
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
