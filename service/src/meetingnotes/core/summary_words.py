@@ -528,7 +528,7 @@ FRENCH = Words(
         actions à réaliser | actions à prendre | actions de suivi | actions décidées | actions convenues |
         actions et responsables | points d'action | points d’action | point d'action | point d’action |
         actions requises | prochaines actions | éléments d'action | éléments d’action | éléments à traiter |
-        éléments à suivre | éléments à faire | points à traiter | points à suivre | plan d'action |
+        éléments à suivre | éléments à faire | points à suivre | plan d'action |
         plan d’action | plan d'actions | plan d’actions | liste d'actions | liste d’actions |
         liste des actions | tâches | tâche | tâches à faire | tâches à effectuer | tâches à réaliser |
         tâches et actions | actions et tâches | liste des tâches | à faire | prochaines étapes |
@@ -666,7 +666,7 @@ DUTCH = Words(
         eigenaar | actiehouder | toegewezen aan""",
     due_label="""deadline | uiterlijk | uiterste datum | vervaldatum | streefdatum | einddatum | termijn |
         gereed op""",
-    # Not "taken": an English table can have a column of what is taken.
+    # "Taken" is in `_column_kinds`: an English table can have a column of what is taken.
     task_column="taak | actie | actiepunt | wat",
     owner_column="""verantwoordelijk | verantwoordelijke | verantwoordelijke persoon | eigenaar |
         actiehouder | toegewezen aan | wie""",

@@ -444,6 +444,11 @@ def test_the_dutch_word_for_who_is_how_in_german(tmp_path, monkeypatch):
 def test_a_column_of_what_is_taken_is_not_the_task():
     table = "## Tasks\n\n| Task | Owner | Taken |\n|---|---|---|\n| Send it | Kari | yes |\n"
     assert [(i.task, i.owner) for i in extract(table, DAY).items] == [("Send it", "Kari")]
+    for heads in ("Taken | Wie | Wanneer", "Taken | Verantwoordelijke | Deadline"):
+        dutch = f"## Actiepunten\n\n| {heads} |\n|---|---|---|\n| Testen | Lotte | vrijdag |\n"
+        found = extract(dutch, DAY)
+        assert [(i.task, i.owner) for i in found.items] == [("Testen", "Lotte")]
+        assert len(left_out(found)) == 1
 
 
 def test_a_french_summary_as_a_model_wrote_it():

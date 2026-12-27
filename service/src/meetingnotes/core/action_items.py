@@ -141,6 +141,8 @@ _TABLE_HEADERS = {
     for name in every(f"{column}_column")
 }
 _DUTCH_TASK_HEADS = frozenset(DUTCH.listed("task_column"))
+# Without "deadline", which English has too.
+_DUTCH_OTHER_HEADS = frozenset({*DUTCH.listed("owner_column"), *DUTCH.listed("due_column")} - {"deadline"})
 # Over the numbers of a table's rows.
 _NUMBER_HEADS = frozenset({"", "#", "no", "no.", "nr", "nr."})
 
@@ -578,17 +580,23 @@ def _column_name(head: str) -> str:
 
 def _column_kinds(names: list[str]) -> list[str]:
     """What the names over a table's columns stand for: "task", "owner", "due" or nothing."""
-    # "Wie" is who in Dutch and how in German.
-    is_dutch = not _DUTCH_TASK_HEADS.isdisjoint(names)
-    return ["" if name == "wie" and not is_dutch else _TABLE_HEADERS.get(name, "") for name in names]
+    kinds = {name: _TABLE_HEADERS.get(name, "") for name in names}
+    if "taken" in kinds and "task" not in kinds.values() and not _DUTCH_OTHER_HEADS.isdisjoint(names):
+        # The tasks in Dutch, and what is taken in English: "Task | Owner | Taken".
+        kinds["taken"] = "task"
+    elif "wie" in kinds and _DUTCH_TASK_HEADS.isdisjoint(names):
+        # Who in Dutch, and how in German.
+        kinds["wie"] = ""
+    return [kinds[name] for name in names]
 
 
 def _columns(heads: list[str], version: int) -> list[str]:
     """What each column of a table is: "task", "owner", "due" or nothing. Empty without a task."""
     names = [_column_name(head) for head in heads]
-    if not any(name in every("task_column", version) for name in names):
-        return []
     columns = _column_kinds(names)
+    known = {*every("task_column", version), *(["taken"] if version >= DUTCH.version else [])}
+    if not any(name in known and column == "task" for name, column in zip(names, columns, strict=True)):
+        return []
     # Of two heads for the same, such as "Action" and "Task", an item has only the last.
     return [column if column not in columns[i:] else "" for i, column in enumerate(columns, start=1)]
 

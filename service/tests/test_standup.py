@@ -208,3 +208,9 @@ def test_correcting_a_meetings_date_moves_its_updates_in_the_log(deps):
         client.put(f"/meetings/{meeting}/standup", json={"updates": [update]})
         client.patch(f"/meetings/{meeting}", json={"started_at": "2026-12-01T08:00:00Z"})
         assert [e["said_on"] for e in client.get("/standups").json()[0]["entries"]] == ["2026-12-01"]
+
+
+@pytest.mark.parametrize("name", ["Ben", "Dan"])
+def test_a_first_name_is_no_small_dutch_word(name):
+    other = "Waiting for Ida to review the contract"
+    assert not standup.related(f"Waiting for {name} to review the contract", other)
