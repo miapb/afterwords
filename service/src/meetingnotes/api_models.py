@@ -1174,6 +1174,9 @@ class SettingsOut(BaseModel):
         description="Stop a recording when the computer audio of a call has been silent this many"
         " minutes; 0 is off, otherwise 5 to 120"
     )
+    remind_to_tell_others: bool = Field(
+        description="Ask on the page of a running recording to tell the others about it"
+    )
     notice_calls: bool = Field(
         description="Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
     )
@@ -1216,6 +1219,7 @@ class SettingsPatch(Request):
     code_tab: bool | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
+    remind_to_tell_others: bool | MISSING = MISSING
     notice_calls: bool | MISSING = MISSING
     calls_left_alone: ProgramNames | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
