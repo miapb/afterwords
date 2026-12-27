@@ -248,6 +248,11 @@ describe('the app against the mock service', () => {
 
   it('makes a running recording unmistakable, pauses it and says so', async () => {
     const { user, db } = renderApp('recording', '#/meetings/9')
+    const meeting = db.meetings.find((m) => m.id === 9)
+    if (!meeting) throw new Error('no meeting')
+    meeting.engine = 'claude_api'
+    expect(await screen.findByText('After Stop, the text goes to api.anthropic.com')).toBeInTheDocument()
+    expect(screen.getByTitle(/^No sound is sent\. After Stop, the transcript and your notes are sent to Anthropic/)).toBeInTheDocument()
     const recorder = await screen.findByRole('region', { name: /^Recorder/ })
     const pause = await within(recorder).findByRole('button', { name: 'Pause recording' })
     expect(within(recorder).getByRole('button', { name: 'Stop' })).toBeInTheDocument()

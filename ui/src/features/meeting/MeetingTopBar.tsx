@@ -30,6 +30,7 @@ import {
   movedDestination,
   WHERE_UNCHECKED,
   whereText,
+  whereTextAfterStop,
   whereUnchecked,
 } from '../../lib/engines'
 import type { MeetingState } from '../../lib/status'
@@ -68,9 +69,11 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const cloud =
     engine && notice && !(engine.needs_choice && meeting.recorded)
       ? {
-          text: whereText(engine),
+          text: meeting.status === 'recording' ? whereTextAfterStop(engine) : whereText(engine),
           title: meeting.recorded
-            ? notice
+            ? meeting.status === 'recording'
+              ? `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(engine)} to write the summary.`
+              : notice
             : `Your notes and the notes from others are sent to ${destinationName(engine)} to combine them.`,
         }
       : null
