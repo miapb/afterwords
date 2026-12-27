@@ -510,7 +510,7 @@ describe('the front page', () => {
       const me = db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.is_me)
       if (me) me.display_name = 'Kari'
       for (const item of db.actionItems) if (/^(Ask the support|Update the release)/.test(item.task)) item.owner = item.task.startsWith('Ask') ? 'kari' : 'Ola, Kari'
-      // The front page shows five. Without this one there are no more, whatever weekday the sample dates follow.
+      // The front page shows five of yours. With this one there would be six, from Monday to Friday before the last one.
       db.actionItems = db.actionItems.filter((item) => item.task !== 'Skrive migreringen')
     })
     const items = await mine()
