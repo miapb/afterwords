@@ -43,8 +43,9 @@ export function timedFetch(ms: number) {
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        controller.abort()
+        // First: a browser's fetch fails as soon as it is aborted, and then that would be the reason given.
         reject(new TimeoutError())
+        controller.abort()
       }, ms)
     })
     // Looked up per request, so a fetch replaced later (test mocks, a shell plugin) is used.
