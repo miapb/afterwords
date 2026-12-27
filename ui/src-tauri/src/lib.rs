@@ -514,8 +514,11 @@ fn sync_widget(app: &AppHandle) {
             let (x, y) = at.or_else(|| widget_corner(app)).unwrap_or((40.0, 40.0));
             let built = app_window(app, widget::LABEL)
                 .inner_size(widget::WIDTH, widget::HEIGHT)
+                .min_inner_size(widget::WIDTH, widget::HEIGHT)
+                .max_inner_size(widget::WIDTH, widget::HEIGHT)
                 .position(x, y)
-                .resizable(false)
+                // GTK makes a window that cannot be resized at least 200 high.
+                .resizable(cfg!(target_os = "linux"))
                 .maximizable(false)
                 .minimizable(false)
                 .always_on_top(true)
