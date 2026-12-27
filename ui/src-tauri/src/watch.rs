@@ -118,6 +118,7 @@ mod tests {
             recording: Recording {
                 active,
                 meeting_id: meeting,
+                state: String::new(),
                 low_space_min: None,
             },
             jobs: jobs
@@ -125,6 +126,8 @@ mod tests {
                 .map(|&(id, meeting_id)| JobRef { id, meeting_id })
                 .collect(),
             silence_stop: None,
+            backup: false,
+            call_question: None,
         }
     }
 

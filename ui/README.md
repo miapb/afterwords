@@ -97,6 +97,14 @@ after a change to a screen the guide shows, and commit the pictures.
 | `src/mocks` | Invented sample data and MSW handlers, used by mock mode and the tests |
 | `src/styles` | Design tokens (`tokens.css`), global rules, shared input styles |
 
+## Buttons and red
+
+- In a dialog, a small window or a form, Cancel comes first and one filled button stands last, to the right:
+  `primary`, or `danger` when it deletes or throws away. A button that only opens such a question is `dangerText`.
+  `src/styles/buttonOrder.test.ts` checks it.
+- A red box (`--warm-tint` with `--warm-text`) is for what failed, or can lose something now, and says so in words.
+  A reminder or a tip gets a quiet box (`--field`). `src/styles/red.test.ts` has the list.
+
 ## Side panes
 
 The meeting list (240 to 480 px) and the transcript drawer beside the page (300 to 640 px) are resized
@@ -154,7 +162,7 @@ transcript, and the combined summary is the latest version, edits included. See 
 
 ## Compare notes
 
-"Compare notes" in the New meeting menu needs no meeting: it makes one without a recording, called
+"Compare notes", behind the arrow beside New recording, needs no meeting: it makes one without a recording, called
 "Notes comparison", at once and opens its Combined summary tab with the form for pasted notes open until two
 sets are in. From there it is the same compare as below.
 
@@ -381,12 +389,14 @@ Windows shows notifications as coming from PowerShell.
 - **Close and quit.** Closing the window hides it to the tray; recording and processing go on, and a
   notification says so the first time. Tray menu: Open, Start or Stop recording (with the defaults
   from the settings), Quit. Quit first asks the page to save typed notes
-  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, and if a recording runs
-  asks before stopping it through the API (so the audio is finalized) and quitting. If a meeting is
-  being processed it says that processing continues at the next start. Then the service is stopped
-  cleanly (above); the window, or the tray tooltip, says "Closing" while that runs. A second start of
-  the app shows and focuses the running one. On a Linux desktop without tray icons, such as GNOME
-  without an extension, closing the window is Quit: a hidden app could not be ended.
+  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, asks before it stops a
+  backup, and if a recording runs asks before stopping it through the API (so the audio is
+  finalized) and quitting. If that fails, as on a full disk, it says why and asks whether to quit all the
+  same: the next start finishes the recording. If a meeting is being processed it says that processing continues at the
+  next start. Then the service is stopped cleanly (above); the window, or the tray tooltip, says
+  "Closing" while that runs. A second start of the app shows and focuses the running one. On a Linux
+  desktop without tray icons, such as GNOME without an extension, closing the window is Quit: a
+  hidden app could not be ended.
 - **Service failure.** When the service cannot start or stops, the window shows what failed, where
   the log is and a Retry button. The app stays mounted behind that screen, so typed notes are kept.
 - **Notifications.** Recording started and stopped, meeting processed or failed, and a new summary

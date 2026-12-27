@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from meetingnotes.calls_linux import LinuxLook
 from meetingnotes.recorder import Recorder, pulse
 from meetingnotes.recorder.core import TARGET_RATE, DeviceLost
 from meetingnotes.recorder.pulse import Defaults, MicSource, MonitorSource, Source
@@ -285,3 +286,58 @@ def test_a_chosen_device_is_used_again_when_it_is_put_back(test_devices):
     time.sleep(pulse.DEFAULT_CHECK_S)
     chosen.read()
     chosen.close()
+
+
+@pytest.fixture
+def program(test_devices):
+    """Starts something that records or plays, as if it were the program with this file name."""
+    running = []
+
+    def start(tool, device, binary, **properties):
+        named = {"application.process.binary": binary, "media.name": "Secret page title", **properties}
+        options = [f"--property={key}={value}" for key, value in named.items()]
+        with open("/dev/zero") as silence:
+            command = [tool, "--raw", f"--device={device}", *options]
+            running.append(subprocess.Popen(command, stdin=silence, stdout=subprocess.DEVNULL))
+        return running[-1]
+
+    yield start
+    for process in running:
+        process.kill()
+        process.wait()
+
+
+def soon(ask, wanted):
+    deadline = time.monotonic() + 5
+    while (now := ask()) != wanted and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert now == wanted
+
+
+@with_a_sound_server
+def test_who_uses_the_microphone_and_who_plays(program):
+    look = LinuxLook()
+    try:
+        assert look.on_microphone() == set()
+        zoom = program("parec", "aw_mic", "zoom")
+        soon(look.on_microphone, {"Zoom"})
+        assert look.playing() == set()
+        # The computer's sound is no microphone, the sound settings are no call, and neither is AfterWords.
+        program("parec", "aw_out.monitor", "firefox")
+        program("parec", "aw_mic", "pavucontrol")
+        program("parec", "aw_mic", "python3", **{"application.process.id": str(os.getpid())})
+        program("parec", "aw_mic", "chrome")
+        soon(look.on_microphone, {"Zoom", "Google Chrome"})
+        zoom.kill()
+        soon(look.on_microphone, {"Google Chrome"})
+        player = program("pacat", "aw_out", "ms-teams")
+        soon(look.playing, {"Microsoft Teams"})
+        player.kill()
+        soon(look.playing, set())
+        recorder = MicSource()
+        recorder.open()
+        time.sleep(0.5)
+        assert look.on_microphone() == {"Google Chrome"}
+        recorder.close()
+    finally:
+        look.close()

@@ -451,7 +451,10 @@ const SHOTS = [
   {
     name: 'new-meeting-popover',
     path: '/#/',
-    act: (page) => page.getByRole('button', { name: 'New meeting without a recording' }).click(),
+    act: async (page) => {
+      await page.getByRole('button', { name: 'More ways to start' }).click()
+      await page.getByRole('menuitem', { name: 'Notes without a recording' }).click()
+    },
   },
   { name: 'narrow-720-copy-for-llm', path: '/#/meetings/1', size: { width: 720, height: 700 }, act: openCopyForLlm },
   { name: 'narrow-1000', path: '/#/meetings/1', size: { width: 1000, height: 760 } },

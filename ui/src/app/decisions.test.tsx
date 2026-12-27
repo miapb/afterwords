@@ -6,6 +6,7 @@ import { App } from './App'
 import { openTab } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
+import { SIDEBAR_OVERLAY_QUERY } from '../features/sidebar/sidebarToggle'
 
 let stop: (() => void) | null = null
 
@@ -61,7 +62,7 @@ describe('the decision log on a meeting', () => {
     await within(block()).findByRole('button', { name: `Ask again about: ${MIGRATION_LINE}` })
     await within(block()).findByRole('button', { name: `Ask again about: ${EXPORT_LINE}` })
     window.location.hash = '#/'
-    await screen.findByRole('heading', { name: 'Earlier meetings' })
+    await screen.findByRole('heading', { name: 'Your action items' })
     const links = () => screen.queryAllByRole('link').map((a) => a.getAttribute('href'))
     await waitFor(() => {
       expect(links()).toContain('#/meetings/1')
@@ -456,19 +457,92 @@ describe('the decision log page', () => {
 })
 
 describe('the front page', () => {
-  it('lists the latest meetings and the open action items of the chosen space', async () => {
+  const mine = () => screen.findByRole('region', { name: 'Your action items' })
+  const tasks = (region: HTMLElement) => within(region).getAllByRole('checkbox').map((box) => box.getAttribute('aria-label')?.replace('Done: ', ''))
+
+  it('says what the latest meeting was about, and when it was while it has no summary', async () => {
+    const { db } = renderApp('#/')
+    const link = await screen.findByRole('link', { name: /^Latest meeting/ })
+    const id = Number(link.getAttribute('href')?.split('/').at(-1))
+    expect(db.summaries.some((x) => x.meeting_id === id)).toBe(false)
+    await waitFor(() => expect(link).toHaveAccessibleName(/\d{1,2}:\d{2}/))
+    stop?.()
+
+    const next = renderApp('#/', (d) => (d.meetings = d.meetings.filter((m) => m.started_at <= (d.meetings.find((x) => x.id === 1)?.started_at ?? ''))))
+    expect(await screen.findByText(/^The team went through what is left before the March release\./)).toBeInTheDocument()
+    expect(next.db.meetings.length).toBeGreaterThan(1)
+  })
+
+  it('lists the open action items that are yours, by date, with a late one marked in words', async () => {
     renderApp('#/')
-    expect(await screen.findByRole('link', { name: /^Latest meeting/ })).toHaveAttribute('href', expect.stringMatching(/^#\/meetings\/\d+$/))
+    const items = await mine()
+    expect(tasks(items)).toContain('Write the migration checklist')
+    expect(tasks(items)).toContain('Skrive migreringen')
+    expect(tasks(items)).not.toContain('Ask the support team which exports customers use most')
+    expect(tasks(items)[0]).toBe('Send the pilot plan to the steering group')
+    expect(within(items).getAllByText('Overdue')).toHaveLength(1)
+    // The word stands apart from the date for those who hear the link's name.
+    expect(within(items).getByRole('link', { name: /Overdue (?=\S)/ })).toBeInTheDocument()
+    expect(within(items).getByRole('link', { name: /^All \d+ open action items$/ })).toHaveAttribute('href', '#/action-items')
+  })
+
+  it('finds yours under the name you gave yourself, and those you share', async () => {
+    renderApp('#/', (db) => {
+      const me = db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.is_me)
+      if (me) me.display_name = 'Kari'
+      for (const item of db.actionItems) if (/^(Ask the support|Update the release)/.test(item.task)) item.owner = item.task.startsWith('Ask') ? 'kari' : 'Ola, Kari'
+    })
+    const items = await mine()
+    expect(tasks(items)).toEqual(expect.arrayContaining(['Ask the support team which exports customers use most', 'Update the release page with the new scope']))
+    expect(within(items).getByText(/Ola, Kari/)).toBeInTheDocument()
+  })
+
+  it('says so when none are yours', async () => {
+    renderApp('#/', (db) => {
+      for (const item of db.actionItems) item.owner = 'Ola'
+    })
+    const items = await mine()
+    expect(within(items).getByText(/^None of the \d+ open action items are yours\./)).toBeInTheDocument()
+    expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(within(items).getByRole('link', { name: /^All \d+ open action items$/ })).toBeInTheDocument()
+  })
+
+  it('lists earlier meetings only while the side menu is away', async () => {
+    const { user } = renderApp('#/')
+    await mine()
+    expect(screen.queryByRole('region', { name: 'Earlier meetings' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Hide the side menu' }))
     const meetings = await screen.findByRole('region', { name: 'Earlier meetings' })
-    expect(within(meetings).getAllByRole('link').length).toBeGreaterThan(0)
-    expect(within(meetings).getAllByRole('link').length).toBeLessThanOrEqual(4)
-    const items = await screen.findByRole('region', { name: 'Action items' })
-    expect(within(items).getAllByRole('link')[0]).toHaveAttribute('href', expect.stringMatching(/^#\/(meetings\/\d+|action-items)$/))
+    const links = within(meetings).getAllByRole('link')
+    expect(links.length).toBeGreaterThan(0)
+    expect(links.length).toBeLessThanOrEqual(4)
+  })
+
+  it('has the earlier meetings in a narrow window, where the side menu is behind its button', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) => ({ matches: query === SIDEBAR_OVERLAY_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    try {
+      renderApp('#/')
+      expect(await screen.findByRole('region', { name: 'Earlier meetings' })).toBeInTheDocument()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
+  it('goes on to the link to all of them after the last one of yours', async () => {
+    const { user } = renderApp('#/', (db) => {
+      db.actionItems.forEach((item, i) => (item.owner = i === 0 ? 'me' : 'Ola'))
+    })
+    const items = await mine()
+    await user.click(within(items).getByRole('checkbox'))
+    await waitFor(() => expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument())
+    expect(within(items).getByRole('link', { name: /^All \d+ open action items$/ })).toHaveFocus()
   })
 
   it('ticks an action item off and moves focus to the next one', async () => {
     const { user } = renderApp('#/')
-    const items = await screen.findByRole('region', { name: 'Action items' })
+    const items = await mine()
     const boxes = within(items).getAllByRole('checkbox')
     const [first, second] = boxes
     if (!first || !second) throw new Error('needs two open items')

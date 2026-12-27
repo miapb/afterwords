@@ -107,6 +107,12 @@ def database_damaged(path: Path) -> bool:
         return is_damage(exc)
 
 
+def is_busy(exc: BaseException) -> bool:
+    """Whether something else held the database for longer than a write waits."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    return code is not None and code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
 def is_disk_full(exc: BaseException) -> bool:
     if isinstance(exc, OSError):
         return exc.errno == errno.ENOSPC or getattr(exc, "winerror", None) in _DISK_FULL_WINERRORS
