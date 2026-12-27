@@ -118,6 +118,7 @@ mod tests {
             recording: Recording {
                 active,
                 meeting_id: meeting,
+                state: String::new(),
                 low_space_min: None,
             },
             jobs: jobs

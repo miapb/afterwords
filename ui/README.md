@@ -382,7 +382,8 @@ Windows shows notifications as coming from PowerShell.
   from the settings), Quit. Quit first asks the page to save typed notes
   (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, asks before it stops a
   backup, and if a recording runs asks before stopping it through the API (so the audio is
-  finalized) and quitting. If a meeting is being processed it says that processing continues at the
+  finalized) and quitting. If that fails, as on a full disk, it says why and asks whether to quit all the
+  same: the next start finishes the recording. If a meeting is being processed it says that processing continues at the
   next start. Then the service is stopped cleanly (above); the window, or the tray tooltip, says
   "Closing" while that runs. A second start of the app shows and focuses the running one. On a Linux
   desktop without tray icons, such as GNOME without an extension, closing the window is Quit: a

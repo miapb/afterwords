@@ -500,6 +500,9 @@ def _choice(choice: compare_text.Choice) -> m.DisagreementChoice:
 
 DAMAGED_MESSAGE = "The database is damaged. Restore a backup in Settings > Backup."
 DISK_FULL_MESSAGE = "This could not be saved because the disk is full. Free up some space."
+BUSY_MESSAGE = (
+    "This could not be saved because another program is using your meetings. Try again in a moment."
+)
 
 
 def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastAPI:
@@ -767,6 +770,9 @@ def create_app(
         if safety.is_disk_full(exc):
             log.warning("a change was not saved: the disk is full")
             return JSONResponse({"detail": DISK_FULL_MESSAGE}, status_code=507)
+        if safety.is_busy(exc):
+            log.warning("a change was not saved: something else holds the database")
+            return JSONResponse({"detail": BUSY_MESSAGE}, status_code=503)
         if not safety.is_damage(exc):
             raise exc
         if not state.damaged:
