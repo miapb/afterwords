@@ -38,8 +38,8 @@ const TASKS = [
 /** What was agreed, and the words that say which way. */
 const DECISIONS = [
   { what: 'the first Saturday in March', words: [/mars|marts|march|märz/i, /lørdag|lördag|saturday|samstag|sonnabend/i] },
-  { what: 'free for children', words: [/barn|børn|child|kids|kinder/i, /gratis|free|frei|kostenlos|kein|nichts|ingenting|ikke|\binte\b|\bnot\b|\bno\b|uten|utan|uden/i] },
-  { what: 'no music', words: [/musi[ck]/i, /ingen|ikke|\binte\b|\bno\b|\bnot\b|without|drop|skip|kein|ohne|verzicht|weg|uten|utan|uden|dropp|hopp/i] },
+  { what: 'free for children', words: [/barn|børn|child|kids|kinder/i, /gratis|free|frei|\bfri(?:tt)?\b|kostenlos|kein|nicht|nothing|ingenting|ikke|\binte\b|\bnot\b|\bno\b|uten|utan|uden/i] },
+  { what: 'no music', words: [/musi[ck]/i, /ingen|ikke|\binte\b|\bno\b|\bnot\b|without|drop|skip|kein|nicht|ohne|verzicht|weg|uten|utan|uden|dropp|hopp/i] },
 ]
 /** What a title about this call has in it. */
 const TITLES: Record<string, RegExp> = { no: /marked/i, en: /market/i, sv: /marknad|loppis/i, da: /marked/i, de: /markt/i }
