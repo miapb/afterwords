@@ -6,8 +6,9 @@ from meetingnotes.db.connection import connect, known_version
 from test_compare import database_at
 
 KEPT = (
-    "meetings", "summaries", "segments", "notes", "action_items", "questions", "comparisons", "tags",
-    "meeting_tags", "exports", "spaces",
+    "meetings", "summaries", "speakers", "segments", "notes", "action_items", "questions", "comparisons",
+    "tags", "meeting_tags", "exports", "spaces", "series", "decisions", "decision_versions",
+    "decision_candidates",
 )
 CODE_TABLES = {
     "repos", "code_files", "code_symbols", "code_chunks", "code_chunks_fts", "code_match_runs",
@@ -34,6 +35,17 @@ def used(tmp_path, monkeypatch):
           VALUES (1, 'Parser', '2026-12-01T10:00:00+00:00', 'work', 'done', 'ollama', 'c1'),
                  (2, 'Budget', '2026-12-02T10:00:00+00:00', 'personal', 'done', 'ollama', 'c2');
         INSERT INTO notes (meeting_id, body_markdown, updated_at) VALUES (1, 'my own note', 't');
+        INSERT INTO speakers (id, meeting_id, label, is_me) VALUES (1, 1, 'me', 1);
+        INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track)
+          VALUES (1, 1, 0, 1000, 'We fix parse_config on Friday', 'mic');
+        INSERT INTO series (id, name, created_at) VALUES (1, 'Weekly', 'c1');
+        UPDATE meetings SET series_id = 1 WHERE id = 1;
+        INSERT INTO decisions (id, series_id, number, title, status, created_at, updated_at)
+          VALUES (1, 1, 1, 'Pay monthly', 'agreed', 'd1', 'd1');
+        INSERT INTO decision_versions (id, decision_id, meeting_id, kind, text, decided_on, created_at)
+          VALUES (1, 1, 1, 'agreed', 'Pay monthly', '2026-12-01', 'd1');
+        INSERT INTO decision_candidates (meeting_id, match_key, outcome, version_id)
+          VALUES (1, 'pay monthly', 'recorded', 1);
         INSERT INTO tags (id, name) VALUES (1, 'Planning');
         INSERT INTO meeting_tags (meeting_id, tag_id) VALUES (1, 1);
         INSERT INTO jobs (id, meeting_id, step, state, created_at, kind) VALUES
@@ -47,6 +59,12 @@ def used(tmp_path, monkeypatch):
         INSERT INTO summaries (id, meeting_id, engine, model, job_id, body_markdown, created_at)
           VALUES (1, 1, 'ollama', 'm', 1, '## Action items' || char(10) || '- Fix it - Kari - Friday',
                   's1');
+        INSERT INTO action_items (meeting_id, position, task, owner, done, source, match_key, created_at,
+          updated_at) VALUES (1, 0, 'Fix it', 'Kari', 1, 'summary', 'fix it', 's1', 's1');
+        INSERT INTO comparisons (id, meeting_id, engine, model, result_json, generated_markdown,
+          body_markdown, created_at) VALUES (1, 1, 'ollama', 'm', '{}', 'both', 'both', 'k1');
+        INSERT INTO exports (meeting_id, target, folder, rel_path, sha256, exported_at)
+          VALUES (1, 'file', 'f', 'Work/a.md', 'abc', 'x');
         INSERT INTO questions (id, meeting_id, job_id, question, state, created_at)
           VALUES (1, 2, 5, 'When?', 'answered', 'q1');
         INSERT INTO code_files (id, repo_id, path, size, mtime_ns, sha256)
@@ -70,6 +88,7 @@ def used(tmp_path, monkeypatch):
         """
     )
     kept = {t: [tuple(r) for r in old.execute(f"SELECT * FROM {t} ORDER BY 1, 2")] for t in KEPT}
+    assert all(kept.values()), 'every table that is compared holds something'
     old.close()
     return path, folder, kept
 

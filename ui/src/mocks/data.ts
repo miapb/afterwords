@@ -768,7 +768,6 @@ function addQuestions(db: MockDb, now: Date, job: (meetingId: number, partial: P
   question(5, 'Når er flyttingen?', at(1, 11, 0, now), { state: 'failed', error, job_id: failed.id })
 }
 
-/** Linked folders in each state, and meetings with matches, stale matches and none; 10 was never looked up. */
 /**
  * The lines of a summary's action items section, when every line in it is a bullet, as the service
  * reports them; only "## " headings are looked at, which is all the sample summaries use.

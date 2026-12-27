@@ -91,6 +91,8 @@ def redact_paths(text: str) -> str:
 _SERVER_TEXT = re.compile(r"^(Ollama returned HTTP \d+|Ollama error)\s*:.*", re.DOTALL)
 QUESTION_FAILED = "The question could not be answered because of an unexpected error."
 QUESTION_GAVE_UP = "Answering stopped the worker each time, so it was given up."
+
+
 def question_error(exc: BaseException) -> str:
     """The sentence shown under a question that failed: our own words, never the engine's."""
     if not isinstance(exc, (EngineError, PipelineError, AskError)):

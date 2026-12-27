@@ -29,6 +29,10 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
         INSERT INTO notes (meeting_id, body_markdown, updated_at) VALUES (1, 'kept note', 't');
         INSERT INTO tags (id, name) VALUES (1, 'Planning');
         INSERT INTO meeting_tags (meeting_id, tag_id) VALUES (2, 1);
+        INSERT INTO repos (id, path, name, space, created_at, index_state, skipped_count)
+          VALUES (1, 'C:/code/app', 'app', 'work', 'r1', 'ready', 3);
+        INSERT INTO code_match_runs (meeting_id, summary_id, space, computed_at, topic_count)
+          VALUES (1, NULL, 'work', 'm1', 2);
         """
     )
     before = {
@@ -80,6 +84,9 @@ def test_migration_25_turns_spaces_into_tags_and_moves_everything_to_personal(tm
                  (3, 'C', '2026-12-03T10:00:00+00:00', 'personal', 'done', 'ollama', 'c3');
         INSERT INTO tags (id, name) VALUES (1, 'work');
         INSERT INTO meeting_tags (meeting_id, tag_id) VALUES (1, 1);
+        INSERT INTO repos (id, path, name, space, created_at, index_state, skipped_count)
+          VALUES (1, 'C:/code/app', 'app', 'side', 'r1', 'ready', 0),
+                 (2, 'C:/code/home', 'home', 'personal', 'r2', 'ready', 0);
         """
     )
     old.close()
