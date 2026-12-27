@@ -28,6 +28,8 @@ LANGUAGES = {
     "sv": ("Åtgärder", "Skriv ut de nya prislapparna", "fredag", "deadline", "mig"),
     "da": ("Opgaver", "Print de nye prisskilte", "fredag", "frist", "mig"),
     "de": ("Aufgaben", "Die neuen Preisschilder drucken", "Freitag", "Frist", "mich"),
+    "fr": ("Tâches", "Imprimer les nouvelles étiquettes", "vendredi", "échéance", "moi"),
+    "nl": ("Actiepunten", "De nieuwe prijskaartjes printen", "vrijdag", "deadline", "mij"),
 }
 
 
@@ -98,6 +100,10 @@ def test_the_day_that_stands_in_its_own_place_counts():
     ("Send it - Next Fri (18 December)", ("Send it - Next Fri (18 December)", None, None)),
     ("Senden - Mitte Januar (15. Januar)", ("Senden - Mitte Januar (15. Januar)", None, None)),
     ("Send it - Juni (18. juni)", ("Send it - Juni (18. juni)", None, None)),
+    ("Envoyer - Vendredi (18 décembre)", ("Envoyer - Vendredi (18 décembre)", None, None)),
+    ("Envoyer - Demain (vendredi)", ("Envoyer", None, "Demain (vendredi)")),
+    ("Sturen - Volgende Vrijdag (18 december)", ("Sturen - Volgende Vrijdag (18 december)", None, None)),
+    ("Sturen - Morgen (vrijdag)", ("Sturen", None, "Morgen (vrijdag)")),
     ("Send it - Fri (18 December)", ("Send it - Fri (18 December)", None, None)),
 ])
 def test_a_day_with_its_date_is_nobody(line, wanted):
