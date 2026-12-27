@@ -734,6 +734,25 @@ def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[Se
     return [replace(s, speaker=own) if s.speaker == ME_LABEL else s for s in segments], own
 
 
+def others_who_spoke(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[str], bool]:
+    """The names of the others with lines in the meeting, who spoke first first, and whether there are also
+    voices without a name. In an imported file the user is a voice like the others: known by their name, or
+    maybe one of those without.
+    Someone added by hand has no lines, so no engine was sent their name, as it would be with the title."""
+    rows = conn.execute(
+        "SELECT p.label, p.display_name AS name, p.is_me FROM speakers p"
+        " JOIN segments s ON s.speaker_id = p.id AND s.meeting_id = p.meeting_id"
+        " WHERE p.meeting_id = ? GROUP BY p.id ORDER BY MIN(s.start_ms), p.id",
+        (meeting_id,),
+    ).fetchall()
+    own = (own_name(conn) or "").casefold()
+    mine = [r for r in rows if r["is_me"] or (r["name"] or "").casefold() == own != ""]
+    others = [r for r in rows if r not in mine]
+    # "others" is everyone not told apart, so maybe only a line of someone who has a name.
+    unnamed = sum(r["name"] is None and r["label"] != OTHERS_LABEL for r in others)
+    return [r["name"] for r in others if r["name"]], unnamed > (0 if mine else 1)
+
+
 def remember_own_name(conn: sqlite3.Connection, meeting_id: int, name: str) -> None:
     """The meeting's summary calls the user by this name, so that it is still them after they correct it or
     take it away."""
@@ -2565,6 +2584,21 @@ def _paired(
     """For each item of a summary the row that has it already, if any. How a line is read depends on who the
     app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
     lines are read now."""
+    known = {plain_hyphens(name).casefold() for name in people} | names.earlier
+
+    def people_of(name: str | None) -> list[str]:
+        return action_items.people_in(name or "", known)
+
+    def person(name: str | None) -> str:
+        """The same for each way to write the same people, of whom the user can be one."""
+        return ", ".join(sorted({one(who).casefold() for who in people_of(name)}))
+
+    def one(name: str) -> str:
+        is_user = not may_be_names and names.is_me(name) and not is_participant(name)
+        return ME_LABEL if is_user and not names.me else names.person(name)
+
+    def is_participant(name: str) -> bool:
+        return name.casefold() in known - {ME_LABEL}
 
     def day_of(due_date: date | str | None, due_text: str | None) -> str:
         """The day, or else the words for it: "Friday" and "18 December" can be the same."""
@@ -2592,19 +2626,27 @@ def _paired(
         who = action_items.sure_owner(owner or "", people) or maybe_owner or known_label or owner
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
-            names.person(owner or "").casefold(), names.person(label).casefold(),
-            due,
-            frozenset(names.person(name).casefold() for name in (who, by_hand) if name),
+            person(owner), person(label), due,
+            frozenset(person(name) for name in (who, by_hand) if name),
             names.key(task if maybe_owner is None else first_part),
-            names.person(maybe_owner or "").casefold(), names.key(bare), its, **state,
+            person(maybe_owner), names.key(bare), its, **state,
         )
 
+    lines = [_line_of(row) for row in rows]
+    read = [action_items.read_again(line, day, people) if line else None for line in lines]
+    owners = [row["owner"] for row in rows]
+    for item in (*filter(None, read), *items):
+        owners += item.named, item.maybe_owner, item.read_from.partition("\n")[0]
+    # Where someone can be called Meg or Jag, nobody knows whether that is the user.
+    may_be_names = any(
+        names.may_be_me_or_a_name(name) and not is_participant(name)
+        for owner in owners for name in people_of(owner)
+    )
     before = []
-    for row in rows:
+    for row, read_from, item in zip(rows, lines, read, strict=True):
         state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
         by_hand = row["owner"] if row["edited"] else None
-        read_from = _line_of(row)
-        if read_from and (item := action_items.read_again(read_from, day, people)):
+        if item:
             before.append(of_item(item, read_from, by_hand, **state))
         else:
             # The earlier versions of the app kept no line, but one without a deadline was often all task.

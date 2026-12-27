@@ -115,6 +115,12 @@
     width: 40px;
   }
 
+  /* A search is on: the icon looks like the page's other buttons that are on. */
+  .top[data-searching]:not(:focus-within) .search {
+    background: var(--on-bg);
+    color: var(--on-text);
+  }
+
   .top:is(:focus-within, [data-filled]) {
     width: min(360px, 100% - 32px);
   }

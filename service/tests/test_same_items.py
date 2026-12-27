@@ -5,7 +5,7 @@ import pytest
 from fakes import make_deps
 from meetingnotes import store
 from meetingnotes.db.connection import connect
-from meetingnotes.models import ActionItem
+from meetingnotes.models import ME_LABEL, ActionItem, Segment
 
 TABLE = "| Task | Owner | Deadline |\n|---|---|---|"
 
@@ -595,3 +595,81 @@ def test_the_row_of_a_table_is_compared_by_what_the_summary_said(conn):
     assert [(i.owner, i.done) for i in items(conn, meeting.id)] == [
         ("Ida", False), ("Ida", True)
     ]
+
+
+def redone(conn, before: str, after: str, own: str | None = None, was: str | None = None) -> list[bool]:
+    """The ticks after a redo. Ola was there, and the person has typed their own name after the summary; with
+    `was` they had another one before it."""
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.replace_segments(conn, meeting.id, [Segment(0, 900, "Hello.", "mic", ME_LABEL)])
+    store.add_speaker(conn, meeting.id, "Ola")
+    if was:
+        store.rename_speaker(conn, meeting.id, ME_LABEL, was)
+        store.remember_own_name(conn, meeting.id, was)  # as when a summary is written with it
+    text, wanted = lines_and_ticks(before)
+    write(conn, meeting.id, text)
+    tick(conn, meeting.id, wanted)
+    if own:
+        store.rename_speaker(conn, meeting.id, ME_LABEL, own)
+    write(conn, meeting.id, after)
+    return ticks(conn, meeting.id)
+
+
+@pytest.mark.parametrize("was, own", [
+    (None, "Kari Berg"), ("Kari", "Karin Berg"), ("Kari Berg", "Kari B. Lund"),
+])
+def test_a_tick_on_a_shared_task_stays_when_the_own_name_is_typed(conn, was, own):
+    before = f"- Send the offer - {was or 'me'} and Ola - Friday [x]\n- Send the offer - Ola - Monday"
+    after = f"- Send the offer - Ola - Tuesday\n- Send the offer - {own} and Ola - Friday"
+    assert redone(conn, before, after, own, was) == [False, True]
+
+
+ME_WORDS = [("me", "I"), ("meg", "jeg"), ("mig", "jag"), ("mig", "jeg"), ("mich", "ich")]
+
+
+@pytest.mark.parametrize("before, now", [
+    pair for one, other in dict.fromkeys([*ME_WORDS, *(("me", other) for _, other in ME_WORDS)])
+    for pair in ((one, other), (other, one))
+])
+def test_a_tick_stays_when_the_user_is_called_another_word(conn, before, now):
+    lars = "- Send the offer - Lars - Friday"
+    mine = f"- Send the offer - {before} - Friday [x]\n{lars}"
+    assert redone(conn, mine, f"{lars}\n- Send the offer - {now} - Friday") == [False, True]
+    mine = f"- Send the report - {before} - Friday [x]"
+    assert redone(conn, mine, f"- Send a report - {now} - Friday") == [True]
+    ola = "- Send the plan - Ola - Friday"
+    mine = f"- Send the plan - {before} and Ola - Friday [x]\n{ola}"
+    assert redone(conn, mine, f"{ola}\n- Send the plan - {now} and Ola - Friday") == [False, True]
+
+
+def test_a_tick_stays_when_one_summary_has_two_words_for_the_user(conn):
+    before = "- Send the offer - me - Friday [x]\n- Send the offer - Lars - Friday\n- Call Berg - I - Monday"
+    after = "- Send the offer - Lars - Friday\n- Send the offer - I - Friday\n- Call Berg - me - Monday"
+    assert redone(conn, before, after) == [False, True, False]
+
+
+@pytest.mark.parametrize("name", ["Meg", "Jag", "Mig", "Mich"])
+def test_a_tick_does_not_go_to_someone_whose_name_is_a_word_for_the_user(conn, name):
+    lars = "- Send the offer - Lars - Friday"
+    before = f"- Send the offer - me - Friday [x]\n{lars}"
+    assert redone(conn, before, f"{lars}\n- Send the offer - {name} - Friday") == [False, False]
+    before = "- Send the report - me - Friday [x]"
+    assert redone(conn, before, f"- Send a report - {name} - Friday") == [False]
+    before = f"- Send the offer - me - Friday [x]\n- Send the offer - {name} - Friday"
+    after = f"- Send the offer - {name} - Monday\n- Send the offer - me - Tuesday"
+    assert redone(conn, before, after) == [False, True]
+
+
+@pytest.mark.parametrize("word", ["meg", "jag", "mig", "mich", "jeg", "ich", "eg"])
+def test_a_tick_stays_when_only_the_first_letter_of_the_word_differs(conn, word):
+    lars = "- Send the offer - Lars - Friday"
+    for one, other in ((word, word.capitalize()), (word.capitalize(), word)):
+        before = f"- Send the offer - {one} - Friday [x]\n{lars}"
+        assert redone(conn, before, f"{lars}\n- Send the offer - {other} - Friday") == [False, True]
+
+
+@pytest.mark.parametrize("shared", ["Ola and Kari", "Kari, Ola", "Ola & Kari", "Ola og Kari"])
+def test_a_tick_on_a_shared_task_stays_when_the_names_change_places(conn, shared):
+    before = "- Send the offer - Kari and Ola - Friday [x]\n- Send the offer - Ola - Monday"
+    after = f"- Send the offer - Ola - Tuesday\n- Send the offer - {shared} - Friday"
+    assert redone(conn, before, after) == [False, True]
