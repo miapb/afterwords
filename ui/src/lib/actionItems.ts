@@ -30,7 +30,7 @@ function weekEnd(today: Date): string {
   return dayKey(end)
 }
 
-/** The day a person chose or that was said as a date; a day worked out from "Friday" does not count. */
+/** The day a person chose or that was said as a date; a day worked out from "Friday" is guessedDay. */
 export function setDate(item: ActionItem): string | null {
   return item.due_approximate ? null : (item.due_date ?? null)
 }
@@ -41,8 +41,26 @@ export function dueHint(item: ActionItem): string | null {
   return said && !setDate(item) ? said : null
 }
 
+/** The day worked out from what was said, such as "Friday": a guess, which is shown only beside the words. */
+export function guessedDay(item: ActionItem): string | null {
+  return item.due_approximate ? (item.due_date ?? null) : null
+}
+
+/** What the hint means, in a sentence for whoever points at it or hears it. */
+export function hintMeaning(item: ActionItem, today: Date, locale?: string): string | null {
+  const hint = dueHint(item)
+  const day = guessedDay(item)
+  return hint && `Said in the meeting: ${hint}${day ? `. Taken to mean ${formatDay(day, today, locale)}` : ''}`
+}
+
+/** The day the item is listed by. A guess counts until it has passed, so it never makes an item overdue. */
+export function listedDay(item: ActionItem, today: Date): string | null {
+  const guess = guessedDay(item)
+  return setDate(item) ?? (guess && guess >= dayKey(today) ? guess : null)
+}
+
 export function dueGroup(item: ActionItem, today: Date): DueGroup {
-  const date = setDate(item)
+  const date = listedDay(item, today)
   if (!date) return 'none'
   const now = dayKey(today)
   if (date < now) return 'overdue'
@@ -53,8 +71,8 @@ export function isOverdue(item: ActionItem, today: Date): boolean {
   return !item.done && dueGroup(item, today) === 'overdue'
 }
 
-const byDue = (a: ActionItem, b: ActionItem) =>
-  (setDate(a) ?? '').localeCompare(setDate(b) ?? '') ||
+const byDue = (today: Date) => (a: ActionItem, b: ActionItem) =>
+  (listedDay(a, today) ?? '').localeCompare(listedDay(b, today) ?? '') ||
   b.meeting_started_at.localeCompare(a.meeting_started_at) ||
   a.position - b.position
 
@@ -74,8 +92,8 @@ export function groupItems(items: readonly ActionItem[], today: Date, doneAs: Re
     if (doneAs.get(item.id) ?? item.done) done.push(item)
     else open[dueGroup(item, today)].push(item)
   }
-  const groups: Group[] = (['overdue', 'week', 'later', 'none'] as const).map((key) => ({ key, items: open[key].sort(byDue) }))
-  done.sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? '') || byDue(a, b))
+  const groups: Group[] = (['overdue', 'week', 'later', 'none'] as const).map((key) => ({ key, items: open[key].sort(byDue(today)) }))
+  done.sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? '') || byDue(today)(a, b))
   groups.push({ key: 'done', items: done })
   return groups.filter((g) => g.items.length > 0)
 }
@@ -101,10 +119,19 @@ export function filterItems(
 /** The item's owner as shown: one or more people, or a team. Empty when nobody was named for sure. */
 export const ownerOf = (item: Pick<ActionItem, 'owner'>) => item.owner?.trim() ?? ''
 
-const ownerKey = (owner: string) => owner.trim().toLocaleLowerCase()
+// Some models write one of the other hyphens in "Anne-Marie", as in plain_hyphens in the service's summary_lines.py.
+export const ownerKey = (owner: string) => owner.trim().replace(/[\u2010\u2011]/g, '-').toLocaleLowerCase()
 
 /** Whether the item is this person's, alone or with others. */
 export const isOf = (item: Pick<ActionItem, 'owners'>, person: string) => item.owners.some((o) => ownerKey(o) === ownerKey(person))
+
+// Every me_pattern in the service's summary_words.py: how a summary may name the user before their name is known.
+const ME = /^(?:me|i|meg|jeg|ich)$/i
+const ME_AS_WRITTEN = /^(?:[Ee]g|mig|jag|mich)$/
+
+/** Whether the item is the user's, alone or with others. */
+export const isMine = (item: Pick<ActionItem, 'owners'>, people: readonly KnownPerson[]) =>
+  item.owners.some((o) => ME.test(o.trim()) || ME_AS_WRITTEN.test(o.trim())) || people.some((p) => p.is_me && isOf(item, p.name))
 
 /** The item's owner after one person is renamed, or taken off with null; those they share it with stay. */
 export function ownerWithout(item: Pick<ActionItem, 'owners'>, person: string, next: string | null): string | null {
@@ -112,7 +139,7 @@ export function ownerWithout(item: Pick<ActionItem, 'owners'>, person: string, n
   return names.filter((o, i) => names.findIndex((n) => ownerKey(n) === ownerKey(o)) === i).join(', ') || null
 }
 
-/** The people named on the items, once each whatever the case, sorted. */
+/** The people named on the items, once each whatever the case and the hyphen, sorted. */
 export function ownersOf(items: readonly ActionItem[]): string[] {
   const found = new Map<string, string>()
   for (const name of items.flatMap((item) => item.owners)) {
@@ -122,7 +149,7 @@ export function ownersOf(items: readonly ActionItem[]): string[] {
 }
 
 // As in speaker_pattern in the service's summary_words.py.
-const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher) \d+(?!\w)|(?:others|andre|övriga|andere)$)/i
+const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher|intervenante?|locuteur|locutrice|orateur|spreker) \d+(?!\w)|(?:others|andre|övriga|andere|autres|les autres|anderen)$)/i
 
 /** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. Andra is also a first name. */
 export const isUnnamedVoice = (owner: string) => UNNAMED.test(owner.trim()) || owner.trim() === 'andra'
@@ -149,6 +176,12 @@ export function peoplePicker(people: readonly KnownPerson[], items: readonly Act
   // Both newest first, so the first meeting met is someone's latest.
   for (const p of people) {
     if (isUnnamedVoice(p.name)) continue
+    const known = everyone.get(ownerKey(p.name))
+    if (known) {
+      p.meeting_ids.forEach((id) => known.meetings.add(id))
+      known.isMe ||= p.is_me
+      continue
+    }
     const from = meetingLabel(p.last_meeting_title, p.last_meeting_started_at)
     everyone.set(ownerKey(p.name), { name: p.name, isMe: p.is_me, from, meetings: new Set(p.meeting_ids) })
   }

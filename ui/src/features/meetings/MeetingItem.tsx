@@ -34,7 +34,7 @@ export function MeetingItem({ meeting, liveJob, recorder, selected, tabStop, onS
       onFocus={onFocus}
     >
       {/* The title is read out first; the style puts the time before it. */}
-      <span className={styles.title}>{meeting.title}</span>{' '}
+      <span lang={meeting.text_language ?? undefined} className={styles.title}>{meeting.title}</span>{' '}
       <span className={cx(styles.time, 'num')}>{formatTime(new Date(meeting.started_at))}</span>{' '}
       {tags && (
         <span className={styles.tags} title={tags}>
@@ -96,9 +96,11 @@ function Status({ state, recorder }: { state: MeetingState; recorder: Props['rec
             ? 'Transcription stopped'
             : state.summary
               ? 'Summary failed, retry'
-              : state.labels
-                ? 'Speaker labels failed'
-                : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
+              : state.again
+                ? 'Transcribing again failed'
+                : state.labels
+                  ? 'Speaker labels failed'
+                  : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
         </span>
       )
   }

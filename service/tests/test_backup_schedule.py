@@ -1,5 +1,6 @@
 """Scheduled backups, the clean-up of older scheduled ones, and the reminder."""
 import json
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -298,11 +299,20 @@ def test_a_due_backup_waits_while_a_meeting_records(deps, target, monkeypatch):
     add_meeting(deps)
     deps.settings.backup_dir = str(target)
     deps.settings.save(deps.data_dir)
-    monkeypatch.setattr(backup_scheduler, "FIRST_LOOK_AFTER_S", 0.3)
+    monkeypatch.setattr(backup_scheduler, "FIRST_LOOK_AFTER_S", 0.0)
     monkeypatch.setattr(backup_scheduler, "CHECK_EVERY_S", 0.05)
+    recording = threading.Event()
+    real_loop = backup_scheduler.Scheduler.loop
+
+    def loop_once_recording(self):
+        recording.wait(20)
+        real_loop(self)
+
+    monkeypatch.setattr(backup_scheduler.Scheduler, "loop", loop_once_recording)
     with client_for(deps, backup_schedule=True) as client:
         assert client.post("/recording/start").status_code == 200
-        time.sleep(0.6)
+        recording.set()
+        time.sleep(0.3)
         assert list(target.iterdir()) == []
         client.post("/recording/stop")
         wait_for(lambda: client.get("/backup").json()["last"] is not None)

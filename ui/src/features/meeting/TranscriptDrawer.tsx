@@ -1,9 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { errorText } from '../../api/errors'
-import { useMeeting, useRemoveSpeaker, useTranscript } from '../../api/queries'
-import type { Job, Meeting, Speaker, StateSnapshot } from '../../api/types'
-import { Button } from '../../components/Button'
-import { Dialog } from '../../components/Dialog'
+import { useMeeting, useTranscript } from '../../api/queries'
+import type { Job, Meeting, StateSnapshot } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
@@ -11,8 +8,6 @@ import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
 import { meetingState } from '../../lib/status'
 import { liveNote, paragraphs, withNewest, type Line } from '../../lib/transcript'
-import { PeopleList } from './People'
-import { SpeakerLabels } from './SpeakerLabels'
 import styles from './TranscriptDrawer.module.css'
 import { TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
@@ -106,38 +101,26 @@ function Content({
 }: Omit<Props, 'meetingId' | 'overlay' | 'leaving'> & { meeting: Meeting; recording: boolean }) {
   const transcript = useTranscript(meeting.id, true)
   const state = meetingState(meeting, liveJob)
-  const speakers = transcript.data?.speakers ?? []
   const job = liveJob ?? meeting.job
   // Lines from while recording are there before the transcribe step has done the rest.
   const unfinished = job?.kind === 'process' && job.step === 'transcribe' && job.state !== 'done'
+  const rewriting = job?.step === 'transcribe' && (state.kind === 'queued' || state.kind === 'processing') ? state.again : null
 
   return (
     <>
       <div className={styles.header}>
         <h2 className={styles.title}>Transcript</h2>
-        {speakers.length > 0 && (
-          <span className={cx(styles.count, 'num')}>
-            {speakers.length} {speakers.length === 1 ? 'participant' : 'participants'}
-          </span>
-        )}
         <button type="button" data-close className={cx(styles.close, 'press')} aria-label="Close the transcript" onClick={onClose}>
           <Icon name="close" size={15} />
         </button>
       </div>
-      <div className={styles.scroll}>
-        <div className={styles.speakers}>
-          {speakers.length > 0 && (
-            <>
-              <h3 className={styles.speakersTitle}>Participants</h3>
-              <PeopleList meetingId={meeting.id} speakers={speakers} />
-            </>
-          )}
-          <SpeakerLabels meeting={meeting} state={state} />
-        </div>
+      {/* In the tab order, so the keyboard can scroll it: there is nothing else in it to stop at. */}
+      <div className={styles.scroll} tabIndex={0} role="region" aria-label="What was said">
         {recording ? (
           <LiveLines
             snapshot={snapshot}
             segments={transcript.data?.segments ?? []}
+            language={meeting.language}
             revision={transcript.data?.revision ?? 0}
             searchPhrases={searchPhrases}
           />
@@ -147,7 +130,7 @@ function Content({
           <ErrorState error={transcript.error} onRetry={() => void transcript.refetch()} />
         ) : transcript.data.segments.length === 0 ? (
           <p className={styles.note}>
-            {state.kind === 'failed' && meeting.job?.step === 'transcribe'
+            {state.kind === 'failed' && state.again == null && meeting.job?.step === 'transcribe'
               ? 'This recording has not been transcribed.'
               : meeting.status === 'done' || meeting.status === 'failed' || state.kind === 'comparing'
                 ? 'No speech was found in this recording.'
@@ -156,7 +139,8 @@ function Content({
         ) : (
           <>
             {unfinished && <p className={styles.note}>The rest of the recording is still to be transcribed.</p>}
-            <Lines segments={transcript.data.segments} focusLine={focusLine} searchPhrases={searchPhrases} />
+            {rewriting && <p className={styles.note}>This transcript stays until the one in {rewriting} is ready.</p>}
+            <Lines segments={transcript.data.segments} language={meeting.language} focusLine={focusLine} searchPhrases={searchPhrases} />
           </>
         )}
       </div>
@@ -168,9 +152,10 @@ function Content({
 function LiveLines({
   snapshot,
   segments,
+  language,
   revision,
   searchPhrases,
-}: Pick<Props, 'snapshot' | 'searchPhrases'> & { segments: readonly Line[]; revision: number }) {
+}: Pick<Props, 'snapshot' | 'searchPhrases'> & { segments: readonly Line[]; language: string | null; revision: number }) {
   // A new line comes with the snapshot that no longer has its words as the newest, but is fetched after
   // it. Until it is here the words stay, or they would be gone for a moment.
   const [newest, setNewest] = useState(snapshot?.recording.live_newest)
@@ -196,7 +181,7 @@ function LiveLines({
   return (
     <>
       <p className={styles.note}>{liveNote(snapshot?.recording)}</p>
-      {lines.length > 0 && <Lines segments={lines} focusLine={null} searchPhrases={searchPhrases} />}
+      {lines.length > 0 && <Lines segments={lines} language={language} focusLine={null} searchPhrases={searchPhrases} />}
       <div ref={end} />
     </>
   )
@@ -204,10 +189,12 @@ function LiveLines({
 
 function Lines({
   segments,
+  language,
   focusLine,
   searchPhrases,
 }: {
   segments: readonly Line[]
+  language: string | null
   focusLine: number | null
   searchPhrases: readonly Phrase[]
 }) {
@@ -239,7 +226,7 @@ function Lines({
               )}
               <span className={cx(styles.time, 'num')}>{formatTimestamp(group.start_ms)}</span>
             </div>
-            <div className={styles.text}>
+            <div lang={language ?? undefined} className={styles.text}>
               {group.lines.map((line, j) => (
                 <Fragment key={line.id}>
                   {j > 0 && ' '}
@@ -278,33 +265,4 @@ function scrollToMiddle(line: HTMLElement) {
   if (!pane) return
   const offset = line.getBoundingClientRect().top - pane.getBoundingClientRect().top
   pane.scrollTop += offset - (pane.clientHeight - line.offsetHeight) / 2
-}
-
-/** Asks first: the lines of a removed speaker go back to "others". */
-export function RemoveSpeakerDialog({ meetingId, speaker, onClose }: { meetingId: number; speaker: Speaker; onClose: () => void }) {
-  const remove = useRemoveSpeaker(meetingId)
-  return (
-    <Dialog
-      open
-      title={`Remove “${speaker.display_name ?? speaker.label}”?`}
-      onClose={onClose}
-      actions={
-        <>
-          <Button variant="ghost" onClick={onClose} autoFocus>
-            Cancel
-          </Button>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(speaker.label, { onSuccess: onClose })}>
-            {remove.isPending ? 'Removing…' : 'Remove'}
-          </Button>
-        </>
-      }
-    >
-      <p>Their lines go back to “others”. The summary stays as it is.</p>
-      {remove.error && (
-        <p className={styles.error} role="alert">
-          {errorText(remove.error)}
-        </p>
-      )}
-    </Dialog>
-  )
 }

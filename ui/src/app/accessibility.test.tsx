@@ -60,13 +60,12 @@ function misnamed() {
 
 describe('the automatic accessibility check', () => {
   it.each<[string, string, RegExp, Scenario]>([
-    ['the front page', '#/', /^Earlier meetings$/, 'default'],
+    ['the front page', '#/', /^Your action items$/, 'default'],
     ['a meeting', '#/meetings/1', /^Weekly sync/, 'default'],
     ['the comparison', '#/meetings/10?tab=comparison', /^Differences/, 'default'],
     ['the action items', '#/action-items', /^Action items$/, 'default'],
     ['the settings', '#/settings', /^Settings$/, 'default'],
     ['usage and cost', '#/settings/usage', /^Usage and cost$/, 'default'],
-    ['the linked code folders', '#/settings/code', /^Code$/, 'default'],
     ['the first home page', '#/', /^Record your first meeting$/, 'empty'],
     ['a running recording', '#/meetings/9', /./, 'recording'],
   ])('finds nothing on %s', async (_, hash, heading, scenario) => {

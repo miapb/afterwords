@@ -1,5 +1,5 @@
 import { version } from '../../package.json'
-import { readReleases, RELEASES, releasesSince } from './releaseNotes'
+import { isTestVersion, NOTES_SEEN_KEY, readNotesSeen, readReleases, RELEASES, releasesSince, versionName } from './releaseNotes'
 
 const CHANGELOG = `# Changelog
 
@@ -70,5 +70,34 @@ describe('releasesSince', () => {
 
   it('gives only the newest when it is not known what was seen', () => {
     expect(since(null)).toEqual(['0.10.0'])
+  })
+})
+
+describe('test versions', () => {
+  const section = (version: string) => `## [${version}] - 2027-01-15\n\n### Added\n\n- ${version}.\n\n`
+  const since = (seen: string, ...versions: string[]) =>
+    releasesSince(readReleases(`# Changelog\n\n${versions.map(section).join('')}`), seen).map((r) => r.version)
+
+  it('are told apart by their number', () => {
+    expect(isTestVersion('0.5.0-beta.1')).toBe(true)
+    expect(isTestVersion('0.5.0')).toBe(false)
+    expect(versionName('0.5.0-beta.1')).toBe('Test version 0.5.0-beta.1')
+    expect(versionName('0.5.0')).toBe('AfterWords 0.5.0')
+  })
+
+  it('come after the release before them, in order, and before their own release', () => {
+    expect(since('0.4.0', '0.5.0-beta.1', '0.4.0')).toEqual(['0.5.0-beta.1'])
+    expect(since('0.5.0-beta.9', '0.5.0-beta.10', '0.4.0')).toEqual(['0.5.0-beta.10'])
+    expect(since('0.5.0-beta.10', '0.5.0-beta.10', '0.4.0')).toEqual([])
+    expect(since('0.5.0-beta.10', '0.5.0', '0.4.0')).toEqual(['0.5.0'])
+    expect(since('0.5.0', '0.5.0-beta.10', '0.4.0')).toEqual([])
+  })
+
+  it('are remembered as the version whose notes were read', () => {
+    localStorage.setItem(NOTES_SEEN_KEY, '0.5.0-beta.1')
+    expect(readNotesSeen()).toBe('0.5.0-beta.1')
+    localStorage.setItem(NOTES_SEEN_KEY, '0.5.0-beta')
+    expect(readNotesSeen()).toBeNull()
+    localStorage.clear()
   })
 })

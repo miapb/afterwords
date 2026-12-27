@@ -23,16 +23,18 @@ const count = (n: number) => n.toLocaleString('en-GB')
 interface Props {
   detail: MeetingDetail
   liveJob: Job | undefined
+  /** Opens on the form, as when the menu asked for it. */
+  startAdding?: boolean
   ref?: Ref<HTMLElement>
 }
 
-export function OtherNotesSection({ detail, liveJob, ref }: Props) {
+export function OtherNotesSection({ detail, liveJob, startAdding = false, ref }: Props) {
   const meetingId = detail.meeting.id
   const notes = detail.other_notes ?? []
   // A meeting made to compare notes in has nothing else to do first, so the form is open until
   // there are two sets to compare.
   const pasteFirst = quickCompares.has(meetingId)
-  const [chosen, setAdding] = useState<boolean | null>(null)
+  const [chosen, setAdding] = useState<boolean | null>(startAdding ? true : null)
   const adding = chosen ?? (pasteFirst && notes.length < 2)
   const { add } = useOtherNotes(meetingId)
   const headingId = useId()
@@ -396,9 +398,6 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
         {read}
       </span>
       <div className={styles.formActions}>
-        <Button size="sm" type="submit" variant="primary" disabled={saving}>
-          {saving ? 'Saving…' : submitLabel}
-        </Button>
         <div className={floating.anchor} ref={cancelAnchor}>
           <Button
             ref={cancelButton}
@@ -412,7 +411,7 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
             Cancel
           </Button>
           {discarding && (
-            <Popover label="Discard these notes?" anchor={cancelAnchor} trigger={cancelButton} onClose={() => setDiscarding(false)}>
+            <Popover label="Discard these notes?" anchor={cancelAnchor} trigger={cancelButton} align="end" onClose={() => setDiscarding(false)}>
               <div className={bar.confirm}>
                 <p className={bar.confirmTitle}>Discard these notes?</p>
                 <p className={bar.confirmText}>What you wrote here is not saved.</p>
@@ -436,6 +435,9 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
             </Popover>
           )}
         </div>
+        <Button size="sm" type="submit" variant="primary" disabled={saving}>
+          {saving ? 'Saving…' : submitLabel}
+        </Button>
       </div>
     </form>
   )

@@ -195,13 +195,15 @@ describe('meetings that change elsewhere', () => {
 
   it('drops a tag filter when that tag is deleted', async () => {
     const { db, user } = renderApp('default', '#/')
-    await screen.findAllByText('Weekly sync: release planning')
+    // The list in the side menu: action items on the front page are named after their meeting too.
+    const list = () => within(document.querySelector<HTMLElement>('[data-side-list]') ?? document.body)
+    await waitFor(() => expect(list().getByText('Weekly sync: release planning')).toBeInTheDocument())
     await user.type(screen.getByRole('searchbox', { name: 'Search meetings' }), 'vend')
     await user.click(await screen.findByRole('button', { name: 'Filter by the tag Vendor' }))
-    await waitFor(() => expect(screen.queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
+    await waitFor(() => expect(list().queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     db.tags = db.tags.filter((t) => t.name !== 'Vendor')
     db.revision += 1
-    await screen.findAllByText('Weekly sync: release planning')
+    await waitFor(() => expect(list().getByText('Weekly sync: release planning')).toBeInTheDocument())
   })
 })
 

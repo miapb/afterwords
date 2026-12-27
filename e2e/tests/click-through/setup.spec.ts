@@ -25,7 +25,7 @@ test('a new install opens the setup, and it can be finished and does not come ba
   await page.getByRole('button', { name: 'Finish' }).click()
   await expect(page.getByRole('heading', heading)).toBeHidden()
   await app.restart()
-  await expect(app.page.locator('#sidebar').getByRole('button', { name: 'New meeting' })).toBeVisible()
+  await expect(app.page.locator('#sidebar').getByRole('button', { name: 'More ways to start' })).toBeVisible()
   await expect(app.page.getByRole('heading', heading)).toBeHidden()
 })
 

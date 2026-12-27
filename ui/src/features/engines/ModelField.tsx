@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorText } from '../../api/errors'
 import { keys, useEngineModels } from '../../api/queries'
@@ -8,12 +8,16 @@ import { Icon } from '../../components/Icon'
 import { Field } from '../../components/Field'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
+import { useTypedValue } from './useTypedValue'
 import styles from './Engines.module.css'
 
 interface Props {
   status: EngineStatus
   /** `model` is the entry of the list, when the name is in it. Resolves to null when saved, or to what is wrong. */
   onSave: (name: string, model: EngineModel | undefined) => Promise<string | null>
+  /** See `useTypedValue`. */
+  track: (saved: Promise<boolean>) => void
+  choices: RefObject<number>
 }
 
 /** The service can be asked for its models: it has its key, or runs on this PC. */
@@ -27,7 +31,7 @@ function canList(status: EngineStatus): boolean {
  * The model, picked from what the service offers. The list is asked for when the field is opened, not
  * before, and any name can still be typed: a list can fail, or leave a model out.
  */
-export function ModelField({ status, onSave }: Props) {
+export function ModelField({ status, onSave, track, choices }: Props) {
   const [asked, setAsked] = useState(false)
   const possible = canList(status)
   const query = useEngineModels(status, possible && asked)
@@ -39,22 +43,18 @@ export function ModelField({ status, onSave }: Props) {
   useEffect(() => {
     if (reason) void queryClient.invalidateQueries({ queryKey: keys.engines })
   }, [reason, queryClient])
-  const [draft, setDraft] = useState<string | null>(null)
-  const [refused, setRefused] = useState<string | null>(null)
-  // It is about what was typed, and a saved value never has one.
-  const error = draft === null || draft.trim() === status.model.trim() ? null : refused
+  const { draft, error, type, commit, forget } = useTypedValue({ saved: status.model, track, choices })
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const listId = useId()
-  // Enter and the blur after it would otherwise send the same value twice.
-  const sending = useRef(false)
 
-  // An address can be saved after the person came here: the open list and what is being typed stay. The rest
-  // belongs to the old service. The new one, which gets the key, is only asked for its models when the list is open.
+  // An address can be saved after the person came here: the open list and what is being typed or saved stay.
+  // A name that was refused belongs to the old service. The new one, which gets the key, is only asked for its models
+  // when the list is open.
   const [address, setAddress] = useState(status.base_url)
   if (address !== status.base_url) {
     setAddress(status.base_url)
-    if (!open) setDraft(null)
+    if (!open && error) forget()
     setActive(-1)
     setAsked(open)
   }
@@ -67,20 +67,7 @@ export function ModelField({ status, onSave }: Props) {
   const current = listed ? shown[active] : undefined
   const saved = models.find((m) => m.id === status.model)
 
-  const save = async (value: string) => {
-    if (sending.current) return
-    const name = value.trim()
-    setRefused(null)
-    if (name === status.model.trim()) {
-      setDraft(null)
-      return
-    }
-    sending.current = true
-    const problem = await onSave(name, models.find((m) => m.id === name))
-    sending.current = false
-    setRefused(problem)
-    if (problem === null) setDraft(null)
-  }
+  const save = (value: string) => commit(value, (name) => onSave(name, models.find((m) => m.id === name)))
   const show = () => {
     setAsked(true)
     setOpen(true)
@@ -88,8 +75,8 @@ export function ModelField({ status, onSave }: Props) {
   }
   const pick = (id: string) => {
     setOpen(false)
-    setDraft(id)
-    void save(id)
+    type(id)
+    save(id)
   }
   const move = (step: number) => {
     if (!listed) show()
@@ -134,14 +121,13 @@ export function ModelField({ status, onSave }: Props) {
                 if (failed && !query.isFetching) void query.refetch()
               }}
               onChange={(e) => {
-                setDraft(e.target.value)
-                setRefused(null)
+                type(e.target.value)
                 show()
               }}
               onBlur={() => {
                 setOpen(false)
                 // A refused name is sent again on Enter only, so that nothing moves under a click elsewhere.
-                if (draft !== null && !error) void save(draft)
+                if (draft !== null && !error) save(draft)
               }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -152,7 +138,7 @@ export function ModelField({ status, onSave }: Props) {
                   if (current) pick(current.id)
                   else {
                     setOpen(false)
-                    if (draft !== null) void save(draft)
+                    if (draft !== null) save(draft)
                   }
                 } else if (e.key === 'Escape' && listed) {
                   e.preventDefault()

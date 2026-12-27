@@ -24,6 +24,8 @@ RETENTION_KEEP = 3
 # Copies made once a day when something changed (see daily_copy).
 DAILY_PREFIX = "meetingnotes.daily"
 DAILY_KEEP = 5
+# The one from before the first test version of the app (see trial_copy).
+TRIAL_PREFIX = "meetingnotes.before-test"
 
 
 def _copy_name(prefix: str) -> re.Pattern[str]:
@@ -34,7 +36,7 @@ AUTO_NAME = _copy_name(AUTO_PREFIX)
 RETENTION_NAME = _copy_name(RETENTION_PREFIX)
 # A scratch copy left by a process that died while writing; younger ones may still be written.
 _SCRATCH_NAME = re.compile(
-    r"^meetingnotes(?:\.retention|\.daily)?\.v\d+\.\d{8}T\d{6}Z(?:-\d+)?\.db\.[0-9a-f]{8}\.tmp$"
+    r"^meetingnotes(?:\.retention|\.daily|\.before-test)?\.v\d+\.\d{8}T\d{6}Z(?:-\d+)?\.db\.[0-9a-f]{8}\.tmp$"
 )
 STALE_SCRATCH_S = 3600.0
 # Windows: ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL.
@@ -105,6 +107,12 @@ def database_damaged(path: Path) -> bool:
         return is_damage(exc)
 
 
+def is_busy(exc: BaseException) -> bool:
+    """Whether something else held the database for longer than a write waits."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    return code is not None and code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
 def is_disk_full(exc: BaseException) -> bool:
     if isinstance(exc, OSError):
         return exc.errno == errno.ENOSPC or getattr(exc, "winerror", None) in _DISK_FULL_WINERRORS
@@ -117,6 +125,15 @@ def database_file(conn) -> Path | None:
         if row[1] == "main":
             return Path(row[2]) if row[2] else None
     return None
+
+
+def stored_version(path: Path) -> int:
+    """The database's user_version."""
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        conn.close()
 
 
 def copy_database(source: Path, target: Path) -> None:

@@ -9,7 +9,7 @@ from fakes import make_deps
 from meetingnotes import cli, retention, store
 from meetingnotes.config import Settings
 from meetingnotes.db import safety
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from meetingnotes.models import RetentionRun
 from test_api import add_meeting, client_for
 from test_compare import database_at
@@ -339,8 +339,8 @@ def test_a_copy_is_made_before_deleting_and_kept_from_pruning(deps):
     ran_before(conn)
     assert run(deps, conn, delete=365).deleted == 1
     copies = safety.list_auto_backups(deps.data_dir, safety.RETENTION_PREFIX)
-    mine = [b for b in copies if b.version == 36]
-    assert len(mine) == 1 and mine[0].path.name.startswith("meetingnotes.retention.v36.")
+    mine = [b for b in copies if b.version == known_version()]
+    assert len(mine) == 1 and mine[0].path.name.startswith(f"meetingnotes.retention.v{known_version()}.")
     copy = sqlite3.connect(mine[0].path)
     assert copy.execute("SELECT COUNT(*) FROM meetings").fetchone()[0] == 1
     copy.close()
@@ -723,13 +723,17 @@ def test_preview_route_counts_and_changes_nothing(deps):
     conn.close()
 
 
-def wait_for_run(client, outcome, seconds=10.0):
+def wait_for_run(client, deps, outcome, seconds=10.0):
+    """The saved result of a run that is over: it saves the result a moment before it lets go of its lock."""
     import time
 
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         last = client.get("/retention").json()["last_run"]
         if last and last["outcome"] == outcome:
+            held = deps.retention_lock()
+            assert held.acquire(timeout=seconds), "the run never ended"
+            held.release()
             return last
         time.sleep(0.05)
     raise AssertionError(f"no {outcome} run")
@@ -755,10 +759,10 @@ def test_the_run_route_deletes_the_confirmed_number_in_the_background(deps):
         held.release()
         assert busy.status_code == 409 and "running already" in busy.json()["detail"]
         assert client.post("/retention/run", json={"allow_deletes": 10}).status_code == 202
-        last = wait_for_run(client, "skipped_too_many")
+        last = wait_for_run(client, deps, "skipped_too_many")
         assert (last["would_delete"], last["meeting_count"], last["deleted"]) == (25, 30, 0)
         assert client.post("/retention/run", json={"allow_deletes": 25}).status_code == 202
-        last = wait_for_run(client, "done")
+        last = wait_for_run(client, deps, "done")
         assert last["deleted"] == 25
         assert len(client.get("/meetings").json()) == 5
         status = client.get("/backup").json()
@@ -877,7 +881,7 @@ def test_migration_12_adds_archive_and_keep_to_a_version_11_database(tmp_path, m
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     meeting = store.get_meeting(conn, 1)
     assert (meeting.archived_at, meeting.unarchived_at, meeting.keep) == (None, None, False)
