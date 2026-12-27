@@ -853,8 +853,7 @@ def set_segment_speakers(
     segment uses any more are removed, except the user's own. Text and ids stay, so the search index
     and links to lines are untouched. Only a line in cut is replaced by its pieces, each with its label:
     the first keeps the row, so a link to the line leads there."""
-    conn.execute("BEGIN")
-    try:
+    with transaction(conn):
         speaker_ids = {
             r["label"]: r["id"]
             for r in conn.execute("SELECT id, label FROM speakers WHERE meeting_id = ?", (meeting_id,))
@@ -887,10 +886,6 @@ def set_segment_speakers(
                 (speaker_ids[label], segment_id, meeting_id),
             )
         _delete_unused_speakers(conn, meeting_id)
-        conn.execute("COMMIT")
-    except Exception:
-        rollback(conn)
-        raise
 
 
 def clear_speaker_labels(conn: sqlite3.Connection, meeting_id: int) -> int:
