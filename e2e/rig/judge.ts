@@ -4,6 +4,8 @@ export type Track = 'mic' | 'system'
 export interface Said {
   person: string
   track: Track
+  /** As the app names it, such as "no". */
+  language: string
   text: string
   start: number
   end: number
