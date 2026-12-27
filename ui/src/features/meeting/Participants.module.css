@@ -107,11 +107,19 @@
   background: var(--warm);
 }
 
+/* As wide as the longest name asks for. The texts under the names don't make it wider. */
 .panel {
-  width: 340px;
+  min-width: min(340px, calc(100vw - 24px));
+  /* Beside the transcript it stays within the page. */
+  max-width: min(clamp(340px, 100cqi - 110px, 520px), calc(100vw - 24px));
   max-height: min(70vh, 520px);
   overflow-y: auto;
   padding: 8px;
+}
+
+.panel > :not(ul) {
+  width: 0;
+  min-width: 100%;
 }
 
 .panelHead {

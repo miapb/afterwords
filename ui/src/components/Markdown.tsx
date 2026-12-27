@@ -1,5 +1,6 @@
 import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { remarkNumberInText } from '../lib/numberInText'
 import { matchSpans, type Phrase } from '../lib/search'
 import styles from './Markdown.module.css'
 
@@ -68,7 +69,7 @@ export function MarkdownView({ text, phrases = [] }: Props) {
   const rehypePlugins: Options['rehypePlugins'] = phrases.length > 0 ? [markSearchWords(phrases)] : []
   return (
     <div className={styles.prose}>
-      <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={components} skipHtml>
+      <Markdown remarkPlugins={[remarkGfm, remarkNumberInText]} rehypePlugins={rehypePlugins} components={components} skipHtml>
         {text}
       </Markdown>
     </div>

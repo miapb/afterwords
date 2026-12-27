@@ -184,6 +184,19 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
   return { kind: 'done' }
 }
 
+/** What failed and why, in a sentence. */
+export function failureText(state: Extract<MeetingState, { kind: 'failed' }>, meeting: Meeting): string {
+  const reason = state.error.replace(/\.$/, '')
+  if (state.again != null && meeting.job?.step === 'transcribe')
+    return `This meeting could not be transcribed again in ${state.again}: ${reason}. The transcript and the summary you had are still here.`
+  const what = state.summary
+    ? 'The summary could not be written'
+    : state.labels
+      ? 'Speaker labels could not be added'
+      : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
+  return `${what}: ${reason}.`
+}
+
 /** The meeting has been processed; a redo, labels or a new transcription that failed leaves it so. */
 export function isProcessed(state: MeetingState): boolean {
   return state.kind === 'done' || (state.kind === 'failed' && (state.redo || state.labels || state.again != null))

@@ -249,6 +249,9 @@ day by day, with the plans and blockers that keep coming back.
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
 meetings. A hit opens the meeting at that place.
 
+**With the keyboard:** F6 goes from the list of meetings to the open meeting, and back. The arrow keys move in
+the list, and Enter opens a meeting.
+
 ## Share a meeting
 
 The meeting's ··· menu has:
