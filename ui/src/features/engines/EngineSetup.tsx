@@ -168,17 +168,22 @@ export function EngineSetup({ status, onChecking }: {
     track(choiceSaves.current, saveChoices())
   }
 
+  const takeNext = () => {
+    const service = next.current
+    next.current = null
+    return service
+  }
+
   /** Saves the service chosen last. Says whether it was saved. */
   const saveChoices = async () => {
     let error: string | null = null
     while (next.current) {
       // What is still being saved belongs to the service before; its answer would show that one again.
       await allSaved([saves.current])
-      const chosen: Service | null = next.current
+      const chosen = takeNext()
       // "Another service" was pressed meanwhile.
       if (!chosen) break
       const { url, name } = chosen
-      next.current = null
       // Back to the one that is saved, as the address typed meanwhile was refused.
       if (latest().base_url === url) {
         error = null
