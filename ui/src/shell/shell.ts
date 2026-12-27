@@ -99,6 +99,14 @@ export const pendingUpdate = () => invoke<UpdateInfo | null>('pending_update')
 /** Downloads the update, then closes the app as Quit does (asking first when needed) and installs it. */
 export const installUpdate = () => invoke<undefined>('install_update')
 
+/** An update on its way: `percent` is null until the size of the download is known. */
+export type UpdateProgress = { state: 'downloading'; percent: number | null } | { state: 'closing' }
+
+/** How far the update has come, from the press until the app closes; null when it was given up. */
+export function onUpdateProgress(handler: (progress: UpdateProgress | null) => void): Promise<UnlistenFn> {
+  return listen<UpdateProgress | null>('update-progress', (event) => handler(event.payload))
+}
+
 export function onUpdateAvailable(handler: (info: UpdateInfo) => void): Promise<UnlistenFn> {
   return listen<UpdateInfo>('update-available', (event) => handler(event.payload))
 }
