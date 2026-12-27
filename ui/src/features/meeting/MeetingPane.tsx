@@ -38,7 +38,7 @@ import styles from './MeetingPane.module.css'
 import { StartTimeEditor } from './StartTimeEditor'
 import { SummarySection } from './SummarySection'
 import { TitleEditor } from './TitleEditor'
-import { COMPARISON_TOGGLE_ID } from './transcriptToggle'
+import { COMPARISON_TOGGLE_ID, MEETING_STATE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
 import { useTimeLeft } from './useTimeLeft'
 
@@ -306,7 +306,7 @@ function MeetingView({
       <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div>
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
-          <div className={styles.meta}>
+          <div className={styles.meta} id={MEETING_STATE_ID} tabIndex={-1}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
             <StatusMeta state={state} recorder={liveRecording?.state} left={left} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
