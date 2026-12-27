@@ -102,6 +102,8 @@ NEXT = timed(13_000, ("Then", 13_300), ("rest.", 13_700))
         ([("On", 10_320), ("Friday", 10_740), ("I", 11_000), ("can.", 11_400)], (10_900, "I can.")),
         # A dash of its own goes with the word before it.
         ([("on", 10_300), ("friday", 10_800), ("-", 10_900), ("yes", 11_400)], (11_300, "yes")),
+        # Another sign is not lost.
+        ([("on", 10_300), ("friday", 10_800), ("&", 10_900), ("on", 11_400)], (10_800, "& on")),
         # The second time it also heard a word that is not in the line before.
         ([("On", 10_250), ("a", 10_400), ("Friday", 10_800), ("yes", 11_400)], (11_300, "yes")),
         # Said twice, and one of them was heard twice.
@@ -126,7 +128,7 @@ def test_a_line_of_only_words_that_were_heard_twice_goes():
     [
         # Somebody says the same words again, or one of them right away.
         timed(11_000, ("On", 11_200), ("Friday,", 11_700), ("yes.", 12_000)),
-        timed(10_800, ("Friday,", 11_100), ("yes.", 12_000)),
+        timed(10_800, ("Friday,", 11_020), ("yes.", 12_000)),
         # A short word again, with another one between them.
         timed(10_300, ("on", 10_500), ("Monday.", 11_000)),
         # Most of what was said until the word that is the same is not in the line before.
@@ -138,6 +140,11 @@ def test_a_line_of_only_words_that_were_heard_twice_goes():
 )
 def test_other_words_stay(line):
     assert without_words_heard_twice([line, NEXT], BEFORE) == [line, NEXT]
+
+
+def test_a_line_that_would_have_no_time_left_stays():
+    line = replace(timed(10_000, ("On", 10_300), ("Friday", 10_800), ("yes.", 11_400)), end_ms=11_300)
+    assert without_words_heard_twice([line], BEFORE) == [line]
 
 
 def test_without_a_line_before_or_the_times_of_its_words_all_words_stay():

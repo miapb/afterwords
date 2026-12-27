@@ -604,12 +604,19 @@ def test_words_at_the_cut_that_were_heard_twice_stand_there_once(conn, recording
     store.update_meeting(conn, recording.meeting.id, language="en")
     recording.add(12)
     assert live.step() is True
+    # The line before it is the last one of the same track.
+    other = said("we start on Monday", 8900, "system")
+    store.add_live_segments(conn, recording.meeting.id, "system", [other], 12_000)
     live.step()
     assert recording.newest == ["then"]
     recording.add(8)
     clock.t += NEWEST_EVERY_S
     assert live.step() is True
-    assert recording.lines == [(8000, "we start on Friday"), (9200, "then we rest")]
+    assert recording.lines == [
+        (8000, "we start on Friday"),
+        (8900, "we start on Monday"),
+        (9200, "then we rest"),
+    ]
 
 
 def test_nor_twice_where_the_transcribe_step_goes_on(conn, recording):

@@ -7,25 +7,30 @@ built-in graphics. Each sample is one five-minute recording, so a difference of 
 
 While somebody talks on, live text writes the recording in parts, and the next part starts where the speech model says
 that a line began. When that is too early, the end of the line before it was written once more (#399). Now a word that
-both lines have, and that ended at the same time in both, stands there once.
+both lines have, from the same moment, stands there once.
 
-Three real English meetings (AMI), Norwegian parliament (NPSC), read sentences in nine languages (FLEURS) one after
-another, with good sound and over a poor line, and the invented call of the issue. All were cut as live text does it,
-from one to five different starts: 61 runs, 511 cuts.
+Longer talk: three real English meetings (AMI), Norwegian parliament (NPSC) and read sentences in nine languages (FLEURS)
+one after another, with good sound and over a poor line. And the 36 invented calls of a minute described below, with
+short turns that break off in the middle of a sentence. All were cut as live text does it, from one to five starts.
 
-- **At 12 cuts the same sound was written twice, now at none.** 8 of them are at three places in one lively English
-  meeting. One each is in another meeting, and in French, Danish and Swedish read sentences. It was one word to five
-  words, such as "the things we thought of." and then "thought of so maybe".
-- **At all 12 those words stand there once now, as they were said** by the reference. At the other 499 cuts not a word
-  changed.
+| | Cuts | The same sound twice, before | Now | Changed where nothing was twice |
+| --- | --- | --- | --- | --- |
+| Longer talk | 507 | 12 | 0 | 0 |
+| Invented calls | 147 | 1 | 0 | 0 |
+
+- **Where it happens.** 8 of the 12 are at three places in one lively English meeting. One each is in another meeting, and
+  in French, Danish and Swedish read sentences. The one in the calls is Danish. It was one word to five words, such as
+  "the things we thought of." and then "thought of so maybe".
+- **At all 13 those words stand there once now, as they were said** by the reference.
 - **Words that are said again stay.** "Okay." at the end of one line and the start of the next, 48 seconds later, is
   still there twice.
 - The model gives the last word of a line the same end in both parts, or 180 to 200 ms apart. The same word of another
-  sound ended at least 700 ms apart. The limit is 250 ms.
+  sound ended at least 700 ms apart. The limit is 250 ms, and the word has to begin before the first one ended.
 
-**What stays:** the model can also write a word before it is said, when somebody stops in the middle of a sentence. That
-was the Danish case in #399, and one "the" in an English meeting. It is not the same sound, so nothing tells it from a
-word that was said twice.
+**What stays:** when somebody stops in the middle of a sentence, the model can also write the next word before it is said,
+or the last one once more after the pause. That is so at 12 of the 147 cuts in the calls, and was the Danish case in #399.
+In the longer talk it is one "the". It is not the same sound, so nothing tells it from a word that was said twice. Two
+short lines that are both heard twice stay twice as well; there were none.
 
 ## 2026-12-26, speech that sounds as on a phone
 
