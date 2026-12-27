@@ -798,6 +798,12 @@ read now. A line that is there again, after a redo or an edit, keeps what its it
 also an owner from the label over a group that another line has made a topic since. The item only
 takes what the app reads better now, such as the owner once the person has a name.
 
+The line of an item that the person deleted is remembered too (`deleted_action_items`), so that the item
+stays away while they edit other lines of the summary. It comes back when they change that line, or put
+it under someone else's name, and when the summary is made again. In the comparison it counts as one of
+the items, or its task could take the tick of someone else with the same words, but the items that are
+left get their tasks first.
+
 The run also says which version of the words it went by. When the app reads more than that, the
 summary is read once more at the next start, both as that version did and as the app does now. An
 item that the earlier reading did not have is matched to the stored ones as after a redo, and added
@@ -815,15 +821,15 @@ place of that section. The rule is one: every word, number and sign on a section
 item of that line as the page shows it, and the label over a group is the owner of each of them.
 Otherwise the section is shown, since a task that is there twice is better than one that is lost. An
 unsure owner, a note in the heading, `before 15 January` (the page shows the day alone), a table
-column the app does not know, a link's address and an item that the person has changed or deleted
-all make it shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
+column the app does not know, a link's address and an item that the person has changed all make it
+shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
 stands for a missing owner or deadline count for nothing. The lines are decided when the items are
 taken and stored with the run (`listed_lines`), so naming someone or changing or deleting an item
 afterwards does not bring the section back. They are decided anew when a summary is edited, redone
-or, after an update, read once more; then a section with an item that the person changed or deleted
-is shown. Until that is done there are none. Action items are not searched or exported on their own;
-the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
-and counts only.
+or, after an update, read once more; then a section with an item that the person changed is shown,
+but the line of one that they deleted still counts as on the page. Until that is done there are
+none. Action items are not searched or exported on their own; the summary text they come from is.
+They are in the database, so backups hold them. Logs hold ids and counts only.
 
 ## Where in the code
 
