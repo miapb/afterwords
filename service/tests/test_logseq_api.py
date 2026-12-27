@@ -10,7 +10,7 @@ from logseq_standin import TOKEN, LogseqStandIn, contents
 from meetingnotes import cli, exporter, logseq_api, store
 from meetingnotes.config import Settings
 from meetingnotes.core import logseq_blocks as lb
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from meetingnotes.logseq_api import GraphGuardError, LogseqClient, LogseqConfigError, LogseqError
 from test_compare import database_at
 from test_exporter import SECRET_LINE, SECRET_NOTE, SECRET_SUMMARY, add_meeting
@@ -554,7 +554,7 @@ def test_migration_14_keeps_a_version_13_database_and_adds_logseq_pages(tmp_path
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.get_export(conn, 1, "logseq", "g").rel_path == "pages/a.md"
     assert store.get_logseq_page(conn, 1, "Work") is None
