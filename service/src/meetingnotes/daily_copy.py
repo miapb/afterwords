@@ -45,7 +45,7 @@ class DailyCopy:
         try:
             made = safety.safety_copy(
                 self._db_path,
-                _version(self._db_path),
+                safety.stored_version(self._db_path),
                 purpose="the daily copy",
                 prefix=safety.DAILY_PREFIX,
                 keep=safety.DAILY_KEEP,
@@ -70,11 +70,3 @@ class DailyCopy:
             except OSError:
                 found.append(None)
         return tuple(found)
-
-
-def _version(path: Path) -> int:
-    conn = sqlite3.connect(path)
-    try:
-        return conn.execute("PRAGMA user_version").fetchone()[0]
-    finally:
-        conn.close()
