@@ -60,7 +60,7 @@ function misnamed() {
 
 describe('the automatic accessibility check', () => {
   it.each<[string, string, RegExp, Scenario]>([
-    ['the front page', '#/', /^Earlier meetings$/, 'default'],
+    ['the front page', '#/', /^Your action items$/, 'default'],
     ['a meeting', '#/meetings/1', /^Weekly sync/, 'default'],
     ['the comparison', '#/meetings/10?tab=comparison', /^Differences/, 'default'],
     ['the action items', '#/action-items', /^Action items$/, 'default'],
