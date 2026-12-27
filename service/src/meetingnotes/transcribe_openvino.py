@@ -9,14 +9,20 @@ from collections.abc import Callable, Iterator, Sequence
 from itertools import groupby, pairwise, zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
-from unicodedata import normalize
 
 import numpy as np
 
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
-from meetingnotes.core.loops import FASTEST_TALK, can_be_said, is_repetitive, said_before_a_loop
+from meetingnotes.core.loops import (
+    FASTEST_TALK,
+    STUCK_LINES,
+    can_be_said,
+    is_repetitive,
+    said_before_a_loop,
+    words_in,
+)
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_bass import with_bass
 from meetingnotes.core.speech_level import quiet_gain
@@ -75,8 +81,6 @@ LIVE_NEW_S = 0.5
 HOTWORD_TOKENS = 150
 # So many windows in a row that fail only with word times mean that the model or device cannot give them.
 WORD_TIME_REFUSALS = 3
-# The same line so many times in a row is hardly ever what somebody said.
-STUCK_LINES = 4
 # When it gets stuck in what it hears again, the next try begins at least this much later.
 LOOP_STEP_S = 1.0
 MAX_TRIES = 3
@@ -117,7 +121,6 @@ MODEL_FILES = (
 )
 _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
 # The words of a line, without its signs.
-_WORDS = re.compile(r"[^\W_]+")
 
 # Size of the default model at its pinned revision (openvino_model_revision), all files: said before
 # the first download, which only then lists the files with their sizes.
@@ -880,10 +883,6 @@ def says_more(lines: list[RawSegment], known: str) -> bool:
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in kwargs.items() if key != "hotwords"}
-
-
-def words_in(text: str) -> list[str]:
-    return _WORDS.findall(normalize("NFC", text).casefold())
 
 
 def all_words(lines: list[RawSegment]) -> list[str]:

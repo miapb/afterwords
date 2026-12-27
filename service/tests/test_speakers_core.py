@@ -10,6 +10,7 @@ from meetingnotes.core.speakers import (
     MINOR_SHARE,
     assign_speakers,
     cut_at_voices,
+    drop_made_up_speakers,
     drop_minor_speakers,
     fill_gaps,
     final_labels,
@@ -125,6 +126,39 @@ def test_a_speaker_right_at_the_floor_is_kept(longest):
     floor = min(MIN_SPEAKER_MS, int(longest * MINOR_SHARE))
     found = ["A", "B", "C"]
     assert drop_minor_speakers(found, [longest, floor, floor - 1]) == ["A", "B", None]
+
+
+# drop_made_up_speakers
+
+
+def said(*lines, pause_ms=0):
+    """One line a second, with this pause between them."""
+    step = 1000 + pause_ms
+    return [Segment(i * step, i * step + 1000, text, "mic") for i, text in enumerate(lines)]
+
+
+def test_a_voice_that_only_says_one_line_over_and_over_is_nobody():
+    lines = said("Shall we begin?", *["Well."] * 2, " well", *["Well."] * 3, "Yes, let's.")
+    found = ["A", "A", None, "MADE UP", "MADE UP", "MADE UP", None, "A"]
+    assert drop_made_up_speakers(lines, found) == ["A", "A", None, None, None, None, None, "A"]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        said("Shall we begin?", "Yes.", "Yes.", "Yes."),
+        said("Yes.", "Yes.", "Yes.", "Yes.", "Let's go."),
+        # Somebody who listens says yes every now and then.
+        said("Yes.", "Yes.", "Yes.", "Yes.", "Yes.", pause_ms=5000),
+    ],
+)
+def test_somebody_who_says_the_same_a_few_times_or_something_else_too_is_told_apart(lines):
+    found = ["B"] * len(lines)
+    assert drop_made_up_speakers(lines, found) == found
+
+
+def test_without_lines_nobody_is_made_up():
+    assert drop_made_up_speakers([], []) == []
 
 
 # final_labels

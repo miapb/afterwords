@@ -5,6 +5,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from itertools import groupby
 
+from meetingnotes.core.loops import STUCK_LINES, words_in
 from meetingnotes.core.word_times import Word, cut, words_of
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 from meetingnotes.ports import SpeakerTurn
@@ -137,6 +138,31 @@ def drop_minor_speakers(found: Sequence[str | None], weights: Sequence[int]) -> 
             total[label] += weight
     floor = min(MIN_SPEAKER_MS, max(total.values(), default=0) * MINOR_SHARE)
     return [label if label is not None and total[label] >= floor else None for label in found]
+
+
+def drop_made_up_speakers(
+    segments: Sequence[Segment], found: Sequence[str | None]
+) -> list[str | None]:
+    """The found speakers, with None for a voice that says nothing but one line over and over.
+
+    The speech model writes such rows in a quiet stretch where nobody talks, and what little sound is there
+    can get a voice of its own. Somebody who only says yes now and then has pauses between."""
+    made_up = {i for row in rows_of_one_line(segments) for i in row}
+    people = {label for i, label in enumerate(found) if i not in made_up}
+    return [label if label in people else None for label in found]
+
+
+def rows_of_one_line(segments: Sequence[Segment]) -> list[list[int]]:
+    """Where one line comes STUCK_LINES times or more, right after each other: the places of those lines."""
+    rows: list[list[int]] = []
+    for i, segment in enumerate(segments):
+        last = segments[i - 1] if i else None
+        near = last is not None and segment.start_ms - last.end_ms <= MAX_GAP_MS
+        if last is not None and near and words_in(segment.text) == words_in(last.text):
+            rows[-1].append(i)
+        else:
+            rows.append([i])
+    return [row for row in rows if len(row) >= STUCK_LINES]
 
 
 def fill_gaps(found: Sequence[str | None]) -> list[str | None]:

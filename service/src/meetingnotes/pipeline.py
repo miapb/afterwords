@@ -27,12 +27,14 @@ from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
     cut_at_voices,
+    drop_made_up_speakers,
     drop_minor_speakers,
     echoed_voices,
     fill_gaps,
     final_labels,
     labelled,
     own_voice,
+    rows_of_one_line,
     without_echo,
 )
 from meetingnotes.core.summarize import describe_meeting
@@ -66,6 +68,9 @@ TRACK_FILES: dict[Track, str] = {"mic": "mic.wav", "system": "system.wav"}
 DAMAGED_SUFFIX = ".damaged"
 # A track on its way back from a backup.
 PART_SUFFIX = ".part"
+# One line over and over that is so many times quieter than the other lines (16 dB) is made up. Somebody far
+# from the microphone was at most 13 dB quieter in the test recordings.
+MADE_UP_QUIETER = 6
 
 
 def utc_now() -> datetime:
@@ -269,12 +274,13 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         result = ctx.transcriber.transcribe(
             path, track, language=language, hotwords=hotwords, on_progress=track_progress, **start
         )
-        store.replace_segments(ctx.conn, meeting_id, kept + result.segments, track=track)
+        lines = without_made_up_rows(path, kept + result.segments)
+        store.replace_segments(ctx.conn, meeting_id, lines, track=track)
         log.info(
             "meeting %d track %s: %d segments, %d of them from while recording",
             meeting_id,
             track,
-            len(kept) + len(result.segments),
+            len(lines),
             len(kept),
         )
 
@@ -302,11 +308,10 @@ def _transcribe_again(
         def track_progress(p: float, i: int = i) -> None:
             on_progress((i + min(max(p, 0.0), 1.0)) / len(tracks))
 
-        written.append(
-            ctx.transcriber.transcribe(
-                path, track, language=language, hotwords=hotwords, on_progress=track_progress
-            )
+        result = ctx.transcriber.transcribe(
+            path, track, language=language, hotwords=hotwords, on_progress=track_progress
         )
+        written.append(replace(result, segments=without_made_up_rows(path, result.segments)))
     with store.transaction(ctx.conn):
         # It may have been stopped since the last word.
         on_progress(1.0)
@@ -437,8 +442,10 @@ def _found_voices(
     turns = diarizer.diarize(path, on_progress=on_progress, speakers=count)
     pieces = cut_at_voices(segments, turns)
     found = assign_speakers(pieces, turns)
+    if count is None:
+        found = drop_minor_speakers(drop_made_up_speakers(pieces, found), _weights(pieces))
     # A number the person gave is kept: a quiet participant is not a fragment.
-    return pieces, drop_minor_speakers(found, _weights(pieces)) if count is None else found
+    return pieces, found
 
 
 def _room_voices(
@@ -503,6 +510,24 @@ def voice_loudness(path: Path, segments: list[Segment], found: list[str | None])
             sound = audio.read(frames, dtype="float32")
             lines.setdefault(voice, []).append(float(np.sqrt(np.mean(np.square(sound)))))
     return {voice: float(np.median(levels)) for voice, levels in lines.items()}
+
+
+def without_made_up_rows(path: Path, lines: list[Segment]) -> list[Segment]:
+    """The lines without those that the speech model wrote over and over where nobody talks: far quieter than
+    the rest of the track. What somebody says that often is about as loud as everything else."""
+    rows = rows_of_one_line(lines)
+    if not rows:
+        return lines
+    names = ["talk"] * len(lines)
+    for number, row in enumerate(rows):
+        for i in row:
+            names[i] = f"row {number}"
+    loudness = voice_loudness(path, lines, names)
+    talk = loudness.get("talk", 0.0)
+    made_up = {name for name, level in loudness.items() if level * MADE_UP_QUIETER < talk}
+    if made_up:
+        log.info("left out %d rows of one line in a quiet stretch", len(made_up))
+    return [line for line, name in zip(lines, names, strict=True) if name not in made_up]
 
 
 def audio_minutes(path: Path) -> float:

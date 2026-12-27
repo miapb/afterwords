@@ -1,8 +1,10 @@
-"""A line in which the speech model got stuck: it writes a few words, or a piece of a word, again and again
-until it may write no more. What was said meanwhile is lost."""
+"""Where the speech model got stuck. In a line, it writes a few words, or a piece of a word, again and again
+until it may write no more, and what was said meanwhile is lost. Or it writes one line many times in a row,
+also in a quiet stretch where nobody talks."""
 
 import re
 import zlib
+from unicodedata import normalize
 
 # Whisper's own threshold for text that is one phrase repeated in a loop.
 MAX_COMPRESSION_RATIO = 2.4
@@ -14,9 +16,16 @@ MOST_SAID = 200
 # Nobody says so many letters in a second for long, or in one word.
 FASTEST_TALK = 25
 LONGEST_WORD = 60
+# The same line so many times in a row is hardly ever what somebody said.
+STUCK_LINES = 4
 
 _AGAIN = re.compile(rf"(.{{1,{LONGEST_PIECE}}}?)\1{{3,}}", re.DOTALL)
 _SPACE = re.compile(r"\s")
+_WORDS = re.compile(r"[^\W_]+")
+
+
+def words_in(text: str) -> list[str]:
+    return _WORDS.findall(normalize("NFC", text).casefold())
 
 
 def is_repetitive(text: str) -> bool:
