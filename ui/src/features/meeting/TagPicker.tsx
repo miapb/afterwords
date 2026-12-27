@@ -23,15 +23,22 @@ export function TagPicker({ meeting }: { meeting: Meeting }) {
     <div className={cx(floating.anchor, styles.picker)} ref={anchor}>
       {tagged && (
         <ul className={styles.pills} aria-label="Tags">
-          {meeting.tags.map((tag) => (
+          {meeting.tags.map((tag, i) => (
             <li key={tag.id} className={styles.pill} title={tag.name} style={{ '--tag': tagColor(tag) } as CSSProperties}>
               <span className={styles.pillName}>{tag.name}</span>
               <button
                 type="button"
                 className={cx(styles.remove, controls.target)}
                 aria-label={`Remove tag ${tag.name}`}
-                disabled={assign.isPending}
-                onClick={() => assign.mutate({ tagId: tag.id, assigned: false })}
+                // Not disabled, which would drop the focus this button was just given.
+                aria-disabled={assign.isPending || undefined}
+                onClick={(e) => {
+                  if (assign.isPending) return
+                  assign.mutate({ tagId: tag.id, assigned: false })
+                  // This button goes with its tag: the keyboard goes on to the next one, or to the plus.
+                  const pills = e.currentTarget.closest('ul')?.querySelectorAll('button')
+                  ;(pills?.[i + 1] ?? trigger.current)?.focus()
+                }}
               >
                 <Icon name="close" size={12} />
               </button>
@@ -100,6 +107,8 @@ function TagForm({ meeting }: { meeting: Meeting }) {
           className={controls.input}
           placeholder="Find or create a tag"
           value={query}
+          // Words that find a tag are only a search; others are a new tag's name.
+          data-unsaved={name && (shown.length === 0 || create.isPending) ? '' : undefined}
           maxLength={50}
           data-autofocus
           onChange={(e) => setQuery(e.target.value)}
