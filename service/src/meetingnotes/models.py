@@ -76,6 +76,8 @@ class Meeting:
     series_id: int | None = None
     # The meeting type set on the meeting itself; see meeting_types for the one it gets without.
     type_id: int | None = None
+    # The app took the title from a summary, and nobody has written another since.
+    title_from_app: bool = False
 
 
 @dataclass(frozen=True)
