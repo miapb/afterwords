@@ -204,7 +204,8 @@ def export_file(
     chosen: Path | None = None,
 ) -> FileResult:
     """Writes <folder>/<date title>.md, or into the space's own folder when it kept one. With a chosen
-    folder the file goes straight into that one. The executive summary gets a file of its own."""
+    folder the file goes straight into that one. The executive and the combined summary
+    each get a file of their own."""
     meeting, parts, kind = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_markdown(meeting, parts)
     return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text, kind, chosen)
@@ -264,7 +265,7 @@ def export_obsidian(
     conn: sqlite3.Connection, meeting_id: int, vault: Path, parts: Iterable[str] | None = None
 ) -> FileResult:
     """Writes <vault>/Meetings/<date title>.md with the date and tags as properties. The executive
-    summary gets a note of its own."""
+    and the combined summary each get a note of their own."""
     meeting, parts, kind = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_obsidian(meeting, parts)
     with _writing():

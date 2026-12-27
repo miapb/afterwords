@@ -3050,7 +3050,8 @@ def create_app(
         meeting_id: m.DbId, body: m.FileExportRequest | None = None
     ) -> m.ExportedFile:
         """Writes the meeting as a Markdown file in the export folder, without the
-        transcript unless parts names it. The executive summary has a file of its own. A re-export
+        transcript unless parts names it. The executive summary has a file of its
+        own, and so has the combined one in a meeting with a summary. A re-export
         replaces its own earlier file while that is unchanged; any other file with the name gets a
         numbered name. 409 while the meeting is recording or being processed."""
         meeting_or_404(meeting_id)
