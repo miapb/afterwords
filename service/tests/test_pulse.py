@@ -185,14 +185,27 @@ def pactl(*args):
 def test_devices():
     before = pactl("get-default-sink"), pactl("get-default-source")
     modules = [
-        pactl("load-module", "module-null-sink", "sink_name=aw_out"),
-        pactl("load-module", "module-null-sink", "sink_name=aw_voice"),
+        *(
+            pactl("load-module", "module-null-sink", f"sink_name={name}", "channels=1", f"channel_map={side}")
+            for name, side in (("aw_out", "front-right"), ("aw_voice", "front-left"))
+        ),
         pactl(
             "load-module",
             "module-remap-source",
             "master=aw_voice.monitor",
             "source_name=aw_mic",
             "source_properties=device.description=AfterWordsMic",
+        ),
+        # Plays its left side in the voice and its right side in the output, at the same moment.
+        pactl(
+            "load-module",
+            "module-combine-sink",
+            "sink_name=aw_both",
+            "slaves=aw_voice,aw_out",
+            "channels=2",
+            "channel_map=front-left,front-right",
+            "remix=no",
+            "adjust_time=0",
         ),
     ]
     pactl("set-default-sink", "aw_out")
@@ -214,23 +227,20 @@ def loudest_hz(path):
 def test_a_real_recording_keeps_the_tracks_apart_and_in_step(tmp_path, test_devices):
     assert "AfterWordsMic" in pulse.list_devices().mic
     seconds = np.arange(48_000 * 2) / 48_000
-    players = []
-    for name, hz in (("voice", 1000), ("out", 440)):
-        sf.write(tmp_path / f"{name}.wav", 0.3 * np.sin(2 * np.pi * hz * seconds), 48_000)
+    voice, out = (0.3 * np.sin(2 * np.pi * hz * seconds) for hz in (1000, 440))
+    sf.write(tmp_path / "both.wav", np.stack([voice, out], axis=1), 48_000)
     recorder = Recorder(tmp_path / "rec", MicSource(), MonitorSource())
     recorder.start()
     time.sleep(1)
-    for name in ("voice", "out"):
-        players.append(subprocess.Popen(["paplay", "-d", f"aw_{name}", tmp_path / f"{name}.wav"]))
-    assert [p.wait(timeout=20) for p in players] == [0, 0]
+    # One player for both: on a slow machine two of them start up to a second apart.
+    subprocess.run(["paplay", "-d", "aw_both", tmp_path / "both.wav"], check=True, timeout=20)
     status = recorder.status()
     result = recorder.stop()
 
     assert status.mic_active and status.system_active
     (mic_hz, mic_at), (system_hz, system_at) = loudest_hz(result.mic_path), loudest_hz(result.system_path)
     assert (round(mic_hz, -1), round(system_hz, -1)) == (1000, 440)
-    # The two players start one after the other.
-    assert abs(mic_at - system_at) < 0.4
+    assert abs(mic_at - system_at) < 0.2
 
 
 def read_until_lost(source):
