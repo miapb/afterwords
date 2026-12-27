@@ -8,6 +8,16 @@ pub const FIRST_HEIGHT: f64 = 190.0;
 const MIN_HEIGHT: f64 = 60.0;
 const MAX_HEIGHT: f64 = 700.0;
 const MARGIN: f64 = 24.0;
+/// The recording widget and a gap.
+const ABOVE_WIDGET: f64 = crate::widget::HEIGHT + 8.0;
+
+/// The title of the window, and how far above the corner it is: the widget can be there during a recording.
+pub fn look(kind: &str) -> (&'static str, f64) {
+    match kind {
+        "stop" => ("Stop recording?", ABOVE_WIDGET),
+        _ => ("Record this meeting?", 0.0),
+    }
+}
 
 /// Where the window starts, in logical pixels: the bottom right corner of the screen's work area, or
 /// `above` it. `work` is that area in physical pixels: x, y, width, height.
@@ -36,8 +46,8 @@ mod tests {
     #[test]
     fn starts_in_the_bottom_right_corner_or_above_the_widget() {
         let work = (0.0, 0.0, 2880.0, 1548.0);
-        assert_eq!(corner(work, 1.5, 0.0), (1516.0, 818.0));
-        assert_eq!(corner(work, 1.5, 54.0), (1516.0, 764.0));
+        assert_eq!(corner(work, 1.5, look("record").1), (1516.0, 818.0));
+        assert_eq!(corner(work, 1.5, look("stop").1), (1516.0, 764.0));
     }
 
     #[test]

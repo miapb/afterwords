@@ -40,6 +40,7 @@ export type Scenario =
   | 'default'
   | 'recording'
   | 'call'
+  | 'call-over'
   | 'nosignal'
   | 'lowdisk'
   | 'empty'
@@ -1480,7 +1481,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         ? { ...DEVICES, available: false, reason: 'No microphone was found.', mic: [], system: [] }
         : { ...DEVICES },
     recording: null,
-    callQuestion: scenario === 'call' ? { kind: 'record', call_id: 1, program: 'Microsoft Teams' } : null,
+    callQuestion: scenario.startsWith('call') ? { kind: scenario === 'call' ? 'record' : 'stop', call_id: 1, program: 'Microsoft Teams' } : null,
     nextId: 100,
     exported: new Map(),
     exportedParts: null,

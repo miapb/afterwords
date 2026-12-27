@@ -26,6 +26,9 @@ CALL_AFTER_S = 10.0
 SILENT_S = 15.0
 # The same without a word about the sound, which can be music in another tab.
 AWAY_S = 180.0
+# A recorded call is also over when its program has let go of the microphone for this long, and the computer
+# has been quiet for as long: some programs go on playing silence.
+QUIET_S = 60.0
 
 # What people call a program, by the name of its file.
 _NAMES = {
@@ -99,6 +102,15 @@ class Call:
     since: str
 
 
+@dataclass(frozen=True)
+class Recording:
+    """What AfterWords records now."""
+
+    id: int
+    # How long the computer's sound has been quiet. None when that says nothing about a call.
+    quiet_s: float | None = None
+
+
 @dataclass
 class _Use:
     """One program that uses the microphone, or has let go of it a moment ago."""
@@ -110,11 +122,20 @@ class _Use:
     silent_from_s: float | None = None
     # The person was asked about this call and answered, or recorded some of it.
     answered: bool = False
+    # The call has ended. Only a recorded one is kept after that, until its recording ends.
+    ended: bool = False
+    # The recording that the call is in.
+    recording_id: int | None = None
+    # The call has ended for sure, so whether to stop can be asked.
+    left: bool = False
+    # The person wants to go on recording after this call.
+    kept: bool = False
 
-    def over(self, now: float) -> bool:
-        return (self.free_from_s is not None and now - self.free_from_s >= AWAY_S) or (
-            self.silent_from_s is not None and now - self.silent_from_s >= SILENT_S
-        )
+    def free_for(self, now: float) -> float:
+        return 0.0 if self.free_from_s is None else now - self.free_from_s
+
+    def silent_for(self, now: float) -> float:
+        return 0.0 if self.silent_from_s is None else now - self.silent_from_s
 
 
 class CallTracker:
@@ -137,11 +158,22 @@ class CallTracker:
         return any(use.call_id is not None and p not in on_microphone for p, use in self._uses.items())
 
     def update(
-        self, now: float, on_microphone: Collection[str], playing: Collection[str], recording: bool = False
+        self,
+        now: float,
+        on_microphone: Collection[str],
+        playing: Collection[str],
+        recording: Recording | None = None,
     ) -> None:
+        recording_id = None if recording is None else recording.id
+        for program, use in list(self._uses.items()):
+            if use.recording_id != recording_id:
+                use.recording_id, use.kept = None, False
+                if use.ended:
+                    del self._uses[program]
         for program in on_microphone:
             use = self._uses.setdefault(program, _Use(now, store.now_iso()))
             use.free_from_s = use.silent_from_s = None
+            use.ended = use.left = False
             if use.call_id is None and now - use.from_s >= CALL_AFTER_S:
                 self._last_id += 1
                 use.call_id = self._last_id
@@ -154,11 +186,21 @@ class CallTracker:
                 use.silent_from_s = None
             elif use.silent_from_s is None:
                 use.silent_from_s = now
-            if use.call_id is None or use.over(now):
+            if use.silent_for(now) >= SILENT_S:
+                use.ended = use.left = True
+            elif use.free_for(now) >= AWAY_S:
+                use.ended = True
+            if recording is not None and min(use.free_for(now), recording.quiet_s or 0.0) >= QUIET_S:
+                use.ended = use.left = True
+        for program, use in list(self._uses.items()):
+            too_short = use.call_id is None and program not in on_microphone
+            if too_short or (use.ended and use.recording_id is None):
                 del self._uses[program]
-        if recording:
-            for use in self._uses.values():
-                use.answered = use.answered or use.call_id is not None
+            elif recording is not None and use.call_id is not None:
+                # Not one that was just hung up: its microphone is free and nobody is heard.
+                if program in on_microphone or program in playing:
+                    use.recording_id = recording_id
+                use.answered = True
 
     def current(self) -> Call | None:
         """The call that has lasted longest."""
@@ -169,6 +211,15 @@ class CallTracker:
         calls = [c for c in self._calls() if not self._uses[c.program].answered]
         return max(calls, key=lambda call: call.id, default=None)
 
+    def recorded_and_over(self, recording_id: int) -> Call | None:
+        """The latest call in this recording, once no call in it goes on and unless the person records on."""
+        calls = [c for c in self._calls(ended=True) if self._uses[c.program].recording_id == recording_id]
+        if not all(self._uses[c.program].left for c in calls):
+            return None
+        return max(
+            (c for c in calls if not self._uses[c.program].kept), key=lambda call: call.id, default=None
+        )
+
     def answer(self, call_id: int) -> Call | None:
         """Takes the call as answered. None when it is over."""
         for call in self._calls():
@@ -177,11 +228,20 @@ class CallTracker:
                 return call
         return None
 
-    def _calls(self) -> list[Call]:
+    def keep(self, call_id: int) -> Call | None:
+        """The person records on after this call. None when it is in no recording."""
+        for call in self._calls(ended=True):
+            use = self._uses[call.program]
+            if call.id == call_id and use.recording_id is not None:
+                use.kept = True
+                return call
+        return None
+
+    def _calls(self, ended: bool = False) -> list[Call]:
         return [
             Call(use.call_id, program, use.since)
             for program, use in self._uses.items()
-            if use.call_id is not None
+            if use.call_id is not None and (ended or not use.ended)
         ]
 
 
@@ -216,7 +276,7 @@ class CallWatcher:
         self,
         enabled: Callable[[], bool],
         left_alone: Callable[[], Collection[str]],
-        recording: Callable[[], bool] = lambda: False,
+        recording: Callable[[], Recording | None] = lambda: None,
         *,
         open_look: Callable[[], Look] = open_look,
         clock: Callable[[], float] = time.monotonic,
@@ -247,12 +307,24 @@ class CallWatcher:
 
     def to_record(self) -> Call | None:
         """The call to ask about: whether to record it."""
-        return None if self._recording() else self._ask(CallTracker.unanswered)
+        return None if self._recording() is not None else self._ask(CallTracker.unanswered)
+
+    def to_stop(self) -> Call | None:
+        """The recorded call to ask about: whether to stop recording, now that it is over."""
+        recording = self._recording()
+        if recording is None:
+            return None
+        return self._ask(lambda tracker: tracker.recorded_and_over(recording.id))
 
     def answer(self, call_id: int) -> Call | None:
         """Never asks about this call again. None when it is over."""
         with self._lock:
             return self._tracker.answer(call_id)
+
+    def keep_recording(self, call_id: int) -> Call | None:
+        """Never asks again whether to stop after this call. None when it is in no recording."""
+        with self._lock:
+            return self._tracker.keep(call_id)
 
     def _ask(self, question: Callable[[CallTracker], Call | None]) -> Call | None:
         if not self._enabled():

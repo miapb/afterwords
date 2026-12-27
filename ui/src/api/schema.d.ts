@@ -2358,7 +2358,7 @@ export interface paths {
         put?: never;
         /**
          * Answer Call
-         * @description Answers the question about a call with no. To say yes, start a recording.
+         * @description Answers the question about a call with no. To say yes, start or stop the recording.
          */
         post: operations["answerCall"];
         delete?: never;
@@ -2870,19 +2870,19 @@ export interface components {
         CallAnswer: {
             /**
              * Answer
-             * @description not_now: no more questions about this call. never: its program also goes on the list calls_left_alone
+             * @description not_now: no more questions about this call. never: its program also goes on the list calls_left_alone. keep_recording: the call is over, and the recording goes on without more questions about it
              * @enum {string}
              */
-            answer: "not_now" | "never";
+            answer: "not_now" | "never" | "keep_recording";
         };
         /** CallQuestion */
         CallQuestion: {
             /**
              * Kind
-             * @description record: a call has started, and nothing records
-             * @constant
+             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over
+             * @enum {string}
              */
-            kind: "record";
+            kind: "record" | "stop";
             /** Call Id */
             call_id: number;
             /** Program */

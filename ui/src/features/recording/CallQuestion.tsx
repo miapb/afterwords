@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../../api/errors'
 import { useAnswerCall, useLiveState, useRecordingControls } from '../../api/queries'
 import { useTheme } from '../../app/useTheme'
@@ -28,8 +28,75 @@ export function CallQuestion() {
   if (!question) return null
   return (
     <div ref={card} className={styles.card} data-tauri-drag-region>
-      <Record key={question.call_id} callId={question.call_id} program={question.program} />
+      {question.kind === 'stop' ? (
+        <Stop key={`stop ${question.call_id}`} callId={question.call_id} program={question.program} />
+      ) : (
+        <Record key={question.call_id} callId={question.call_id} program={question.program} />
+      )}
     </div>
+  )
+}
+
+interface AskProps {
+  title: string
+  text: string
+  error: Error | null
+  /** The first button is the yes. */
+  children: ReactNode
+  onEscape: () => void
+}
+
+/** What both questions look like. */
+function Ask({ title, text, error, children, onEscape }: AskProps) {
+  return (
+    <div
+      role="alertdialog"
+      aria-labelledby="call-title"
+      aria-describedby="call-text"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onEscape()
+      }}
+      data-tauri-drag-region
+    >
+      {/* The window does not take the focus, so a screen reader is told that it is there. */}
+      <div role="alert" data-tauri-drag-region>
+        <h1 id="call-title" className={styles.title} data-tauri-drag-region>
+          {title}
+        </h1>
+        <p id="call-text" className={styles.text} data-tauri-drag-region>
+          {text}
+        </p>
+        {error && <p className={styles.error}>{errorText(error)}</p>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function Stop({ callId, program }: { callId: number; program: string }) {
+  const { stop } = useRecordingControls()
+  const answer = useAnswerCall()
+  const busy = stop.isPending || stop.isSuccess || answer.isPending || answer.isSuccess
+  const keep = () => {
+    if (!busy) answer.mutate({ callId, answer: 'keep_recording' })
+  }
+  return (
+    <Ask title="Stop recording?" text={`The call in ${program} seems to be over.`} error={stop.error ?? answer.error} onEscape={keep}>
+      <div className={styles.buttons} data-tauri-drag-region>
+        <Button
+          variant="primary"
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) stop.mutate()
+          }}
+        >
+          Stop
+        </Button>
+        <Button aria-disabled={busy} onClick={keep}>
+          Keep recording
+        </Button>
+      </div>
+    </Ask>
   )
 }
 
@@ -56,26 +123,12 @@ function Record({ callId, program }: { callId: number; program: string }) {
     )
   }
   return (
-    <div
-      role="alertdialog"
-      aria-labelledby="call-title"
-      aria-describedby="call-text"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') notNow()
-      }}
-      data-tauri-drag-region
+    <Ask
+      title="Record this meeting?"
+      text={`${program} is using the microphone.${explain ? ' AfterWords only sees which program does, and hears nothing until you record.' : ''}`}
+      error={error}
+      onEscape={notNow}
     >
-      {/* The window does not take the focus, so a screen reader is told that it is there. */}
-      <div role="alert" data-tauri-drag-region>
-        <h1 id="call-title" className={styles.title} data-tauri-drag-region>
-          Record this meeting?
-        </h1>
-        <p id="call-text" className={styles.text} data-tauri-drag-region>
-          {program} is using the microphone.
-          {explain && ' AfterWords only sees which program does, and hears nothing until you record.'}
-        </p>
-        {error && <p className={styles.error}>{errorText(error)}</p>}
-      </div>
       <div className={styles.buttons} data-tauri-drag-region>
         <Button variant="primary" aria-disabled={busy} onClick={() => press(() => start.mutate(undefined))}>
           Record
@@ -95,6 +148,6 @@ function Record({ callId, program }: { callId: number; program: string }) {
       <p className={styles.status} role="status">
         {copied}
       </p>
-    </div>
+    </Ask>
   )
 }

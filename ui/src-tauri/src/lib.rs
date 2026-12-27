@@ -31,7 +31,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_plugin_notification::NotificationExt;
 
-use api::Api;
+use api::{Api, CallQuestion};
 use lifecycle::{Confirm, Flush};
 use service::{Connection, Service, Status};
 
@@ -501,18 +501,19 @@ fn sync_widget(app: &AppHandle) {
 }
 
 /// Opens or closes the question about a call. It comes also while the main window is in use: it is asked nowhere else.
-fn sync_question(app: &AppHandle, asked: bool) {
+fn sync_question(app: &AppHandle, asked: Option<&CallQuestion>) {
     let Some(shell) = app.try_state::<Shell>() else {
         return;
     };
-    let wanted = asked && !shell.quitting.load(Ordering::SeqCst);
-    match (wanted, app.get_webview_window(question::LABEL)) {
-        (true, None) => {
+    let asked = asked.filter(|_| !shell.quitting.load(Ordering::SeqCst));
+    match (asked, app.get_webview_window(question::LABEL)) {
+        (Some(asked), None) => {
+            let (title, above) = question::look(&asked.kind);
             let (x, y) = work_area(app)
-                .map(|(work, scale)| question::corner(work, scale, 0.0))
+                .map(|(work, scale)| question::corner(work, scale, above))
                 .unwrap_or((40.0, 40.0));
             let built = small_window(app, question::LABEL)
-                .title("Record this meeting?")
+                .title(title)
                 .inner_size(question::WIDTH, question::FIRST_HEIGHT)
                 .position(x, y)
                 .build();
@@ -520,7 +521,7 @@ fn sync_question(app: &AppHandle, asked: bool) {
                 log::warn!("could not open the question about a call: {e}");
             }
         }
-        (false, Some(window)) => {
+        (None, Some(window)) => {
             if let Err(e) = window.destroy() {
                 log::warn!("could not close the question about a call: {e}");
             }
@@ -746,7 +747,7 @@ fn watch_loop(app: AppHandle) {
             prev = None;
             shell.recording.store(false, Ordering::SeqCst);
             sync_widget(&app);
-            sync_question(&app, false);
+            sync_question(&app, None);
             continue;
         };
         let api = Api::new(connection.clone(), CHECK_TIMEOUT);
@@ -759,7 +760,7 @@ fn watch_loop(app: AppHandle) {
             .recording
             .store(next.recording.active, Ordering::SeqCst);
         sync_widget(&app);
-        sync_question(&app, next.call_question.is_some());
+        sync_question(&app, next.call_question.as_ref());
         if let Some((token, before)) = &prev
             && *token == connection.token
         {

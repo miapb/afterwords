@@ -1056,15 +1056,19 @@ class Call(BaseModel):
 
 
 class CallQuestion(BaseModel):
-    kind: Literal["record"] = Field(description="record: a call has started, and nothing records")
+    kind: Literal["record", "stop"] = Field(
+        description="record: a call has started, and nothing records. stop: the call that is recorded seems"
+        " to be over"
+    )
     call_id: int
     program: str
 
 
 class CallAnswer(Request):
-    answer: Literal["not_now", "never"] = Field(
+    answer: Literal["not_now", "never", "keep_recording"] = Field(
         description="not_now: no more questions about this call. never: its program also goes on the list"
-        " calls_left_alone"
+        " calls_left_alone. keep_recording: the call is over, and the recording goes on without more"
+        " questions about it"
     )
 
 

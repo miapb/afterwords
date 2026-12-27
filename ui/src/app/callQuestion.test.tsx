@@ -16,9 +16,9 @@ afterEach(() => {
   stop = null
 })
 
-function renderQuestion(callId = 1) {
+function renderQuestion(callId = 1, kind: 'record' | 'stop' = 'record') {
   const { server, db } = createMockServer('default')
-  db.callQuestion = { kind: 'record', call_id: callId, program: 'Zoom' }
+  db.callQuestion = { kind, call_id: callId, program: 'Zoom' }
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
   const client = createQueryClient()
@@ -97,5 +97,47 @@ describe('the question about a call', () => {
     expect(await screen.findByText(/No microphone was found/)).toBeInTheDocument()
     await user.click(record)
     await waitFor(() => expect(db.recording).not.toBeNull())
+  })
+})
+
+describe('the question about a call that is over', () => {
+  function renderStop() {
+    const view = renderQuestion(1, 'stop')
+    view.db.recording = { meetingId: view.db.meetings[0]?.id ?? 0, state: 'recording', startedAt: Date.now(), pausedMs: 0, pausedAt: null }
+    return view
+  }
+
+  it('says which call it is about, and stops on yes', async () => {
+    const { server, user } = renderStop()
+    let stopped = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith('/recording/stop')) stopped++
+    })
+    const question = await screen.findByRole('alertdialog', { name: 'Stop recording?' })
+    expect(question).toHaveAccessibleDescription('The call in Zoom seems to be over.')
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(stopped).toBe(1)
+  })
+
+  it.each(['the button', 'Escape'])('goes on recording with %s', async (how) => {
+    const { db, user } = renderStop()
+    const keep = await screen.findByRole('button', { name: 'Keep recording' })
+    if (how === 'Escape') {
+      await user.tab()
+      await user.keyboard('{Escape}')
+    } else await user.click(keep)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(db.recording).not.toBeNull()
+  })
+
+  it('says why it could not stop, and can be tried again', async () => {
+    const { server, user } = renderStop()
+    server.use(http.post('*/recording/stop', () => HttpResponse.json({ detail: 'The disk is full.' }, { status: 507 }), { once: true }))
+    const stopButton = await screen.findByRole('button', { name: 'Stop' })
+    await user.click(stopButton)
+    expect(await screen.findByText(/The disk is full/)).toBeInTheDocument()
+    await user.click(stopButton)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 })

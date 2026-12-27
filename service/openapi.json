@@ -10537,7 +10537,7 @@
           "recording"
         ],
         "summary": "Answer Call",
-        "description": "Answers the question about a call with no. To say yes, start a recording.",
+        "description": "Answers the question about a call with no. To say yes, start or stop the recording.",
         "operationId": "answerCall",
         "parameters": [
           {
@@ -11741,10 +11741,11 @@
             "type": "string",
             "enum": [
               "not_now",
-              "never"
+              "never",
+              "keep_recording"
             ],
             "title": "Answer",
-            "description": "not_now: no more questions about this call. never: its program also goes on the list calls_left_alone"
+            "description": "not_now: no more questions about this call. never: its program also goes on the list calls_left_alone. keep_recording: the call is over, and the recording goes on without more questions about it"
           }
         },
         "additionalProperties": false,
@@ -11758,9 +11759,12 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "record",
+            "enum": [
+              "record",
+              "stop"
+            ],
             "title": "Kind",
-            "description": "record: a call has started, and nothing records"
+            "description": "record: a call has started, and nothing records. stop: the call that is recorded seems to be over"
           },
           "call_id": {
             "type": "integer",

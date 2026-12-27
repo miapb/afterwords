@@ -1,7 +1,7 @@
 import type { App } from '../../rig/app.ts'
 import { BrowserCall } from '../../rig/browser-call.ts'
 import { InstalledApp } from '../../rig/installed-app.ts'
-import { expect, stopRecording, test } from '../recordings/record.ts'
+import { expect, test } from '../recordings/record.ts'
 
 /** Ten seconds until it counts as a call, and a look every 3 seconds. */
 const soon = { timeout: 30_000 }
@@ -17,7 +17,7 @@ const gone = (app: App) => expect.poll(() => question(app), soon).toBeNull()
 // Nobody is asked before the first meeting.
 test.use({ start: 'meetings' })
 
-test('a call is asked about once, in a small window that leaves the keyboard alone', async ({ app, sound }) => {
+test('a call is asked about when it starts and when it is over, in a small window that leaves the keyboard alone', async ({ app, sound }) => {
   const call = await BrowserCall.open('msedge', sound.env)
   try {
     await call.do('join')
@@ -43,7 +43,14 @@ test('a call is asked about once, in a small window that leaves the keyboard alo
     await page.getByRole('button', { name: 'Record', exact: true }).click()
     await expect.poll(async () => (await app.api<{ active: boolean }>('GET', '/recording/status')).active, soon).toBe(true)
     await gone(app)
-    await stopRecording(app)
+
+    await call.do('leave')
+    page = await asked(app)
+    await expect(page.getByRole('heading', { name: 'Stop recording?' })).toBeVisible()
+    await expect(page.getByText('The call in Microsoft Edge seems to be over.')).toBeVisible()
+    await page.getByRole('button', { name: 'Stop' }).click()
+    await expect.poll(async () => (await app.api<{ active: boolean }>('GET', '/recording/status')).active, soon).toBe(false)
+    await gone(app)
   } finally {
     await call.close()
   }

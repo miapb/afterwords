@@ -104,8 +104,17 @@ does not listen, never reads the title of a window or a page, and saves nothing 
 in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
 microphone for a while, such as a voice message, can bring up the question too.
 
-**Ask to record when a call starts** in Settings > Recording turns it off, and then nothing is looked at. The programs
+**Ask when a call starts or ends** in Settings > Recording turns it off, and then nothing is looked at. The programs
 it never asks for are listed there too, and you can take them off the list.
+
+### When the call ends
+
+When the call that you record is over, the same window asks **Stop recording?** Choose **Stop** or **Keep recording**.
+It comes about 15 seconds after the program lets go of the microphone and goes silent, or when nothing has been heard
+from the computer for a minute. It does not come when you only mute yourself while others talk, and it goes away when the
+program uses the microphone again. After Keep recording, it does not ask about that call again. AfterWords never
+stops the recording because a call ended without asking you, and never asks this when you record a meeting in a room.
+To stop a forgotten recording by itself, use **Stop when the computer has been silent** in Settings > Recording.
 
 ### After the recording
 

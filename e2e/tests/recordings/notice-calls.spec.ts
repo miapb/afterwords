@@ -6,7 +6,16 @@ import { expect, startRecording, stopRecording, test } from './record.ts'
 const WINDOWS = process.platform === 'win32'
 const FIREFOX = WINDOWS ? 'C:\\Program Files\\Mozilla Firefox\\firefox.exe' : '/usr/bin/firefox'
 
-const program = async (app: App) => (await app.api<{ call: { program: string } | null }>('GET', '/events/state')).call?.program ?? null
+interface State {
+  call: { program: string } | null
+  call_question: { kind: string; program: string } | null
+}
+const state = (app: App) => app.api<State>('GET', '/events/state')
+const program = async (app: App) => (await state(app)).call?.program ?? null
+const question = async (app: App) => {
+  const asked = (await state(app)).call_question
+  return asked && `${asked.kind}: ${asked.program}`
+}
 /** A look every 3 seconds, and 10 or 15 seconds until it counts. */
 const soon = { timeout: 30_000 }
 
@@ -31,14 +40,23 @@ for (const { browser, name, here } of BROWSERS) {
       // Longer than a program without sound is waited for.
       await app.page.waitForTimeout(20_000)
       expect(await program(app)).toBe(name)
+      expect(await question(app)).toBeNull()
       await call.do('takeMicrophone')
 
       await call.do('leave')
       // The recorder itself uses the microphone too, and is no call.
       await expect.poll(() => program(app), soon).toBeNull()
+      await expect.poll(() => question(app), soon).toBe(`stop: ${name}`)
       await app.page.waitForTimeout(12_000)
       expect(await program(app)).toBeNull()
+      expect(await question(app)).toBe(`stop: ${name}`)
+      // The others are still there after all.
+      await call.do('join')
+      await expect.poll(() => question(app), soon).toBeNull()
+      await call.do('leave')
+      await expect.poll(() => question(app), soon).toBe(`stop: ${name}`)
       await stopRecording(app)
+      await expect.poll(() => question(app), soon).toBeNull()
       expect(app.log).not.toMatch(/Secret|Chrome|Chromium|Edge|Firefox/i)
     } finally {
       await call.close()
