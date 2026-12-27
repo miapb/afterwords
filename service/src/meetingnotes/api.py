@@ -50,6 +50,7 @@ from meetingnotes import (
     speech_devices,
     standups,
     store,
+    trial_copy,
     usage,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
@@ -1669,7 +1670,8 @@ def create_app(
         responses=NOT_FOUND,
     )
     async def delete_action_item(meeting_id: m.DbId, item_id: m.DbId) -> Response:
-        """Deletes the item. A new summary that has it again brings it back, not ticked."""
+        """Deletes the item. It stays away while other lines of the summary are edited. A new summary
+        that has it again brings it back, not ticked."""
         action_item_or_404(meeting_id, item_id)
         store.delete_action_item(conn(), meeting_id, item_id)
         log.info("meeting %d action item %d deleted", meeting_id, item_id)
@@ -1773,8 +1775,8 @@ def create_app(
     async def edit_summary(meeting_id: m.DbId, body: m.SummaryEdit) -> m.Summary:
         """Save the summary as edited by hand (for autosave). The first edit of a version an engine
         wrote makes a new version, so that one is kept; further edits change the edited version. Its
-        action items are taken as for any new version. 409 when a newer version came since the edit
-        began."""
+        action items are taken as for any new version, but a deleted one stays away while its line is
+        not changed. 409 when a newer version came since the edit began."""
         meeting_or_404(meeting_id)
         latest = store.latest_summary(conn(), meeting_id)
         if latest is None:
@@ -3384,6 +3386,7 @@ def create_app(
             return "busy"
         assert daily is not None
         restore.prune_set_aside(deps.data_dir)
+        trial_copy.prune(deps.data_dir)
         outcome = daily.look()
         if outcome == "damaged":
             state.damaged = True

@@ -15,7 +15,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import IO, Literal
+from typing import IO
 
 from meetingnotes import (
     app,
@@ -30,6 +30,7 @@ from meetingnotes import (
     speakers,
     speech_download,
     store,
+    trial_copy,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.config import Settings, data_dir
@@ -128,21 +129,25 @@ def main(
         return 1
 
 
-def _open_or_recover(deps: Deps) -> Literal["damaged", "missing"] | None:
-    """Gets the database ready for the service. When it is damaged or gone, why: the service then only
-    offers a restore."""
+def _open_or_recover(deps: Deps) -> restore.Reason | None:
+    """Gets the database ready for the service. When it is damaged, gone or too new, why: the service then
+    only offers a restore."""
     reason = restore.why_not_open(deps.data_dir)
+    version = os.environ.get(backup.VERSION_ENV)
     if reason is None:
         try:
+            trial_copy.before_opening(deps.db_path, version)
             _maintain(deps, recover=True)
             if safety.database_damaged(deps.db_path):
                 # Damage in a part that was not read yet; the service would stop on it later.
                 reason = "damaged"
-        except (sqlite3.DatabaseError, safety.UpgradeBackupError) as exc:
+        except (sqlite3.DatabaseError, safety.UpgradeBackupError, safety.DatabaseTooNewError) as exc:
             reason = restore.why_not_open(deps.data_dir, exc)
             if reason is None:
                 raise
-    if reason is not None:
+    if reason is None:
+        trial_copy.opened(deps.data_dir, version)
+    else:
         log.error("the database cannot be opened: %s", reason)
     return reason
 
@@ -1456,7 +1461,8 @@ def _list_auto_backups(io: Io) -> int:
     found = safety.list_auto_backups(io.deps.data_dir)
     before_deletes = safety.list_auto_backups(io.deps.data_dir, safety.RETENTION_PREFIX)
     daily = safety.list_auto_backups(io.deps.data_dir, safety.DAILY_PREFIX)
-    if not found and not before_deletes and not daily:
+    before_test = safety.list_auto_backups(io.deps.data_dir, safety.TRIAL_PREFIX)
+    if not found and not before_deletes and not daily and not before_test:
         io.say(
             f"No automatic database copies yet. They are made in {folder} once a day and before an upgrade."
         )
@@ -1476,6 +1482,12 @@ def _list_auto_backups(io: Io) -> int:
     if daily:
         io.say(f"Database copies made once a day, newest first; the newest {safety.DAILY_KEEP} are kept.")
         _say_copies(io, daily)
+    if before_test:
+        io.say(
+            "The database copy from before the first test version; it is kept until"
+            f" {trial_copy.KEEP_DAYS} days after you go back to a normal version."
+        )
+        _say_copies(io, before_test)
     return 0
 
 

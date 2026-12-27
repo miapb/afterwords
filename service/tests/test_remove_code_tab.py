@@ -23,7 +23,7 @@ def used(tmp_path, monkeypatch):
     folder.mkdir()
     (folder / "parser.py").write_text("def parse_config(): ...\n", encoding="utf-8")
     path = tmp_path / "old.db"
-    old = database_at(path, monkeypatch, 38)
+    old = database_at(path, monkeypatch, 39)
     old.execute(
         "INSERT INTO repos (id, path, name, space, created_at, index_state) VALUES"
         " (1, ?, 'linked', 'work', 'r1', 'ready'), (2, 'Q:/gone', 'gone', 'personal', 'r2', 'missing')",

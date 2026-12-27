@@ -51,6 +51,8 @@ class Settings:
     # Stops a recording when the computer audio of a call has been silent this long; 0 is off.
     # The others in a call are often quiet for a minute or two, so shorter limits are refused.
     stop_after_silence_min: int = 0
+    # The line on the recording page that asks to tell the others about the recording.
+    remind_to_tell_others: bool = True
     # Archive or delete meetings older than this many days; None is off (the default). Delete must
     # be more days than archive when both are set.
     archive_after_days: int | None = None

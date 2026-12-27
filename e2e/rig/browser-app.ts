@@ -86,6 +86,8 @@ export class BrowserApp extends App {
         return undefined
       case 'check_for_update':
         return { state: 'up_to_date', current: 'test' }
+      case 'test_versions':
+        return { on: false, current: 'test' }
       case 'pending_update':
       case 'notes_flushed':
       case 'open_main':

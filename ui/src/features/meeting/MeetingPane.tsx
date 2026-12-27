@@ -1,6 +1,6 @@
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
@@ -12,6 +12,7 @@ import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength, languageName } from '../../lib/format'
+import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
@@ -23,6 +24,7 @@ import { FirstHome, type SetupNote } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
 import { SinceLastTime } from '../series/SinceLastTime'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { TellOthers } from '../recording/TellOthers'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
 import { ComparisonView } from './ComparisonView'
@@ -204,6 +206,7 @@ function MeetingView({
   const [othersOpened, setOthersOpened] = useState(picked === 'others')
   const [addingOthers, setAddingOthers] = useState(0)
   const othersTab = !meeting.recorded || othersOpened || detail.comparison != null || (detail.other_notes ?? []).length > 0
+  const settings = useSettings().data
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
     picked === 'summary' && !meeting.recorded
@@ -350,6 +353,14 @@ function MeetingView({
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
           <MeetingDetails detail={detail} state={state} />
+          {settings?.remind_to_tell_others && (liveRecording?.state === 'recording' || liveRecording?.state === 'paused') && (
+            <TellOthers
+              meetingId={meeting.id}
+              onCopied={() => setFlash({ text: NOTICE_COPIED })}
+              onError={setActionError}
+              focusAfter={() => document.getElementById(MEETING_STATE_ID)?.focus()}
+            />
+          )}
           {state.kind === 'processing' && (
             <div className={styles.progress}>
               <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />

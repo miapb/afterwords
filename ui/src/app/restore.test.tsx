@@ -182,6 +182,27 @@ describe('a damaged database', () => {
     expect(await restoreButtons(screen.getByRole('main'))).toHaveLength(5)
   })
 
+  it('offers the copy from before a test version when a newer version changed the database', async () => {
+    shell.desktop = true
+    const { user } = renderApp(
+      'damaged',
+      (db) => {
+        db.restore.reason = 'newer'
+        const [first] = db.restore.items
+        if (first) db.restore.items = [{ ...first, kind: 'before_test' }]
+      },
+      '',
+    )
+    expect(await screen.findByRole('heading', { name: 'Your meetings need a newer AfterWords' })).toBeInTheDocument()
+    const main = screen.getByRole('main')
+    expect(main).toHaveTextContent('install the newer version again')
+    expect(main).toHaveTextContent('Copy from before the first test version')
+    // The newer version can still open the meetings, so nothing here offers to go on without them.
+    expect(screen.queryByRole('button', { name: 'Start without meetings' })).not.toBeInTheDocument()
+    await user.click(await firstButton(main))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('What you had in the newer version is kept for 30 days.')
+  })
+
   it('says why the last restore did not work', async () => {
     renderApp(
       'damaged',
