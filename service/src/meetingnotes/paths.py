@@ -1,4 +1,4 @@
-"""Small path and file helpers shared by the backup, the restore and the code folders."""
+"""Small path and file helpers shared by the backup and the restore."""
 import os
 import stat
 import sys

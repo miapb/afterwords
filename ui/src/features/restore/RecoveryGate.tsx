@@ -18,11 +18,14 @@ export function RecoveryGate({ children }: { children: ReactNode }) {
 const TITLES = {
   damaged: 'Your meetings could not be opened',
   missing: 'Your meetings are not where they should be',
+  newer: 'Your meetings need a newer AfterWords',
 }
 const TEXTS = {
   damaged:
     'The file that holds your meetings is damaged. Nothing was deleted. Restore the newest copy to go on; if it does not work, try the one after it.',
   missing: 'The file that holds your meetings is gone or empty. Restore the newest copy to go on.',
+  newer:
+    'A newer version, such as a test version, changed the file that holds your meetings, and this version cannot open it. Nothing was deleted. To go on with everything, install the newer version again. To stay on this version, restore a copy from before; what you added after it is then no longer in the app.',
 }
 
 function RecoveryScreen() {
@@ -65,12 +68,15 @@ function RecoveryScreen() {
         <p className={styles.muted}>Backups you made can be in another folder or on another drive.</p>
         <div className={styles.actions}>
           <ChooseFolder start={data.folder} onPick={setFolder} />
-          <Button variant="ghost" onClick={() => setChoice('empty')}>
-            Start without meetings
-          </Button>
+          {/* The newer version can still open them. */}
+          {reason !== 'newer' && (
+            <Button variant="ghost" onClick={() => setChoice('empty')}>
+              Start without meetings
+            </Button>
+          )}
         </div>
       </div>
-      {choice && <RestoreDialog choice={choice} folder={folder} broken onClose={() => setChoice(null)} />}
+      {choice && <RestoreDialog choice={choice} folder={folder} broken={reason} onClose={() => setChoice(null)} />}
     </main>
   )
 }

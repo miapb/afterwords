@@ -35,7 +35,8 @@ import {
 } from '../../lib/engines'
 import { isProcessed, type MeetingState } from '../../lib/status'
 import { languageName } from '../../lib/format'
-import { copyRecordingNotice } from '../../lib/recordingNotice'
+import { copyRecordingNotice, NOTICE_COPIED } from '../../lib/recordingNotice'
+import { markOthersTold } from '../../lib/toldOthers'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
@@ -412,7 +413,10 @@ function MoreMenu({
       hint: 'A sentence to tell the others',
       onSelect: () => {
         copyRecordingNotice().then(
-          () => onFlash({ text: 'Recording notice copied' }),
+          () => {
+            onFlash({ text: NOTICE_COPIED })
+            if (state.kind === 'recording') markOthersTold(meeting.id)
+          },
           () => onError('Not copied: the clipboard could not be written.'),
         )
       },
@@ -653,7 +657,7 @@ function RedoForm({ current, currentType, onCancel, onRedo }: RedoFormProps) {
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" variant="accent" type="submit" disabled={unusable} data-autofocus={unusable ? undefined : true}>
+        <Button size="sm" variant="primary" type="submit" disabled={unusable} data-autofocus={unusable ? undefined : true}>
           Redo
         </Button>
       </div>

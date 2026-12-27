@@ -18,7 +18,6 @@ import { ModelOffer } from '../engines/ModelOffer'
 import { BackupReminder } from '../settings/BackupReminder'
 import { SettingsNav } from '../settings/SettingsNav'
 import { UpdateReady } from '../updates/UpdateReady'
-import { StartMeeting } from './NewMeeting'
 import { SideTags } from './SideTags'
 import styles from './Sidebar.module.css'
 import { SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
@@ -31,10 +30,7 @@ interface Props {
   onClose: () => void
   /** Folds the side menu away; null where it is an overlay. */
   onFold: (() => void) | null
-  /** Null while a recording cannot be started. */
-  onRecord: (() => void) | null
-  onImport: () => void
-  /** Starts a recording with one click; null on pages without it. */
+  /** Starts a meeting; null while the button stands in the top bar instead. */
   recordButton: ReactNode
   /** The divider that resizes the side menu; null where it is an overlay. */
   handle: ReactNode
@@ -146,28 +142,20 @@ export function Sidebar(props: Props) {
         {/* The desktop window says the name in its top bar. */}
         {!isTauri() && <span className={styles.brand}>{APP_NAME}</span>}
 
-        <div className={styles.startBlock}>
-          <div className={styles.startRow}>
-            <StartMeeting
-              onRecord={props.onRecord}
-              onImport={props.onImport}
-              onCreated={(id) => props.onOpen(id)}
-              onCompare={(id) => props.onOpen(id, { tab: 'others', line: null })}
-            />
-            {props.onFold && (
-              <button
-                id={SIDEBAR_FOLD_ID}
-                type="button"
-                className={cx(styles.foldButton, 'press')}
-                aria-label="Hide the side menu"
-                title="Hide the side menu"
-                onClick={props.onFold}
-              >
-                <Icon name="sidebar" size={18} />
-              </button>
-            )}
-          </div>
+        <div className={styles.startRow}>
           {props.recordButton}
+          {props.onFold && (
+            <button
+              id={SIDEBAR_FOLD_ID}
+              type="button"
+              className={cx(styles.foldButton, 'press')}
+              aria-label="Hide the side menu"
+              title="Hide the side menu"
+              onClick={props.onFold}
+            >
+              <Icon name="sidebar" size={18} />
+            </button>
+          )}
         </div>
 
         {props.search}

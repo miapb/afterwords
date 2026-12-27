@@ -20,10 +20,11 @@ from meetingnotes import store
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import gain_for, loud_level
-from meetingnotes.models import Meeting, Track
+from meetingnotes.core.word_times import without_words_heard_twice
+from meetingnotes.models import Meeting, Segment, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
 from meetingnotes.ports import LivePiece, LiveTranscriber
-from meetingnotes.recorder.core import SIGNAL_PEAK, TARGET_RATE
+from meetingnotes.recorder.core import LATE_S, SIGNAL_PEAK, TARGET_RATE
 from meetingnotes.transcribe import take_call_out
 
 log = logging.getLogger(__name__)
@@ -41,6 +42,9 @@ LANGUAGE_PIECES = 3
 LANGUAGE_PIECE_S = 60.0
 # Silence is passed over in steps of this, to not write to the database at every look.
 SKIP_S = 10.0
+# Late sound can still take the place of a silence of this length. Shorter ones are pauses between words. A
+# line that begins this much after one, or less, is the first after it.
+GAP_S = 0.5
 # Behind by this much, and no closer for GIVE_UP_AFTER_S: this PC cannot keep up.
 MAX_LAG_S = 180.0
 GIVE_UP_AFTER_S = 120.0
@@ -210,7 +214,11 @@ class LiveTranscript:
         words = store.get_words(conn)
         newest = self._pace.look(self._clock())
         began = self._clock()
-        audio = {track: self._read(paths, track, position[track]) for track in recorded}
+        gaps, audio = {}, {}
+        for track in recorded:
+            # The gaps first, as the recorder writes on: one that is filled by now does no harm.
+            gaps[track] = open_gaps(paths[track])
+            audio[track] = self._read(paths, track, position[track])
         if newest:
             self._pace.cleaned(self._clock() - began)
         gains = {track: self._gain(track, audio[track]) for track in recorded}
@@ -242,19 +250,32 @@ class LiveTranscript:
                 self._heard[track] = start + piece.heard
             elif piece.transcribed:
                 self._pace.look_again()
-            self._save(meeting, track, start, piece, draft=draft)
+            self._save(meeting, track, start, piece, gaps[track], draft=draft)
             if piece.transcribed:
                 self._failures = 0
                 return True
         return False
 
-    def _save(self, meeting: Meeting, track: Track, start_s: float, piece: LivePiece, *, draft: bool) -> None:
+    def _save(
+        self,
+        meeting: Meeting,
+        track: Track,
+        start_s: float,
+        piece: LivePiece,
+        gaps: list[tuple[float, float]],
+        *,
+        draft: bool,
+    ) -> None:
         conn = self.ctx.conn
-        passed_on = piece.transcribed or piece.seconds >= SKIP_S
-        newest, from_s = piece.newest, piece.newest_from
         start_ms = round(start_s * 1000)
+        written = moved(piece.segments, start_ms)
+        if written and not draft:
+            written = self._after_last(meeting, track, written)
+        done_s = before_gap(gaps, start_s, piece, written)
+        passed_on = piece.transcribed or done_s - start_s >= SKIP_S
+        newest, from_s = piece.newest, piece.newest_from
         if draft and passed_on:
-            self._drafted[track] = start_s + piece.seconds
+            self._drafted[track] = done_s
         if not passed_on and newest is None:
             return
         with store.transaction(conn):
@@ -262,15 +283,17 @@ class LiveTranscript:
             if draft and piece.transcribed:
                 newest, from_s = piece.segments + (newest or []), 0.0
             elif not draft and passed_on:
-                done_ms = start_ms + round(piece.seconds * 1000)
-                store.add_live_segments(conn, meeting.id, track, moved(piece.segments, start_ms), done_ms)
+                end_ms = start_ms + round(piece.seconds * 1000)
+                store.add_live_segments(conn, meeting.id, track, written, round(done_s * 1000), end_ms)
             if newest is not None:
                 # Without a pass over them, the words after a finished stretch stay as they were.
                 until_s = piece.seconds if piece.newest is None else piece.heard
                 span_ms = start_ms + round(from_s * 1000), start_ms + round(until_s * 1000)
-                store.set_live_newest(
-                    conn, meeting.id, track, moved(newest, start_ms), span_ms, keeps_up=self._pace.keeps_up
-                )
+                lines = self._after_last(meeting, track, moved(newest, start_ms))
+                store.set_live_newest(conn, meeting.id, track, lines, span_ms, keeps_up=self._pace.keeps_up)
+
+    def _after_last(self, meeting: Meeting, track: Track, lines: list[Segment]) -> list[Segment]:
+        return without_words_heard_twice(lines, store.last_line(self.ctx.conn, meeting.id, track))
 
     def _position(self, meeting: Meeting) -> dict[Track, float]:
         """How far each track is transcribed."""
@@ -404,6 +427,34 @@ def read_track(path: Path, start_s: float, most_s: float) -> np.ndarray:
         return np.zeros(0, dtype=np.float32)
     whole = len(data) - len(data) % SAMPLE_BYTES
     return np.frombuffer(data[:whole], dtype="<i2").astype(np.float32) / 32768.0
+
+
+def open_gaps(path: Path) -> list[tuple[float, float]]:
+    """Where sound can still come in a track that is being written: a device that held it back delivers it
+    late, and it takes the place of the silence that the recorder put in for it. That is exactly zero."""
+    start_s = max(0.0, recorded_s(path) - 2 * LATE_S)
+    silent = read_track(path, start_s, 2 * LATE_S) == 0
+    edges = np.flatnonzero(np.diff(silent, prepend=False, append=False)) / TARGET_RATE
+    return [
+        (start_s + max(first, last - LATE_S), start_s + last)
+        for first, last in zip(edges[::2], edges[1::2], strict=True)
+        if last - first >= GAP_S and len(silent) / TARGET_RATE - last < LATE_S
+    ]
+
+
+def before_gap(
+    gaps: list[tuple[float, float]], start_s: float, piece: LivePiece, lines: list[Segment]
+) -> float:
+    """How far a track is done after a piece from start_s: up to the first gap. But lines behind a gap would
+    then be written twice, so with those it is only done up to a gap that the piece ends in or right after.
+    The transcribe step leaves out lines that begin after it, so all of them have to begin before the gap."""
+    end_s = start_s + piece.seconds
+    last_ms = max((line.start_ms for line in lines), default=0)
+    for first, last in gaps:
+        behind = end_s >= last + GAP_S or last_ms >= round(first * 1000)
+        if start_s < first < end_s and not (piece.transcribed and behind):
+            return first
+    return end_s
 
 
 def read_own(

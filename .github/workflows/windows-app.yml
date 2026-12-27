@@ -1,20 +1,21 @@
 name: Installed Windows app
 
 # The tests of the whole app (e2e/README.md) in the app as people get it: the installer is built, installed on a
-# clean machine and opened, with a virtual sound card and microphone. Runs once a week, for the pull request
-# that makes a release, and by hand for a branch from Actions > Installed Windows app > Run workflow.
+# clean machine and opened, with a virtual sound card and microphone. Runs once a week, before a release (Release
+# check), and by hand for a branch from Actions > Installed Windows app > Run workflow.
 on:
   schedule:
     - cron: "23 2 * * 1"
-  pull_request:
-    branches: [main]
   workflow_dispatch:
+  # From Release check.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-app-${{ github.ref }}
+  # With the name of the workflow, so that a run of its own does not stop a release check.
+  group: ${{ github.workflow }}-windows-app-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -78,6 +79,10 @@ jobs:
             sound: true
           - name: update
             run: --project=update
+            offered: true
+          - name: test versions
+            run: --project=test-versions
+            offered: true
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,16 +105,19 @@ jobs:
         with:
           name: installer
           path: installer
-      - name: Get the last release, and what signs an update
+      - name: Get what signs an update
+        if: matrix.offered
+        run: |
+          echo "E2E_UPDATE=$(cygpath -w "$PWD"/installer/*-setup.exe)" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --prefix packaging/signer
+      - name: Get the last release
         if: matrix.name == 'update'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          echo "E2E_UPDATE=$(cygpath -w "$PWD"/installer/*-setup.exe)" >> "$GITHUB_ENV"
           gh release download --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
           (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
-          npm ci --ignore-scripts --prefix packaging/signer
       - name: Install the app
         shell: pwsh
         run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
@@ -126,6 +134,13 @@ jobs:
           key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
       - run: npx playwright test --workers=1 ${{ matrix.run }}
         working-directory: e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.sound }}
+        with:
+          name: numbers-windows-${{ matrix.name }}
+          path: e2e/out/numbers
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:
