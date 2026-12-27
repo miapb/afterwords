@@ -66,6 +66,7 @@ def _label(field: str, version: int) -> re.Pattern:
 
 _OWNER_LABEL = _label("owner_label", VERSION)
 _DUE_LABEL = _label("due_label", VERSION)
+_DUE_IN_BRACKETS = re.compile(rf"\(\s*(?:{_any('due_label')})\s*:", re.IGNORECASE)
 _SEPARATOR = re.compile(r"\s+[-–—|]\s+")
 # Also of two after each other, as around an empty cell.
 _DASH = re.compile(r"(?<!\S)[-–—|](?!\S)")
@@ -115,6 +116,12 @@ _NONE_SENTENCE = re.compile("|".join(words.pattern for words in NONE_SENTENCES))
 _WHOLE_SENTENCES = 4
 # The first version from which "### Follow-up" under the action items is a part of them.
 _INNER_HEADINGS = 4
+# The first version that reads the deadline in "Kari (Friday)".
+_DAY_IN_BRACKETS = 4
+_WHO_AND_WHEN = re.compile(
+    r"(?P<task>.*?)(?P<dash>\s[-–—|]\s+|^)(?P<who>(?:(?!\s[-–—|]\s)[^()])+?)\s*\((?P<due>[^()]+)\)"
+    r"(?:\s[-–—|]\s+(?P<last>[^()]*?))?\s*\.?"
+)
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -341,7 +348,7 @@ def _section_items(
             text = raw.strip()
         if is_none_line(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
-        read = _read_line(text, people, version)
+        read = _read_line(text, people, version, bool(label and _label_owner(label, people)))
         # A plain sentence such as "These were agreed:" is not an item.
         if read.task and (bullet or not read.sentence):
             due = parse_due(read.due, day)
@@ -489,6 +496,7 @@ def _words_said(text: str) -> Counter[str]:
     text = " ".join(text.split())
     if (inside := _LAST_BRACKET.search(text)) and len(parts := _BRACKET_SEPARATOR.split(inside[1])) > 1:
         text = " - ".join([text[: inside.start()], *parts])
+    text = _DUE_IN_BRACKETS.sub("(", text)
     said = Counter()
     for part in _DASH.split(text):
         part = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))
@@ -569,10 +577,14 @@ def _table_item(
     task = fields["task"]
     if not task or is_none_line(task, version):
         return None
-    owner = sure_owner(fields.get("owner", ""), people)
-    due_text = _present(fields.get("due", ""))
+    who, due_text = fields.get("owner", ""), _present(fields.get("due", ""))
+    if version >= _DAY_IN_BRACKETS and due_text is None and (said := _WHO_AND_WHEN.fullmatch(who)):
+        is_all = not said["dash"] and said["last"] is None
+        if is_all and _is_who(said["who"], people) and _is_when(said["due"]):
+            who, due_text = said["who"], _present(_DUE_LABEL.sub("", said["due"]))
+    owner = sure_owner(who, people)
     due = parse_due(due_text, day)
-    named = owner or _present(fields.get("owner", ""))
+    named = owner or _present(who)
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
 
 
@@ -616,8 +628,18 @@ def name_starts(names: Iterable[str], version: int = VERSION) -> frozenset[str]:
     )
 
 
-def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
+def _read_line(text: str, people: frozenset[str], version: int, has_label: bool = False) -> _Line:
+    """has_label tells that a label over the line can say who it is for."""
     plain = plain_text(text).strip()
+    line = _read_parts(plain, people, version)
+    if version >= _DAY_IN_BRACKETS and (apart := _day_apart(plain, people, has_label)):
+        other = _read_parts(apart, people, version)
+        if other.owner and line.owner in (None, other.owner):
+            return other
+    return line
+
+
+def _read_parts(plain: str, people: frozenset[str], version: int) -> _Line:
     parts = _SEPARATOR.split(plain)
     if labelled := _labelled(version).match(plain):
         line = _in_order(labelled["task"], labelled["owner"], labelled["due"], people, version)
@@ -636,6 +658,41 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
         return line
     in_task = "" if len(parts) == 2 and _is_missing(parts[1]) else None
     return _Line(_clip(plain, MAX_TASK_CHARS), in_task=in_task, sentence=len(parts) == 1)
+
+
+def _day_apart(plain: str, people: frozenset[str], has_label: bool) -> str | None:
+    """ "Send the offer - Kari (Friday)" as "Send the offer - Kari - Friday". Nothing else in brackets after a
+    name is a deadline: "Kari (unclear)", "me (or Kari)". Someone the app does not know is only taken from
+    "task - owner (deadline)", as "Oslo (Friday)" and "Tomorrow (Friday)" look like that too."""
+    said = _WHO_AND_WHEN.fullmatch(plain)
+    if not said or not said["dash"] or _present(said["last"] or "") is not None or not _is_when(said["due"]):
+        return None
+    task, who = said["task"], said["who"]
+    if not _is_owner(who, people):
+        # "Jonas - Testing (Friday)": Jonas may be who it is for.
+        is_names = not is_known(task, people) and all(" " not in n and _is_name(n) for n in _AND.split(task))
+        if has_label or is_names or _SEPARATOR.search(task) or not _is_who(who, people):
+            return None
+    return f"{task}{said['dash']}{who} - {said['due']}"
+
+
+def _is_who(value: str, people: frozenset[str]) -> bool:
+    """Whether it is someone and no day: "Tomorrow", "Next Fri", "Mitte Januar", "EOD"."""
+    if is_known(value, people):
+        return True
+    if not sure_owner(value, people) or value.isupper() or _WEEKDAY_ONLY.match(_simple(value)):
+        return False
+    days = _DAY_NAMES | _MONTHS.keys()
+    if any(word.casefold() in days and word not in _MONTHS_AND_NAMES for word in value.split()):
+        return False
+    return all(parse_due(part, _ANY_DAY).date is None for part in (value, *_AND.split(value)))
+
+
+def _is_when(value: str) -> bool:
+    if label := _DUE_LABEL.match(value):
+        # Not "deadline: Friday, owner: Lena".
+        return not re.search(r"[^\W\d]\s*:", value[label.end() :])
+    return _is_clear_day(value)
 
 
 def _was_found(owner: str, due: str, version: int) -> bool:
