@@ -122,6 +122,7 @@ function NewMeetingForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
           id={`${id}-title`}
           className={controls.input}
           value={title}
+          data-unsaved={title.trim() ? '' : undefined}
           maxLength={300}
           data-autofocus
           aria-invalid={missing || undefined}
