@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "../../components/Button";
+import { versionName } from "../../lib/releaseNotes";
 import { installLabel, progressText } from "./progressText";
 import { UpdateProgress } from "./UpdateProgress";
 import styles from "./UpdateReady.module.css";
@@ -20,7 +21,7 @@ export function UpdateReady() {
       <p className={styles.text} role="status">
         {progress
           ? progressText(progress, info.version)
-          : `AfterWords ${info.version} is ready to install. Your typed notes are saved first, and AfterWords asks before it stops a recording.`}
+          : `${versionName(info.version)} is ready to install. Your typed notes are saved first, and AfterWords asks before it stops a recording.`}
       </p>
       {progress && <UpdateProgress progress={progress} />}
       <div className={styles.actions}>
