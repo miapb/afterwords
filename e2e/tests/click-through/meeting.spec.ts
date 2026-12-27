@@ -95,6 +95,90 @@ test('the transcript and Ask open beside the meeting and close again', async ({ 
   await expect(page.locator('#ask-field')).toBeHidden()
 })
 
+test('the buttons of a meeting keep their words beside the transcript, and stay when the page scrolls', async ({ app }) => {
+  const { page } = app
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await app.go('/meetings/1')
+  const transcript = page.getByRole('button', { name: 'Transcript', exact: true })
+  await expect(transcript).toBeVisible()
+  if ((await transcript.getAttribute('aria-pressed')) === 'false') await transcript.click()
+  const bar = page.locator('main header')
+  for (const word of ['Notes', 'Ask', 'Transcript']) {
+    const box = await bar.getByText(word, { exact: true }).boundingBox()
+    expect(box?.width).toBeGreaterThan(15)
+  }
+  await page.locator('main article').evaluate((article) => (article.scrollTop = article.scrollHeight))
+  await expect(transcript).toBeInViewport({ ratio: 1 })
+
+  // The smallest window: nothing is wider than it, and the buttons are still there by name.
+  await page.setViewportSize({ width: 720, height: 800 })
+  for (const name of ['Your notes beside', 'Ask', 'Transcript', 'More actions']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720)
+})
+
+for (const width of [1280, 960]) {
+  test(`a search does not cover the buttons of the meeting it opened, ${String(width)} wide`, async ({ app }) => {
+    const { page } = app
+    await page.setViewportSize({ width, height: 800 })
+    await app.go('/meetings/1')
+    const transcript = page.getByRole('button', { name: 'Transcript', exact: true })
+    await expect(transcript).toBeVisible()
+    if ((await transcript.getAttribute('aria-pressed')) === 'true') await transcript.click()
+    const field = page.getByRole('searchbox', { name: 'Search meetings' })
+    await field.click()
+    await field.fill('oven')
+    await page.locator('[data-search-result]').first().click()
+    await expect(field).toHaveValue('oven')
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await page.keyboard.press('Escape')
+    const ask = page.getByRole('button', { name: 'Ask', exact: true })
+    await ask.click()
+    await expect(ask).toHaveAttribute('aria-pressed', 'true')
+    // Beside the page the field is above the panel, with its words to read.
+    if (width < 1100) return
+    const colors = await field.evaluate((input) => {
+      const box = input.closest('[role="search"]')
+      return [getComputedStyle(input).color, box && getComputedStyle(box).backgroundColor]
+    })
+    expect(colors[0]).not.toBe(colors[1])
+  })
+}
+
+test('a note that was not saved can be tried again, with the transcript beside it', async ({ app }) => {
+  const { page } = app
+  await page.setViewportSize({ width: 1180, height: 800 })
+  await app.go('/meetings/1')
+  const transcript = page.getByRole('button', { name: 'Transcript', exact: true })
+  await expect(transcript).toBeVisible()
+  if ((await transcript.getAttribute('aria-pressed')) === 'false') await transcript.click()
+  const notes = page.getByRole('button', { name: 'Your notes beside' })
+  if ((await notes.getAttribute('aria-pressed')) === 'false') await notes.click()
+  const put = /\/meetings\/1\/note/
+  await page.route(put, (route) => (route.request().method() === 'GET' ? route.continue() : route.abort()))
+  await page.getByRole('textbox', { name: 'Your notes' }).fill('Ask about the oven')
+  const again = page.locator('main header').getByRole('button', { name: 'Try again' })
+  await expect(again).toBeVisible({ timeout: 15_000 })
+  await page.unroute(put)
+  await again.click()
+  await expect.poll(async () => (await meeting(app, 1)).note).toBe('Ask about the oven')
+})
+
+test('in a low window the summary starts in view', async ({ app }) => {
+  const { page } = app
+  await page.setViewportSize({ width: 960, height: 516 })
+  await app.go('/meetings/1')
+  await expect(page.getByRole('tabpanel').getByRole('paragraph').first()).toBeInViewport({ ratio: 1 })
+  for (const name of [/^(Tags: |Add tags)/, /^Participants: /]) {
+    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+  }
+  // A line each, so they are easy to tell apart.
+  const tops = await page.getByRole('main').locator('dl dt').evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().top))
+  expect(tops.length).toBeGreaterThan(3)
+  expect(new Set(tops).size).toBe(tops.length)
+})
+
 test('a deleted meeting can be brought back, and is gone for good after that', async ({ app }) => {
   const { page } = app
   await app.go('/meetings/2')
