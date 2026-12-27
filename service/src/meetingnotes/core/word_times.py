@@ -14,9 +14,9 @@ LONGEST_WORD_MS = 500
 # A line that starts longer than this before its first word starts too early: the model can count seconds of
 # silence or noise as part of a line.
 LONGEST_LEAD_MS = 1000
-# A word that was heard twice in the same sound ended at the same time, give or take this much. Measured: at
-# most 80 ms. Somebody who says a word again takes longer.
-SAME_SOUND_MS = 200
+# A word that was heard twice in the same sound ended at the same time, give or take this much. Measured for
+# the last word of a line at 511 cuts: 0 to 200 ms when it was heard twice, 700 ms or more when it was not.
+SAME_SOUND_MS = 250
 
 
 class Word(NamedTuple):
@@ -123,37 +123,33 @@ def without_words_heard_twice(lines: Sequence[Segment], before: Segment | None) 
     Where a recording is written in parts, the next part starts where the model says that a line began. That
     can be a little early, and then the end of the line before it is heard once more. The time of each word
     tells: somebody who says the same words again says them later."""
-    left = list(lines)
-    while before is not None and left:
-        words = words_of(left[0])
-        again = _heard_twice(before, left[0])
-        if not again:
-            break
-        if again < len(words):
-            left[0] = cut(left[0], [again])[1]
-            break
-        del left[0]
-    return left
+    again = _heard_twice(before, lines[0]) if before is not None and lines else 0
+    if not again:
+        return list(lines)
+    rest = cut(lines[0], [again])[1:] if again < len(words_of(lines[0])) else []
+    return [*rest, *lines[1:]]
 
 
 def _heard_twice(before: Segment, line: Segment) -> int:
     """How many words at the start of the line are the last words of the line before it, of the same sound."""
-    known = _said(before)
+    known = [word for word in _said(before) if word[0]]
     words = _said(line)
-    same = [at for at, (text, end_ms) in enumerate(words) if text and _is_among(text, end_ms, known)]
-    # Between them can be a word that was heard only the second time. When most are such words, the same
-    # word is there by chance.
-    if not same or 2 * len(same) <= same[-1] + 1:
+    last = next((at for at, word in enumerate(words) if _is_among(word, known[-1:])), None)
+    if last is None:
         return 0
-    until = same[-1] + 1
+    until = last + 1
+    # Between them can be a word that was heard only the second time. When most are such words, the last word
+    # is the same by chance.
+    if 2 * sum(_is_among(word, known) for word in words[:until]) <= until:
+        return 0
     while until < len(words) and not words[until][0]:
         # A dash of its own goes with the word before it.
         until += 1
     return until
 
 
-def _is_among(text: str, end_ms: int, known: Sequence[tuple[str, int]]) -> bool:
-    return any(text == other and abs(end_ms - other_ms) <= SAME_SOUND_MS for other, other_ms in known)
+def _is_among(word: tuple[str, int], known: Sequence[tuple[str, int]]) -> bool:
+    return any(word[0] == text and abs(word[1] - end_ms) <= SAME_SOUND_MS for text, end_ms in known)
 
 
 def _said(segment: Segment) -> list[tuple[str, int]]:

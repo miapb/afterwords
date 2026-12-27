@@ -3,6 +3,30 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, words that come twice where live text is cut
+
+While somebody talks on, live text writes the recording in parts, and the next part starts where the speech model says
+that a line began. When that is too early, the end of the line before it was written once more (#399). Now a word that
+both lines have, and that ended at the same time in both, stands there once.
+
+Three real English meetings (AMI), Norwegian parliament (NPSC), read sentences in nine languages (FLEURS) one after
+another, with good sound and over a poor line, and the invented call of the issue. All were cut as live text does it,
+from one to five different starts: 61 runs, 511 cuts.
+
+- **At 12 cuts the same sound was written twice, now at none.** 8 of them are at three places in one lively English
+  meeting. One each is in another meeting, and in French, Danish and Swedish read sentences. It was one word to five
+  words, such as "the things we thought of." and then "thought of so maybe".
+- **At all 12 those words stand there once now, as they were said** by the reference. At the other 499 cuts not a word
+  changed.
+- **Words that are said again stay.** "Okay." at the end of one line and the start of the next, 48 seconds later, is
+  still there twice.
+- The model gives the last word of a line the same end in both parts, or 180 to 200 ms apart. The same word of another
+  sound ended at least 700 ms apart. The limit is 250 ms.
+
+**What stays:** the model can also write a word before it is said, when somebody stops in the middle of a sentence. That
+was the Danish case in #399, and one "the" in an English meeting. It is not the same sound, so nothing tells it from a
+word that was said twice.
+
 ## 2026-12-26, speech that sounds as on a phone
 
 Voice detection missed much of a voice without its bass, as on a phone or a small headset (#394). Now it listens a

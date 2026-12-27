@@ -116,9 +116,9 @@ def test_words_that_were_heard_twice_stand_there_once(again, rest):
 
 
 def test_a_line_of_only_words_that_were_heard_twice_goes():
-    twice = [timed(10_000, ("On", 10_300)), timed(10_300, ("Friday.", 10_800))]
-    assert without_words_heard_twice([*twice, NEXT], BEFORE) == [NEXT]
-    assert without_words_heard_twice(twice, BEFORE) == []
+    twice = timed(10_000, ("On", 10_300), ("Friday.", 10_800))
+    assert without_words_heard_twice([twice, NEXT], BEFORE) == [NEXT]
+    assert without_words_heard_twice([twice], BEFORE) == []
 
 
 @pytest.mark.parametrize(
@@ -127,6 +127,8 @@ def test_a_line_of_only_words_that_were_heard_twice_goes():
         # Somebody says the same words again, or one of them right away.
         timed(11_000, ("On", 11_200), ("Friday,", 11_700), ("yes.", 12_000)),
         timed(10_800, ("Friday,", 11_100), ("yes.", 12_000)),
+        # A short word again, with another one between them.
+        timed(10_300, ("on", 10_500), ("Monday.", 11_000)),
         # Most of what was said until the word that is the same is not in the line before.
         timed(10_000, ("You", 10_100), ("may", 10_500), ("Friday", 10_800), ("too.", 11_100)),
         # Nobody knows when these words were said.
