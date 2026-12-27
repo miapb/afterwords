@@ -750,7 +750,9 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
             line = _in_order(before_last, "", last, people) if closed else None
             return replace(line, in_task=middle) if line and _may_be_name(middle) else line
-        return _in_order(*parts, people)
+        line = _in_order(*parts, people)
+        # "alle - Sjekke en Tesla - en uke": the middle is the task, and no owner.
+        return replace(line, owner=None, unsure=middle) if line and is_task else line
     if (
         is_known(middle, people)
         or _OWNER_LABEL.match(parts[-2])

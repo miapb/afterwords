@@ -38,7 +38,8 @@ Write numbers the way the speech model does, "42 000" and not "førtito tusen".
 
 On GitHub: **Actions > Test summaries > Run workflow**, and choose the branch. It takes a few hours and costs
 nothing. The table is on the run's page, and the answers are in its files. A red job did not measure
-all its meetings, mostly because Ollama stopped. They are left out of the numbers, and the log says which.
+all its meetings, mostly because Ollama stopped. They are left out of the numbers, and the log says which. To
+read only some meetings again, write their names in the field "meetings".
 
 On your own PC, with [Ollama](https://ollama.com) running, in `quality/`:
 
