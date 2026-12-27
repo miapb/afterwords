@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../../api/errors'
 import {
   exportText,
@@ -57,9 +57,11 @@ interface Props {
   /** A moment of status text, set here or by the page, such as after Copy path. */
   flash: Flash | null
   onFlash: (flash: Flash | null) => void
+  /** What opens beside or over the meeting, at the end of the bar. */
+  children: ReactNode
 }
 
-export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
+export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
   const engines = useEngines()
@@ -109,6 +111,7 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
         )}
         <SaveStatus meetingId={meeting.id} flash={flash} />
       </div>
+      {children}
     </header>
   )
 }
@@ -124,6 +127,8 @@ interface ActionsProps {
   /** Whether the ask view is open; null when it cannot be opened, as while recording. */
   askOpen: boolean | null
   onToggleAsk: () => void
+  /** Opens the form for notes someone else took; null when they have a tab of their own already. */
+  onAddOthersNotes: (() => void) | null
   /** A question is being answered, so the meeting cannot be deleted yet. */
   answering: boolean
   onDelete: () => void
@@ -131,8 +136,8 @@ interface ActionsProps {
   onFlash: (flash: Flash) => void
 }
 
-/** What opens beside or over the meeting, at the end of its tab row. */
-export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, notesBeside, onToggleNotes, askOpen, onToggleAsk, answering, onDelete, onError, onFlash }: ActionsProps) {
+/** What opens beside or over the meeting, at the end of its top bar. */
+export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, notesBeside, onToggleNotes, askOpen, onToggleAsk, onAddOthersNotes, answering, onDelete, onError, onFlash }: ActionsProps) {
   const { meeting } = detail
   return (
     <div className={styles.right}>
@@ -175,7 +180,7 @@ export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, note
           <span className={styles.transcriptText}>Transcript</span>
         </button>
       )}
-      <MoreMenu detail={detail} state={state} answering={answering} onDelete={onDelete} onError={onError} onFlash={onFlash} />
+      <MoreMenu detail={detail} state={state} onAddOthersNotes={onAddOthersNotes} answering={answering} onDelete={onDelete} onError={onError} onFlash={onFlash} />
     </div>
   )
 }
@@ -203,7 +208,7 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | nu
 
   if (status === 'failed') {
     return (
-      <span className={styles.saved}>
+      <span className={styles.saved} data-long>
         Not saved
         <Button size="sm" variant="accent" onClick={() => void drafts.flush(meetingId)}>
           Try again
@@ -213,7 +218,7 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | nu
   }
   if (flash?.path) {
     return (
-      <span className={cx(styles.saved, styles.savedPath)} title={`${flash.text} ${flash.path}`}>
+      <span className={cx(styles.saved, styles.savedPath)} data-long title={`${flash.text} ${flash.path}`}>
         {flash.text}
         <span className={styles.savedPathText}>
           <bdi>{flash.path}</bdi>
@@ -222,12 +227,13 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | nu
     )
   }
   const text = flash?.text ?? (saved.visible ? 'Saved' : null)
-  return text ? <span className={styles.saved}>{text}</span> : null
+  return text ? <span className={styles.saved} data-long={flash ? true : undefined}>{text}</span> : null
 }
 
 function MoreMenu({
   detail,
   state,
+  onAddOthersNotes,
   answering,
   onDelete,
   onError,
@@ -235,6 +241,7 @@ function MoreMenu({
 }: {
   detail: MeetingDetail
   state: MeetingState
+  onAddOthersNotes: (() => void) | null
   answering: boolean
   onDelete: () => void
   onError: (message: string | null) => void
@@ -431,6 +438,14 @@ function MoreMenu({
       label: 'Redo summary',
       disabled: busy,
       onSelect: () => setOpen('redo'),
+    })
+  }
+  if (onAddOthersNotes) {
+    items.push({
+      key: 'others',
+      label: 'Add someone’s notes',
+      hint: 'To compare them with yours',
+      onSelect: onAddOthersNotes,
     })
   }
   if (language && isProcessed(state)) {
