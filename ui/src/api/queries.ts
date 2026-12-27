@@ -1498,7 +1498,7 @@ export function useSeriesDecisions(seriesId: number | null) {
   })
 }
 
-/** The newest meetings with found decisions nobody has answered yet. */
+/** The meetings with found decisions nobody has answered yet, newest first. */
 export function usePendingDecisions() {
   return useQuery({ queryKey: keys.pendingDecisions, queryFn: () => api((c) => c.GET('/decisions/pending')) })
 }
