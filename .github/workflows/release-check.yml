@@ -3,7 +3,7 @@ name: Release check
 # All the slow tests on one commit, with one answer: is it ready for a release? The installed Windows app with the
 # update from the last release, the recordings, the calls in every language with their summaries, the Linux app,
 # and the summaries of the meetings kept apart. It starts by itself for the pull request into main, and by hand for a
-# branch from Actions > Release check > Run workflow. It takes about 45 minutes, costs nothing and needs no key.
+# branch from Actions > Release check > Run workflow. It takes about an hour, costs nothing and needs no key.
 # "Ready for a release" is red when a part is, and its page has the table.
 on:
   pull_request:

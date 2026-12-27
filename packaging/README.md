@@ -81,7 +81,7 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
    `site:images` and `site:guide`, see `ui/README.md`.
 3. Run the checks under "Before each shared build" below.
-4. Open the pull request from `dev` to `main`. It also runs **Release check**, about 45 minutes: the tests of the
+4. Open the pull request from `dev` to `main`. It also runs **Release check**, about an hour: the tests of the
    whole app in the installed Windows app with an update from the last release, the recordings, the same call in
    every language with its summary (`e2e/README.md`), the Linux app, and the summaries of the meetings kept apart
    (`quality/summaries/README.md`). Its last job, "Ready for a release", has one table and is red when a part is.
