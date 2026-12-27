@@ -2565,6 +2565,22 @@ def _paired(
     """For each item of a summary the row that has it already, if any. How a line is read depends on who the
     app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
     lines are read now."""
+    known = {plain_hyphens(name).casefold() for name in people} | names.earlier
+
+    def words_for_me(found: Iterable[action_items.ExtractedItem], *owners: str | None) -> set[str]:
+        """What these items call the user: "me", or "jeg"."""
+        for item in found:
+            owners += item.named, item.maybe_owner, item.read_from.partition("\n")[0]
+        people_of = (action_items.people_in(owner, known) for owner in owners if owner)
+        said = {name.strip().casefold() for name in itertools.chain.from_iterable(people_of)}
+        return {name for name in said if names.is_me(name) and (name == ME_LABEL or name not in known)}
+
+    def person(name: str | None) -> str:
+        """The same for each way to write the same people, of whom the user can be one."""
+        return action_items.each_person(name or "", one, known).casefold()
+
+    def one(name: str) -> str:
+        return ME_LABEL if name.strip().casefold() in mine and not names.me else names.person(name)
 
     def day_of(due_date: date | str | None, due_text: str | None) -> str:
         """The day, or else the words for it: "Friday" and "18 December" can be the same."""
@@ -2592,19 +2608,22 @@ def _paired(
         who = action_items.sure_owner(owner or "", people) or maybe_owner or known_label or owner
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
-            names.person(owner or "").casefold(), names.person(label).casefold(),
-            due,
-            frozenset(names.person(name).casefold() for name in (who, by_hand) if name),
+            person(owner), person(label), due,
+            frozenset(person(name) for name in (who, by_hand) if name),
             names.key(task if maybe_owner is None else first_part),
-            names.person(maybe_owner or "").casefold(), names.key(bare), its, **state,
+            person(maybe_owner), names.key(bare), its, **state,
         )
 
+    lines = [_line_of(row) for row in rows]
+    read = [action_items.read_again(line, day, people) if line else None for line in lines]
+    words = [words_for_me(filter(None, read), *(row["owner"] for row in rows)), words_for_me(items)]
+    # "Meg" is a name too: a summary that has it beside "me" can mean two people.
+    mine = set().union(*words) if max(map(len, words)) == 1 else set()
     before = []
-    for row in rows:
+    for row, read_from, item in zip(rows, lines, read, strict=True):
         state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
         by_hand = row["owner"] if row["edited"] else None
-        read_from = _line_of(row)
-        if read_from and (item := action_items.read_again(read_from, day, people)):
+        if item:
             before.append(of_item(item, read_from, by_hand, **state))
         else:
             # The earlier versions of the app kept no line, but one without a deadline was often all task.
