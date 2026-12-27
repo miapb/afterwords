@@ -153,7 +153,8 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
     return {
       kind: 'failed',
       stopped: job?.stopped ?? false,
-      redo,
+      // Once the new transcript is in, only its summary is left, and that can be tried with another engine.
+      redo: redo || (again != null && job?.step === 'summarize'),
       labels,
       again,
       // Only the summary is missing: the transcript and notes are usable.

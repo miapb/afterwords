@@ -239,7 +239,11 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # What was written while recording is kept. Lines from after it are of a run that was cut off.
         until = done_ms.get(track, 0)
         kept = (
-            [s for s in store.get_segments(ctx.conn, meeting_id, track=track) if s.start_ms < until]
+            [
+                s
+                for s in store.get_segments(ctx.conn, meeting_id, track=track, raw_labels=True)
+                if s.start_ms < until
+            ]
             if until
             else []
         )

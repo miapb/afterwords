@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 from meetingnotes.core import action_items, compare, same_items, summary_words
 from meetingnotes.core.code_index import Symbol
 from meetingnotes.core.code_match import plain_text
+from meetingnotes.core.merge import with_track_labels
 from meetingnotes.core.prompts import (
     DEFAULT_SUMMARY_TEMPLATE,
     DEFAULT_TEMPLATES,
@@ -444,7 +445,8 @@ def replace_segments(
 def get_segments(
     conn: sqlite3.Connection, meeting_id: int, *, track: str | None = None, raw_labels: bool = False
 ) -> list[Segment]:
-    """Segments in time order. speaker is the display name when renamed, unless raw_labels is set."""
+    """Segments in time order. speaker is the display name when renamed, and says which track it is for a line
+    that nobody was put to yet. With raw_labels it is the label as stored, if any."""
     speaker = "p.label" if raw_labels else "COALESCE(p.display_name, p.label)"
     sql = (
         f"SELECT s.id, s.start_ms, s.end_ms, s.text, s.track, s.words, {speaker} AS speaker"
@@ -453,7 +455,8 @@ def get_segments(
     args: tuple = (meeting_id,)
     if track:
         sql, args = sql + " AND s.track = ?", (meeting_id, track)
-    return [Segment(**dict(r)) for r in conn.execute(sql + " ORDER BY s.start_ms, s.id", args)]
+    segments = [Segment(**dict(r)) for r in conn.execute(sql + " ORDER BY s.start_ms, s.id", args)]
+    return segments if raw_labels else with_track_labels(segments)
 
 
 def live_transcript(conn: sqlite3.Connection, meeting_id: int) -> LiveTranscript | None:

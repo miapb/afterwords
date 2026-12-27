@@ -154,6 +154,20 @@ describe("changing a meeting's language", () => {
     expect(within(dialog).queryByRole('button', { name: 'Transcribe again' })).not.toBeInTheDocument()
   })
 
+  it('lets the person pick another engine when only the new summary failed', async () => {
+    const { user, db, lastJob } = renderMeeting()
+    const first = lastJob()
+    if (!first) throw new Error('no job')
+    db.engines.ollamaRunning = true
+    db.jobs.push({ ...first, id: 900, kind: 'redo', language: 'no', step: 'summarize', step_index: 3, state: 'failed', error: 'The key was refused.' })
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(status).toHaveTextContent('The summary could not be written: The key was refused.')
+    await user.click(within(status).getByRole('button', { name: /^Engine for the new try/ }))
+    await user.click(await screen.findByRole('menuitemradio', { name: /Ollama/ }))
+    await user.click(within(status).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', step: 'summarize', engine: 'ollama' }))
+  })
+
   it('says that a new transcription failed, and tries it again', async () => {
     const { user, db, lastJob } = renderMeeting()
     const first = lastJob()
