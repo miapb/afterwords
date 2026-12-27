@@ -10,7 +10,8 @@ recording, far quieter than the hiss of the call itself. After it, also when it 
 model gives somebody who says little in the first half minute the name of whoever spoke before. Now it begins to
 listen where the sound begins, and a later silence of about half a second or more is filled with the longest quiet
 moment of the recording itself (`core/gaps.py`). A recording without such a moment, where the pauses are all silent,
-keeps its later silences, and there the wrong name can still come. So does one where most pauses are silent.
+keeps its later silences, and there the wrong name can still come. One where more pauses are silent than not keeps them
+too, with the same risk.
 
 The invented call of the test rig in 35 versions: with 0 to 60 seconds of silence before it (23), with a beep and 0.6
 to 8 seconds of silence before it (8), and with 0.4 to 3 seconds of silence after its first line (4). Right means that

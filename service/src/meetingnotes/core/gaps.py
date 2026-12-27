@@ -8,8 +8,8 @@ apps fill what gets lost on the way.
 Long ones come before a call begins, or between its first beep and the first word. After such a silence the
 model gives somebody who says little in the first half minute the name of whoever spoke before. The one at
 the start is left out, and the others are filled with the longest quiet moment of the recording itself. But
-when a program makes nearly every pause silent, as one that removes noise does, silence is what a pause sounds
-like in that recording. Then it stays: with noise in it, lines of one person get the other one's name.
+when more pauses are silent than not, as after a program that removes noise, silence is what a pause sounds like
+in that recording. Then it stays: with noise in it, lines of one person get the other one's name.
 """
 
 import numpy as np
@@ -115,7 +115,10 @@ def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
         return start, 0
     begins, lengths = _stretches((levels >= limit) & (levels <= quiet * AS_QUIET))
     longest = int(np.argmax(lengths))
-    if lengths[longest] < FEWEST_NOISE_BLOCKS or len(silences) > np.count_nonzero(lengths >= LONG_BLOCKS):
+    if lengths[longest] < FEWEST_NOISE_BLOCKS:
+        return start, 0
+    # More pauses are silent than not.
+    if len(silences) > np.count_nonzero(lengths >= LONG_BLOCKS):
         return start, 0
     # Noise that is only made to be like it does not help the model.
     noise = blocks[begins[longest] :][: min(lengths[longest], NOISE_BLOCKS)].reshape(-1)
