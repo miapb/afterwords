@@ -128,8 +128,10 @@ where you want it.
 If a meeting was written in the wrong language, click the language beside the date, or choose **Change
 language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
 again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
-same voice, and the summary you had is kept as an earlier version. This needs the recording, which is deleted
-24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
+same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
+the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
+separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
+sooner if you chose so in Settings > Audio.
 
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
@@ -263,6 +265,9 @@ The meeting's ··· menu has:
   and where it goes: Markdown file, Word file, Print or PDF, Obsidian or Logseq. A file asks which
   folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
   lists the steps. Exported files never hold the transcript.
+
+Once you have ticked, changed, added or deleted an action item, what you copy or export lists the
+action items as the meeting's **Action items** tab has them, with a box for each that says whether it is done.
 
 Settings > Export has the usual folder and can export many meetings at once.
 

@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from meetingnotes.config import Settings
-from meetingnotes.engines import EngineError, catalog
+from meetingnotes.engines import EngineError, KeyRefused, catalog
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.ollama import OllamaEngine
 from test_api import client_for
@@ -111,6 +111,7 @@ def test_a_refused_model_list_never_passes_the_services_text_on(status, words, c
     engine = openai(lambda r: httpx.Response(status, json={"error": {"message": f"bad key {KEY}"}}))
     with pytest.raises(EngineError, match=words) as caught:
         engine.models()
+    assert isinstance(caught.value, KeyRefused) == (status == 401)
     assert KEY not in str(caught.value) and KEY not in caplog.text
 
 

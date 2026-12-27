@@ -21,6 +21,15 @@ def test_migrate_is_idempotent(conn):
     assert migrate(conn) == version
 
 
+def test_a_transaction_that_a_full_disk_ended_says_that_the_disk_is_full(conn):
+    with pytest.raises(sqlite3.OperationalError, match="disk is full"), store.transaction(conn):
+        with store.transaction(conn):
+            # What SQLite does by itself when a large change does not fit.
+            conn.execute("ROLLBACK")
+            raise sqlite3.OperationalError("database or disk is full")
+    assert not conn.in_transaction
+
+
 def test_reopening_a_database_keeps_data(tmp_path):
     first = connect(tmp_path / "a.db")
     meeting = new_meeting(first)
@@ -131,6 +140,16 @@ def test_others_and_a_busy_meeting_are_never_made_one_with_someone(conn):
     # A plain rename goes through while busy, and nothing above changed a line.
     assert store.rename_speaker(conn, meeting_id, "Speaker 1", "Kari", busy=True).display_name == "Kari"
     assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["me", "Kari", "others"]
+
+
+def test_a_line_that_nobody_was_put_to_yet_says_which_track_it_is(conn):
+    meeting = new_meeting(conn)
+    lines = [Segment(0, 900, "hi", "mic"), Segment(1000, 1900, "hello", "system")]
+    store.replace_segments(conn, meeting.id, lines)
+    # Also what a summary and an export are made from.
+    assert [s.speaker for s in store.get_segments(conn, meeting.id)] == ["me", "others"]
+    assert [s.speaker for s in store.segments_by_name(conn, meeting.id)[0]] == ["me", "others"]
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == [None, None]
 
 
 def test_replace_segments_for_one_track_leaves_the_other(conn):
@@ -396,7 +415,7 @@ INSERT INTO a VALUES (';')"""
 
 
 def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 37
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 38
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 

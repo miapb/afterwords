@@ -71,7 +71,7 @@ def too_new_message(found: int, known: int) -> str:
 
 def reason(exc: BaseException) -> str:
     """A short, safe reason for a failed copy: never a path or a message from the system."""
-    if _disk_full(exc):
+    if is_disk_full(exc):
         return "the disk is full"
     if isinstance(exc, PermissionError):
         return "the folder cannot be written to"
@@ -105,7 +105,7 @@ def database_damaged(path: Path) -> bool:
         return is_damage(exc)
 
 
-def _disk_full(exc: BaseException) -> bool:
+def is_disk_full(exc: BaseException) -> bool:
     if isinstance(exc, OSError):
         return exc.errno == errno.ENOSPC or getattr(exc, "winerror", None) in _DISK_FULL_WINERRORS
     return isinstance(exc, sqlite3.Error) and "full" in str(exc).lower()

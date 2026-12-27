@@ -154,7 +154,8 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
     return {
       kind: 'failed',
       stopped: job?.stopped ?? false,
-      redo,
+      // Once the new transcript is in, only its summary is left, and that can be tried with another engine.
+      redo: redo || (again != null && job?.step === 'summarize'),
       labels,
       again,
       // Only the summary is missing: the transcript and notes are usable.
@@ -256,6 +257,20 @@ export function saveProblemText(problem: RecordingStatus['save_problem']): { sho
     : {
         short: 'Not saving',
         full: 'The recording is not being saved. The app keeps trying. Stop to keep what was saved so far.',
+      }
+}
+
+/** What to say after Stop, while the service could not write it down yet; null when it did, as nearly always. */
+export function stopProblemText(recording: RecordingStatus | undefined): { short: string; full: string } | null {
+  if (!recording?.active || recording.state !== 'stopped' || !recording.save_problem) return null
+  return recording.save_problem === 'disk_full'
+    ? {
+        short: 'Stopped, but the disk is full',
+        full: 'The recording has stopped, but the disk is full. Free up some space, and the transcript and the summary are made by themselves.',
+      }
+    : {
+        short: 'Stopped, but not saved yet',
+        full: 'The recording has stopped, but could not be saved yet. The app keeps trying.',
       }
 }
 

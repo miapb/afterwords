@@ -32,6 +32,7 @@ from meetingnotes.core.speakers import (
     final_labels,
     labelled,
     own_voice,
+    without_echo,
 )
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
@@ -100,6 +101,11 @@ NO_ENGINE = (
     "press Retry. The transcript is kept."
 )
 
+KEY_NOT_CHOSEN = (
+    "The Claude key in ANTHROPIC_API_KEY is not used until you choose Claude in the app. In Settings > "
+    "Engines, choose Use as default, then press Retry here. The transcript is kept."
+)
+
 
 def destination_now(settings: Settings, engine: str) -> str:
     from meetingnotes.engines.status import destination_key
@@ -131,6 +137,12 @@ def engine_for_job(
 
         if not included(name):
             raise PipelineError(NO_ENGINE)
+    # A job that names its engine is one the person started: a redo, a question, a comparison.
+    if job is None or job.engine is None:
+        from meetingnotes.engines.status import needs_choice
+
+        if needs_choice(ctx.settings, name):
+            raise PipelineError(KEY_NOT_CHOSEN)
     fixed = job.destination if job is not None else None
     if fixed is not None and destination_now(ctx.settings, name) != fixed:
         log.warning("job %d not sent: the engine's address changed after it was queued", job.id)
@@ -217,7 +229,8 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # Imported here: live imports this module.
         from meetingnotes.live import heard_language
 
-        heard = heard_language(ctx.transcriber, existing, known, language)
+        # The first words have no say in it: the same rule as without live text.
+        heard = heard_language(ctx.transcriber, existing, known) or language
         # It may have been stopped meanwhile.
         on_progress(0.0)
         if heard != language:
@@ -243,7 +256,11 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # What was written while recording is kept. Lines from after it are of a run that was cut off.
         until = done_ms.get(track, 0)
         kept = (
-            [s for s in store.get_segments(ctx.conn, meeting_id, track=track) if s.start_ms < until]
+            [
+                s
+                for s in store.get_segments(ctx.conn, meeting_id, track=track, raw_labels=True)
+                if s.start_ms < until
+            ]
             if until
             else []
         )
@@ -294,7 +311,7 @@ def _transcribe_again(
         on_progress(1.0)
         for track in written:
             # A track whose sound is gone keeps its lines.
-            lines = merge_tracks([_labelled_as_before(ctx.conn, meeting.id, track)])
+            lines = _labelled_as_before(ctx.conn, meeting.id, track)
             store.replace_segments(ctx.conn, meeting.id, lines, track=track.track)
         store.forget_live_transcript(ctx.conn, meeting.id)
         # The sound goes when it was to go before: the person was told until when it is kept.
@@ -305,15 +322,19 @@ def _transcribe_again(
     log.info("meeting %d transcribed again in %s: %d segments", meeting.id, language, count)
 
 
-def _labelled_as_before(conn: sqlite3.Connection, meeting_id: int, track: TrackTranscript) -> TrackTranscript:
+def _labelled_as_before(
+    conn: sqlite3.Connection, meeting_id: int, track: TrackTranscript
+) -> list[Segment]:
     """The lines with the speakers of those that stood at the same time before. Labelling keeps a name with
-    the voice whose lines have it."""
+    the voice whose lines have it, so a line where nobody is known to have talked has none until the merge:
+    "me" there would make someone else's voice the person's."""
     before = store.get_segments(conn, meeting_id, track=track.track, raw_labels=True)
-    speakers = assign_speakers(
-        track.segments, [SpeakerTurn(s.start_ms, s.end_ms, s.speaker) for s in before if s.speaker]
-    )
-    lines = [replace(s, speaker=speaker) for s, speaker in zip(track.segments, speakers, strict=True)]
-    return replace(track, segments=lines)
+    if track.track == "mic":
+        before = without_echo(before, store.get_segments(conn, meeting_id, track="system"))
+    # A line that stood without a speaker keeps its place, so that the new one gets no neighbour's.
+    turns = [SpeakerTurn(s.start_ms, s.end_ms, s.speaker or "") for s in before]
+    speakers = assign_speakers(track.segments, turns)
+    return [replace(s, speaker=speaker or None) for s, speaker in zip(track.segments, speakers, strict=True)]
 
 
 def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:

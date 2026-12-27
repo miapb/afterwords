@@ -1,4 +1,4 @@
-import type { Job, Meeting } from '../../api/types'
+import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { ProgressBar } from '../../components/ProgressBar'
 import { cx } from '../../lib/cx'
 import { formatTime } from '../../lib/format'
@@ -9,7 +9,8 @@ import styles from './MeetingItem.module.css'
 interface Props {
   meeting: Meeting
   liveJob: Job | undefined
-  paused: boolean
+  /** How the recorder stands, when it is this meeting's. */
+  recorder: RecordingStatus['state'] | undefined
   selected: boolean
   /** The list is one Tab stop; only this row is reachable with Tab. */
   tabStop: boolean
@@ -19,7 +20,7 @@ interface Props {
 
 const MAX_DOTS = 3
 
-export function MeetingItem({ meeting, liveJob, paused, selected, tabStop, onSelect, onFocus }: Props) {
+export function MeetingItem({ meeting, liveJob, recorder, selected, tabStop, onSelect, onFocus }: Props) {
   const state = meetingState(meeting, liveJob)
   const tags = meeting.tags.map((t) => t.name).join(', ')
   return (
@@ -45,21 +46,21 @@ export function MeetingItem({ meeting, liveJob, paused, selected, tabStop, onSel
       )}{' '}
       <span className={styles.below}>
         {!meeting.recorded && <span className={styles.status}>No recording</span>}
-        <Status state={state} paused={paused} />
+        <Status state={state} recorder={recorder} />
       </span>
     </button>
   )
 }
 
-function Status({ state, paused }: { state: MeetingState; paused: boolean }) {
+function Status({ state, recorder }: { state: MeetingState; recorder: Props['recorder'] }) {
   switch (state.kind) {
     case 'done':
       return null
     case 'recording':
       return (
         <span className={cx(styles.status, styles.strong)}>
-          <span className={cx(styles.dot, paused ? styles.dotMuted : styles.dotLive)} aria-hidden="true" />
-          {paused ? 'Paused' : 'Recording'}
+          <span className={cx(styles.dot, recorder === 'paused' || recorder === 'stopped' ? styles.dotMuted : styles.dotLive)} aria-hidden="true" />
+          {recorder === 'paused' ? 'Paused' : recorder === 'stopped' ? 'Stopped' : 'Recording'}
         </span>
       )
     case 'queued':
