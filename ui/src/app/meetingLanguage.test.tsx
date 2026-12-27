@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 /** The page of an English meeting whose sound is still kept, unless `change` says otherwise. */
-function renderMeeting(change: { has_audio?: boolean; audio_deleted_at?: string } = {}) {
+function renderMeeting(change: { has_audio?: boolean; audio_deleted_at?: string; series_id?: number | null } = {}) {
   const { server, db } = createMockServer('default')
   const meeting = db.meetings.find((m) => m.id === 1)
   if (!meeting) throw new Error('no meeting')
@@ -70,6 +70,40 @@ describe("changing a meeting's language", () => {
     expect(within(dialog).getByText('Written again').nextSibling).toHaveTextContent(/transcript, the summary/)
     expect(within(dialog).getByText('Stays').nextSibling).toHaveTextContent(/Your notes, the title and tags/)
     expect(await within(dialog).findByText(/The transcript and your notes are sent to .* to write the summary/)).toBeInTheDocument()
+  })
+
+  it('says when the summary cannot be written now, and where to mend that', async () => {
+    const { db, user } = renderMeeting()
+    db.engines.keyRefused.claude_api = true
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByText(/The new summary cannot be written now\. The key was refused\./)).toBeInTheDocument()
+    await within(dialog).findByRole('option', { name: 'Norwegian' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    // The recording is kept for a short time only, so the transcript need not wait for the key.
+    expect(within(dialog).getByRole('button', { name: 'Transcribe again' })).toBeEnabled()
+    await user.click(within(dialog).getByRole('button', { name: 'Set up in Settings' }))
+    expect(dialog).not.toHaveAttribute('open')
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+  })
+
+  it('says that a key from outside the app has to be chosen first', async () => {
+    const { db, user } = renderMeeting()
+    Object.assign(db.engines.claudeApi, { keySet: false, keyFromEnv: true })
+    db.engines.setupDone = false
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    expect(await within(dialog).findByText(/The new summary cannot be written now\. The key in ANTHROPIC_API_KEY is not used/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['in a series', 1, true],
+    ['without a series', null, false],
+  ])('says what stays in the logs of a meeting %s', async (_, series_id, said) => {
+    const { user } = renderMeeting({ series_id })
+    await user.click(await languageButton())
+    const stays = within(screen.getByRole('dialog', { name: 'Change the language' })).getByText('Stays').nextSibling as HTMLElement
+    expect(within(stays).queryByText(/in the decision log or the standup log stays/) !== null).toBe(said)
   })
 
   it('is in the menu too, and gives the focus back', async () => {

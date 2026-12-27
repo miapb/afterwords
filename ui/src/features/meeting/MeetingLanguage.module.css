@@ -29,6 +29,20 @@ p + .note {
   margin-top: var(--space-3);
 }
 
+.noteLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.noteLink:hover {
+  text-decoration: underline;
+}
+
 .error {
   color: var(--danger-text);
   font-size: var(--fs-label);
