@@ -923,8 +923,8 @@ meeting deletes its versions. Not part of export.
 
 Everything is in one folder: the database `meetingnotes.db`, `settings.json`, audio under
 `audio/<meeting id>/` until it is deleted after transcription, `backups/` with the database copies
-made once a day, before upgrades and before old meetings are deleted, `before-restore/` with what
-restores set aside, `last-restore.json` with the result of the last one (and `restore-incoming/` and
+made once a day, before upgrades, before old meetings are deleted and before a first test version (noted in
+`test-version.json`), `before-restore/` with what restores set aside, `last-restore.json` with the result of the last one (and `restore-incoming/` and
 `restore-pending.json` while one is under way), `last-backup.json` with the result of the last backup, and the lock files `worker.lock`, `recorder.lock`, `backup.lock` and `retention.lock` that keep
 two processes from running jobs, recording, backing up or running the rules for old meetings at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
@@ -936,7 +936,7 @@ and set `MEETINGNOTES_DATA_DIR` to the new path.
 ## Backup and restore
 
 Everything a person has is in the data folder on their own PC, so losing that folder loses
-everything. Three kinds of copies protect it.
+everything. These copies protect it.
 
 **Before an upgrade.** When this version opens a database at an older schema version, it first
 copies it with SQLite's online backup API to `backups/meetingnotes.v<old version>.<UTC time>.db` in
@@ -944,9 +944,9 @@ the data folder, opens the copy and runs SQLite's quick check on it, and only th
 copy cannot be made or does not check out (for example the disk is full), the app does not start and
 says why in one sentence; the database is left as it was. The newest 5 copies are kept and older ones
 of this name are deleted. A new database and one that is up to date get no copy, so a normal start
-does no extra work. A database written by a newer version than this one is refused with a sentence
-("This database was written by a newer version of the app ..."), never opened or downgraded; the
-desktop app shows that sentence on its error screen. `meetingnotes backup --list` lists the copies.
+does no extra work. A database written by a newer version than this one is never opened or downgraded:
+`serve` then only offers a restore (see below), and other commands refuse it with a sentence ("This database
+was written by a newer version of the app ..."). `meetingnotes backup --list` lists the copies.
 A run of the rules for old meetings that will delete meetings makes the same kind of copy first, in
 the same folder but with its own name and limit of 3 (see Old meetings); `backup --list` lists those
 apart, and `GET /backup` counts them apart (`retention_count`).
@@ -958,6 +958,13 @@ their own limit, so they never push out the copies made before upgrades. "Change
 with the newest one, page by page. It waits while a meeting records or a restore runs. A copy that fails
 its check is thrown away, so a damaged database never replaces good copies; Settings then says that the
 database is damaged. The copies hold no audio and are on the same drive.
+
+**Before a test version.** The desktop app gives the service its version in `MEETINGNOTES_APP_VERSION`. The
+first time that is a test version, such as `0.5.0-beta.1`, the service makes the same kind of checked copy as
+`backups/meetingnotes.before-test.v<version>.<UTC time>.db` before it opens the database (`trial_copy.py`),
+also when nothing in it has to be upgraded. When that fails the app does not start, as for an upgrade.
+`test-version.json` in the data folder notes that a test version is in use, so the next ones keep that copy, and
+when a normal version has opened the database again. The copy is deleted 30 days after that.
 
 **Back up everything** (Settings > Backup, `POST /backup` or `meetingnotes backup`) writes a new
 folder `AfterWords backup <local date> <time>` inside the chosen folder:
@@ -1017,8 +1024,8 @@ What was set aside is kept for 30 days and can be restored in the same way, whic
 - A restore needs free space for the whole backup plus 64 MB, and does not start during a recording or a
   backup.
 
-**When the database cannot be opened.** If it is damaged, or gone or empty while there are copies of it or
-it was backed up before, `meetingnotes serve` starts with only `GET /health` (`status: "recovery"`),
+**When the database cannot be opened.** If it is damaged, written by a newer version of the app, or gone or
+empty while there are copies of it or it was backed up before, `meetingnotes serve` starts with only `GET /health` (`status: "recovery"`),
 `GET /events/state` and the restore routes, and the app shows what can be restored. Nothing writes to the
 damaged data. `POST /restore/empty` starts without meetings. Other commands refuse to make an empty
 database in place of a lost one. Any other error, such as a full disk, is reported as before.
