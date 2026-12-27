@@ -14,7 +14,7 @@ import { SERIES_ROW_ID } from './SeriesPicker'
 
 const KIND_WORDS: Record<DecisionKind, string> = { agreed: 'Agreed', changed: 'Changed', dropped: 'Dropped' }
 const LOOKS = { same: 'the same as', changed: 'like a change to', dropped: 'like it drops' } as const
-const OUTCOME_WORDS = { recorded: 'In the log', same: 'Same as before', ignored: 'Not a decision' } as const
+const OUTCOME_WORDS = { same: 'Same as before', ignored: 'Not a decision' } as const
 
 const decisionName = (d: Pick<Decision, 'number' | 'title'>) => `D-${String(d.number)} ${d.title}`
 
@@ -30,6 +30,9 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
   const inSeries = meeting.series_id != null
   const problem = record.error ?? setAside.error ?? remove.error ?? setText.error
   const busy = record.isPending || setAside.isPending || remove.isPending || setText.isPending
+  // A line that is in the log is shown there only, with its number and its wording of today.
+  const waiting = view.data?.found.filter((line) => !line.outcome) ?? []
+  const leftOut = view.data?.found.flatMap((line) => (line.outcome && line.outcome !== 'recorded' ? [{ ...line, outcome: line.outcome }] : [])) ?? []
   const failed = inSeries ? (view.error ?? log.error) : null
   const chooseSeries = () => {
     const trigger = document.querySelector<HTMLButtonElement>(`#${SERIES_ROW_ID} button`)
@@ -77,11 +80,11 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                 />
               </div>
             )}
-            {view.data.found.length > 0 && (
+            {waiting.length > 0 && (
               <>
                 <h3 className={styles.subTitle}>Found in the {meeting.recorded ? 'summary' : 'combined summary'}</h3>
                 <ul className={styles.cards}>
-                  {view.data.found.map((line) => (
+                  {waiting.map((line) => (
                     <li key={line.key} className={styles.card}>
                       <FoundLine
                         line={line}
@@ -96,7 +99,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                 </ul>
               </>
             )}
-            {inSeries && (
+            {(inSeries || view.data.recorded.length > 0) && (
               <>
                 <h3 className={styles.subTitle}>In the log from this meeting</h3>
                 {view.data.recorded.length === 0 ? (
@@ -116,6 +119,26 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                     ))}
                   </ul>
                 )}
+              </>
+            )}
+            {leftOut.length > 0 && (
+              <>
+                <h3 className={styles.subTitle}>Not added to the log</h3>
+                <ul className={styles.cards}>
+                  {leftOut.map((line) => (
+                    <li key={line.key} className={cx(styles.card, styles.leftOut)}>
+                      <p className={styles.text}>{line.text}</p>
+                      <div className={styles.actions}>
+                        <span className={styles.pill} data-kind="dropped">
+                          {OUTCOME_WORDS[line.outcome]}
+                        </span>
+                        <Button size="sm" disabled={busy} aria-label={`Ask again about: ${line.text}`} onClick={() => setAside.mutate({ key: line.key, outcome: null })}>
+                          Undo
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </>
             )}
             {problem && (
@@ -180,7 +203,7 @@ interface FoundProps {
   onRecord: (body: RecordDecision) => void
   /** Off while the meeting has no series: there is no log to place the line in yet. */
   withAbout: boolean
-  onSetAside: (outcome: 'same' | 'ignored' | null) => void
+  onSetAside: (outcome: 'same' | 'ignored') => void
 }
 
 function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: FoundProps) {
@@ -191,23 +214,6 @@ function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: F
   const about = choice ? choice.about : (suggested?.id ?? null)
   const kind = choice ? choice.kind : suggested ? (line.suggestion?.kind === 'dropped' ? 'dropped' : 'changed') : 'agreed'
 
-  if (line.outcome) {
-    return (
-      <div className={styles.line}>
-        <p className={styles.text}>{line.text}</p>
-        <div className={styles.actions}>
-          <span className={styles.pill} data-kind={line.outcome === 'recorded' ? 'agreed' : 'dropped'}>
-            {OUTCOME_WORDS[line.outcome]}
-          </span>
-          {line.outcome !== 'recorded' && (
-            <Button size="sm" disabled={busy} aria-label={`Ask again about: ${line.text}`} onClick={() => onSetAside(null)}>
-              Undo
-            </Button>
-          )}
-        </div>
-      </div>
-    )
-  }
   return (
     <div className={styles.line} role="group" aria-label={line.text}>
       <p className={styles.text}>{line.text}</p>

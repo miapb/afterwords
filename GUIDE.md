@@ -236,7 +236,10 @@ pasted notes.
 ## Action items
 
 Action items from a summary are listed on the meeting's own tab and on the **Action items** page in
-the side menu, grouped as overdue, this week, later and no date. Tick one when it is done. Owner,
+the side menu, grouped as overdue, this week, later and no date. When a deadline was said in words, such as
+"Friday" or "next week", the item stands under this week or later by the day it means, and shows the words; point at
+them to see the day.
+Once that day has passed, it stands under no date, and is never called overdue. Tick an item when it is done. Owner,
 deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
 make the column wider or narrower.
 
@@ -252,12 +255,13 @@ share an item, write their names with a comma between; it is then found under ea
 A decision log follows a meeting series, such as a weekly meeting with the same customer.
 
 1. Put the meeting in a series with **Series** under its title, then open its **Decisions** tab.
-2. New decisions go into the log by themselves when a meeting in a series is processed, and repeats
-   are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
-   **Decisions** tab. A new one waits too when it may be about a decision that the summary engine did not
-   get, and the tab says so. That can happen in a series with more than 60 decisions, and with a service
-   outside your PC. Such a service only gets decisions from meetings it has read itself, so never one
-   that you added without a meeting.
+2. New decisions go into the log by themselves when a meeting in a series is processed. Lines
+   that change or drop an earlier decision wait for you: confirm them on the **Decisions** tab. A new one
+   waits too when it may be about a decision that the summary engine did not get, and the tab says so.
+   That can happen in a series with more than 60 decisions, and with a service outside your PC. Such a
+   service only gets decisions from meetings it has read itself, so never one that you added without a
+   meeting. Repeats, and lines you marked as not a decision, stand at the bottom of the tab under
+   **Not added to the log**, where **Undo** asks about them again.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.
@@ -285,7 +289,7 @@ day by day, with the plans and blockers that keep coming back.
 ## Search
 
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
-meetings. A hit opens the meeting at that place.
+meetings. A hit opens the meeting at that place. It also finds meetings by their title, series and tags.
 
 **With the keyboard:** F6 goes from the list of meetings to the open meeting, and back. The arrow keys move in
 the list, and Enter opens a meeting.

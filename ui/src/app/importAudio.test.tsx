@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { MOCK_CONNECTION } from '../api/connection'
@@ -78,6 +78,30 @@ describe('importing an audio file', () => {
     act(() => drag('dropped', ['C:/Recordings/notes.docx']))
     await user.type(within(dialog).getByLabelText('File'), 'x')
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it.each(['chosen', 'dropped'])('keeps a file that was %s in the dialog after a click outside', async (way) => {
+    shell.canPickFile.mockReturnValue(true)
+    shell.pickAudioFile.mockResolvedValueOnce('C:/Recordings/board.mp3').mockResolvedValue('C:/Recordings/retro.ogg')
+    const { user } = renderApp()
+    const clickOutside = (dialog: HTMLElement) => {
+      dialog.getBoundingClientRect = () => new DOMRect(200, 200, 400, 300)
+      fireEvent.mouseDown(dialog, { clientX: 20, clientY: 20 })
+      fireEvent.click(dialog, { clientX: 20, clientY: 20 })
+    }
+    await openImport(user)
+    const dialog = await screen.findByRole('dialog', { name: 'Import an audio file' })
+    if (way === 'chosen') await user.click(within(dialog).getByRole('button', { name: 'Choose file' }))
+    else act(() => shell.onFileDrag.mock.calls.at(-1)?.[0]('dropped', ['C:/Recordings/retro.ogg']))
+    expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/retro.ogg')
+    clickOutside(dialog)
+    expect(within(dialog).getByLabelText('File')).toHaveValue('C:/Recordings/retro.ogg')
+
+    // The next import starts afresh.
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await openImport(user)
+    clickOutside(await screen.findByRole('dialog', { name: 'Import an audio file' }))
+    expect(screen.queryByRole('dialog', { name: 'Import an audio file' })).not.toBeInTheDocument()
   })
 
   it('imports the file picked in the desktop window and opens the meeting', async () => {
