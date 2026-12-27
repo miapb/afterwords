@@ -566,6 +566,65 @@ describe('a value corrected while the one before it is being saved', () => {
     expect(sent).toEqual(['http://localhost:8080/v1'])
   })
 
+  it.each([
+    ['address', 'http://localhost:8080/v1'],
+    ['model', 'model-one'],
+  ])('does not come after a service that is chosen while a first %s is saved', async (name, first) => {
+    const { db, user, arrive, order } = await startWithGroqLate()
+    const label = name === 'address' ? 'Address' : 'Model'
+    await user.type(screen.getByLabelText(label), `{Control>}a{/Control}${first}{Enter}`)
+    await waitFor(() => expect(order).toEqual([`${first} sent`]))
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    // Shown at once, though it waits.
+    expect(screen.getByRole('button', { name: 'Mistral' })).toHaveAttribute('aria-pressed', 'true')
+    await delay(50)
+    arrive()
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('https://api.mistral.ai/v1'))
+    expect(order).toEqual([`${first} sent`, `${first} answered`, 'https://api.mistral.ai/v1 sent', 'https://api.mistral.ai/v1 answered'])
+    expect(await screen.findByLabelText('Address')).toHaveValue('https://api.mistral.ai/v1')
+    expect(screen.getByLabelText('Model')).toHaveValue('')
+  })
+
+  it('leaves a display name alone that is being typed when the address is saved', async () => {
+    const { db, user, arrive, order } = await startWithGroqLate()
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1{Enter}')
+    await user.type(screen.getByLabelText('Display name'), '{Control>}a{/Control}My ser')
+    arrive()
+    await waitFor(() => expect(order).toHaveLength(2))
+    await delay(100)
+    expect(screen.getByLabelText('Display name')).toHaveValue('My ser')
+    expect(screen.getByLabelText('Display name')).toHaveFocus()
+    await user.keyboard('ver{Enter}')
+    await waitFor(() => expect(db.engines.openai.name).toBe('My server'))
+    await delay(100)
+    expect(screen.getByLabelText('Display name')).toHaveValue('My server')
+  })
+
+  /** With Groq saved; the first change after it waits for `arrive`, and `order` says what came when. */
+  async function startWithGroqLate() {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const order: string[] = []
+    const app = renderApp(
+      'firstrun',
+      '#/',
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url, model } = (await request.clone().json()) as { base_url?: string; model?: string }
+        const what = base_url ?? model
+        if (!what || what.includes('groq')) return
+        order.push(`${what} sent`)
+        if (order.length === 1) await held
+        order.push(`${what} answered`)
+      }),
+    )
+    await app.user.click(await screen.findByRole('radio', { name: 'OpenAI or another service' }))
+    await app.user.click(screen.getByRole('button', { name: 'Groq' }))
+    await screen.findByLabelText('API key')
+    return { ...app, arrive, order }
+  }
+
   it('is saved in another field also after a click on the service that is saved', async () => {
     let arrive: () => void = () => undefined
     const held = new Promise<void>((resolve) => {

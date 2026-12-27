@@ -105,8 +105,9 @@ export function EngineSetup({ status, onChecking }: {
   const latest = () => queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === status.name) ?? status
 
   const trackSave = (answer: Promise<boolean>) => track(saves.current, answer)
-  // Kept here and not in its field, which can move to another place on the page when the address is saved.
+  // Kept here and not in their fields, which can move to another place on the page when the address is saved.
   const address = useTypedValue({ saved: status.base_url ?? '', track: trackSave, choices })
+  const ownName = useTypedValue({ saved: ownDisplayName(status), track: trackSave, choices })
 
   /** For a save that no field follows. */
   const followed = (answer: Promise<string | null>) => {
@@ -151,12 +152,15 @@ export function EngineSetup({ status, onChecking }: {
     address.drop()
     if (status.base_url === service.url && !saving.current) return
     choices.current++
+    ownName.drop()
     setChoosing(service)
     next.current = service
     // One at a time, so that a slow answer never comes after, and replaces, that of a later choice.
     if (saving.current) return
     saving.current = true
     let error: string | null = null
+    // What is still being saved belongs to the service before; its answer would show that one again.
+    await allSaved([saves.current])
     while (next.current) {
       const { url, name } = next.current
       next.current = null
@@ -171,8 +175,11 @@ export function EngineSetup({ status, onChecking }: {
   const chooseAnother = () => {
     next.current = null
     setChoosing(null)
-    // The field goes to another place on the page, and an error about the service before does not follow it.
-    if (!other) address.forget()
+    // The fields go to another place on the page, and an error about the service before does not follow them.
+    if (!other) {
+      address.forget()
+      ownName.forget()
+    }
     setAnother(true)
   }
 
@@ -294,9 +301,9 @@ export function EngineSetup({ status, onChecking }: {
   const service = choosing ?? (status.name === 'openai' ? findService(status) : undefined)
   const other = another || (!service && Boolean(status.base_url))
   // An own address has its fields above the steps, a known one under Advanced. They stay where they are while the
-  // address is typed or saved: moving takes the focus away.
+  // address or the name is typed or saved: moving takes the focus away.
   const [above, setAbove] = useState(other)
-  if (above !== other && address.draft === null) setAbove(other)
+  if (above !== other && address.draft === null && ownName.draft === null) setAbove(other)
   const guide =
     status.name === 'claude_api' ? CLAUDE_GUIDE : status.name === 'ollama' ? ollamaGuide() : other ? undefined : service?.guide
   // The status is still that of the service before while another is being chosen.
@@ -326,12 +333,11 @@ export function EngineSetup({ status, onChecking }: {
     />
   )
   const displayName = (
-    <EngineField
+    <EngineInput
       label="Display name"
       hint="Shown instead of the host name. Optional."
       saved={ownDisplayName(status)}
-      track={trackSave}
-      choices={choices}
+      typed={ownName}
       onSave={(v) => saveEngine('display_name', { display_name: v })}
     />
   )
