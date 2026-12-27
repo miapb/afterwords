@@ -40,7 +40,7 @@ export function SeriesSettings() {
               <SeriesRow
                 series={s}
                 setType={(type_id) => setType.mutate({ id: s.id, type_id }, { onSuccess: saved.show })}
-                rename={(name, onError) => rename.mutate({ id: s.id, name }, { onSuccess: saved.show, onError })}
+                rename={(name) => rename.mutateAsync({ id: s.id, name }).then(saved.show)}
               />
             </li>
           ))}
@@ -59,7 +59,7 @@ export function SeriesSettings() {
 
 interface RowProps {
   series: Series
-  rename: (name: string, onError: () => void) => void
+  rename: (name: string) => Promise<unknown>
   setType: (typeId: number) => void
 }
 

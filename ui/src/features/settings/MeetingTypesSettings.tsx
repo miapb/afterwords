@@ -119,7 +119,7 @@ function OwnType({ type, onDeleted }: { type: Template; onDeleted: () => void })
   const [confirm, setConfirm] = useState(false)
   const rename = useUpdateTemplate()
   const remove = useDeleteMeetingType()
-  const field = useNameField(type.name, (name, onError) => rename.mutate({ id: type.id, name }, { onError }))
+  const field = useNameField(type.name, (name) => rename.mutateAsync({ id: type.id, name }))
   return (
     <div className={styles.ownType}>
       <Field label="Name">

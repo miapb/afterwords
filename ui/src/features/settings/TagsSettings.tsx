@@ -34,7 +34,7 @@ export function TagsSettings() {
             <li key={tag.id}>
               <TagRow
                 tag={tag}
-                rename={(name, onError) => update.mutate({ id: tag.id, name }, { onSuccess: saved.show, onError })}
+                rename={(name) => update.mutateAsync({ id: tag.id, name }).then(saved.show)}
               />
             </li>
           ))}
@@ -78,7 +78,7 @@ function NewTag() {
   )
 }
 
-function TagRow({ tag, rename }: { tag: Tag; rename: (name: string, onError: () => void) => void }) {
+function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => Promise<unknown> }) {
   const field = useNameField(tag.name, rename)
   const [confirm, setConfirm] = useState(false)
   const remove = useDeleteTag()

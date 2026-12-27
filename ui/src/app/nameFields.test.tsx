@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import type { MockDb } from '../mocks/data'
@@ -74,6 +74,29 @@ describe('a name saved with Enter', () => {
     expect(field).toHaveFocus()
     expect(field).toHaveValue('Alpha')
     expect(writes).toHaveLength(2)
+  })
+
+  it('shows the name each tag still has when names are refused one right after the other', async () => {
+    const { db, user } = renderApp('#/settings/tags')
+    const [a, b, taken] = await screen.findAllByRole('textbox', { name: /^Name of tag/ })
+    if (!(a instanceof HTMLInputElement) || !(b instanceof HTMLInputElement) || !(taken instanceof HTMLInputElement)) throw new Error('no tags')
+    const names = [a.value, b.value]
+    const refused = taken.value
+    fireEvent.change(a, { target: { value: refused } })
+    fireEvent.change(b, { target: { value: refused } })
+    fireEvent.keyDown(a, { key: 'Enter' })
+    fireEvent.keyDown(b, { key: 'Enter' })
+    await waitFor(() => expect([a.value, b.value]).toEqual(names))
+
+    // The first name is taken, the second one refused: the field goes back to the first.
+    await user.clear(a)
+    await user.type(a, 'Alpha{Enter}')
+    fireEvent.change(a, { target: { value: refused } })
+    fireEvent.keyDown(a, { key: 'Enter' })
+    await waitFor(() => expect(a).toHaveValue('Alpha'))
+    await user.tab()
+    await settle()
+    expect(db.tags.filter((t) => t.name === 'Alpha')).toHaveLength(1)
   })
 
   it('keeps the keyboard in the person of an action item, closes the list of names, and is saved once', async () => {
