@@ -147,9 +147,10 @@ export function EngineSetup({ status, onChecking }: {
   const chooseService = async (service: Service) => {
     setAnother(false)
     setNotChosen(null)
-    if (status.base_url === service.url && !saving.current) return
+    // Also for the service that is saved: it takes the place of what was typed.
     choices.current++
     address.forget()
+    if (status.base_url === service.url && !saving.current) return
     setChoosing(service)
     next.current = service
     // One at a time, so that a slow answer never comes after, and replaces, that of a later choice.

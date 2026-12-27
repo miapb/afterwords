@@ -55,6 +55,8 @@ export function useTypedValue({ saved, track, choices }: Options) {
     error,
     type: (text: string) => {
       setDraft(text)
+      // What waits is being changed again.
+      waiting.current = null
       // Now, not when the field is left: a click on a button below misses when the button moves up.
       setRefused(null)
     },

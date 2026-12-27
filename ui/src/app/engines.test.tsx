@@ -555,6 +555,65 @@ describe('a value corrected while the one before it is being saved', () => {
     expect(sent).not.toContain(FIELDS[0][3])
   })
 
+  it('is not saved after a click on the service that is saved', async () => {
+    const { user, arrive, sent } = await startWithGroq()
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1{Enter}')
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:9090/v1')
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    arrive()
+    await screen.findByText('Saved.')
+    await delay(100)
+    expect(sent).toEqual(['http://localhost:8080/v1'])
+  })
+
+  it('goes away with its error on a click on the service that is saved', async () => {
+    const { user, arrive } = await startWithGroq()
+    arrive()
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://example.com/v1{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('Address')).toBeInvalid())
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    expect(screen.getByLabelText('Address')).toHaveValue('https://api.groq.com/openai/v1')
+    expect(screen.getByLabelText('Address')).toBeValid()
+    await user.type(screen.getByLabelText('API key'), 'invented-key{Enter}')
+    expect(await screen.findByText('A key is saved.')).toBeVisible()
+  })
+
+  it('stays when it is typed back to the first one, over another that waits', async () => {
+    const { user, arrive, field, sent, type } = await typeFirst(FIELDS[1])
+    await type('Two{Enter}')
+    await type('One')
+    arrive()
+    await screen.findByText('Saved.')
+    await user.tab()
+    await delay(100)
+    expect(field()).toHaveValue('One')
+    expect(sent).toEqual(['One'])
+  })
+
+  /** With Groq saved; the answer to the next change waits for `arrive`. */
+  async function startWithGroq() {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const sent: string[] = []
+    const app = renderApp(
+      'firstrun',
+      '#/',
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url } = (await request.clone().json()) as { base_url: string }
+        if (base_url.includes('groq')) return
+        sent.push(base_url)
+        await held
+      }),
+    )
+    await app.user.click(await screen.findByRole('radio', { name: 'OpenAI or another service' }))
+    await app.user.click(screen.getByRole('button', { name: 'Groq' }))
+    await screen.findByLabelText('API key')
+    return { ...app, arrive, sent }
+  }
+
   it.each([
     ['of a known service', 'Groq', 'http://localhost:8080/v1', 'http://localhost:9090/v'],
     ['that turns out to be a known one', 'Another service', 'https://api.groq.com/openai/v1', 'https://api.groq.com/openai/v'],
