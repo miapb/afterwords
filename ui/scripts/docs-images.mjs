@@ -26,6 +26,7 @@ const ENGLISH = {
   'Arkitekturmøte: datamodell for tagger': 'Architecture: data model for tags',
   'Skrive migreringen': 'Write the migration',
   'Sjekke at æ, ø og å sorteres riktig': 'Check that names sort correctly',
+  fredag: 'Friday',
   Drift: 'Operations',
   meg: 'me',
 }
@@ -51,7 +52,12 @@ const SHOTS = [
       await page.getByRole('menu').waitFor()
     },
   },
-  { name: 'recording', path: '/?scenario=recording#/meetings/9' },
+  {
+    name: 'recording',
+    path: '/?scenario=recording#/meetings/9',
+    // On from the start in the app, but not for the sample meeting.
+    act: (page) => page.getByRole('checkbox', { name: 'Label speakers' }).click(),
+  },
   {
     name: 'combined-summary',
     path: '/#/meetings/10?tab=combined',

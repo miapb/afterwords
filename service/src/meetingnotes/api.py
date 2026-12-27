@@ -21,6 +21,7 @@ from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -59,17 +60,20 @@ from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
+from meetingnotes.core.language import transcribed_languages
 from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
-from meetingnotes.pipeline import iso, track_paths
+from meetingnotes.pipeline import has_sound, iso
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
+from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
 
@@ -248,6 +252,7 @@ def _job(job: models.Job, *, activity: str | None = None) -> m.Job:
             "can_stop": jobqueue.can_stop(job),
             "stopped": job.state == "failed" and job.error == jobqueue.STOPPED,
             "applies_choices": job.applies_choices,
+            "from_backup": job.sound_from is not None,
         }
     )
 
@@ -269,12 +274,6 @@ def labels_editable(meeting: models.Meeting, job: models.Job | None) -> bool:
     return job.step == "transcribe" or (job.step == "label" and job.state != "running")
 
 
-def _has_audio(meeting: models.Meeting) -> bool:
-    if meeting.audio_deleted_at or not meeting.audio_dir:
-        return False
-    return any(path.is_file() for path in track_paths(meeting.audio_dir).values())
-
-
 def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.Meeting]:
     ids = [x.id for x in found]
     tags = store.tags_by_meeting(conn, ids)
@@ -284,7 +283,7 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
         m.Meeting.model_validate(
             asdict(x)
             | {
-                "has_audio": _has_audio(x),
+                "has_audio": has_sound(x),
                 "archived": x.archived_at is not None,
                 "label_speakers_editable": labels_editable(x, jobs.get(x.id)),
                 "tags": [asdict(t) for t in tags[x.id]],
@@ -546,6 +545,7 @@ def _choice(choice: compare_text.Choice) -> m.DisagreementChoice:
 
 
 DAMAGED_MESSAGE = "The database is damaged. Restore a backup in Settings > Backup."
+DISK_FULL_MESSAGE = "This could not be saved because the disk is full. Free up some space."
 
 
 def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastAPI:
@@ -700,25 +700,38 @@ def create_app(
         except Exception as exc:
             log.warning("retention run failed: %s", type(exc).__name__)
 
-    async def _stop_when_the_call_ends() -> None:
+    def finish_recording(session: RecordingSession) -> models.Meeting:
+        meeting, _ = session.stop()
+        if state.session is session:
+            state.session = None
+        return meeting
+
+    async def _end_recordings() -> None:
         # On the loop, as the handlers are: stop() writes through the shared connection.
+        silent: tuple[int, int] | None = None
         while True:
             await asyncio.sleep(CALL_END_POLL_S)
             session, limit_s = state.session, deps.settings.stop_after_silence_min * 60
-            if session is None or limit_s <= 0:
+            if session is None:
+                silent = None
                 continue
-            quiet_s = session.call_quiet_s()
-            if quiet_s is None or quiet_s < limit_s:
-                continue
+            # A stop that could not be written, as on a full disk, is tried again until it is.
+            again = session.stop_failed
+            if not again:
+                quiet_s = session.call_quiet_s()
+                if limit_s <= 0 or quiet_s is None or quiet_s < limit_s:
+                    continue
+                silent = (session.meeting_id, limit_s // 60)
+                log.info("meeting %d stops: no computer audio for %d s", session.meeting_id, quiet_s)
             try:
-                meeting, _ = session.stop()
+                meeting = finish_recording(session)
             except Exception as exc:
-                log.error("recording not stopped after the call ended: %s", type(exc).__name__)
+                if not again:
+                    log.error("recording not stopped after the call ended: %s", type(exc).__name__)
                 continue
-            if state.session is session:
-                state.session = None
-            state.silence_stop = (meeting.id, limit_s // 60)
-            log.info("meeting %d stopped: no computer audio for %d s", meeting.id, quiet_s)
+            if silent is not None and silent[0] == meeting.id:
+                state.silence_stop = silent
+            silent = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -756,7 +769,7 @@ def create_app(
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
         state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
-        call_end = asyncio.create_task(_stop_when_the_call_ends())
+        call_end = asyncio.create_task(_end_recordings())
         try:
             yield
         finally:
@@ -796,6 +809,9 @@ def create_app(
 
     @app.exception_handler(sqlite3.DatabaseError)
     async def database_error(request: Any, exc: sqlite3.DatabaseError) -> JSONResponse:
+        if safety.is_disk_full(exc):
+            log.warning("a change was not saved: the disk is full")
+            return JSONResponse({"detail": DISK_FULL_MESSAGE}, status_code=507)
         if not safety.is_damage(exc):
             raise exc
         if not state.damaged:
@@ -1096,7 +1112,7 @@ def create_app(
                 jobqueue.refresh_destination(db, meeting_id, deps.settings)
             db.execute("COMMIT")
         except BaseException:
-            db.execute("ROLLBACK")
+            rollback(db)
             raise
         names = sorted([*changes, *room]) + (["label_speakers"] if label_speakers is not None else [])
         log.info("meeting %d updated: %s", meeting_id, ", ".join(names))
@@ -1145,8 +1161,9 @@ def create_app(
     )
     async def stop_transcription(meeting_id: m.DbId) -> m.Job:
         """Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
-        retryMeeting starts the transcription again from its beginning. 409 when it is not being
-        transcribed (see can_stop on its job)."""
+        retryMeeting starts the transcription again from its beginning. A meeting that was being
+        transcribed again (transcribeAgain) keeps the transcript it had, and that job is gone. 409 when it
+        is not being transcribed (see can_stop on its job)."""
         meeting_or_404(meeting_id)
         try:
             job = jobqueue.stop_transcription(conn(), meeting_id)
@@ -1492,7 +1509,7 @@ def create_app(
             store.set_choices(db, comparison_id, accepted)
             db.execute("COMMIT")
         except BaseException:
-            db.execute("ROLLBACK")
+            rollback(db)
             raise
         log.info("meeting %d comparison %d: %d accepted", meeting_id, comparison_id, len(accepted))
         return _comparison(db, found)
@@ -1947,7 +1964,7 @@ def create_app(
         meeting_or_404(meeting_id)
         # First, so that a line written meanwhile is asked for again.
         revision = store.revision(conn())
-        segments = with_track_labels(store.get_segments(conn(), meeting_id))
+        segments = store.get_segments(conn(), meeting_id)
         return m.Transcript(
             revision=revision,
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
@@ -1964,6 +1981,75 @@ def create_app(
     async def list_speakers(meeting_id: m.DbId) -> list[m.Speaker]:
         meeting_or_404(meeting_id)
         return _speakers(conn(), meeting_id)
+
+    @app.get(
+        "/meetings/{meeting_id}/transcript-languages",
+        operation_id="listTranscriptLanguages",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def transcript_languages(meeting_id: m.DbId) -> list[m.TranscriptLanguage]:
+        """The languages a meeting can be transcribed in, by name."""
+        meeting_or_404(meeting_id)
+        usual = store.known_languages(conn(), meeting_id)
+        return [
+            m.TranscriptLanguage(code=code, name=name, usual=code in usual)
+            for code, name in sorted(transcribed_languages().items(), key=lambda item: item[1])
+        ]
+
+    @app.get(
+        "/meetings/{meeting_id}/sound-in-backups",
+        operation_id="findSoundInBackups",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def sound_in_backups(
+        meeting_id: m.DbId, folder: Annotated[m.BackupFolder, Query()] = ""
+    ) -> m.SoundInBackups:
+        """Whether a backup still has the audio of this meeting, for transcribeAgain once the meeting's own
+        is deleted. An empty folder is the chosen backup folder."""
+        meeting = meeting_or_404(meeting_id)
+        looked_in = folder or deps.settings.backup_dir
+
+        def look() -> tuple[str | None, list[SoundCopy]]:
+            path = Path(looked_in)
+            if not path.is_dir():
+                return restore_api.FOLDER_MISSING, []
+            copies = find_sound(path, meeting)
+            newer = not copies and any(item.problem for item in restore.full_backups(path))
+            return NEWER_BACKUP if newer else None, copies
+
+        # In a thread: the folder can be on a slow drive.
+        problem, copies = await run_in_threadpool(look) if looked_in else (None, [])
+        newest = m.SoundInBackup(created_at=copies[0].made_at, bytes=copies[0].size) if copies else None
+        return m.SoundInBackups(folder=looked_in, folder_problem=problem, found=newest)
+
+    @app.post(
+        "/meetings/{meeting_id}/transcribe-again",
+        operation_id="transcribeAgain",
+        tags=["transcript"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def transcribe_again(meeting_id: m.DbId, body: m.TranscribeAgain) -> m.Job:
+        """Queue a new transcription of a processed meeting in the language the person chose, with new
+        speaker labels and a new summary. The transcript there now stays until the new one is whole, and
+        earlier summaries stay as versions. 409 once the audio is deleted, unless a backup in
+        backup_folder still has it."""
+        meeting = meeting_or_404(meeting_id)
+        backups = Path(body.backup_folder) if body.backup_folder else None
+        if backups and not has_sound(meeting) and not await run_in_threadpool(find_sound, backups, meeting):
+            raise HTTPException(409, "No backup in that folder has the recording of this meeting.")
+        try:
+            job = jobqueue.transcribe_again(
+                conn(), meeting_id, body.language, sound_from=backups, settings=deps.settings
+            )
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} not found") from None  # deleted meanwhile
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d queued to be transcribed again as job %d", meeting_id, job.id)
+        return _job(job)
 
     @app.post(
         "/meetings/{meeting_id}/speaker-labels",
@@ -2633,6 +2719,8 @@ def create_app(
                 updated.save(deps.data_dir)
             except (OSError, ValueError) as exc:
                 log.error("settings not saved: %s", type(exc).__name__)
+                if safety.is_disk_full(exc):
+                    raise HTTPException(507, DISK_FULL_MESSAGE) from None
                 raise HTTPException(503, "the settings file could not be read or saved") from None
             # In place: the recorder's source factory and engine_for hold this object. The worker
             # process reads the saved file before its next job.
@@ -3134,8 +3222,9 @@ def create_app(
     @app.post("/export/batch", operation_id="exportMeetings", tags=["export"], responses=EXPORT_PROBLEMS)
     async def export_meetings(body: m.BatchExportRequest) -> m.BatchExportResult:
         """Exports every meeting in the space, with the tag and in the date range, as files or to
-        Logseq. Meetings still recording or being processed are skipped. Other requests are served
-        between meetings."""
+        Logseq. Without parts a file holds the summary, or for a meeting that has none its combined
+        summary or its notes. Meetings still recording or being processed are skipped. Other requests are
+        served between meetings."""
         if body.tag_id is not None:
             tag_or_404(body.tag_id)
         folder = logseq_or_409() if body.target == "logseq" else exporter.export_dir(deps.settings)
@@ -3645,6 +3734,17 @@ def create_app(
     })
     async def start(body: m.StartRecording | None = None) -> m.RecordingStatus:
         """Title, space and engine are optional; the defaults come from the settings."""
+        if state.session is not None and state.session.stop_failed:
+            try:
+                finish_recording(state.session)
+            except Exception as exc:
+                if safety.is_disk_full(exc):
+                    raise
+                log.warning("the stopped recording is still not saved: %s", type(exc).__name__)
+                raise HTTPException(
+                    409,
+                    "The last recording could not be saved yet. The app keeps trying. Try again in a moment.",
+                ) from None
         if state.session is not None:
             raise HTTPException(409, f"meeting {state.session.meeting_id} is already recording")
         if restores.active:
@@ -3668,6 +3768,10 @@ def create_app(
             raise HTTPException(503, str(exc)) from None
         except RecordingBusyError as exc:
             raise HTTPException(409, str(exc)) from None
+        except OSError as exc:
+            if safety.is_disk_full(exc):
+                raise HTTPException(507, DISK_FULL_MESSAGE) from None
+            raise
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
         return recording_status()

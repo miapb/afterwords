@@ -205,9 +205,17 @@ class Connection:
         self.wait(lambda: self._defaults is not None)
         return self._defaults
 
-    def sources(self) -> list[Source]:
+    def ask_sources(self) -> None:
+        """The answer is in `latest_sources` after a later pump."""
         self._sources, self._listed = [], False
         self._start(self._lib.pa_context_get_source_info_list(self._context, self._on_source, None))
+
+    @property
+    def latest_sources(self) -> list[Source] | None:
+        return self._sources if self._listed else None
+
+    def sources(self) -> list[Source]:
+        self.ask_sources()
         self.wait(lambda: self._listed)
         return self._sources
 
@@ -323,9 +331,14 @@ class _PulseSource:
             latest = self._connection.latest_defaults
             if latest is not None and self._default(latest) != self._opened_with:
                 raise DeviceLost("default device changed")
+            sources = self._connection.latest_sources if self.device_name else None
+            if sources and find_source(self._usable(sources), self.device_name):
+                raise DeviceLost("the chosen device is back")
             if now - self._checked_at >= DEFAULT_CHECK_S:
                 self._checked_at = now
                 self._connection.ask_defaults()
+                if self.device_name:
+                    self._connection.ask_sources()
         # Last: a changed default device often stops delivering too, and is the better answer.
         if self.must_deliver and now - self._last_data_at >= MIC_STALL_S:
             raise DeviceLost("no data")
