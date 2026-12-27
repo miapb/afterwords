@@ -2517,8 +2517,9 @@ def sync_action_items(
 ) -> bool:
     """Take the items of a new summary version. Items found again (see _paired) keep their tick; old items
     that are gone are removed unless done or edited, which stay marked as no longer in the summary. Items
-    added or edited by hand are never changed. With only_latest, nothing is done (False) when a newer
-    summary came meanwhile, or another run took these items already."""
+    added or edited by hand are never changed. One that the person deleted stays away while they only edit
+    other lines. With only_latest, nothing is done (False) when a newer summary came meanwhile, or another
+    run took these items already."""
     meeting = get_meeting(conn, meeting_id)
     day = action_items.meeting_date(meeting.started_at)
     people = _line_starts(conn)
@@ -2539,9 +2540,15 @@ def sync_action_items(
         names = speaker_names(conn, meeting_id)
         read = action_items.extract(body_markdown, day, people)
         found = read.items
-        pairs = _paired(found, rows, day, people, names)
+        deleted = conn.execute(
+            "SELECT * FROM deleted_action_items WHERE meeting_id = ? ORDER BY position, id", (meeting_id,)
+        ).fetchall()
+        pairs, is_deleted = _paired(found, rows, day, people, names, deleted)
         kept = {row["id"] for row in pairs if row}
+        away = _still_deleted(conn, meeting_id, summary_id, found, deleted, is_deleted)
         for position, (item, row) in enumerate(zip(found, pairs, strict=True)):
+            if position in away:
+                continue
             if row is None:
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
                 continue
@@ -2574,16 +2581,42 @@ def sync_action_items(
     return True
 
 
+def _still_deleted(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    summary_id: int,
+    items: list[action_items.ExtractedItem],
+    deleted: list[sqlite3.Row],
+    is_deleted: list[bool],
+) -> set[int]:
+    """The places of the items that stay away: those that the person deleted, when they edited the summary
+    since and nobody made it again. Only these are remembered for the next edit."""
+    engine = conn.execute("SELECT engine FROM summaries WHERE id = ?", (summary_id,)).fetchone()["engine"]
+    conn.execute("DELETE FROM deleted_action_items WHERE meeting_id = ?", (meeting_id,))
+    if engine != EDITED_ENGINE:
+        return set()
+
+    away = [(place, item.read_from) for place, item in enumerate(items) if is_deleted[place]]
+    # The page saves while the person types. With the heading over them half written, no line is an item.
+    waiting = [] if items else [(row["position"], row["read_from"]) for row in deleted]
+    conn.executemany(
+        "INSERT INTO deleted_action_items (meeting_id, position, read_from) VALUES (?, ?, ?)",
+        [(meeting_id, *one) for one in (*away, *waiting)],
+    )
+    return {place for place, _ in away}
+
+
 def _paired(
     items: list[action_items.ExtractedItem],
     rows: list[sqlite3.Row],
     day: date,
     people: frozenset[str],
     names: SpeakerNames,
-) -> list[sqlite3.Row | None]:
-    """For each item of a summary the row that has it already, if any. How a line is read depends on who the
-    app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
-    lines are read now."""
+    deleted: Sequence[sqlite3.Row] = (),
+) -> tuple[list[sqlite3.Row | None], list[bool]]:
+    """For each item of a summary the row that has it already, if any, and whether it is the line of one that
+    the person deleted. How a line is read depends on who the app knows, and people get a name, or another
+    one, after a summary. So the rows are compared by how their lines are read now."""
     known = {plain_hyphens(name).casefold() for name in people} | names.earlier
 
     def people_of(name: str | None) -> list[str]:
@@ -2632,7 +2665,24 @@ def _paired(
             person(maybe_owner), names.key(bare), its, **state,
         )
 
-    lines = [_line_of(row) for row in rows]
+    def is_as_deleted(
+        item: action_items.ExtractedItem, line: str, was: action_items.ExtractedItem | None
+    ) -> bool:
+        """Whether the line is as it was. The label over it is another line, and so is the head of a table,
+        but under someone else's name it is that person's task."""
+        label, *_, words = plain_hyphens(names.in_text(item.read_from)).split("\n")
+        label_was, *_, words_were = plain_hyphens(names.in_text(line)).split("\n")
+        if words != words_were or label == label_was:
+            return words == words_were
+        now = action_items.read_again(item.read_from, day, people)
+        if was is None or now is None:
+            return False
+        is_nobodys = not was.owner and not item.owner
+        return is_nobodys or action_items.may_be_same(person(was.owner), person(now.owner))
+
+    # In their order in the list, as the place of an item can tell which task it is.
+    all_rows = sorted([*rows, *deleted], key=lambda row: row["position"])
+    lines = [_line_of(row) for row in all_rows]
     read = [action_items.read_again(line, day, people) if line else None for line in lines]
     owners = [row["owner"] for row in rows]
     for item in (*filter(None, read), *items):
@@ -2643,7 +2693,14 @@ def _paired(
         for owner in owners for name in people_of(owner)
     )
     before = []
-    for row, read_from, item in zip(rows, lines, read, strict=True):
+    for row, read_from, item in zip(all_rows, lines, read, strict=True):
+        if row in deleted:
+            label, _, line = read_from.partition("\n")
+            before.append(
+                of_item(item, read_from, deleted=True) if item
+                else said(read_from, action_items.match_key(line), "", "", None, label, "", deleted=True)
+            )
+            continue
         state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
         by_hand = row["owner"] if row["edited"] else None
         if item:
@@ -2655,7 +2712,13 @@ def _paired(
             due = day_of(row["due_date"], due_text)
             before.append(said(None, line, key, key, row["owner"], "", due, by_hand, **state))
     found = same_items.pairs(before, [of_item(item, item.read_from) for item in items])
-    return [None if i is None else rows[i] for i in found]
+    pairs: list[sqlite3.Row | None] = []
+    is_deleted = []
+    for item, i in zip(items, found, strict=True):
+        was_deleted = i is not None and before[i].deleted
+        pairs.append(None if i is None or was_deleted else all_rows[i])
+        is_deleted.append(was_deleted and is_as_deleted(item, lines[i], read[i]))
+    return pairs, is_deleted
 
 
 def _listed_sections(
@@ -2701,7 +2764,7 @@ def changed_action_items(conn: sqlite3.Connection, summary: Summary) -> list[Act
         return None
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
     read = action_items.extract(summary.body_markdown, day, _line_starts(conn))
-    # A deleted item leaves nothing behind, so it shows only in the count.
+    # A deleted item is not in the list, so it shows only in the count.
     return items if len(read.items) != len(items) else None
 
 
@@ -2823,7 +2886,8 @@ def reread_action_items(
         used = {row["id"] for row in row_at.values()}
         # All of them are compared, as after a redo: whether two are the same depends on the others too.
         found = [row for row in rows if row["source"] == "summary"]
-        for item, row in zip(read.items, _paired(read.items, found, day, people, names), strict=True):
+        pairs, _ = _paired(read.items, found, day, people, names)
+        for item, row in zip(read.items, pairs, strict=True):
             if item.line in then:
                 continue
             is_known = key_of(item.task) in known
@@ -3069,7 +3133,15 @@ def update_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int, 
 
 
 def delete_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int) -> bool:
-    cur = conn.execute("DELETE FROM action_items WHERE id = ? AND meeting_id = ?", (item_id, meeting_id))
+    with transaction(conn):
+        # Its line is still in the summary, and must not come back when another one is edited.
+        conn.execute(
+            "INSERT INTO deleted_action_items (meeting_id, position, read_from)"
+            " SELECT meeting_id, position, read_from FROM action_items"
+            " WHERE id = ? AND meeting_id = ? AND in_summary = 1 AND read_from IS NOT NULL",
+            (item_id, meeting_id),
+        )
+        cur = conn.execute("DELETE FROM action_items WHERE id = ? AND meeting_id = ?", (item_id, meeting_id))
     return cur.rowcount == 1
 
 

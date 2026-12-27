@@ -605,7 +605,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Action Item
-         * @description Deletes the item. A new summary that has it again brings it back, not ticked.
+         * @description Deletes the item. It stays away while other lines of the summary are edited. A new summary
+         *     that has it again brings it back, not ticked.
          */
         delete: operations["deleteActionItem"];
         options?: never;
@@ -676,8 +677,8 @@ export interface paths {
          * Edit Summary
          * @description Save the summary as edited by hand (for autosave). The first edit of a version an engine
          *     wrote makes a new version, so that one is kept; further edits change the edited version. Its
-         *     action items are taken as for any new version. 409 when a newer version came since the edit
-         *     began.
+         *     action items are taken as for any new version, but a deleted one stays away while its line is
+         *     not changed. 409 when a newer version came since the edit began.
          */
         put: operations["editSummary"];
         post?: never;
