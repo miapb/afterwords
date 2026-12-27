@@ -130,6 +130,10 @@
 
 .error {
   flex-basis: 100%;
-  width: 0;
   color: var(--danger-text);
+}
+
+/* A line of its own that does not make the list wider. */
+.row > .error {
+  width: 0;
 }

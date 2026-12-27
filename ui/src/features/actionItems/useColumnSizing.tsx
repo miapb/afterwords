@@ -18,7 +18,7 @@ export function useColumnSizing(sized: RefObject<HTMLElement | null>, owners: re
     '--owner-names': `${forOwners}px`,
     '--col-due': `${widths.due}px`,
     '--col-meeting': `${widths.meeting}px`,
-  } as CSSProperties
+  }
   const handle = (column: Column, name: string) => (
     <ResizeHandle
       label={`Width of the ${name} column`}
@@ -28,7 +28,10 @@ export function useColumnSizing(sized: RefObject<HTMLElement | null>, owners: re
       max={COLUMN_MAX}
       initial={COLUMN_DEFAULTS[column]}
       className={styles.columnHandle}
-      onPreview={(width) => sized.current?.style.setProperty(`--col-${column}`, `${width}px`)}
+      onPreview={(width) =>
+        // Back where it was, with its limit, when nothing moved.
+        sized.current?.style.setProperty(`--col-${column}`, width === widths[column] ? style[`--col-${column}`] : `${width}px`)
+      }
       onCommit={(width) => {
         const next = { ...stored, [column]: width }
         setWidths(next)
@@ -36,5 +39,5 @@ export function useColumnSizing(sized: RefObject<HTMLElement | null>, owners: re
       }}
     />
   )
-  return { style, handle }
+  return { style: style as CSSProperties, handle }
 }
