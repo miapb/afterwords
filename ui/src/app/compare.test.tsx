@@ -39,8 +39,6 @@ function renderApp(hash: string) {
   return { db, view, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
-
 const page = () => screen.getByRole('main')
 
 const others = () => screen.getByRole('region', { name: 'Notes from others' })
@@ -202,7 +200,7 @@ describe('notes from others', () => {
       updated_at: meeting.started_at,
     }))
     await openTab(null, /^Combined summary/)
-    expect(await screen.findByRole('button', { name: 'Add notes' }, WAIT)).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Add notes' })).toBeDisabled()
     expect(screen.getByText('A meeting holds at most 20 added notes.')).toBeInTheDocument()
   })
 })
@@ -211,7 +209,7 @@ describe('compare and combine', () => {
   it('asks once before the first cloud run, then shows the run in the page and the list', async () => {
     const { user, db } = renderApp('#/meetings/11')
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
     const notice = screen.getByRole('dialog', { name: 'Compare with Claude (API key)?' })
@@ -224,7 +222,7 @@ describe('compare and combine', () => {
       within(screen.getByRole('dialog', { name: 'Compare with Claude (API key)?' })).getByRole('button', { name: 'Continue' }),
     )
     expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
-    const status = await screen.findByText('Comparing the notes…', undefined, WAIT)
+    const status = await screen.findByText('Comparing the notes…')
     // One engine call has no progress to show: words only, and the bar waits instead of counting.
     const live = status.closest('[aria-live]')
     expect(live).toHaveTextContent(/^Comparing the notes…$/)
@@ -245,7 +243,7 @@ describe('compare and combine', () => {
 
     // Finish the run at once instead of waiting the mock's six seconds.
     if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
-    expect(await screen.findByRole('group', { name: 'Combined summary' }, WAIT)).toBeInTheDocument()
+    expect(await screen.findByRole('group', { name: 'Combined summary' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Compare again' })).toBeInTheDocument()
   })
 
@@ -254,7 +252,7 @@ describe('compare and combine', () => {
     const meeting = db.meetings.find((m) => m.id === 11)
     if (meeting) meeting.engine = 'openai'
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
     const notice = screen.getByRole('dialog', { name: 'Compare with llm.example.test?' })
@@ -269,7 +267,7 @@ describe('compare and combine', () => {
     const meeting = db.meetings.find((m) => m.id === 11)
     if (meeting) meeting.engine = 'openai'
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
     const notice = screen.getByRole('dialog', { name: 'Compare with llm2.example.test?' })
@@ -284,11 +282,11 @@ describe('compare and combine', () => {
     const meeting = db.meetings.find((m) => m.id === 11)
     if (meeting) meeting.engine = 'openai'
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
     expect(screen.queryByRole('dialog', { name: /^Compare with/ })).not.toBeInTheDocument()
-    expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
   })
 
   it('does not ask with the general engine pointed at this PC', async () => {
@@ -297,11 +295,11 @@ describe('compare and combine', () => {
     const meeting = db.meetings.find((m) => m.id === 11)
     if (meeting) meeting.engine = 'openai'
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
     expect(screen.queryByRole('dialog', { name: /^Compare with/ })).not.toBeInTheDocument()
-    expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
   })
 
   it('does not ask with a local engine', async () => {
@@ -309,24 +307,24 @@ describe('compare and combine', () => {
     const meeting = db.meetings.find((m) => m.id === 11)
     if (meeting) meeting.engine = 'ollama'
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
     expect(screen.queryByRole('dialog', { name: /^Compare with/ })).not.toBeInTheDocument()
-    expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
   })
 
   it('says why a run failed and retries it', async () => {
     const { user, db } = renderApp('#/meetings/13')
     await openTab(user, /^Combined summary/)
     expect(
-      await screen.findByText('The comparison could not be written: Ollama is not running at http://127.0.0.1:11434.', undefined, WAIT),
+      await screen.findByText('The comparison could not be written: Ollama is not running at http://127.0.0.1:11434.'),
     ).toBeInTheDocument()
     const row = within(screen.getByRole('region', { name: 'All meetings' })).getByRole('button', { name: /Team retro/ })
     expect(within(row).queryByText(/failed/i)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
     expect(db.jobs.filter((j) => j.meeting_id === 13 && j.kind === 'compare')).toHaveLength(2)
   })
 
@@ -342,7 +340,7 @@ describe('compare and combine', () => {
       updated_at: meeting.started_at,
     })
     await openTab(null, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
     await waitFor(() => expect(compare).toHaveAttribute('aria-disabled', 'true'))
     await waitFor(() => expect(compare).toHaveAccessibleDescription('The meeting needs at least two notes with text to compare.'))
   })
@@ -352,7 +350,7 @@ describe('the result', () => {
   it('has no line on what the comparison found: the Differences tab says it', async () => {
     const { user } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    const result = await screen.findByRole('region', { name: 'Combined summary' }, WAIT)
+    const result = await screen.findByRole('region', { name: 'Combined summary' })
     expect(within(result).queryByText(/points only in one/)).not.toBeInTheDocument()
     expect(within(result).queryByRole('button', { name: 'See the differences' })).not.toBeInTheDocument()
   })
@@ -362,7 +360,7 @@ describe('the result', () => {
     const { user, db } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
     // Read as formatted text until it is clicked, or the pencil is chosen.
-    const shown = await screen.findByRole('group', { name: 'Combined summary' }, WAIT)
+    const shown = await screen.findByRole('group', { name: 'Combined summary' })
     expect(screen.queryByRole('textbox', { name: 'Combined summary' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Edit the combined summary' }))
     const editor = screen.getByRole('textbox', { name: 'Combined summary' })
@@ -379,7 +377,7 @@ describe('the result', () => {
     const confirm = screen.getByRole('dialog', { name: 'Compare again?' })
     expect(within(confirm).getByText('Your edited combined summary is kept as an earlier version.')).toBeInTheDocument()
     await user.click(within(confirm).getByRole('button', { name: 'Compare again' }))
-    expect(await screen.findByText(/^Comparing the notes/, undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
     // An edit typed during the run could land after its last check, so editing waits.
     const paused = screen.getByRole('group', { name: 'Combined summary' })
     expect(screen.queryByRole('textbox', { name: 'Combined summary' })).not.toBeInTheDocument()
@@ -390,7 +388,7 @@ describe('the result', () => {
   it('edits the combined summary on a click and gives the pencil the focus on Escape', async () => {
     const { user } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    const shown = await screen.findByRole('group', { name: 'Combined summary' }, WAIT)
+    const shown = await screen.findByRole('group', { name: 'Combined summary' })
     await user.click(shown)
     const editor = screen.getByRole('textbox', { name: 'Combined summary' })
     await waitFor(() => expect(editor).toHaveFocus())
@@ -403,10 +401,10 @@ describe('the result', () => {
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare again' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare again' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
-    await screen.findByText(/^Comparing the notes/, undefined, WAIT)
+    await screen.findByText(/^Comparing the notes/)
 
     // As if a queued run's draft was edited just before the run started.
     const latest = db.comparisons.find((c) => c.id === 2)
@@ -416,8 +414,6 @@ describe('the result', () => {
     expect(
       await screen.findByText(
         'The comparison could not be written: The combined notes were edited after this run was started. Start a new comparison.',
-        undefined,
-        WAIT,
       ),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
@@ -430,30 +426,30 @@ describe('the result', () => {
     const meeting = db.meetings.find((m) => m.id === 10)
     if (meeting) meeting.segments = []
     await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare again' }, WAIT)
+    const compare = await screen.findByRole('button', { name: 'Compare again' })
     await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
     await user.click(compare)
-    await screen.findByText('Comparing the notes…', undefined, WAIT)
+    await screen.findByText('Comparing the notes…')
     const drawer = screen.getByRole('complementary', { name: 'Transcript' })
-    expect(await within(drawer).findByText('No speech was found in this recording.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(drawer).findByText('No speech was found in this recording.')).toBeInTheDocument()
     expect(within(drawer).queryByText(/appears here when transcription is done/)).not.toBeInTheDocument()
   })
 
   it('says when the notes changed after the comparison', async () => {
     const { user } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    await screen.findByRole('region', { name: 'Combined summary' }, WAIT)
+    await screen.findByRole('region', { name: 'Combined summary' })
     expect(screen.queryByText('The notes have changed since this comparison was made.')).not.toBeInTheDocument()
 
     await user.click(within(others()).getByRole('button', { name: 'Delete the notes from Colleague A' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Delete these notes?' })).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('The notes have changed since this comparison was made.', undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText('The notes have changed since this comparison was made.')).toBeInTheDocument()
   })
 
   it('says so when your own notes change too', async () => {
     const { user } = renderApp('#/meetings/10')
     await openNotes(user)
-    await user.type(await screen.findByRole('textbox', { name: 'Your notes' }, WAIT), '- One more point')
+    await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), '- One more point')
     await window.meetingNotes?.flushNotes()
     await openTab(user, /^Combined summary/)
     expect(await screen.findByText('The notes have changed since this comparison was made.')).toBeInTheDocument()
@@ -462,7 +458,7 @@ describe('the result', () => {
   it('shows an earlier version read-only', async () => {
     const { user } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    await user.click(await screen.findByRole('button', { name: '2 versions of the combined summary' }, WAIT))
+    await user.click(await screen.findByRole('button', { name: '2 versions of the combined summary' }))
     const items = screen.getAllByRole('menuitemradio')
     const older = items.at(-1)
     if (!older) throw new Error('no older version')
@@ -481,7 +477,7 @@ describe('the result', () => {
 
   it('opens search hits in notes from others and the combined summary', async () => {
     const { user } = renderApp('#/meetings/10?q=pilot')
-    await user.click(await screen.findByRole('button', { name: /^Colleague A's notes/ }, WAIT))
+    await user.click(await screen.findByRole('button', { name: /^Colleague A's notes/ }))
     await waitFor(() => expect(window.location.hash).toMatch(/tab=others&line=\d+/))
     const combined = screen.getAllByRole('button', { name: /^Combined summary/ }).find((b) => b.hasAttribute('data-search-result'))
     if (!combined) throw new Error('no combined hit')
@@ -510,7 +506,7 @@ describe('the comparison view', () => {
 
   it('is a tab, with the number left to choose', async () => {
     const { user } = renderApp('#/meetings/10')
-    const button = await screen.findByRole('tab', { name: 'Differences, 3 left to choose' }, WAIT)
+    const button = await screen.findByRole('tab', { name: 'Differences, 3 left to choose' })
     expect(button).toHaveAttribute('aria-selected', 'false')
 
     await user.click(button)
@@ -547,27 +543,27 @@ describe('the comparison view', () => {
   it('is not offered without a comparison, and has no count without disagreements', async () => {
     renderApp('#/meetings/11')
     await openTab(null, /^Combined summary/)
-    await screen.findByRole('button', { name: 'Compare and combine' }, WAIT)
+    await screen.findByRole('button', { name: 'Compare and combine' })
     expect(screen.queryByRole('tab', { name: /^Differences/ })).not.toBeInTheDocument()
     stop?.()
 
     renderApp('#/meetings/13')
-    expect(await screen.findByRole('tab', { name: 'Differences' }, WAIT)).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Differences' })).toBeInTheDocument()
   })
 
   it('opens from the address and leaves it when another meeting is opened', async () => {
     const { user } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     await user.click(within(screen.getByRole('region', { name: 'All meetings' })).getByRole('button', { name: /Team retro/ }))
     await waitFor(() => expect(window.location.hash).toBe('#/meetings/13'))
     await openTab(user, /^Combined summary/)
-    expect(await screen.findByRole('region', { name: 'Combined summary' }, WAIT)).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Combined summary' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Differences' })).not.toBeInTheDocument()
   })
 
   it('puts the disagreements first, one section each with its claims to choose from, then the rest', async () => {
     renderApp('#/meetings/14?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const titles = within(view())
       .getAllByRole('heading', { level: 3 })
       .map((h) => h.textContent)
@@ -609,7 +605,7 @@ describe('the comparison view', () => {
 
   it('says what the recording supports and opens the drawer at its line', async () => {
     const { user } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     expect(within(view()).getAllByText('The transcript is evidence, not the truth. Check before you send.')).toHaveLength(1)
     expect(within(view()).getByText('3 left to choose. The recording suggests an answer for 2 of them.')).toHaveAttribute('aria-live', 'polite')
 
@@ -635,7 +631,7 @@ describe('the comparison view', () => {
     const second = first?.claims[1]
     if (!first || !second) throw new Error('no disagreement')
     first.claims.push({ source: { ...second.source, label: 'C', author: 'Colleague B' }, text: 'Five weeks.' })
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const group = within(topic('How long the pilot runs'))
     expect(group.queryByRole('radio')).not.toBeInTheDocument()
     await user.click(group.getByRole('checkbox', { name: /^You/ }))
@@ -654,7 +650,7 @@ describe('the comparison view', () => {
 
   it('chooses at once, keeps focus, and puts a choice back when it is not saved', async () => {
     const { user, db } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const theirs = within(topic('How long the pilot runs')).getByRole('radio', { name: /^Colleague A/ })
     await user.click(theirs)
     expect(theirs).toBeChecked()
@@ -671,7 +667,7 @@ describe('the comparison view', () => {
     db.choicesFailure = { status: 500, detail: 'database is locked' }
     const later = within(topic('When the board gets the plan')).getByRole('radio', { name: /^Colleague A/ })
     await user.click(later)
-    expect(await within(topic('When the board gets the plan')).findByRole('alert', undefined, WAIT)).toHaveTextContent(
+    expect(await within(topic('When the board gets the plan')).findByRole('alert')).toHaveTextContent(
       /^Your choice was not saved, so they are back as they were/,
     )
     expect(later).not.toBeChecked()
@@ -681,7 +677,7 @@ describe('the comparison view', () => {
 
   it('keeps the last of quick choices, and still says when an earlier one was not saved', async () => {
     const { db } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const length = topic('How long the pilot runs')
     const mine = within(length).getByRole('radio', { name: /^You/ })
     db.choicesFailure = { status: 500, detail: 'database is locked', times: 1 }
@@ -690,7 +686,7 @@ describe('the comparison view', () => {
     fireEvent.click(mine)
     await waitFor(() => expect(mine).toBeChecked())
 
-    expect(await within(length).findByRole('alert', undefined, WAIT)).toHaveTextContent(/^Your choice was not saved/)
+    expect(await within(length).findByRole('alert')).toHaveTextContent(/^Your choice was not saved/)
     await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.disagreements[0]?.choice).toEqual({ kind: 'claim', claim: 0 }))
     expect(mine).toBeChecked()
   })
@@ -698,7 +694,7 @@ describe('the comparison view', () => {
   it('shows the disagreements without choices when the service has none', async () => {
     const { db } = renderApp('#/meetings/10?tab=comparison')
     db.beforeChoices = true
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     expect(within(topic('How long the pilot runs')).getByText('Four weeks.')).toBeInTheDocument()
     expect(within(view()).getAllByRole('heading', { level: 4 }).slice(0, 3).map((h) => h.textContent)).toEqual([
       'How long the pilot runs',
@@ -713,7 +709,7 @@ describe('the comparison view', () => {
 
   it('accepts the suggestions without changing a choice already made', async () => {
     const { user, db } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     await user.click(within(topic('How long the pilot runs')).getByRole('radio', { name: 'Keep both' }))
     const accept = within(view()).getByRole('button', { name: 'Accept suggestions' })
     // Quiet: the blue button is the update, once everything is chosen.
@@ -738,7 +734,7 @@ describe('the comparison view', () => {
 
   it('clears the choices after asking', async () => {
     const { user, db } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const clear = within(view()).getByRole('button', { name: 'Clear choices' })
     expect(clear).toHaveAttribute('aria-disabled', 'true')
     await user.click(clear)
@@ -760,7 +756,7 @@ describe('the comparison view', () => {
 
   it('updates the combined summary with the choices once there is something to update', async () => {
     const { user, db } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const update = within(view()).getByRole('button', { name: 'Update combined summary with your choices' })
     expect(update).toHaveAttribute('aria-disabled', 'true')
     expect(update).toHaveAccessibleDescription('Choose an answer for a disagreement first.')
@@ -775,14 +771,14 @@ describe('the comparison view', () => {
     const ask = screen.getByRole('dialog', { name: 'Update combined summary with your choices' })
     expect(within(ask).getByText(/are sent to Anthropic \(api\.anthropic\.com\) to update it/)).toBeInTheDocument()
     await user.click(within(ask).getByRole('button', { name: 'Update' }))
-    expect(await within(view()).findByText('Updating the combined summary with your choices…', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(view()).findByText('Updating the combined summary with your choices…')).toBeInTheDocument()
     expect(update).toHaveFocus()
     expect(update).toHaveAttribute('aria-disabled', 'true')
     const job = db.jobs.find((j) => j.meeting_id === 10 && j.applies_choices)
     expect(job).toMatchObject({ kind: 'compare', state: 'running' })
 
     if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
-    await waitFor(() => expect(update).toHaveAccessibleDescription('The combined notes already use these choices.'), WAIT)
+    await waitFor(() => expect(update).toHaveAccessibleDescription('The combined notes already use these choices.'))
     const latest = db.comparisons.at(-1)
     expect(latest?.updated_from).toBe(2)
     expect(latest?.body_markdown).toContain('The pilot runs Four weeks (per the recording).')
@@ -799,7 +795,7 @@ describe('the comparison view', () => {
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/10')
     await openTab(user, /^Combined summary/)
-    const notes = await screen.findByRole('region', { name: 'Combined summary' }, WAIT)
+    const notes = await screen.findByRole('region', { name: 'Combined summary' })
     const update = within(notes).getByRole('button', { name: 'Update combined summary with your choices' })
     expect(update).toHaveAccessibleDescription('Choose an answer for a disagreement first.')
     const comparison = db.comparisons.find((c) => c.id === 2)
@@ -807,16 +803,16 @@ describe('the comparison view', () => {
     if (first) first.choice = { kind: 'claim', claim: 0 }
     // As a choice made in another window: the next poll brings it.
     db.revision += 1
-    await waitFor(() => expect(update).not.toHaveAttribute('aria-disabled'), WAIT)
+    await waitFor(() => expect(update).not.toHaveAttribute('aria-disabled'))
     await user.click(update)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(await screen.findByText('Editing is paused while the combined summary is updated with your choices.', undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText('Editing is paused while the combined summary is updated with your choices.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
   })
 
   it('filters on one group, keeps in both folded until asked, and disables empty groups', async () => {
     const { user } = renderApp('#/meetings/10?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const filters = screen.getByRole('group', { name: 'Show' })
     expect(within(filters).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
 
@@ -841,19 +837,19 @@ describe('the comparison view', () => {
 
   it('says when there are no disagreements, and shows a failed run', async () => {
     renderApp('#/meetings/13?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     expect(within(view()).getByRole('heading', { name: 'Disagreements 0' })).toBeInTheDocument()
     expect(within(view()).getByText('No disagreements found.')).toBeInTheDocument()
     expect(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Disagreements (0)' })).toBeDisabled()
     expect(
-      await within(view()).findByText('The comparison could not be written: Ollama is not running at http://127.0.0.1:11434.', undefined, WAIT),
+      await within(view()).findByText('The comparison could not be written: Ollama is not running at http://127.0.0.1:11434.'),
     ).toBeInTheDocument()
     expect(within(view()).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
   it('filters by person when there are more than two notes', async () => {
     const { user } = renderApp('#/meetings/14?tab=comparison')
-    await screen.findByRole('region', { name: 'Differences' }, WAIT)
+    await screen.findByRole('region', { name: 'Differences' })
     const people = screen.getByRole('group', { name: 'Whose notes' })
     expect(within(people).getAllByRole('button').map((b) => b.textContent)).toEqual(['Everyone', 'You', 'Colleague A', 'Colleague B'])
 
@@ -870,6 +866,6 @@ describe('the comparison view', () => {
 describe('templates', () => {
   it('lists the compare template', async () => {
     renderApp('#/settings/templates')
-    expect(await screen.findByText('Compare and combine notes', undefined, WAIT)).toBeInTheDocument()
+    expect(await screen.findByText('Compare and combine notes')).toBeInTheDocument()
   })
 })

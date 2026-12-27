@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 
 from meetingnotes.core.speech_timestamps import model_frames
-from meetingnotes.transcribe import TranscriberUnavailableError, missing_extra
+from meetingnotes.transcribe import TranscriberUnavailableError, openvino_missing
 
 MODEL_PATH = Path(__file__).parent / "assets" / "silero_vad_v6.onnx"
 STATE_SHAPE = (1, 1, 128)
@@ -22,7 +22,7 @@ def _compiled_model() -> Any:
     try:
         import openvino as ov
     except ImportError as exc:
-        raise TranscriberUnavailableError(missing_extra("openvino", "openvino")) from exc
+        raise TranscriberUnavailableError(openvino_missing()) from exc
     core = ov.Core()
     # f32 also on processors where OpenVINO would pick bf16, so probabilities match other PCs.
     return core.compile_model(

@@ -17,14 +17,13 @@ $ProgressPreference = 'SilentlyContinue'
 
 # python-build-standalone, the same minor version as the development environment. The SHA-256 is the
 # digest GitHub lists for the release asset.
-$PythonVersion = '3.13.18'
+$PythonVersion = '3.14.10'
 $PythonRelease = '20261201'
 $PythonArchive = "cpython-$PythonVersion+$PythonRelease-x86_64-pc-windows-msvc-install_only.tar.gz"
-$PythonSha256 = 'f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10'
+$PythonSha256 = 'f47ace812a8d49a9a81e833e1b53c7115bc64d9202c71ac8a72fb20e49a68517'
 $PythonUrl = "https://github.com/astral-sh/python-build-standalone/releases/download/$PythonRelease/" +
   [uri]::EscapeDataString($PythonArchive)
 
-# transcribe (PyAV with GPL codecs) and speakers (torch, needs an account) stay out of the installer.
 $Extras = @('audio', 'openvino', 'secrets', 'claude-api')
 
 $Root = Split-Path $PSScriptRoot -Parent
@@ -100,7 +99,7 @@ Invoke-Checked uv @('pip', 'check', '--python', $Python, '--no-config')
 Step 'Removing what the app does not use'
 # Build-time and GUI parts of CPython, and pip (packages are installed by uv at build time).
 $drop = @('Scripts', 'include', 'libs', 'tcl', 'Lib\idlelib', 'Lib\tkinter', 'Lib\turtledemo', 'Lib\test',
-  'Lib\ensurepip', 'DLLs\_tkinter.pyd', 'DLLs\tcl86t.dll', 'DLLs\tk86t.dll', 'pythonw.exe')
+  'Lib\ensurepip', 'DLLs\_tkinter.pyd', 'pythonw.exe')
 foreach ($item in $drop) {
   $path = Join-Path $Runtime $item
   if (Test-Path $path) { Remove-Item -Recurse -Force $path }
@@ -113,6 +112,9 @@ Get-ChildItem $SitePackages -Directory | Where-Object { $_.Name -notmatch $keep 
   Get-ChildItem $_.FullName -Recurse -Directory -Filter 'tests' | Remove-Item -Recurse -Force
 }
 Get-ChildItem (Join-Path $Runtime 'DLLs') -Filter '_*test*.pyd' | Remove-Item -Force
+# Tcl/Tk; the names change with its version.
+Get-ChildItem (Join-Path $Runtime 'DLLs') -File | Where-Object { $_.Name -match '^(tcl|tk|libtommath).*\.dll$' } |
+  Remove-Item -Force
 Get-ChildItem $Runtime -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
 Get-ChildItem $Runtime -Recurse -File -Filter '*.pdb' | Remove-Item -Force
 # Import libraries are only for linking against the DLLs.

@@ -1,0 +1,30 @@
+.notes {
+  position: relative;
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+  padding-right: var(--space-3);
+  color: var(--text);
+}
+
+.opening:focus-visible {
+  outline: none;
+}
+
+.release + .release {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--divider);
+}
+
+.version {
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.date {
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-ui);
+  font-weight: 400;
+}

@@ -19,7 +19,7 @@ ZIP_NAME = "pure-packages.zip"
 
 def main(runtime: Path, packages: list[str]) -> int:
     windows = sys.platform == "win32"
-    site = runtime / ("Lib" if windows else "lib/python3.13") / "site-packages"
+    site = runtime / ("Lib" if windows else "lib/python3.14") / "site-packages"
     archive = site / ZIP_NAME
     scratch = runtime.parent / "pure-pyc"
     if scratch.exists():

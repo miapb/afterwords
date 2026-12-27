@@ -119,10 +119,39 @@ def peak_level(peak: float) -> float:
     return min(1.0, max(0.0, 1.0 - 20.0 * math.log10(peak) / LEVEL_FLOOR_DB))
 
 
+class LowPass:
+    """Takes out the tones a lower rate cannot hold. Left in, they fold back into the speech as noise, and the
+    voice model then takes two people for one.
+
+    Small blocks give the same samples as one large one. Nothing moves in time, so the last HELD_BACK samples
+    of the lower rate wait for the next block, or flush().
+    """
+
+    HELD_BACK = 16
+
+    def __init__(self, source_rate: int, target_rate: int):
+        # 40 dB down from half the target rate, less than 1 dB below 3/8 of it.
+        self._reach = round(self.HELD_BACK * source_rate / target_rate)
+        at = np.arange(-self._reach, self._reach + 1)
+        taps = np.sinc(0.87 * target_rate / source_rate * at) * np.kaiser(len(at), 8.0)
+        self._taps = (taps / taps.sum()).astype(np.float32)
+        self._heard = np.zeros(self._reach, dtype=np.float32)
+
+    def process(self, block: np.ndarray) -> np.ndarray:
+        heard = np.concatenate((self._heard, block))
+        self._heard = heard[-2 * self._reach :]
+        if len(heard) < len(self._taps):
+            return np.zeros(0, dtype=np.float32)
+        return np.convolve(heard, self._taps, "valid")
+
+    def flush(self) -> np.ndarray:
+        return self.process(np.zeros(self._reach, dtype=np.float32))
+
+
 class LinearResampler:
     """Streaming linear interpolation; keeps its phase across blocks so block edges leave no seams.
 
-    No anti-alias filter: content above 8 kHz folds back, which is acceptable for speech.
+    To a lower rate, the sound has to go through a LowPass first.
     """
 
     def __init__(self, source_rate: int, target_rate: int = TARGET_RATE):
@@ -159,6 +188,9 @@ class TrackWriter:
         self.rate = rate
         self.frames = 0
         self._resampler: LinearResampler | None = None
+        self._low_pass: LowPass | None = None
+        # A recording ends where its clock says, a file with its last sample.
+        self._to_the_end = False
         self._file = sf.SoundFile(path, "w", samplerate=rate, channels=1, subtype="PCM_16")
 
     def write(
@@ -166,10 +198,16 @@ class TrackWriter:
     ) -> int:
         """Append a block; with end_at, pad first so the block ends there. Frames past limit are dropped."""
         if self._resampler is None or self._resampler.source_rate != source_rate:
+            self._write_held_back()
             self._resampler = LinearResampler(source_rate, self.rate)
-        out = self._resampler.process(to_mono(samples))
+            self._low_pass = LowPass(source_rate, self.rate) if source_rate > self.rate else None
+        self._to_the_end = end_at is None and limit is None
+        mono = to_mono(samples)
+        if self._low_pass is not None:
+            mono = self._low_pass.process(mono)
+        out = self._resampler.process(mono)
         if end_at is not None:
-            self.pad_to(end_at - len(out))
+            self.pad_to(end_at - len(out) - (LowPass.HELD_BACK if self._low_pass else 0))
         if limit is not None:
             out = out[: max(0, limit - self.frames)]
         return self._append(out)
@@ -183,8 +221,16 @@ class TrackWriter:
             self._append(np.zeros(min(frames - self.frames, _PAD_CHUNK), dtype=np.float32))
 
     def close(self) -> None:
-        if not self._file.closed:
+        if self._file.closed:
+            return
+        try:
+            self._write_held_back()
+        finally:
             self._file.close()
+
+    def _write_held_back(self) -> None:
+        if self._to_the_end and self._low_pass is not None and self._resampler is not None:
+            self._append(self._resampler.process(self._low_pass.flush()))
 
     def _append(self, data: np.ndarray) -> int:
         if len(data):
@@ -206,6 +252,7 @@ class _Track:
     rate: int = 0
     active: bool = False
     retry_at: float = 0.0
+    lost: bool = False  # not closed yet
     backoff: float = RETRY_FIRST_S
     starved: bool = False
     # (level, when, last sound): replaced as one tuple, so levels() reads it without the lock.
@@ -381,12 +428,6 @@ class Recorder:
 
     def _poll(self, now: float) -> None:
         self._skip_sleep(now)
-        lost = [track for track in self._tracks if not track.active and now >= track.retry_at]
-        if lost:
-            for track in lost:
-                self._open(track, now)
-            # Opening can take a second, and the other track's sound of that time is waiting to be read.
-            now = self._clock()
         target = self._target(now)
         failure: Exception | None = None
         for track in self._tracks:
@@ -400,18 +441,28 @@ class Recorder:
             try:
                 if track.active:
                     if block is not None and len(block):
-                        # After a quiet spell the first block is the newest audio, so it ends at the clock.
-                        end_at = target if track.starved else None
+                        end_at = self._newest_end(track, target) if track.starved else None
                         track.writer.write(block, track.rate, end_at=end_at, limit=target + self._slack)
                         track.starved = False
-                    else:
+                    elif track.writer.frames < target - self._slack:
+                        # Quiet, and not one block that is late: that belongs right after the last one.
                         track.starved = True
                 track.writer.pad_to(target - self._slack if track.active else target)
             except Exception as exc:
                 # The next poll tries again. The gap becomes silence, so later sound keeps its time.
                 track.starved = True
                 failure = exc
+        self._mend(now)
         self._note_save(self._save_problem_kind() if failure else None, failure)
+
+    def _newest_end(self, track: _Track, target: int) -> int:
+        """Where the first block after a quiet spell ends. It is the newest audio, so at the clock. But the
+        microphone may lag the clock by up to the slack, and what it hears of the computer's sound must not
+        come before that sound (core/echo.py), so the computer's track then lags as much."""
+        mic = self._tracks[0]
+        if track is mic or not mic.active or mic.starved or mic.writer is None:
+            return target
+        return min(target, max(mic.writer.frames, target - self._slack))
 
     def _skip_sleep(self, now: float) -> None:
         gap = now - self._polled_at
@@ -461,18 +512,29 @@ class Recorder:
     def _drain(self, now: float) -> None:
         # Paused time is cut from both tracks: whatever arrives meanwhile is discarded.
         for track in self._tracks:
-            if not track.active and now >= track.retry_at:
-                self._open(track, now)
             if track.active:
                 self._read(track, now)
+        self._mend(now)
+
+    def _mend(self, now: float) -> None:
+        """Closes a device that was lost, and opens it again when it is time. Both can take a second, so
+        they come after the reading: the other device's sound of that time belongs to the next poll."""
+        for track in self._tracks:
+            if track.active:
+                continue
+            if track.lost:
+                self._close_source(track)
+                track.lost = False
+            elif now >= track.retry_at:
+                self._open(track, now)
 
     def _read(self, track: _Track, now: float) -> np.ndarray | None:
         try:
             return track.source.read()
         except Exception as exc:
             log.warning("%s source lost (%s), retrying", track.name, type(exc).__name__)
-            self._close_source(track)
             track.active = False
+            track.lost = True
             track.backoff = RETRY_FIRST_S
             track.retry_at = now + track.backoff
             return None

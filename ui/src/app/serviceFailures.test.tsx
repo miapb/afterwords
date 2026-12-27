@@ -68,8 +68,9 @@ describe('when the service is slow or down', () => {
   it('does not keep showing a live recording once the service stops answering', async () => {
     const { server } = renderApp('recording', '#/')
     const recorder = await screen.findByRole('region', { name: /^Recorder/ })
-    await within(recorder).findByRole('button', { name: 'Stop' }, { timeout: 3000 })
+    await within(recorder).findByRole('button', { name: 'Stop' })
     server.use(http.get(url('/events/state'), () => HttpResponse.error()))
+    // Told by the failed question, before the last answer is too old to be trusted (STALE_AFTER_MS).
     await within(recorder).findAllByText(/Recording state unknown/, undefined, { timeout: 3000 })
     expect(recorder).toHaveTextContent('It was recording when last heard from')
     expect(within(recorder).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
@@ -79,10 +80,10 @@ describe('when the service is slow or down', () => {
     const { server, db } = renderApp('default', '#/')
     await screen.findAllByText('Weekly sync: release planning')
     server.use(http.get(url('/events/state'), () => HttpResponse.error()))
-    await screen.findAllByText(/Recording state unknown/, undefined, { timeout: 3000 })
+    await screen.findAllByText(/Recording state unknown/)
     for (const m of db.meetings) if (m.id === 1) m.title = 'Renamed while the service was away'
     server.resetHandlers()
-    await screen.findAllByText('Renamed while the service was away', undefined, { timeout: 3000 })
+    await screen.findAllByText('Renamed while the service was away')
   })
 
   it('keeps notes typed while saving fails when switching meetings', async () => {
@@ -90,7 +91,7 @@ describe('when the service is slow or down', () => {
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 500 })))
     await openNotes(user)
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), 'Do not lose this')
-    await screen.findByText('Not saved', undefined, { timeout: 3000 })
+    await screen.findByText('Not saved')
     await switchAwayAndBack(user)
     await waitFor(() => expect(notes().value).toContain('Do not lose this'))
   })
@@ -107,7 +108,7 @@ describe('when the service is slow or down', () => {
     )
     await openNotes(user)
     await user.type(await screen.findByRole('textbox', { name: 'Your notes' }), ' newest line')
-    await waitFor(() => expect(saving).toBe(true), { timeout: 3000 })
+    await waitFor(() => expect(saving).toBe(true))
     db.revision += 1
     await switchAwayAndBack(user)
     expect(notes().value).toContain('newest line')
@@ -123,7 +124,7 @@ describe('meetings that change elsewhere', () => {
     await screen.findByRole('heading', { name: /Kaffeprat/ })
     db.meetings = db.meetings.filter((m) => m.id !== 5)
     db.revision += 1
-    await screen.findByText(/no longer there/, undefined, { timeout: 3000 })
+    await screen.findByText(/no longer there/)
     expect(window.location.hash).toBe('#/')
   })
 
@@ -135,7 +136,7 @@ describe('meetings that change elsewhere', () => {
     await waitFor(() => expect(screen.queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     db.tags = db.tags.filter((t) => t.name !== 'Vendor')
     db.revision += 1
-    await screen.findAllByText('Weekly sync: release planning', undefined, { timeout: 3000 })
+    await screen.findAllByText('Weekly sync: release planning')
   })
 })
 

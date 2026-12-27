@@ -18,6 +18,8 @@ from pathlib import Path
 
 FORBIDDEN = ("av", "ctranslate2", "faster_whisper", "torch", "torchaudio", "pyannote", "claude_agent_sdk")
 FORBIDDEN_FILES = ("claude.exe", "claude")
+# Tcl/Tk, which the build removes; the file names change with its version.
+TCL_TK = re.compile(r"^(_tkinter\..*|(lib)?(tcl|tk)\d.*\.(dll|so)|libtommath\.dll)$", re.IGNORECASE)
 # Installed by the Visual C++ Redistributable, not by Windows itself.
 VC_REDIST = ("msvcp140", "vcruntime140", "concrt140", "vcomp140", "vccorlib140", "mfc140")
 BINARY = {".dll", ".pyd", ".exe"}
@@ -163,10 +165,10 @@ def check_linux(runtime: Path) -> bool:
 
 
 def main(runtime: Path) -> int:
-    site = runtime / ("Lib/site-packages" if WINDOWS else "lib/python3.13/site-packages")
+    site = runtime / ("Lib/site-packages" if WINDOWS else "lib/python3.14/site-packages")
     failed = False
     present = [name for name in FORBIDDEN if (site / name).exists()]
-    files = [p for p in runtime.rglob("*") if p.name.lower() in FORBIDDEN_FILES]
+    files = [p for p in runtime.rglob("*") if p.name.lower() in FORBIDDEN_FILES or TCL_TK.match(p.name)]
     if present or files:
         print(f"Left-out parts found: {present + [str(p) for p in files]}", file=sys.stderr)
         failed = True

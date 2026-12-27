@@ -297,7 +297,7 @@ def test_reload_settings_rebuilds_the_transcriber_only_for_its_settings(tmp_path
     built = []
 
     def factory(settings, folder):
-        built.append(settings.whisper_model)
+        built.append(settings.openvino_model)
         return object()
 
     deps = build_deps(tmp_path, transcriber=object())
@@ -306,9 +306,9 @@ def test_reload_settings_rebuilds_the_transcriber_only_for_its_settings(tmp_path
     Settings(ollama_model="qwen3").save(tmp_path)
     deps.reload_settings(ctx)
     assert built == []
-    Settings(ollama_model="qwen3", whisper_model="small").save(tmp_path)
+    Settings(ollama_model="qwen3", openvino_model="org/small").save(tmp_path)
     deps.reload_settings(ctx)
-    assert built == ["small"] and ctx.transcriber is deps.transcriber
+    assert built == ["org/small"] and ctx.transcriber is deps.transcriber
     ctx.conn.close()
 
 

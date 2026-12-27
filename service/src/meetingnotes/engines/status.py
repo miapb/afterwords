@@ -7,15 +7,17 @@ import os
 import threading
 import time
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 
 from meetingnotes import runtime
 from meetingnotes.config import Settings
-from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, get_engine
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, KeyRefused, get_engine
 from meetingnotes.engines import keys as engine_keys
-from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND, MAX_INPUT_CHARS
+from meetingnotes.engines.catalog import ModelOffer, cloud_refusal, is_ollama_cloud
+from meetingnotes.engines.claude_api import API_HOST, INSTALL_COMMAND, MAX_INPUT_CHARS, SUCCESSORS
 from meetingnotes.engines.claude_api import PROVIDER as CLAUDE_API_PROVIDER
 from meetingnotes.engines.ollama import check_loopback_url
 from meetingnotes.engines.ollama import input_chars as ollama_input_chars
@@ -36,7 +38,7 @@ TEST_OUTPUT_TOKENS = 64
 # PATCH /engines/{name} and `engines set`: the fields and the settings they change, per engine.
 SETTING_FIELDS: dict[str, dict[str, str]] = {
     "ollama": {"model": "ollama_model", "context_tokens": "ollama_num_ctx"},
-    "claude_api": {"model": "claude_api_model"},
+    "claude_api": {"model": "claude_api_model", "declined_model": "claude_api_declined_model"},
     "openai": {
         "model": "openai_model",
         "base_url": "openai_base_url",
@@ -49,6 +51,7 @@ CONTEXT_TOKENS = {
     "openai": lambda s: s.openai_context_tokens,
 }
 KEY_CHECKED_LATER = "Test checks the key and your credit."
+KEY_REFUSED = "The key was refused. Check it and save a new one, or press Test if this one should work."
 
 
 @dataclass(frozen=True)
@@ -71,8 +74,12 @@ class EngineStatus:
     key_from_env: bool = False
     base_url: str | None = None
     context_tokens: int | None = None
+    # The key comes from the environment and the person has not chosen this engine in the app yet.
+    needs_choice: bool = False
     # False: the engine's library is not in this app, so it cannot be set up here.
     included: bool = True
+    # A newer model to offer instead of the one in use.
+    offer: ModelOffer | None = None
 
 
 @dataclass(frozen=True)
@@ -127,6 +134,12 @@ def destination(settings: Settings, name: str) -> tuple[str, str | None]:
     return (f"{shown} ({endpoint.host})" if shown else endpoint.host), endpoint.host
 
 
+def went_to(stored: str | None, host: str) -> bool:
+    """Whether what destination() said when a text was written names this host. The name before it is the
+    person's own and can change; nothing stored (an older version, or edited by hand) is not known."""
+    return stored is not None and (stored == host or stored.endswith(f" ({host})"))
+
+
 def destination_key(settings: Settings, name: str) -> str:
     """Where the engine sends the text now, as scheme://host:port, for fixing it on a queued job."""
     if name == "claude_api":
@@ -139,6 +152,18 @@ def destination_key(settings: Settings, name: str) -> str:
         return origin_of(parts.scheme, parts.hostname or "", parts.port)
     except (EngineConfigError, ValueError):
         return ""
+
+
+def with_context_size(settings: Settings, updates: dict) -> dict:
+    """The updates, with the standard context size when they move the OpenAI-compatible engine to another
+    service without giving one: the old service's size says nothing about the new one's models."""
+    size = "openai_context_tokens"
+    before = destination_key(settings, "openai")
+    if not before or "openai_base_url" not in updates or size in updates:
+        return updates
+    if destination_key(dataclasses.replace(settings, **updates), "openai") == before:
+        return updates
+    return {**updates, size: Settings.openai_context_tokens}
 
 
 def input_limit(settings: Settings, name: str, max_output_tokens: int | None = None) -> int:
@@ -198,7 +223,7 @@ def _status(
     note: str | None = None,
     hint: str | None = None,
     included: bool = True,
-    **extra: bool,
+    **extra: Any,
 ) -> EngineStatus:
     where, host = destination(settings, name)
     return EngineStatus(
@@ -228,6 +253,8 @@ def ollama_status(settings: Settings) -> EngineStatus:
         return _status(settings, "ollama", str(exc))
     if not model:
         return _status(settings, "ollama", "No Ollama model is chosen.")
+    if is_ollama_cloud(model):
+        return _status(settings, "ollama", cloud_refusal(model))
     try:
         names = ollama_models(url)
     except OllamaUnreachable:
@@ -238,12 +265,40 @@ def ollama_status(settings: Settings) -> EngineStatus:
     return _status(settings, "ollama", None)
 
 
+def model_offer(settings: Settings) -> ModelOffer | None:
+    offer = SUCCESSORS.get(engine_model(settings, "claude_api"))
+    return None if offer is None or offer.model == settings.claude_api_declined_model else offer
+
+
+def setting_updates(name: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """The settings that these fields of one engine change."""
+    allowed = SETTING_FIELDS[name]
+    updates = {allowed[field]: value for field, value in changes.items()}
+    chosen = SUCCESSORS.get(str(updates.get("claude_api_model", "")).strip())
+    if chosen is not None:
+        # Picked by the person, not left over from an old default, so the newer one is not offered.
+        updates.setdefault("claude_api_declined_model", chosen.model)
+    return updates
+
+
+def needs_choice(settings: Settings, name: str) -> bool:
+    """Whether the key comes from the environment and no engine has been chosen in the app yet. Such a key
+    writes no summary by itself."""
+    return (
+        name == "claude_api"
+        and not settings.setup_done
+        and engine_keys.stored_key(name, settings) is None
+        and engine_keys.env_key(name) is not None
+    )
+
+
 def claude_api_status(settings: Settings) -> EngineStatus:
     key_set, problem = engine_keys.key_state("claude_api", settings)
     from_env = not key_set and engine_keys.env_key("claude_api") is not None
     if from_env:
         key_set, problem = True, None
     extra = {"uses_key": True, "key_set": key_set, "key_from_env": from_env}
+    extra["needs_choice"] = from_env and not settings.setup_done
     if not anthropic_sdk_installed():
         reason = "The Claude API-key engine is not installed in this app."
         hint = None if runtime.installed_build() else INSTALL_COMMAND
@@ -255,7 +310,9 @@ def claude_api_status(settings: Settings) -> EngineStatus:
             reason = "ANTHROPIC_API_KEY is set but does not look like an API key."
             return _status(settings, "claude_api", reason, **extra)
         return _status(settings, "claude_api", "No Claude API key is set.", **extra)
-    return _status(settings, "claude_api", None, KEY_CHECKED_LATER, **extra)
+    if not from_env and engine_keys.was_refused("claude_api", settings):
+        return _status(settings, "claude_api", KEY_REFUSED, **extra)
+    return _status(settings, "claude_api", None, KEY_CHECKED_LATER, offer=model_offer(settings), **extra)
 
 
 def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
@@ -269,16 +326,21 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
     extra = {"uses_key": True, "key_set": key_set}
     no_model = None if settings.openai_model.strip() else "No model is chosen."
     if endpoint.is_local:
+        if is_ollama_cloud(settings.openai_model):
+            return _status(settings, "openai", cloud_refusal(settings.openai_model.strip()), **extra)
         # A local server often needs no key.
         if probe and not local_server_reachable(endpoint.url):
             reason = f"No server answers at {endpoint.url}. Start it and try again."
             return _status(settings, "openai", reason, **extra)
-        return _status(settings, "openai", no_model, **extra)
+        refused = KEY_REFUSED if key_set and engine_keys.was_refused("openai", settings) else None
+        return _status(settings, "openai", refused or no_model, **extra)
     # The key first: the models are listed with it.
     if problem:
         return _status(settings, "openai", problem, **extra)
     if not key_set:
         return _status(settings, "openai", f"No API key is set for {endpoint.host}.", **extra)
+    if engine_keys.was_refused("openai", settings):
+        return _status(settings, "openai", KEY_REFUSED, **extra)
     if no_model:
         return _status(settings, "openai", no_model, **extra)
     return _status(settings, "openai", None, KEY_CHECKED_LATER, **extra)
@@ -318,14 +380,19 @@ def run_test(settings: Settings, name: str) -> TestResult:
 
 
 def _try(settings: Settings, name: str) -> str | None:
+    key = engine_keys.stored_key(name, settings)
     try:
         engine = get_engine(name, settings)
         engine.complete(TEST_SYSTEM, TEST_USER, max_output_tokens=TEST_OUTPUT_TOKENS)
     except AnswerCutOff:
         # A thinking model can use the small answer room up; the service did answer.
-        return None
+        pass
+    except KeyRefused as exc:
+        engine_keys.note_check(name, settings, key, works=False)
+        return str(exc)
     except EngineError as exc:
         return str(exc)
     except Exception as exc:
         return f"The test failed: {type(exc).__name__}"
+    engine_keys.note_check(name, settings, key, works=True)
     return None

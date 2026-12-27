@@ -82,7 +82,9 @@ describe('the decision log on a meeting', () => {
     expect(db.meetings.find((m) => m.id === 1)?.series_id).toBe(db.series[0]?.id)
 
     const first = await within(block()).findByRole('group', { name: EXPORT_LINE })
-    expect(within(block()).getByText('Nothing yet. Nothing goes in the log until you add it.')).toBeInTheDocument()
+    expect(
+      within(block()).getByText('Nothing yet. New decisions go in by themselves after a summary; changes wait for you.'),
+    ).toBeInTheDocument()
     expect(within(first).getByRole('combobox', { name: 'About' })).toHaveValue('')
     await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
     await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
@@ -144,6 +146,35 @@ describe('the decision log on a meeting', () => {
     await waitFor(() => expect(db.decisions[0]?.status).toBe('dropped'))
     expect(db.decisions[0]?.versions[0]).toMatchObject({ kind: 'dropped', person: 'Kari', meeting_id: 1 })
     expect(within(block()).queryByRole('form')).not.toBeInTheDocument()
+  })
+})
+
+describe('a line that waits', () => {
+  it.each([1, 61])('says when the engine has not compared it with every one of %i earlier decisions', async (count) => {
+    const { user } = renderApp('#/meetings/1', (db) => {
+      db.series.push({ id: 900, name: 'Release', kind: 'other' })
+      const meeting = db.meetings.find((m) => m.id === 1)
+      if (meeting) meeting.series_id = 900
+      for (let n = 1; n <= count; n++) {
+        db.decisions.push({
+          id: 1000 + n,
+          series_id: 900,
+          number: n,
+          title: `Room ${String(n)} gets a lamp.`,
+          status: 'agreed',
+          versions: [
+            { id: 2000 + n, decision_id: 1000 + n, meeting_id: null, kind: 'agreed', text: `Room ${String(n)} gets a lamp.`, person: null, decided_on: '2026-11-20', number: n, series_id: 900 },
+          ],
+        })
+      }
+    })
+    await openTab(user, 'Decisions')
+    const line = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    expect(within(line).getByText(/^The summary engine has not compared this with every earlier decision/)).toBeInTheDocument()
+    await user.click(within(line).getByRole('button', { name: 'Not a decision' }))
+    await within(block()).findByRole('button', { name: `Ask again about: ${EXPORT_LINE}` })
+    // The other found line still says it.
+    expect(within(block()).getAllByText(/^The summary engine has not compared this with every earlier decision/)).toHaveLength(1)
   })
 })
 

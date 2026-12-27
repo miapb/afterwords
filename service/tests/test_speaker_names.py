@@ -3,7 +3,8 @@ named, made one, or removed."""
 
 import pytest
 
-from meetingnotes import decisions, exporter, standups, store
+from meetingnotes import decisions, exporter, meeting_types, standups, store
+from meetingnotes.core.prompts import STANDUP_TYPE
 from meetingnotes.core.speaker_names import SpeakerNames, labels_in
 from meetingnotes.core.speakers import final_labels
 from meetingnotes.core.standup import Update
@@ -208,7 +209,9 @@ def test_the_decision_log_shows_names_and_does_not_ask_again(conn):
 
 def test_the_standup_log_shows_names(conn):
     meeting_id = make(conn, *LABELS)
-    series = decisions.create_series(conn, "Daily", "standup")
+    series = decisions.create_series(
+        conn, "Daily", meeting_types.built_in_id(conn, STANDUP_TYPE)
+    )
     decisions.set_meeting_series(conn, meeting_id, series.id)
     found = [Update("Speaker 9", "next", "Help Speaker 4"), Update("me", "done", "x")]
     standups.set_found(conn, meeting_id, found)

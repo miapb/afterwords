@@ -13,6 +13,7 @@ let stop: (() => void) | null = null
 afterEach(() => {
   stop?.()
   stop = null
+  vi.restoreAllMocks()
   window.location.hash = ''
   localStorage.clear()
 })
@@ -36,15 +37,13 @@ function renderApp(hash = '#/') {
   return { db, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 3000 }
-
 const searchBox = () => screen.getByRole('searchbox', { name: 'Search meetings' })
-const findResults = () => screen.findByRole('region', { name: 'Search' }, WAIT)
+const findResults = () => screen.findByRole('region', { name: 'Search' })
 
 describe('search', () => {
   it('has its field on the page, beside the side menu', async () => {
     renderApp('#/meetings/1')
-    await screen.findByRole('heading', { level: 1 }, WAIT)
+    await screen.findByRole('heading', { level: 1 })
     expect(within(screen.getByRole('main')).getByRole('searchbox', { name: 'Search meetings' })).toBeInTheDocument()
     expect(within(screen.getByRole('navigation', { name: 'Meetings and settings' })).queryByRole('searchbox')).not.toBeInTheDocument()
   })
@@ -53,7 +52,7 @@ describe('search', () => {
     const { user } = renderApp()
     await screen.findAllByText('Weekly sync: release planning')
     await user.type(searchBox(), 'migrat')
-    const list = await within(await findResults()).findByRole('list', { name: 'Search results' }, WAIT)
+    const list = await within(await findResults()).findByRole('list', { name: 'Search results' })
     expect(screen.queryByRole('region', { name: 'All meetings' })).not.toBeInTheDocument()
     expect(within(await findResults()).getByText('1 meeting')).toBeInTheDocument()
     const group = within(list).getByRole('region', { name: 'Weekly sync: release planning' })
@@ -66,7 +65,7 @@ describe('search', () => {
 
   it('opens a transcript hit in the transcript drawer with the line marked', async () => {
     const { user, db } = renderApp('#/?q=checklist')
-    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' })
     const transcriptHit = within(group)
       .getAllByRole('button')
       .find((b) => b.textContent.startsWith('Transcript'))
@@ -88,7 +87,7 @@ describe('search', () => {
 
   it('opens a note hit at your notes', async () => {
     const { user } = renderApp('#/?q=dry%20run')
-    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' })
     await user.click(within(group).getByRole('button', { name: /Your notes/ }))
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/meetings\/1\?q=dry\+run&tab=notes/))
     expect(await screen.findByRole('textbox', { name: 'Your notes' })).toBeInTheDocument()
@@ -97,17 +96,17 @@ describe('search', () => {
   it('matches Norwegian letters exactly and ignores case', async () => {
     const { user } = renderApp()
     await user.type(searchBox(), 'PÅKREV')
-    await within(await findResults()).findByRole('region', { name: 'Arkitekturmøte: datamodell for tagger' }, WAIT)
+    await within(await findResults()).findByRole('region', { name: 'Arkitekturmøte: datamodell for tagger' })
     await user.clear(searchBox())
     await user.type(searchBox(), 'pakrev')
-    expect(await within(await findResults()).findByText('No meetings match “pakrev”.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(await findResults()).findByText('No meetings match “pakrev”.')).toBeInTheDocument()
   })
 
   it('searches only the archived meetings when they are shown', async () => {
     const { user } = renderApp('#/?q=migration')
-    await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    await screen.findByRole('region', { name: 'Weekly sync: release planning' })
     await pickShown(user, 'Archived')
-    expect(await within(await findResults()).findByText('No meetings match “migration”.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(await findResults()).findByText('No meetings match “migration”.')).toBeInTheDocument()
     expect(within(await findResults()).getByText('Only this filter was searched.')).toBeInTheDocument()
   })
 
@@ -117,7 +116,7 @@ describe('search', () => {
     expect(await within(await findResults()).findByText(/^Keep typing/)).toBeInTheDocument()
     await user.clear(searchBox())
     await user.type(searchBox(), 'migration* OR (')
-    expect(await within(await findResults()).findByText('No meetings match “migration* OR (”.', undefined, WAIT)).toBeInTheDocument()
+    expect(await within(await findResults()).findByText('No meetings match “migration* OR (”.')).toBeInTheDocument()
   })
 
   it('works from the keyboard and clears with Escape', async () => {
@@ -126,7 +125,7 @@ describe('search', () => {
     await user.keyboard('{Control>}k{/Control}')
     expect(searchBox()).toHaveFocus()
     await user.keyboard('export{Enter}')
-    await within(await findResults()).findByRole('list', { name: 'Search results' }, WAIT)
+    await within(await findResults()).findByRole('list', { name: 'Search results' })
     await user.keyboard('{ArrowDown}')
     expect(screen.getByRole('button', { name: /^Weekly sync/ })).toHaveFocus()
     await user.keyboard('{ArrowDown}{Enter}')
@@ -138,9 +137,38 @@ describe('search', () => {
     expect(window.location.hash).toBe('#/meetings/1?tab=notes')
   })
 
+  it.each([
+    ['Ctrl+K', '{Control>}k{/Control}'],
+    ['/', '/'],
+  ])('opens the side menu for %s in a narrow window, but not behind a dialog', async (_, keys) => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({ matches: query.includes('max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    const { user } = renderApp('#/?q=export')
+    const menu = await screen.findByRole('navigation', { name: 'Meetings and settings' })
+    const box = within(menu).getByRole<HTMLInputElement>('searchbox', { name: 'Search meetings' })
+    const dialog = document.body.appendChild(document.createElement('dialog'))
+    dialog.setAttribute('open', '')
+    await user.keyboard(keys)
+    expect(menu).not.toHaveAttribute('data-open')
+    dialog.remove()
+
+    await user.keyboard(keys)
+    expect(menu).toHaveAttribute('data-open')
+    expect(box).toHaveFocus()
+    expect(box).toHaveValue('export')
+    // As in a wide window: what is typed next replaces the old search.
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 'export'.length])
+    await user.keyboard('{Control>}k{/Control}')
+    expect(menu).toHaveAttribute('data-open')
+    await user.keyboard('{Escape}{Escape}')
+    expect(menu).not.toHaveAttribute('data-open')
+  })
+
   it('drops a search still waiting when a hit is opened, so the meeting stays open', async () => {
     const { user } = renderApp('#/?q=export')
-    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' })
     await user.type(searchBox(), 's')
     await user.click(within(group).getByRole('button', { name: /^Weekly sync/ }))
     await waitFor(() => expect(window.location.hash).toBe('#/meetings/1?q=export'))
@@ -151,7 +179,7 @@ describe('search', () => {
 
   it('leaves Ctrl+K and / to the notes editor while it has focus', async () => {
     const { user } = renderApp('#/meetings/1?tab=notes')
-    const notes = await screen.findByRole('textbox', { name: 'Your notes' }, WAIT)
+    const notes = await screen.findByRole('textbox', { name: 'Your notes' })
     await user.click(notes)
     await user.keyboard('{Control>}k{/Control}/')
     expect(notes).toHaveFocus()
@@ -163,7 +191,7 @@ describe('search', () => {
 
   it('keeps the query in the address, so back and reload show the same results', async () => {
     const { user } = renderApp('#/?q=export')
-    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' }, WAIT)
+    const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' })
     expect(searchBox()).toHaveValue('export')
     await user.click(within(group).getByRole('button', { name: /^Weekly sync/ }))
     await waitFor(() => expect(window.location.hash).toBe('#/meetings/1?q=export'))

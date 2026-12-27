@@ -34,9 +34,44 @@ def ok_reply(content="Notes"):
     )
 
 
-def ollama(handler, *, model="qwen3:8b", url="http://127.0.0.1:11434", **kwargs):
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+def ollama(handler, *, model="qwen3:8b", url="http://127.0.0.1:11434", tags=None, **kwargs):
+    def answer(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": tags or []})
+        return handler(request)
+
+    client = httpx.Client(transport=httpx.MockTransport(answer))
     return OllamaEngine(url, model, client=client, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("model", "tags"),
+    [
+        ("large:120b-cloud", []),
+        ("Large:Cloud", []),
+        # A copy of a cloud model under a name of its own.
+        ("mine", [{"name": "mine:latest", "remote_host": "https://ollama.com:443"}]),
+    ],
+)
+def test_ollama_sends_nothing_to_a_model_on_its_own_servers(model, tags):
+    calls = []
+    engine = ollama(lambda r: calls.append(r) or ok_reply(), model=model, tags=tags)
+    with pytest.raises(EngineError, match="runs on Ollama's servers, not on this PC"):
+        engine.complete("s", "u")
+    assert calls == []
+
+
+def test_ollama_still_answers_when_its_model_list_does_not():
+    def handler(request):
+        return httpx.Response(500) if request.url.path == "/api/tags" else ok_reply("Notes")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert OllamaEngine("http://127.0.0.1:11434", "m", client=client).complete("s", "u") == "Notes"
+
+
+def test_ollama_uses_a_model_on_this_pc_beside_one_in_the_cloud():
+    tags = [{"name": "mine:latest"}, {"name": "other:latest", "remote_host": "https://ollama.com:443"}]
+    assert ollama(lambda r: ok_reply("Notes"), model="mine", tags=tags).complete("s", "u") == "Notes"
 
 
 def test_ollama_posts_system_and_user_messages_with_num_ctx():
@@ -263,6 +298,20 @@ def test_ollama_keeps_room_for_a_long_answer_when_asked():
         engine.complete("s", "x" * limit, max_output_tokens=4096)
     assert len(seen) == 1
     assert ollama(lambda r: ok_reply(), num_ctx=4096).input_limit(4096) == 0
+
+
+def test_ollama_gives_an_answer_with_room_all_that_is_left_of_the_context():
+    seen = []
+    engine = ollama(lambda r: seen.append(json.loads(r.content)) or ok_reply(), num_ctx=8192)
+    engine.complete("s", "x" * 2999, room=2048)
+    assert seen[-1]["options"] == {"num_ctx": 8192, "num_predict": 8192 - 512 - 1000}
+    # Never less than the room, and never more than fits.
+    limit = engine.input_limit(2048)
+    engine.complete("s", "x" * (limit - 1), room=2048)
+    assert seen[-1]["options"] == {"num_ctx": 8192, "num_predict": 2048}
+    with pytest.raises(EngineError, match="over this engine's limit"):
+        engine.complete("s", "x" * limit, room=2048)
+    assert len(seen) == 2
 
 
 def test_ollama_refuses_an_answer_cut_off_at_the_length_limit():

@@ -12,7 +12,7 @@ invented sample meetings.
 - **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
   decisions to go through and your open action items.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
-  decisions. Under the title are its tags, its series and who took part.
+  decisions. Under the title are its tags, its series, its type and who took part.
 
 ![The front page with the latest meetings and open action items](docs/images/front-page.png)
 
@@ -57,29 +57,37 @@ a model that suits. **Another service** takes the address of any service that an
 
 **Ollama on this PC** (free, and the text never leaves the PC, but slower and it needs a strong PC):
 
-1. Install Ollama from [ollama.com](https://ollama.com/download/windows) and open it.
-2. In Ollama, choose the model `qwen3:14b` in the list next to the message field and send it any
-   message. That downloads the model, about 9 GB. In a terminal, `ollama pull qwen3:14b` does the same.
+1. Install Ollama from its download page for [Windows](https://ollama.com/download/windows) or
+   [Linux](https://ollama.com/download/linux). On Windows, open it.
+2. Download the model `qwen3:14b`, about 9 GB. On Windows, choose it in Ollama in the list next to the
+   message field and send it any message. On Linux, run `ollama pull qwen3:14b` in a terminal, which works
+   on Windows too.
 3. In AfterWords, choose **Ollama on this PC**, then **Check again**, and pick the model.
 
 **The model** is chosen from a list of what the service offers: click the field, or type to search.
 **Test** asks the model for one word, to check the key, the model and your credit.
 
 The first screen can also download the speech model (about 830 MB), so your first meeting does not have
-to wait for it.
+to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
+**Label speakers**. On a slow connection the summary comes without the names, and you can choose
+**Add speaker labels** on the meeting later.
 
 ## Record a meeting
 
 1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
-   the window. **New meeting**, then **Record now** does the same.
+   the window. **New meeting**, then **Record now** does the same. The arrow beside New recording starts
+   the next meeting of a series, or a meeting of one type, see "Meeting types" below.
    Tell the others that you record: Settings > Recording has a sentence to copy into the invitation
    or the chat, and so does **Copy recording notice** in a recorded meeting's ··· menu.
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
-3. Read along in the transcript panel if you want. The text comes about half a minute behind, written on
-   your PC. A PC that cannot keep up stops trying and writes the rest after the meeting. To save power,
-   or if your calls stutter, turn off **Transcribe while recording** in Settings > Transcription. Until
-   the speech model is on your PC there is no live text, so download it during the setup.
+3. Read along in the transcript panel if you want. The words show up a few seconds after they are said,
+   written on your PC. The newest ones are grey, as they can still change. When the app finds that it took
+   the language for another one, it writes all of the text again. On a PC without fast graphics
+   the text comes about half a minute behind instead, and a PC that cannot keep up stops trying and writes
+   the rest after the meeting. To save power, or if your calls stutter, turn off **Transcribe while
+   recording** in Settings > Transcription. Until the speech model is on your PC there is no live text, so
+   download it during the setup.
 4. Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
    from its summary; click the title to change it.
@@ -90,7 +98,9 @@ off: the recording is kept, and **Transcribe now** starts it again. In Settings 
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
 The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
-**Notes only**, a meeting without a recording, and **From an audio file**.
+**Notes only**, a meeting without a recording, and **From an audio file**: a WAV, MP3, FLAC, OGG, M4A or
+MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
@@ -113,22 +123,47 @@ where you want it.
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-**Redo summary** in the ··· menu writes a new summary, with the same or another engine. The summary
-template is edited in Settings > Templates; a change applies to the next summary.
+**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
 "About" means an estimate from the service's public prices, before tax; the service's own bill is what
 you pay. For a service whose price AfterWords does not know, you see the tokens only.
 
+**Since last time** shows above the tabs when the meeting is in a series and its earlier meetings left
+something: action items that are still open, to tick there, and decisions to go through. It is open while
+you record, and folded when you open a meeting that has a summary. Nothing is sent to an engine for it.
+
 **Participants** under the title shows who took part. Open it to give each speaker a name; a speaker
 still called "Speaker 1" shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
 summary still says "Speaker 9" for someone who is not in the list, the list asks who it was.
+Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
+gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
+one from your latest meeting that has it. Without a name the summaries say "I". To go back to that, clear
+your name in every meeting that has it.
 
 ![A meeting with its summary and the transcript beside it](docs/images/meeting.png)
 
 ![Your notes beside the summary, with two pasted pictures](docs/images/notes-pictures.png)
+
+## Meeting types
+
+The type of a meeting decides the sections of its summary. There are six to start with: General, Standup,
+1-1, Retro, Project status and Customer meeting. All of them keep the decisions and the action items, so
+those tabs work for every type.
+
+- **Before the meeting**: the arrow beside **New recording** has your series and the types. A meeting
+  recorded in a series gets the type of the series.
+- **Afterwards**: change **Type** under the meeting's title. When the summary was written as another type,
+  a line above it offers to write it again. That sends the transcript to your summary engine once more.
+- **For a series**: choose its type when you make it, or later in Settings > **Series**. It counts for
+  meetings to come; meetings that already have a summary keep theirs.
+- **Your own types**: Settings > **Meeting types** > **New type** starts with a copy of the instructions
+  you are looking at. Keep the headings "Decisions" and "Action items" in them, since the tabs read those.
+  You can change the built-in types too, and set them back to the default.
+
+A meeting without a type is General.
 
 ## Compare notes with others
 
@@ -152,8 +187,9 @@ deadline and text can be edited, and you can add items by hand. Drag the edge of
 make the column wider or narrower.
 
 The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
-meeting; type a name to find someone from another meeting, or to write a new one. **Reset filters** shows
-everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
+meeting; type a name to find someone from another meeting, or to write a new one. When several people
+share an item, write their names with a comma between; it is then found under each of them.
+**Reset filters** shows everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
 
 ![The action items page](docs/images/action-items.png)
 
@@ -164,7 +200,10 @@ A decision log follows a meeting series, such as a weekly meeting with the same 
 1. Put the meeting in a series with **Series** under its title, then open its **Decisions** tab.
 2. New decisions go into the log by themselves when a meeting in a series is processed, and repeats
    are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
-   **Decisions** tab.
+   **Decisions** tab. A new one waits too when it may be about a decision that the summary engine did not
+   get, and the tab says so. That can happen in a series with more than 60 decisions, and with a service
+   outside your PC. Such a service only gets decisions from meetings it has read itself, so never one
+   that you added without a meeting.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.
@@ -178,10 +217,13 @@ plus who decided if you choose that. Your choices are remembered. It never holds
 
 ![The decision log of a meeting series](docs/images/decision-log.png)
 
+To rename or delete a series, open Settings > **Series**. Its meetings are kept, but its decision log is
+deleted with it, so export the log first if you want to keep it.
+
 ## Standup log
 
-Make a series a standup in the **Series** menu (a new series with "standup" or "daily" in its name
-is ticked for you). Its meetings get a **Standup** tab with each person's done, next and blockers.
+A series of the type **Standup** has a standup log. Choose the type when you make the series (one with
+"standup" or "daily" in its name gets it by itself), or in Settings > **Series**. Its meetings get a **Standup** tab with each person's done, next and blockers.
 They go into the **Standup log** in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose **Update the log**. The log shows the series
 day by day, with the plans and blockers that keep coming back.
@@ -210,6 +252,9 @@ The meeting's ··· menu has:
   folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
   lists the steps. Exported files never hold the transcript.
 
+Once you have ticked, changed, added or deleted an action item, what you copy or export lists the
+action items as the meeting's **Action items** tab has them, with a box for each that says whether it is done.
+
 Settings > Export has the usual folder and can export many meetings at once.
 
 ![The ··· menu of a meeting, with Copy and Export](docs/images/share-menu.png)
@@ -232,6 +277,7 @@ Settings > Export has the usual folder and can export many meetings at once.
   hold your meetings but no audio, and they are on the same drive, so make backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
+  After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows it again.
 
 ## If your meetings cannot be opened
 
@@ -245,11 +291,14 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 ## Good to know
 
 - A transcript has mistakes. Read a summary before you send it to others.
-- **Label speakers** tells the other participants apart, on the call and in the room with you. It is
-  optional, takes extra time and can mix people up. When several people share your microphone, fill in
-  **People in the room besides you**: counting voices by itself can take two people for one. The loudest
-  voice is taken to be you; if that is wrong, open **Participants** and choose **This is me** beside
-  your own.
+- **Label speakers** tells the other participants apart, on the call and in the room with you. It is on
+  from the start, takes a little extra time and can mix people up. To turn it off for new meetings, use
+  Settings > **Speaker labels**. It finds out how many people there were, up to
+  eight. If someone was missed, or there were more, fill in **People in the room besides you** or the
+  number in the call and label again. The loudest voice at your microphone is taken to be you; if that is
+  wrong, open **Participants** and choose **Not me** beside your name first, then **This is me** beside
+  your own voice, and redo the summary to correct it too. If you were heard as two people, **This is me**
+  alone makes them one. Labelling again can tell voices you made one apart again.
 - Pictures in notes stay in the app for now. They are not part of exported files.
 - The audio is deleted 24 hours after it is transcribed unless you change that in Settings > Audio
   retention.

@@ -35,24 +35,24 @@ test('people get names: with Enter, by leaving the field, and Esc keeps the old 
 test('a name typed just before clicking somewhere else is kept', async ({ app }) => {
   const { page } = app
   await app.go('/meetings/4')
-  await page.getByRole('main').getByText('Participants', { exact: true }).locator('xpath=following::button[1]').click()
+  await page.getByRole('button', { name: /^Participants: / }).click()
   await page.getByRole('dialog').last().getByRole('textbox', { name: 'Name of Speaker 1' }).fill('Åse Endret')
   await page.mouse.click(700, 600)
   await expect.poll(() => names(app, 4)).toMatchObject({ 'Speaker 1': 'Åse Endret' })
 })
 
 test('typed notes are there after a new start', async ({ app }) => {
-  const { page } = app
+  const notes = () => app.page.getByRole('textbox', { name: 'Your notes' })
+  const open = () => app.page.getByRole('button', { name: 'Your notes beside' })
   await app.go('/meetings/2')
-  const notes = page.getByRole('textbox', { name: 'Your notes' })
-  const open = page.getByRole('button', { name: 'Your notes beside' })
-  await open.click()
-  await notes.fill('Ærlig talt: ask about the blåbær')
+  await open().click()
+  await notes().fill('Ærlig talt: ask about the blåbær')
   await expect.poll(async () => (await meeting(app, 2)).note).toBe('Ærlig talt: ask about the blåbær')
   await app.restart()
-  await expect(open).toBeVisible()
-  if ((await open.getAttribute('aria-pressed')) === 'false') await open.click()
-  await expect(notes).toHaveValue('Ærlig talt: ask about the blåbær')
+  await app.go('/meetings/2')
+  await expect(open()).toBeVisible()
+  if ((await open().getAttribute('aria-pressed')) === 'false') await open().click()
+  await expect(notes()).toHaveValue('Ærlig talt: ask about the blåbær')
 })
 
 test('a new summary replaces the old one, and a name chosen by hand stays', async ({ app }) => {
@@ -114,7 +114,7 @@ test('a deleted meeting can be brought back, and is gone for good after that', a
 
 test('a decision is added to the log of its series, and found there', async ({ app }) => {
   const { page } = app
-  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop plans', kind: 'other' })
+  const series = await app.newSeries('Shop plans')
   await app.api('PUT', '/meetings/1/series', { series_id: series.id })
   await app.go('/meetings/1')
   await page.getByRole('tab', { name: /^Decisions/ }).click()
@@ -130,7 +130,7 @@ test('a decision is added to the log of its series, and found there', async ({ a
 test('a changed date moves the decisions and standup updates of the meeting', async ({ app }) => {
   const { page } = app
   const [first, second] = [5, 6]
-  const series = await app.api<{ id: number }>('POST', '/series', { name: 'Shop standup', kind: 'standup' })
+  const series = await app.newSeries('Shop standup', 'Standup')
   for (const id of [first, second]) await app.api('PUT', `/meetings/${id}/series`, { series_id: series.id })
   const day = (id: number, date: string) => app.api('PATCH', `/meetings/${id}`, { started_at: `${date}T10:00:00+01:00` })
   await day(first, '2026-11-02')

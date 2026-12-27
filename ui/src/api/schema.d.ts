@@ -104,9 +104,10 @@ export interface paths {
         /**
          * Import Audio
          * @description An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a
-         *     recording. The answer comes when the copy is done, which takes seconds for an hour of sound.
-         *     409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,
-         *     empty or longer than 8 hours.
+         *     recording. The answer comes when the copy is done: seconds for an hour of sound, up to a
+         *     minute for M4A and MP4.
+         *     409 with a plain sentence when the file is missing, not WAV, MP3, FLAC, OGG, M4A or MP4,
+         *     unreadable, empty or longer than 8 hours, or when this PC has nothing to decode M4A and MP4 with.
          */
         post: operations["importAudio"];
         delete?: never;
@@ -873,12 +874,34 @@ export interface paths {
         put?: never;
         /**
          * Set Own Speaker
-         * @description Says that a voice from the person's microphone is the person, when labelling took someone
-         *     else in the room for them: the two trade lines. The summary is not changed. 409 for a voice
-         *     that is not on the microphone, or while the meeting is being processed.
+         * @description Says that a voice from the person's microphone is the person: its lines become theirs. The
+         *     summary is not changed. 409 for a voice that is not on the microphone, or while the meeting is
+         *     being processed.
          */
         post: operations["setOwnSpeaker"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/meetings/{meeting_id}/own-speaker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Own Speaker
+         * @description Says that the lines shown as the person's are someone else's: they go to a new speaker, and the
+         *     person has none until a voice is said to be them. The summary is not changed. 409 when they have
+         *     no lines from the microphone, or while the meeting is being processed.
+         */
+        delete: operations["clearOwnSpeaker"];
         options?: never;
         head?: never;
         patch?: never;
@@ -939,7 +962,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Series
-         * @description Its meetings stay, without a series. 409 when the series has decisions in its log.
+         * @description Its meetings stay, without a series. 409 when the series has decisions in its log, unless
+         *     with_decisions is set.
          */
         delete: operations["deleteSeries"];
         options?: never;
@@ -1018,7 +1042,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/series/{series_id}/kind": {
+    "/meetings/{meeting_id}/earlier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Earlier Meetings
+         * @description The meetings held before this one in its series, newest first, without archived ones. Empty for
+         *     a meeting without a series.
+         */
+        get: operations["listEarlierMeetings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/series/{series_id}/type": {
         parameters: {
             query?: never;
             header?: never;
@@ -1027,10 +1072,11 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Series Kind
-         * @description Makes a series a standup or not. What its meetings found or logged stays.
+         * Set Series Type
+         * @description The meeting type of its coming meetings; those with a summary keep theirs. The standup type
+         *     makes it a standup series. What its meetings found or logged stays.
          */
-        put: operations["setSeriesKind"];
+        put: operations["setSeriesType"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1436,7 +1482,8 @@ export interface paths {
          * @description Change one engine's settings. A field the engine does not have is refused (422). A key
          *     belongs to one address (scheme, host and port): moving the OpenAI-compatible service's address
          *     deletes the old address's key, and the new one needs its key set again (503 when the
-         *     credential store fails; nothing is saved then).
+         *     credential store fails; nothing is saved then). The context size then goes back to the standard,
+         *     unless one is given.
          */
         patch: operations["updateEngine"];
         trace?: never;
@@ -1453,7 +1500,7 @@ export interface paths {
          * Set Engine Key
          * @description Store the engine's API key in the credential store. It is never returned. The
          *     OpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address
-         *     first (409 otherwise).
+         *     first, and send the same one with the key (409 when it is not the one in use).
          */
         put: operations["setEngineKey"];
         post?: never;
@@ -1617,30 +1664,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/speakers/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Speakers Token
-         * @description Store the Hugging Face read token in the credential store. It is never returned.
-         */
-        put: operations["setSpeakersToken"];
-        post?: never;
-        /**
-         * Remove Speakers Token
-         * @description Remove the stored token. Models already downloaded stay and keep working.
-         */
-        delete: operations["removeSpeakersToken"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/words": {
         parameters: {
             query?: never;
@@ -1672,7 +1695,11 @@ export interface paths {
         /** List Templates */
         get: operations["listTemplates"];
         put?: never;
-        post?: never;
+        /**
+         * Create Template
+         * @description A meeting type of the person's own, with the instructions for its summaries.
+         */
+        post: operations["createTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1690,10 +1717,18 @@ export interface paths {
         get: operations["getTemplate"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Template
+         * @description Deletes a meeting type the person made. Summaries written with it stay, and its meetings and
+         *     series go back to the general type. 409 for a built-in template.
+         */
+        delete: operations["deleteTemplate"];
         options?: never;
         head?: never;
-        /** Update Template */
+        /**
+         * Update Template
+         * @description 409 for a name in use, or a name for a built-in template.
+         */
         patch: operations["updateTemplate"];
         trace?: never;
     };
@@ -1863,8 +1898,9 @@ export interface paths {
         /**
          * Export Meetings
          * @description Exports every meeting in the space, with the tag and in the date range, as files or to
-         *     Logseq. Meetings still recording or being processed are skipped. Other requests are served
-         *     between meetings.
+         *     Logseq. Without parts a file holds the summary, or for a meeting that has none its combined
+         *     summary or its notes. Meetings still recording or being processed are skipped. Other requests are
+         *     served between meetings.
          */
         post: operations["exportMeetings"];
         delete?: never;
@@ -2390,8 +2426,13 @@ export interface components {
              */
             owner: string | null;
             /**
+             * Owners
+             * @description Everyone in owner, each alone: "Kari og Ola" is two
+             */
+            owners: string[];
+            /**
              * Owner Is Participant
-             * @description The owner is someone named among the meeting's participants. Always sent
+             * @description The owners are named among the meeting's participants. Always sent
              * @default false
              */
             owner_is_participant: boolean;
@@ -2407,7 +2448,7 @@ export interface components {
             due_date: string | null;
             /**
              * Due Approximate
-             * @description due_date was worked out from the meeting's day ("Friday", "next week")
+             * @description due_date was worked out from the meeting's day ("Friday", "next week"), or is not all that due_text says ("10 January at 12")
              */
             due_approximate: boolean;
             /** Done */
@@ -3461,6 +3502,23 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** EarlierMeeting */
+        EarlierMeeting: {
+            /** Meeting Id */
+            meeting_id: number;
+            /** Title */
+            title: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * To Decide
+             * @description Found decisions nobody has said anything about yet; counted for the newest 30 meetings
+             */
+            to_decide: number;
+        };
         /** EngineKey */
         EngineKey: {
             /**
@@ -3468,6 +3526,11 @@ export interface components {
              * @description Write-only: kept in the credential store, never returned
              */
             key: string;
+            /**
+             * Base Url
+             * @description openai only, and required there: the address the key was given for
+             */
+            base_url?: string;
         };
         /** EngineModel */
         EngineModel: {
@@ -3521,6 +3584,11 @@ export interface components {
              * @description openai and ollama
              */
             context_tokens?: number;
+            /**
+             * Declined Model
+             * @description claude_api only: the offered model that is not to be offered again
+             */
+            declined_model?: string;
         };
         /** EngineStatus */
         EngineStatus: {
@@ -3589,6 +3657,11 @@ export interface components {
              */
             key_from_env?: boolean | null;
             /**
+             * Needs Choice
+             * @description claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person chooses an engine (completeSetup, or default_engine in updateSettings)
+             */
+            needs_choice?: boolean | null;
+            /**
              * Base Url
              * @description openai: the service's base URL, or empty
              */
@@ -3603,6 +3676,8 @@ export interface components {
              * @description False: this app does not include the engine, so it cannot be set up here
              */
             included?: boolean | null;
+            /** @description A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used */
+            offer?: components["schemas"]["ModelOffer"] | null;
         };
         /** EngineTest */
         EngineTest: {
@@ -3719,6 +3794,11 @@ export interface components {
              * @description null until the person says
              */
             outcome: ("recorded" | "same" | "ignored") | null;
+            /**
+             * Unchecked
+             * @description A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new
+             */
+            unchecked: boolean;
         };
         /** Health */
         Health: {
@@ -3737,7 +3817,7 @@ export interface components {
         ImportAudio: {
             /**
              * Path
-             * @description Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed
+             * @description Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed
              */
             path: string;
             /**
@@ -3765,6 +3845,11 @@ export interface components {
              * @description null uses label_speakers_default
              */
             label_speakers?: boolean | null;
+            /**
+             * Type Id
+             * @description The meeting type; null is the general one
+             */
+            type_id?: number | null;
         };
         /** Job */
         Job: {
@@ -3813,7 +3898,7 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
              */
             activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription") | null;
             /** Error */
@@ -3924,6 +4009,22 @@ export interface components {
             start: number;
             /** End */
             end: number;
+        };
+        /** LiveLine */
+        LiveLine: {
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Text */
+            text: string;
+            /**
+             * Track
+             * @enum {string}
+             */
+            track: "mic" | "system";
+            /** Speaker */
+            speaker: string;
         };
         /** LogseqDbExport */
         LogseqDbExport: {
@@ -4113,6 +4214,16 @@ export interface components {
              * @description The meeting series whose decision log it adds to
              */
             series_id?: number | null;
+            /**
+             * Type Id
+             * @description The meeting type (a summary template) its next summary gets: the one set on it, else that of its latest summary, else its series' type, else the general one. Always sent
+             */
+            type_id?: number | null;
+            /**
+             * Summary Type Id
+             * @description The type its latest summary was written with; null without one, or when that type is deleted. Always sent
+             */
+            summary_type_id?: number | null;
             /** Tags */
             tags: components["schemas"]["Tag"][];
             /** @description The meeting's latest job, whatever its state */
@@ -4195,6 +4306,11 @@ export interface components {
              * @description Keep it from the retention rules
              */
             keep?: boolean;
+            /**
+             * Type Id
+             * @description The meeting type for the next summary; null follows the latest summary or the series
+             */
+            type_id?: number | null;
         };
         /** MeetingSeries */
         MeetingSeries: {
@@ -4241,6 +4357,21 @@ export interface components {
              * @description Who it is now, once made one with someone; null when not known
              */
             name: string | null;
+        };
+        /** ModelOffer */
+        ModelOffer: {
+            /**
+             * Model
+             * @description The newer model, as the value for the engine's model setting
+             */
+            model: string;
+            /** Name */
+            name: string;
+            /**
+             * Current Name
+             * @description The name of the model in use
+             */
+            current_name: string;
         };
         /** ModelUsage */
         ModelUsage: {
@@ -4715,7 +4846,7 @@ export interface components {
             system_active: boolean;
             /**
              * Save Problem
-             * @description Why the audio is not being saved right now; null when it is. The recorder keeps trying
+             * @description Why the recording is not being saved right now; null when it is. The service keeps trying, also after a stop: the state is then stopped and the recording still active
              */
             save_problem: ("disk_full" | "other") | null;
             /**
@@ -4730,6 +4861,17 @@ export interface components {
              * @enum {string}
              */
             live_transcript: "off" | "starting" | "on" | "ended";
+            /**
+             * Live Newest
+             * @description While recording: what was said after the transcript's last line, oldest first. Written again every couple of seconds, so it can still change, and gone once the recording ends. Always sent
+             */
+            live_newest?: components["schemas"]["LiveLine"][];
+            /**
+             * Live Keeps Up
+             * @description False while this PC is too slow for live_newest: the text then comes about half a minute behind. Always sent
+             * @default true
+             */
+            live_keeps_up: boolean;
         };
         /** RecordingStopped */
         RecordingStopped: {
@@ -4743,6 +4885,11 @@ export interface components {
              * @description Engine for this redo only; null uses the meeting's
              */
             engine?: ("ollama" | "claude_api" | "openai") | null;
+            /**
+             * Type Id
+             * @description Becomes the meeting's type; null keeps the one it has
+             */
+            type_id?: number | null;
         };
         /** RestoreFailure */
         RestoreFailure: {
@@ -5091,6 +5238,11 @@ export interface components {
              * @enum {string}
              */
             kind: "other" | "standup";
+            /**
+             * Type Id
+             * @description The meeting type of its meetings; null is the general one
+             */
+            type_id: number | null;
         };
         /** SeriesBody */
         SeriesBody: {
@@ -5102,19 +5254,15 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Kind
-             * @default other
-             * @enum {string}
+             * Type Id
+             * @description The meeting type; null is the general one
              */
-            kind: "other" | "standup";
+            type_id?: number | null;
         };
-        /** SeriesKindBody */
-        SeriesKindBody: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "other" | "standup";
+        /** SeriesTypeBody */
+        SeriesTypeBody: {
+            /** Type Id */
+            type_id: number;
         };
         /** SetAsideDecision */
         SetAsideDecision: {
@@ -5144,12 +5292,6 @@ export interface components {
              * @description Show the Code tab on meetings while a code folder is linked
              */
             code_tab: boolean;
-            /**
-             * Speaker Backend
-             * @description sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token
-             * @enum {string}
-             */
-            speaker_backend: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours: number;
             /**
@@ -5170,13 +5312,8 @@ export interface components {
             /** Default Language */
             default_language: string;
             /**
-             * Transcriber
-             * @enum {string}
-             */
-            transcriber: "openvino" | "faster-whisper";
-            /**
              * Live Transcript
-             * @description Transcribe a recording while it runs, as far as this PC keeps up (openvino only)
+             * @description Transcribe a recording while it runs, as far as this PC keeps up
              */
             live_transcript: boolean;
             /** Openvino Model */
@@ -5185,18 +5322,6 @@ export interface components {
             openvino_model_revision: string;
             /** Openvino Device */
             openvino_device: string;
-            /** Whisper Model */
-            whisper_model: string;
-            /** Whisper Detect Model */
-            whisper_detect_model: string;
-            /** Whisper Models By Language */
-            whisper_models_by_language: {
-                [key: string]: string;
-            };
-            /** Whisper Compute Type */
-            whisper_compute_type: string;
-            /** Whisper Batch Size */
-            whisper_batch_size: number;
             /** Ollama Url */
             ollama_url: string;
             /** Ollama Model */
@@ -5242,11 +5367,6 @@ export interface components {
             speaker_labels_max_minutes?: number;
             /** Code Tab */
             code_tab?: boolean;
-            /**
-             * Speaker Backend
-             * @enum {string}
-             */
-            speaker_backend?: "sherpa-onnx" | "pyannote";
             /** Audio Retention Hours */
             audio_retention_hours?: number;
             /** Stop After Silence Min */
@@ -5263,11 +5383,6 @@ export interface components {
             delete_after_days?: number | null;
             /** Default Language */
             default_language?: string;
-            /**
-             * Transcriber
-             * @enum {string}
-             */
-            transcriber?: "openvino" | "faster-whisper";
             /** Live Transcript */
             live_transcript?: boolean;
             /** Openvino Model */
@@ -5276,21 +5391,6 @@ export interface components {
             openvino_model_revision?: string;
             /** Openvino Device */
             openvino_device?: string;
-            /** Whisper Model */
-            whisper_model?: string;
-            /** Whisper Detect Model */
-            whisper_detect_model?: string;
-            /** Whisper Models By Language */
-            whisper_models_by_language?: {
-                [key: string]: string;
-            };
-            /**
-             * Whisper Compute Type
-             * @enum {string}
-             */
-            whisper_compute_type?: "default" | "auto" | "int8" | "int8_float32" | "int8_float16" | "int8_bfloat16" | "int16" | "float16" | "bfloat16" | "float32";
-            /** Whisper Batch Size */
-            whisper_batch_size?: number;
             /** Ollama Url */
             ollama_url?: string;
             /** Ollama Model */
@@ -5491,52 +5591,23 @@ export interface components {
             reason: string | null;
             /**
              * Installed
-             * @description What the backend needs is installed (pyannote: the speakers extra)
+             * @description The labelling library is installed
              */
             installed: boolean;
             /**
-             * Token Set
-             * @description A Hugging Face token is stored; the token itself is never shown
-             */
-            token_set: boolean;
-            /**
              * Models Present
-             * @description The backend's models are on this PC, so no network is needed
+             * @description The model is on this PC, so no network is needed
              */
             models_present: boolean;
             /** Model */
             model: string;
-            /**
-             * Model Pages
-             * @description Pages whose terms the Hugging Face account must accept
-             */
-            model_pages: string[];
-            /**
-             * Token Page
-             * @description Where to create a read token
-             */
-            token_page: string;
             /** Note */
             note: string | null;
             /**
-             * Backend
-             * @description The backend these fields describe (speaker_backend)
-             * @enum {string}
-             */
-            backend: "sherpa-onnx" | "pyannote";
-            /**
              * Download Bytes
-             * @description sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC. Always 0 for pyannote
+             * @description Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the model is on this PC
              */
             download_bytes: number;
-        };
-        /** SpeakersToken */
-        SpeakersToken: {
-            /**
-             * Token
-             * @description Write-only: stored in the credential store and never returned
-             */
-            token: string;
         };
         /** SpeechDevice */
         SpeechDevice: {
@@ -5570,7 +5641,7 @@ export interface components {
         SpeechModelStatus: {
             /**
              * Present
-             * @description The speech model is on this PC, so transcription needs no network. Also true when it is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed
+             * @description The speech model is on this PC, so transcription needs no network. Also true when it is not checked: a model folder, the openvino extra not installed
              */
             present: boolean;
             /**
@@ -5670,6 +5741,16 @@ export interface components {
              * @description null uses label_speakers_default
              */
             label_speakers?: boolean | null;
+            /**
+             * Type Id
+             * @description The meeting type; null is the series' type, or the general one
+             */
+            type_id?: number | null;
+            /**
+             * Series Id
+             * @description The series it belongs to
+             */
+            series_id?: number | null;
         };
         /** StartRestore */
         StartRestore: {
@@ -5740,7 +5821,7 @@ export interface components {
             destination?: string | null;
             /**
              * Action Item Lines
-             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections that became action items whole, every line an item or a line saying there are none; the latest version's items are shown on their own (listActionItems), so these lines can be left out. Empty unless the meeting's items were taken from this very summary. Always sent
+             * @description Lines of body_markdown (from 0, end exclusive) holding action item sections of which every word is on the meeting's action items (listActionItems), so the items can be shown in their place. Empty unless the meeting's items were taken from this very summary. Always sent
              */
             action_item_lines?: components["schemas"]["LineRange"][];
         };
@@ -5876,11 +5957,33 @@ export interface components {
              * @description Reset to default is possible
              */
             has_default: boolean;
+            /**
+             * Label
+             * @description The name to show; for a summary template, the meeting type's name
+             */
+            label: string;
+            /**
+             * Own
+             * @description A meeting type the person made: it can be renamed and deleted
+             */
+            own: boolean;
+        };
+        /** TemplateCreate */
+        TemplateCreate: {
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
         };
         /** TemplatePatch */
         TemplatePatch: {
             /** Prompt */
-            prompt: string;
+            prompt?: string;
+            /**
+             * Name
+             * @description Only for a meeting type the person made
+             */
+            name?: string;
         };
         /** Transcript */
         Transcript: {
@@ -5890,6 +5993,11 @@ export interface components {
             text: string;
             /** Speakers */
             speakers: components["schemas"]["Speaker"][];
+            /**
+             * Revision
+             * @description The state snapshot's revision this transcript is from, or older
+             */
+            revision: number;
         };
         /** TranscriptEvidence */
         TranscriptEvidence: {
@@ -9052,6 +9160,64 @@ export interface operations {
             };
         };
     };
+    clearOwnSpeaker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Speaker"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     getSpeakerClip: {
         parameters: {
             query?: never;
@@ -9180,6 +9346,15 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -9202,7 +9377,10 @@ export interface operations {
     };
     deleteSeries: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Delete its decision log too */
+                with_decisions?: boolean;
+            };
             header?: never;
             path: {
                 series_id: number;
@@ -9589,7 +9767,56 @@ export interface operations {
             };
         };
     };
-    setSeriesKind: {
+    listEarlierMeetings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarlierMeeting"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setSeriesType: {
         parameters: {
             query?: never;
             header?: never;
@@ -9600,7 +9827,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SeriesKindBody"];
+                "application/json": components["schemas"]["SeriesTypeBody"];
             };
         };
         responses: {
@@ -11388,104 +11615,6 @@ export interface operations {
             };
         };
     };
-    setSpeakersToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SpeakersToken"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SpeakersStatus"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationProblem"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    removeSpeakersToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SpeakersStatus"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationProblem"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     getWords: {
         parameters: {
             query?: never;
@@ -11604,6 +11733,57 @@ export interface operations {
             };
         };
     };
+    createTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Template"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
     getTemplate: {
         parameters: {
             query?: never;
@@ -11635,6 +11815,62 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    deleteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11688,6 +11924,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

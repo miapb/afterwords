@@ -34,10 +34,6 @@ describe('settingsDiff', () => {
     const draft = { ollama_model: ' qwen3:14b ', mic_device: '', default_space: 'personal' as const }
     expect(settingsDiff(saved, draft, ['ollama_model', 'mic_device'])).toEqual({ ollama_model: 'qwen3:14b' })
   })
-
-  it('compares maps by value', () => {
-    expect(settingsDiff(saved, { whisper_models_by_language: {} }, ['whisper_models_by_language'])).toEqual({})
-  })
 })
 
 describe('parseWordList', () => {

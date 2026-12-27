@@ -1,0 +1,129 @@
+name: Installed Windows app
+
+# The tests of the whole app (e2e/README.md) in the app as people get it: the installer is built, installed on a
+# clean machine and opened, with a virtual sound card and microphone. Runs once a week, for the pull request
+# that makes a release, and by hand for a branch from Actions > Installed Windows app > Run workflow.
+on:
+  schedule:
+    - cron: "23 2 * * 1"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet uv==0.12.7
+      - run: npm ci
+        working-directory: ui
+      - shell: pwsh
+        run: packaging/build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: packaging/out/installer/*-setup.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: clicks
+            run: --project=click-through
+          - name: desktop
+            run: --project=installed
+            sound: true
+          - name: calls
+            run: --project=recordings --grep "call|quiet-microphone|norwegian|one-room"
+            sound: true
+          - name: loudspeakers
+            run: --project=recordings --grep "mostly-listening|loudspeakers|both-at-once"
+            sound: true
+          - name: interrupted
+            # All that the two above leave.
+            run: --project=recordings --grep-invert "call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once"
+            sound: true
+          - name: update
+            run: --project=update
+    name: test (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      # The test of every page takes the list of the settings from the interface's source.
+      - run: npm ci --ignore-scripts
+        if: matrix.name == 'clicks'
+        working-directory: ui
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer
+      - name: Get the last release, and what signs an update
+        if: matrix.name == 'update'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "E2E_UPDATE=$(cygpath -w "$PWD"/installer/*-setup.exe)" >> "$GITHUB_ENV"
+          gh release download --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
+          (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
+          npm ci --ignore-scripts --prefix packaging/signer
+      - name: Install the app
+        shell: pwsh
+        run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
+      - name: Add a sound card and a microphone
+        if: matrix.sound
+        shell: pwsh
+        run: e2e/windows/sound.ps1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.sound
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            e2e/out/models
+          key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      - run: npx playwright test --workers=1 ${{ matrix.run }}
+        working-directory: e2e
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: windows-${{ matrix.name }}

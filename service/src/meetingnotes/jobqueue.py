@@ -20,6 +20,7 @@ from meetingnotes.core.compare import (
     label_notes,
 )
 from meetingnotes.core.summarize import SummarizeError
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines import EngineError
 from meetingnotes.live import LiveTranscript
 from meetingnotes.models import (
@@ -151,19 +152,22 @@ class JobRunner:
 
     def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> None:
         while not stop.is_set():
+            wait_s = idle_seconds
             try:
                 worked = self.run_next()
                 if not worked:
                     # Audio comes due while the queue is empty too, not only in a job's cleanup step.
                     cleanup(self.ctx, 0, lambda p: None)
                     worked = self._transcribe_live()
+                if self._is_recording():
+                    wait_s = min(wait_s, self._live.rest_s())
             except Exception as exc:
                 # A database error outside a step; wait and try again rather than end the worker.
                 log.error("worker loop error: %s", type(exc).__name__)
                 worked = False
             if not worked:
                 self.check_priority()
-                stop.wait(idle_seconds)
+                stop.wait(wait_s)
 
     def _transcribe_live(self) -> bool:
         if not self._is_recording():
@@ -252,7 +256,7 @@ class JobRunner:
                 store.update_meeting(conn, job.meeting_id, status=status)
             conn.execute("COMMIT")
         except Exception:
-            conn.execute("ROLLBACK")
+            rollback(conn)
             raise
         log.warning("job %d meeting %d failed at %s: %s", job.id, job.meeting_id, step, error.split(":")[0])
 
@@ -361,15 +365,21 @@ def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
         store.update_meeting(conn, meeting_id, status="failed")
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return job
 
 
 def redo_summary(
-    conn: sqlite3.Connection, meeting_id: int, engine: str | None = None, *, settings: Settings | None = None
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    engine: str | None = None,
+    *,
+    type_id: int | None = None,
+    settings: Settings | None = None,
 ) -> Job:
-    """Queue a job that runs from the summarize step; earlier summaries stay as versions.
+    """Queue a job that runs from the summarize step; earlier summaries stay as versions. A type given
+    becomes the meeting's.
 
     Only after processing finished, or after a failed redo (the earlier summary is still there). A
     failed first run is retried instead, so a redo cannot hide it.
@@ -384,7 +394,8 @@ def redo_summary(
         job = store.enqueue_job(
             conn, meeting_id, step="summarize", engine=engine, kind="redo", destination=destination
         )
-        store.update_meeting(conn, meeting_id, status="queued")
+        chosen = {} if type_id is None else {"type_id": type_id}
+        store.update_meeting(conn, meeting_id, status="queued", **chosen)
     return job
 
 
@@ -486,7 +497,7 @@ def check_can_compare(conn: sqlite3.Connection, meeting_id: int) -> None:
         raise ValueError(f"meeting {meeting_id} needs at least two notes with text to compare")
 
 
-def check_notes_fit(conn: sqlite3.Connection, meeting_id: int, input_limit: int) -> None:
+def check_notes_fit(conn: sqlite3.Connection, meeting_id: int, input_limit: Callable[[int], int]) -> None:
     """CompareError when the notes alone do not fit the engine's input, as the run would find."""
     _, template = store.get_template(conn, "combine")
     others = [(n.id, n.author, n.body_markdown) for n in store.list_other_notes(conn, meeting_id)]
@@ -621,7 +632,7 @@ def ask_question(
         added = store.add_question(conn, meeting_id, text, job.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return added, job
 
@@ -644,7 +655,7 @@ def retry_question(
             store.delete_job(conn, old.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return store.get_question(conn, meeting_id, question_id), job
 
@@ -665,7 +676,7 @@ def delete_question(conn: sqlite3.Connection, meeting_id: int, question_id: int)
             store.delete_job(conn, job.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -722,7 +733,7 @@ def write_code_insights(
         added = store.add_code_insight(conn, meeting_id, job.id, summary.id if summary else None)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return added, job
 
@@ -746,7 +757,7 @@ def retry_code_insights(
             store.delete_job(conn, old.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return store.get_code_insight(conn, meeting_id, insight_id), job
 
@@ -767,5 +778,5 @@ def delete_code_insights(conn: sqlite3.Connection, meeting_id: int, insight_id: 
             store.delete_job(conn, job.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise

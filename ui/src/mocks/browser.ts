@@ -12,6 +12,7 @@ const SCENARIOS: readonly Scenario[] = [
   'nomic',
   'firstrun',
   'localgeneral',
+  'oldmodel',
   'nobackup',
   'backuprunning',
   'backupfailed',
@@ -22,6 +23,7 @@ const SCENARIOS: readonly Scenario[] = [
   'newpc',
   'retention',
   'standup',
+  'series',
 ]
 
 /** Starts the in-browser mock service. `?scenario=recording` or `?scenario=empty` picks another data set. */

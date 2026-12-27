@@ -1,0 +1,104 @@
+name: After a release
+
+# What the release run cannot check, because the files are not published yet: that they are the ones that were built,
+# that an app of the version before finds the new one, takes its signature and updates itself with its meetings
+# kept, and that the download page gives the new version. Also by hand, for the newest release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.newest.outputs.version }}
+      before: ${{ steps.newest.outputs.before }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: newest
+        env:
+          PUBLISHED: ${{ github.event.release.tag_name }}
+        run: |
+          # The one that apps in use are given, which a test version never is.
+          tag="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          if [ -n "$PUBLISHED" ] && [ "$PUBLISHED" != "$tag" ]; then
+            echo "::error::$PUBLISHED was published, but installed apps are still given $tag: is it a pre-release, or not the latest one?"
+            exit 1
+          fi
+          before="$(gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq "[.[] | select((.draft or .prerelease | not) and .tag_name != \"$tag\")] | sort_by(.published_at) | last | .tag_name")"
+          echo "$tag, and $before before it"
+          { echo "version=${tag#v}"; echo "before=$before"; } >> "$GITHUB_OUTPUT"
+          gh release download "$tag" --dir .
+      - name: The files are whole, and were built by this repository
+        run: |
+          ls -l
+          sha256sum -c SHA256SUMS.txt
+          ls ./*-setup.exe
+          shopt -s nullglob
+          for file in *-setup.exe *.AppImage; do
+            grep -qF "$file" SHA256SUMS.txt || { echo "::error::$file is not in SHA256SUMS.txt"; exit 1; }
+            gh attestation verify "$file" --repo "$GH_REPO"
+          done
+      - name: latest.json names this version, its files and their signatures
+        env:
+          VERSION: ${{ steps.newest.outputs.version }}
+        run: |
+          curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.json" | tee served.json | jq 'del(.notes)'
+          cmp served.json latest.json
+          [ "$(jq -r .version latest.json)" = "$VERSION" ]
+          check() {
+            [ "$(jq -r --arg system "$1" '.platforms[$system].url' latest.json)" = "https://github.com/$GH_REPO/releases/download/v$VERSION/$2" ]
+            [ "$(jq -r --arg system "$1" '.platforms[$system].signature' latest.json)" = "$(cat "$2.sig")" ]
+          }
+          shopt -s nullglob
+          for file in *-setup.exe; do check windows-x86_64 "$file"; done
+          # A release can come without the Linux app.
+          for file in *.AppImage; do check linux-x86_64 "$file"; done
+
+  update:
+    needs: files
+    # Also when the files are not right: whether an installed app takes them is a question of its own.
+    if: ${{ !cancelled() && needs.files.outputs.before }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      E2E_RELEASE: ${{ needs.files.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci && npx playwright install --only-shell chromium
+        working-directory: e2e
+      - name: Get the release before it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BEFORE: ${{ needs.files.outputs.before }}
+        run: |
+          gh release download "$BEFORE" --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
+          cd last && sha256sum --ignore-missing -c SHA256SUMS.txt
+      - shell: pwsh
+        run: e2e/windows/install.ps1 (Get-Item last/*-setup.exe)
+      - run: npx playwright test --project=release
+        working-directory: e2e
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: after-release

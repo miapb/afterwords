@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import type { Scenario } from '../mocks/data'
@@ -63,13 +63,16 @@ describe('the standup log', () => {
     await user.click(screen.getByRole('button', { name: 'Series: none' }))
     await user.click(screen.getByRole('menuitem', { name: 'New series…' }))
     await user.type(screen.getByRole('textbox', { name: 'Name of the series' }), 'Daily sync')
-    expect(screen.getByRole('checkbox', { name: 'A standup' })).toBeChecked()
+    expect(screen.getByRole('combobox', { name: 'Type of its meetings' })).toHaveDisplayValue('Standup')
     await user.click(screen.getByRole('button', { name: 'Create' }))
     expect(await screen.findByRole('tab', { name: 'Standup' })).toBeInTheDocument()
     expect(db.series.find((s) => s.name === 'Daily sync')?.kind).toBe('standup')
 
-    await user.click(screen.getByRole('button', { name: 'Series: Daily sync' }))
-    await user.click(screen.getByRole('menuitem', { name: /Stop treating Daily sync as a standup/ }))
-    await vi.waitFor(() => expect(screen.queryByRole('tab', { name: 'Standup' })).not.toBeInTheDocument())
+    window.location.hash = '#/settings/series'
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Type of Daily sync' }), 'General')
+    await waitFor(() => expect(db.series.find((s) => s.name === 'Daily sync')?.kind).toBe('other'))
+    window.location.hash = '#/meetings/1'
+    expect(await screen.findByRole('tab', { name: /^Decisions/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('tab', { name: 'Standup' })).not.toBeInTheDocument())
   })
 })

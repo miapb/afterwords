@@ -57,7 +57,8 @@ def test_the_message_fits_the_smallest_context():
     [
         ("en", "held in English."),
         ("no", "held in Norwegian."),
-        ("de", 'held in the language with the code "de".'),
+        ("de", "held in German."),
+        ("xx", 'held in the language with the code "xx".'),
     ],
 )
 def test_the_request_after_the_summary_says_which_language_to_write_in(language, spoken):

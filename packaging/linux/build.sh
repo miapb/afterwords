@@ -9,10 +9,10 @@
 set -euo pipefail
 
 # The same python-build-standalone release as build.ps1. The SHA-256 is the one in its SHA256SUMS.
-python_version=3.13.18
+python_version=3.14.10
 python_release=20261201
 python_archive="cpython-$python_version+$python_release-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
-python_sha256=6b9a3ca15bd1a14613d89ad374d7bd2e020e7a5ac7df2ad0159fd10d8605a182
+python_sha256=5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589
 
 # What pack.sh makes the file with, and the start program Tauri puts in the image (it downloads that
 # without checking it).
@@ -23,8 +23,7 @@ appimage_runtime_sha256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a
 apprun_sha256=f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f
 python_url="https://github.com/astral-sh/python-build-standalone/releases/download/$python_release/${python_archive/+/%2B}"
 
-# transcribe (PyAV with GPL codecs) and speakers (torch, needs an account) stay out, as on Windows.
-# audio holds nothing for Linux: the recorder uses the system's libpulse.
+# The extra audio holds nothing for Linux: the recorder uses the system's libpulse.
 extras=(openvino secrets claude-api)
 
 linux="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,7 +36,7 @@ downloads="$out/downloads"
 stage="$out/stage"
 runtime="$stage/runtime"
 python="$runtime/bin/python3"
-site="$runtime/lib/python3.13/site-packages"
+site="$runtime/lib/python3.14/site-packages"
 
 step() { echo "==> $*"; }
 fail() { echo "$*" >&2; exit 1; }
@@ -98,10 +97,10 @@ uv pip check --python "$python" --no-config
 step 'Removing what the app does not use'
 # Every command but Python itself, pip, the headers, Tcl/Tk, and the shared libpython (bin/python3 has
 # Python built in; check_runtime.py stops the build if a package needs the library).
-find "$runtime/bin" -mindepth 1 ! -name 'python3' ! -name 'python3.13' -delete
+find "$runtime/bin" -mindepth 1 ! -name 'python3' ! -name 'python3.14' -delete
 rm -rf "$runtime/include" "$runtime/share" "$runtime"/lib/{pkgconfig,itcl*,tcl*,tk*,thread*,libtcl*,libpython*}
-stdlib="$runtime/lib/python3.13"
-rm -rf "$stdlib"/{idlelib,tkinter,turtledemo,test,ensurepip} "$stdlib"/config-3.13-*
+stdlib="$runtime/lib/python3.14"
+rm -rf "$stdlib"/{idlelib,tkinter,turtledemo,test,ensurepip} "$stdlib"/config-3.14-*
 rm -f "$stdlib"/lib-dynload/_tkinter.*.so
 # Berkeley DB, under the Sleepycat licence, which would ask for this app's source on its terms.
 rm -f "$stdlib"/lib-dynload/_dbm.*.so

@@ -32,6 +32,12 @@ def with_track_labels(segments: list[Segment]) -> list[Segment]:
     return [s if s.speaker else replace(s, speaker=_DEFAULT_LABELS[s.track]) for s in segments]
 
 
+def moved(segments: list[Segment], by_ms: int) -> list[Segment]:
+    if not by_ms:
+        return segments
+    return [replace(s, start_ms=s.start_ms + by_ms, end_ms=s.end_ms + by_ms) for s in segments]
+
+
 def format_timestamp(ms: int) -> str:
     seconds = max(ms, 0) // 1000
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"

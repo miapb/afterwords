@@ -14,6 +14,7 @@ import type { HitFocus } from '../../lib/search'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { MeetingList } from '../meetings/MeetingList'
 import { SearchResults } from '../search/SearchResults'
+import { ModelOffer } from '../engines/ModelOffer'
 import { BackupReminder } from '../settings/BackupReminder'
 import { SettingsNav } from '../settings/SettingsNav'
 import { UpdateReady } from '../updates/UpdateReady'
@@ -239,6 +240,7 @@ export function Sidebar(props: Props) {
       )}
 
       <UpdateReady />
+      <ModelOffer />
       <BackupReminder />
 
       <button

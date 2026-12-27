@@ -71,6 +71,14 @@ export class Service {
     if (process.exitCode !== 0) throw new Error(`The service did not end by itself (${String(process.signalCode ?? process.exitCode)}), see its log`)
   }
 
+  /** Ends it at once, with the worker it started. */
+  async kill() {
+    const ended = once(this.process, 'exit')
+    this.process.kill('SIGKILL')
+    await ended
+    await this.#logged
+  }
+
   async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     return call(this.connection, method, path, body)
   }

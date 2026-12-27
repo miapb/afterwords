@@ -470,6 +470,8 @@ class RestoreRun:
             if current is not None and current.backup_dir:
                 restored.backup_dir = current.backup_dir
                 restored.backup_every_days = current.backup_every_days
+            if current is not None and _from_before_labels(self._incoming):
+                restored.label_speakers_default = current.label_speakers_default
         settings = restored or current
         if settings is None:
             return False
@@ -494,6 +496,12 @@ def _load_settings(folder: Path) -> Settings | None:
         return Settings.load(folder)
     except (OSError, ValueError, TypeError):
         return None
+
+
+def _from_before_labels(folder: Path) -> bool:
+    """Whether the settings are from before speaker labels were on from the start, so that they don't say
+    what the person chose."""
+    return "labels_from_start" not in json.loads((folder / backup.SETTINGS_NAME).read_text(encoding="utf-8"))
 
 
 def _link_on_the_way(folder: Path, rel: str) -> bool:

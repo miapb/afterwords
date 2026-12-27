@@ -1,9 +1,8 @@
-"""The built-in speaker backend: model downloads, the sherpa-onnx diarizer, the backend setting and the
-status. No network and no model: a fake transport serves the files and a fake stands in for the library."""
+"""Speaker labels: model downloads, the sherpa-onnx diarizer (which can be told a number) and the status.
+No network and no model: a fake transport serves the files and a fake stands in for the library."""
 
 import hashlib
 import io
-import json
 import tarfile
 import types
 from pathlib import Path
@@ -12,7 +11,7 @@ import httpx
 import pytest
 
 from fakes import FakeDiarizer, make_ctx, write_wav
-from meetingnotes import app, diarize_sherpa, jobqueue, modelfiles, speakers, store
+from meetingnotes import app, diarize_nemotron, diarize_sherpa, jobqueue, modelfiles, speakers, store
 from meetingnotes.config import Settings
 from meetingnotes.modelfiles import DownloadError, ModelFile
 from meetingnotes.ports import SpeakerTurn
@@ -147,6 +146,7 @@ def test_a_longer_stream_than_pinned_is_cut_off(tmp_path):
         "http://release-assets.githubusercontent.com/asset?sig=secret",
         "https://release-assets.githubusercontent.com:8443/asset?sig=secret",
         "https://objects.githubusercontent.com.example.net/asset?sig=secret",
+        "https://us.aws.cdn.hf.co.example.net/asset?sig=secret",
         "https://user:pw@release-assets.githubusercontent.com/asset?sig=secret",
         "https://release-assets.githubusercontent.com\\@example.com/asset?sig=secret",
     ],
@@ -236,6 +236,38 @@ def test_a_damaged_archive_is_refused(tmp_path):
     with pytest.raises(DownloadError, match="damaged"):
         modelfiles.fetch([item], tmp_path, transport=Server({"pkg.tar.bz2": data}).transport)
     assert leftovers(tmp_path) == []
+
+
+def test_a_file_from_hugging_face_comes_from_its_download_host_in_any_region(tmp_path):
+    requests = []
+
+    def handler(request):
+        requests.append(request.url.host)
+        if request.url.host == "huggingface.co":
+            return httpx.Response(302, headers={"location": "https://eu.aws.cdn.hf.co/x?sig=secret"})
+        return httpx.Response(200, content=b"x")
+
+    item = model_file(b"x", url="https://huggingface.co/owner/model/resolve/1/voice.onnx")
+    modelfiles.fetch([item], tmp_path, transport=httpx.MockTransport(handler))
+    assert requests == ["huggingface.co", "eu.aws.cdn.hf.co"]
+    assert leftovers(tmp_path) == ["voice.onnx"]
+
+
+@pytest.mark.parametrize(
+    "host, source",
+    [
+        ("github.com", "GitHub"),
+        ("huggingface.co", "Hugging Face"),
+        ("cdn-lfs.huggingface.co", "Hugging Face"),
+        ("us.aws.cdn.hf.co", "Hugging Face"),
+        ("raw.github.com", None),
+        ("evilhf.co", None),
+        ("hf.co.example.net", None),
+        ("nothuggingface.co", None),
+    ],
+)
+def test_which_hosts_are_contacted(host, source):
+    assert modelfiles.source_of(host) == source
 
 
 def test_the_pinned_models_come_from_github_releases_only():
@@ -406,94 +438,46 @@ def test_threads_are_half_the_cores_within_bounds(monkeypatch, cores, threads):
 # Choosing the backend
 
 
-def test_the_backend_follows_the_setting_at_each_run(tmp_path, monkeypatch):
-    made = []
-
-    def fake(name):
-        def make(*args):
-            made.append(name)
-            return FakeDiarizer([SpeakerTurn(0, 1000, name)])
-
-        return make
-
-    monkeypatch.setattr(diarize_sherpa, "SherpaDiarizer", fake("sherpa"))
-    import meetingnotes.diarize_pyannote as pyannote_module
-
-    monkeypatch.setattr(pyannote_module, "PyannoteDiarizer", fake("pyannote"))
-    settings = Settings()
-    diarizer = app.make_diarizer(settings, tmp_path)
-    wav = write_wav(tmp_path / "system.wav")
-    assert diarizer.diarize(wav)[0].label == "sherpa"
-    settings.speaker_backend = "pyannote"
-    assert diarizer.diarize(wav)[0].label == "pyannote"
-    settings.speaker_backend = "sherpa-onnx"
-    diarizer.diarize(wav)
-    assert made == ["sherpa", "pyannote"]
-
-
-@pytest.mark.parametrize(
-    "saved, backend",
-    [
-        ({}, "sherpa-onnx"),
-        ({"speaker_model": "pyannote/speaker-diarization-community-1"}, "sherpa-onnx"),
-        ({"speaker_backend": "pyannote"}, "pyannote"),
-        ({"speaker_backend": " PyAnnote "}, "pyannote"),
-        ({"speaker_backend": "whisperx"}, "sherpa-onnx"),
-    ],
-)
-def test_settings_default_to_the_built_in_backend(tmp_path, saved, backend):
-    (tmp_path / "settings.json").write_text(json.dumps(saved), encoding="utf-8")
-    assert Settings.load(tmp_path).speaker_backend == backend
+def test_the_app_labels_with_nemotron(tmp_path):
+    assert isinstance(app.make_diarizer(Settings(), tmp_path), diarize_nemotron.NemotronDiarizer)
 
 
 # Status
 
 
 def test_status_before_the_download_says_what_comes_and_needs_no_token(tmp_path):
-    status = speakers.speakers_status(Settings(), tmp_path)
-    assert status.usable and status.backend == "sherpa-onnx" and not status.models_present
-    assert status.download_bytes == sum(f.size for f in diarize_sherpa.MODEL_FILES)
-    assert "about 33 MB, from GitHub" in status.note and "stays on this PC" in status.note
-    assert speakers.download_pending(Settings(), tmp_path)
+    status = speakers.speakers_status(tmp_path)
+    assert status.usable and not status.models_present
+    assert status.download_bytes == sum(f.size for f in diarize_nemotron.MODEL_FILES)
+    assert "about 120 MB, from Hugging Face" in status.note and "stays on this PC" in status.note
+    assert speakers.download_pending(tmp_path)
 
 
 def test_status_with_the_models_here_needs_no_internet(tmp_path):
-    fake_fetch([])(diarize_sherpa.MODEL_FILES, diarize_sherpa.models_folder(tmp_path))
-    status = speakers.speakers_status(Settings(), tmp_path)
+    fake_fetch([])(diarize_nemotron.MODEL_FILES, diarize_nemotron.models_folder(tmp_path))
+    status = speakers.speakers_status(tmp_path)
     assert status.usable and status.models_present and status.download_bytes == 0
     assert "without the internet" in status.note
-    assert not speakers.download_pending(Settings(), tmp_path)
+    assert not speakers.download_pending(tmp_path)
 
 
 def test_status_without_the_library_says_what_to_install(tmp_path, monkeypatch):
     real = speakers.importlib.util.find_spec
     monkeypatch.setattr(
-        speakers.importlib.util, "find_spec", lambda name: None if name == "sherpa_onnx" else real(name)
+        speakers.importlib.util, "find_spec", lambda name: None if name == "openvino" else real(name)
     )
-    status = speakers.speakers_status(Settings(), tmp_path)
+    status = speakers.speakers_status(tmp_path)
     assert not status.usable and "uv sync" in status.reason
-
-
-def test_pyannote_never_counts_as_a_pending_download(tmp_path):
-    settings = Settings(speaker_backend="pyannote")
-    assert not speakers.download_pending(settings, tmp_path)
-    assert speakers.speakers_status(settings, tmp_path).download_bytes == 0
 
 
 # API
 
 
-def test_api_status_and_setting_switch_the_backend(deps):
+def test_api_status(deps):
     with client_for(deps) as client:
         status = client.get("/speakers").json()
-        assert status["backend"] == "sherpa-onnx" and status["usable"] is True
-        assert status["download_bytes"] > 30_000_000
-        assert client.get("/settings").json()["speaker_backend"] == "sherpa-onnx"
-        changed = client.patch("/settings", json={"speaker_backend": "pyannote"})
-        assert changed.status_code == 200 and changed.json()["speaker_backend"] == "pyannote"
-        status = client.get("/speakers").json()
-        assert status["backend"] == "pyannote" and status["download_bytes"] == 0
-        assert client.patch("/settings", json={"speaker_backend": "other"}).status_code == 422
+    assert status["usable"] is True and status["models_present"] is False
+    assert status["download_bytes"] > 100_000_000
 
 
 def test_live_jobs_say_when_the_label_step_downloads_the_models(deps):
@@ -507,10 +491,9 @@ def test_live_jobs_say_when_the_label_step_downloads_the_models(deps):
     with client_for(deps) as client:
         (live,) = client.get("/events/state").json()["jobs"]
         assert live["activity"] == "downloading_speaker_model" and live["progress"] == 0.4
-        fake_fetch([])(diarize_sherpa.MODEL_FILES, diarize_sherpa.models_folder(deps.data_dir))
+        fake_fetch([])(diarize_nemotron.MODEL_FILES, diarize_nemotron.models_folder(deps.data_dir))
         (live,) = client.get("/events/state").json()["jobs"]
         assert live["activity"] is None
-        deps.settings.speaker_backend = "pyannote"
         conn = deps.connect()
         store.update_job(conn, job.id, step="transcribe")
         conn.close()
@@ -574,18 +557,18 @@ def test_the_signed_download_address_is_not_logged(tmp_path, caplog):
 # CLI
 
 
-def test_cli_status_and_download_for_the_built_in_backend(deps, monkeypatch, capsys):
+def test_cli_status_and_download(deps, monkeypatch, capsys):
     from test_speakers import run
 
     code, out = run(deps, "speakers", "status")
-    assert code == 0 and "Backend:        sherpa-onnx" in out and "Token set" not in out
-    assert "about 33 MB, from GitHub" in out
+    assert code == 0 and "Models on PC:   no" in out
+    assert "about 120 MB, from Hugging Face" in out
     calls = []
     monkeypatch.setattr(modelfiles, "fetch", fake_fetch(calls))
     code, out = run(deps, "speakers", "download")
-    assert code == 0 and "33 MB" in out and calls == [2]
+    assert code == 0 and "120 MB" in out and calls == [1]
     code, out = run(deps, "speakers", "download")
-    assert code == 0 and "already on this PC" in out and calls == [2]
+    assert code == 0 and "already on this PC" in out and calls == [1]
 
 
 def test_cli_download_failure_says_why(deps, monkeypatch, capsys):
@@ -689,7 +672,7 @@ def test_tls_and_proxy_failures_say_so_plainly(tmp_path, error):
     server.fail = error
     with pytest.raises(DownloadError) as raised:
         modelfiles.fetch([model_file(b"x")], tmp_path, transport=server.transport)
-    assert str(raised.value) == modelfiles.NO_SECURE_CONNECTION
+    assert str(raised.value) == modelfiles.NO_SECURE_CONNECTION.format("GitHub")
     assert "company network or proxy" in str(raised.value)
 
 
@@ -755,6 +738,32 @@ def test_two_downloads_at_once_both_end_with_the_good_file(tmp_path, monkeypatch
         thread.join(timeout=10)
     assert errors == []
     assert (tmp_path / "voice.onnx").read_bytes() == data and leftovers(tmp_path) == ["voice.onnx"]
+
+
+def test_a_busy_model_can_be_verified_after_a_refused_replace(tmp_path, monkeypatch):
+    data = b"model"
+    final = tmp_path / "voice.onnx"
+    final.write_bytes(data)
+    part = tmp_path / "download.part"
+    part.write_bytes(data)
+    real_open = Path.open
+    busy = True
+
+    def refuse(source, target):
+        raise PermissionError(13, "in use")
+
+    def open_after_release(path, *args, **kwargs):
+        nonlocal busy
+        if path == final and busy:
+            busy = False
+            raise PermissionError(13, "in use")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(modelfiles.os, "replace", refuse)
+    monkeypatch.setattr(Path, "open", open_after_release)
+    modelfiles._place(part, final, len(data), model_file(data).sha256)
+    assert not busy
+    assert final.read_bytes() == data
 
 
 def test_a_refused_replace_with_a_bad_file_in_place_still_fails(tmp_path, monkeypatch):

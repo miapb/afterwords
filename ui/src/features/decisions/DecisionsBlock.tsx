@@ -100,7 +100,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
               <>
                 <h3 className={styles.subTitle}>In the log from this meeting</h3>
                 {view.data.recorded.length === 0 ? (
-                  <p className={styles.callout}>Nothing yet. Nothing goes in the log until you add it.</p>
+                  <p className={styles.callout}>Nothing yet. New decisions go in by themselves after a summary; changes wait for you.</p>
                 ) : (
                   <ul className={styles.cards}>
                     {view.data.recorded.map((version) => (
@@ -214,6 +214,11 @@ function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: F
       {suggested && (
         <p className={styles.muted}>
           Looks {LOOKS[line.suggestion?.kind ?? 'changed']} {decisionName(suggested)}
+        </p>
+      )}
+      {line.unchecked && (
+        <p className={styles.muted}>
+          The summary engine has not compared this with every earlier decision. Check that it is new before you add it.
         </p>
       )}
       <div className={styles.actions}>

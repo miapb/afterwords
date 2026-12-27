@@ -23,8 +23,13 @@ agent needs besides.
 Ask before: a merge to `main` or a release, a new feature, a bigger redesign, anything that costs money, and
 anything that touches security or privacy. Show pictures of a bigger look change first.
 
-Faults, package updates, small look changes and features Mia has agreed to go into `dev` without asking, once
-the checks are green and a separate review is done.
+Ask also before anything else that people using the app will notice goes into `dev`, even a small look change or
+a feature Mia has agreed to: a yes to build something is not a yes to `dev`. Say in a few plain sentences what
+changes for them, with pictures when the look changes.
+
+Package updates and clear fixes of faults go into `dev` without asking, also when people notice them. So do tests
+and work that people don't notice. The checks must be green and a separate review done, and what the first list
+names still needs a yes. When you doubt whether a fix is clear, ask.
 
 ## How issues are divided
 
@@ -50,24 +55,37 @@ number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub
 
 1. **Issue.** Each job has one, with a "Done when" list that can be checked, in the app where people notice the
    change; add the list when it is missing. Search first. If the issue is unclear, ask before you build. A pure chore needs no issue.
+   Then read the issue's comments and look at the open pull requests, also those from forks. If someone has taken
+   the job, don't build a second version: continue a pull request that says `handoff`, review one from outside, or
+   leave it. When someone said they would take it but nothing has come, or their pull request has gone quiet, ask
+   Mia.
 2. **Branch** from a fresh `dev`, named `<type>/<issue>-<few-words>`.
 3. **Draft pull request** against `dev` with the first commit, with `Closes #<issue>`. It shows that the job is
-   taken, so look at the open ones before you start. Keep one job per pull request, and split a big one.
+   taken. Keep one job per pull request, and split a big one.
 4. **Build** what the issue says and nothing else. A fault you find on the way gets its own issue. Write a test
    that fails without the change.
 5. **Check** with the commands in `CONTRIBUTING.md` for the parts you changed, and add a file in
    `changelog.d/` when people using the app will notice the change.
 6. **Review** by the `reviewer` agent, before you mark the pull request ready. Fix each "must fix". After three
    rounds, stop: the issue is unclear, so say what is open and ask.
-7. **Ready.** Mark the pull request ready and add the label `ready for dev`. Pull requests go into `dev` one at
-   a time. The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask
-   Mia. Merge only when all checks are green, with a merge commit.
+7. **Ready.** If the change needs Mia's yes for `dev`, ask, and use the label `needs decision` until you have it.
+   Then mark the pull request ready and add the label `ready for dev`. Pull requests go into `dev` one at a time.
+   The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask Mia.
+   Merge only when all checks are green, with a merge commit.
 
-Labels for the queue: `ready for dev` (waits for its turn), `needs Mia` (waits for an answer or a step from Mia;
-say which in a comment), `handoff` (stopped half-way).
+Labels for the queue: `ready for dev` (waits for its turn), `needs decision` (waits for an answer or a step from
+Mia; say which in a comment), `handoff` (stopped half-way).
 
 If you stop before the job is done, push the branch, add `handoff`, and comment on the pull request: what is
 done, what is left, the next step, and what to look out for. Whoever continues uses that pull request.
+
+## Pull requests from outside
+
+These come from other people, not from Mia or Dependabot. Read the changes before you run them, above all to
+workflows, scripts and packages. Review them like our own; the same rules say what may go into `dev`. Give Mia a
+draft answer in the chat, not on the pull request: Mia sees it before it is posted, and decides what is closed. If
+our own version goes in instead of one that came first, say so in the answer and credit its author with a
+`Co-authored-by` line.
 
 ## Easy to get wrong
 

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { errorText } from '../../api/errors'
-import { useActionItems, useEditSummary, useEngines, useSummaries, useSummary } from '../../api/queries'
+import { useActionItems, useEngines, useSummaries, useSummary } from '../../api/queries'
 import type { EngineStatus, MeetingDetail, Summary, SummaryVersion } from '../../api/types'
 import { Button } from '../../components/Button'
 import { MarkdownView } from '../../components/Markdown'
@@ -12,10 +12,12 @@ import { writerName } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
 import { matchSpans, type Phrase } from '../../lib/search'
 import type { MeetingState } from '../../lib/status'
+import { OtherTypeNote } from '../meetingTypes/OtherTypeNote'
 import bar from './MeetingTopBar.module.css'
 import { SectionHead } from './SectionHead'
 import head from './SectionHead.module.css'
 import { SummaryCost } from './SummaryCost'
+import { useSummaryDraft, useSummaryDrafts } from './summaryDraftsContext'
 import styles from './SummarySection.module.css'
 import { TriggerText } from './TriggerText'
 
@@ -24,48 +26,31 @@ function versionLabel(version: SummaryVersion, latest: boolean, engines: readonl
   return `${when}, ${writerName(version, engines)}${latest ? ' (latest)' : ''}`
 }
 
-const SAVE_AFTER_MS = 1500
-
 interface EditorProps {
   meetingId: number
   summary: Summary
-  /** With byKey when Escape closed it, so focus can go back to the button that opened it. */
+  /** Not when it opens by itself, for a text that could not be saved before. */
+  autoFocus: boolean
+  onFocus: () => void
+  /** The field was left. With byKey when Escape closed it, so focus can go back to the button that opened it. */
   onDone: (byKey: boolean) => void
 }
 
 /** The summary as Markdown, saved while typing, on leaving the field and on leaving the meeting. */
-function SummaryEditor({ meetingId, summary, onDone }: EditorProps) {
-  const { mutateAsync } = useEditSummary(meetingId)
-  const [text, setText] = useState(summary.body_markdown)
-  const [problem, setProblem] = useState<unknown>(null)
-  // The version the next save builds on and what it holds; saves run one after another.
-  const live = useRef({ id: summary.id, saved: summary.body_markdown, text: summary.body_markdown, chain: Promise.resolve() })
+function SummaryEditor({ meetingId, summary, autoFocus, onFocus, onDone }: EditorProps) {
+  const drafts = useSummaryDrafts()
+  const draft = useSummaryDraft(meetingId)
+  const problem = draft?.error ?? null
+  const [text, setText] = useState(draft?.text ?? summary.body_markdown)
+  // Escape leaves the field. Pressed while the text can't be saved, it also gives the text up, else the field would never close.
+  const escape = useRef({ pressed: false, givesUp: false })
 
-  const byKey = useRef(false)
-
-  const flush = useCallback(() => {
-    const s = live.current
-    s.chain = s.chain.then(async () => {
-      const now = s.text
-      // An emptied field is not saved: the summary stays as it was.
-      if (now === s.saved || !now.trim()) return
-      try {
-        const saved = await mutateAsync({ base_id: s.id, body_markdown: now })
-        s.id = saved.id
-        s.saved = now
-        setProblem(null)
-      } catch (error) {
-        setProblem(error)
-      }
-    })
-    return s.chain
-  }, [mutateAsync])
-
+  // Only the version it was opened with: the ones it saves itself come back here too.
+  const opened = useRef(summary)
   useEffect(() => {
-    const timer = window.setTimeout(() => void flush(), SAVE_AFTER_MS)
-    return () => window.clearTimeout(timer)
-  }, [text, flush])
-  useEffect(() => () => void flush(), [flush])
+    drafts.start(meetingId, opened.current)
+    return () => void drafts.flush(meetingId)
+  }, [drafts, meetingId])
 
   return (
     <div>
@@ -73,35 +58,33 @@ function SummaryEditor({ meetingId, summary, onDone }: EditorProps) {
         className={head.editor}
         aria-label="Summary text"
         value={text}
-        autoFocus
+        autoFocus={autoFocus}
         spellCheck
+        onFocus={onFocus}
         onChange={(e) => {
-          live.current.text = e.target.value
           setText(e.target.value)
+          drafts.edit(meetingId, e.target.value)
         }}
         onBlur={(e) => {
           const field = e.currentTarget
-          const key = byKey.current
-          byKey.current = false
-          void flush().then(() => {
-            const s = live.current
-            // Not when the person is back in the field, or the text could not be saved.
-            if (document.activeElement !== field && (s.text === s.saved || !s.text.trim())) onDone(key)
+          const { pressed, givesUp } = escape.current
+          escape.current = { pressed: false, givesUp: false }
+          void drafts.saveNow(meetingId).then((saved) => {
+            // Not when the person is back in the field.
+            if (document.activeElement === field) return
+            if (!saved && givesUp) drafts.discard(meetingId)
+            onDone(pressed && (saved || givesUp))
           })
         }}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return
-          // Text that cannot be saved is given up on Escape; else the field would never close.
-          if (problem != null) onDone(true)
-          else {
-            byKey.current = true
-            e.currentTarget.blur()
-          }
+          escape.current = { pressed: true, givesUp: problem != null }
+          e.currentTarget.blur()
         }}
       />
       {problem != null && (
         <p className={styles.problem} role="alert">
-          {errorText(problem)} Your text is kept here.
+          {errorText(problem)} Your text is kept here; Escape gives it up.
         </p>
       )}
     </div>
@@ -119,10 +102,11 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const { meeting } = detail
   const versions = useSummaries(meeting.id, detail.summary != null)
   const engines = useEngines().data
+  // null is the latest one, also when a newer one comes, as after an edit.
   const [versionId, setVersionId] = useState<number | null>(null)
   const latestId = detail.summary?.id ?? null
-  const older = useSummary(meeting.id, versionId != null && versionId !== latestId ? versionId : null)
-  const latest = versionId == null || versionId === latestId
+  const older = useSummary(meeting.id, versionId)
+  const latest = versionId == null
   const shown = latest ? detail.summary : older.data
   const items = useActionItems({ meeting_id: meeting.id }, detail.summary != null)
   // The latest version's action items are listed with their ticks below, so its own section can go:
@@ -133,12 +117,14 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const hide = latest && itemsShown && !hitInSection
   const text = shown ? (hide ? withoutLines(shown.body_markdown, ranges) : shown.body_markdown) : ''
   const startsWithHeading = /^\s*#{1,6}\s/.test(text)
-  const [editing, setEditing] = useState(false)
+  const [opened, setOpened] = useState(false)
+  // Text that could not be saved stays in the field until it is, also when the person comes back to the meeting.
+  const editing = useSummaryDraft(meeting.id)?.error != null || opened
   const pencil = useRef<HTMLButtonElement>(null)
   const focusPencil = useRef(false)
   const endEdit = (byKey: boolean) => {
     focusPencil.current = byKey
-    setEditing(false)
+    setOpened(false)
   }
   useEffect(() => {
     if (!editing && focusPencil.current) pencil.current?.focus()
@@ -149,7 +135,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
   const editOnClick = (e: MouseEvent) => {
     if (!canEdit || (e.target as Element).closest('a, button, summary')) return
     if (window.getSelection()?.toString()) return
-    setEditing(true)
+    setOpened(true)
   }
 
   if (!detail.summary) {
@@ -168,6 +154,7 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
 
   return (
     <section ref={ref} className={styles.section} aria-label="Summary">
+      {canEdit && !editing && <OtherTypeNote meeting={meeting} />}
       <SectionHead title="Summary" quietTitle={startsWithHeading}>
         {shown && !editing && (
           <>
@@ -183,23 +170,23 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
                   key: String(v.id),
                   label: versionLabel(v, i === 0, engines),
                   checked: v.id === (versionId ?? latestId),
-                  onSelect: () => setVersionId(v.id),
+                  onSelect: () => setVersionId(i === 0 ? null : v.id),
                 }))}
               />
             )}
             <SummaryCost meetingId={meeting.id} summary={shown} />
             {canEdit && (
-              <Button ref={pencil} size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
+              <Button ref={pencil} size="sm" variant="ghost" icon="edit" onClick={() => setOpened(true)}>
                 Edit the summary
               </Button>
             )}
           </>
         )}
       </SectionHead>
-      {versionId != null && versionId !== latestId && older.isPending && <Loading label="Loading the version" />}
-      {versionId != null && versionId !== latestId && older.isError && <ErrorState error={older.error} />}
+      {!latest && older.isPending && <Loading label="Loading the version" />}
+      {!latest && older.isError && <ErrorState error={older.error} />}
       {editing ? (
-        <SummaryEditor meetingId={meeting.id} summary={detail.summary} onDone={endEdit} />
+        <SummaryEditor meetingId={meeting.id} summary={detail.summary} autoFocus={opened} onFocus={() => setOpened(true)} onDone={endEdit} />
       ) : (
         shown && (
           // The pencil above does the same for the keyboard.

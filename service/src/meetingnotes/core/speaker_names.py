@@ -7,21 +7,25 @@ from dataclasses import dataclass, field
 
 from meetingnotes.core.action_items import match_key
 from meetingnotes.core.speakers import SPEAKER_PREFIX
+from meetingnotes.core.summary_words import pattern
+from meetingnotes.models import ME_LABEL
 
 # "Speaker 1/2" and "Speaker 1-3" are several people; a name for the first would be wrong.
 _LABEL = r"(?<!\w)speaker[ \u00a0](\d{1,4})(?!\w|[/–-]\d)"
 _SEPARATOR = r"\s*(?:,(?:\s*(?:and|og|&)(?=\s))?|/|&|(?<=\s)(?:and|og)(?=\s))\s*"
 _ONE = re.compile(_LABEL, re.IGNORECASE)
 _SEVERAL = re.compile(f"{_LABEL}(?:{_SEPARATOR}{_LABEL})+", re.IGNORECASE)
-_ME = frozenset({"me", "meg", "jeg", "i"})
+_ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
 
 
 @dataclass(frozen=True)
 class SpeakerNames:
-    """names maps a label ("Speaker 4") to what is shown for it; me is the user's own name, if given."""
+    """names maps a label ("Speaker 4") to what is shown for it; me is the user's own name, if given, and
+    earlier what the summary may call them besides, in small letters."""
 
     names: Mapping[str, str] = field(default_factory=dict)
     me: str | None = None
+    earlier: frozenset[str] = frozenset()
 
     def _name(self, match: re.Match[str]) -> str:
         return self.names.get(f"{SPEAKER_PREFIX}{match[1]}", match[0])
@@ -47,7 +51,9 @@ class SpeakerNames:
 
     def person(self, name: str) -> str:
         """A field that holds a person: also "me", which in running text is only a word."""
-        if self.me and name.strip().casefold() in _ME:
+        if name.strip().casefold() in self.earlier:
+            return self.me or ME_LABEL
+        if self.me and _ME.fullmatch(name.strip()):
             return self.me
         return self.in_text(name)
 

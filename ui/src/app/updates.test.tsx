@@ -1,7 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
 import { resetClient } from "../api/client";
 import { createMockServer } from "../mocks/node";
+import { NOTES_SEEN_KEY, RELEASES } from "../lib/releaseNotes";
+import type { Scenario } from "../mocks/data";
 import type { UpdateInfo } from "../shell/shell";
 import { App } from "./App";
 import { Providers } from "./Providers";
@@ -31,7 +34,12 @@ const READY: UpdateInfo = {
   version: "0.1.2",
   notes: null,
 };
+const [NEWEST = "", BEFORE = "", EARLIER = ""] = RELEASES.map(
+  (r) => r.version,
+);
 let stop: (() => void) | null = null;
+
+beforeEach(() => localStorage.setItem(NOTES_SEEN_KEY, NEWEST));
 
 afterEach(() => {
   stop?.();
@@ -43,8 +51,8 @@ afterEach(() => {
   shell.pendingUpdate.mockResolvedValue(null);
 });
 
-function renderApp(hash = "#/") {
-  const { server } = createMockServer("default");
+function renderApp(hash = "#/", scenario: Scenario = "default") {
+  const { server } = createMockServer(scenario);
   server.listen({ onUnhandledFrame: "error" });
   resetClient();
   window.location.hash = hash;
@@ -59,7 +67,7 @@ function renderApp(hash = "#/") {
     client.clear();
     server.close();
   };
-  return { user: userEvent.setup() };
+  return { server, user: userEvent.setup() };
 }
 
 const card = () => screen.findByRole("region", { name: "Update ready" });
@@ -141,5 +149,111 @@ describe("updates", () => {
       within(s).getByText(/this browser tab does not/),
     ).toBeInTheDocument();
     expect(shell.pendingUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("release notes", () => {
+  const whatsNew = { name: "What’s new in AfterWords" };
+  const versions = (dialog: HTMLElement) =>
+    within(dialog)
+      .getAllByRole("heading", { name: /^Version / })
+      .map((h) => /[\d.]+/.exec(h.textContent)?.[0]);
+  const settled = () => screen.findByRole("button", { name: "New recording" });
+
+  it("shows what is new once after an update", async () => {
+    localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
+    const { user } = renderApp();
+    const dialog = await screen.findByRole("dialog", whatsNew);
+    expect(versions(dialog)).toEqual([NEWEST]);
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", whatsNew)).not.toBeInTheDocument();
+
+    stop?.();
+    renderApp();
+    await settled();
+    expect(screen.queryByRole("dialog", whatsNew)).not.toBeInTheDocument();
+  });
+
+  it("comes back when the app was closed before the notes were", async () => {
+    localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
+    renderApp();
+    await screen.findByRole("dialog", whatsNew);
+    stop?.();
+    renderApp();
+    expect(await screen.findByRole("dialog", whatsNew)).toBeInTheDocument();
+  });
+
+  it("shows the versions that were skipped too", async () => {
+    localStorage.setItem(NOTES_SEEN_KEY, EARLIER);
+    renderApp();
+    expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([NEWEST, BEFORE]);
+  });
+
+  it("shows the newest after an update from a version that kept no track", async () => {
+    localStorage.removeItem(NOTES_SEEN_KEY);
+    renderApp();
+    expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([NEWEST]);
+  });
+
+  it("is quiet in a new install, and remembers its version", async () => {
+    localStorage.removeItem(NOTES_SEEN_KEY);
+    renderApp("#/", "firstrun");
+    await waitFor(() =>
+      expect(localStorage.getItem(NOTES_SEEN_KEY)).toBe(NEWEST),
+    );
+    expect(screen.queryByRole("dialog", whatsNew)).not.toBeInTheDocument();
+  });
+
+  it("shows after an update also when the setup was put off", async () => {
+    localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
+    renderApp("#/", "firstrun");
+    expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([
+      NEWEST,
+    ]);
+  });
+
+  it("shows also when the service answers nothing in the first seconds", async () => {
+    localStorage.setItem(NOTES_SEEN_KEY, BEFORE);
+    const { server } = renderApp();
+    let asked = 0;
+    server.use(
+      http.all("*", async ({ request }) => {
+        if (request.url.endsWith("/setup")) asked++;
+        await delay(30);
+        return HttpResponse.error();
+      }),
+    );
+    // The page has given up on asking whether the setup is done, and shows the home page.
+    const home = await screen.findByRole("region", { name: "Start" });
+    // It stays, also when the next question about the service's state goes out and fails.
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(home).toBeInTheDocument();
+    expect(asked).toBe(2);
+    server.resetHandlers();
+    expect(versions(await screen.findByRole("dialog", whatsNew))).toEqual([
+      NEWEST,
+    ]);
+  });
+
+  it("does not show by itself in a browser tab", async () => {
+    shell.canUpdate.mockReturnValue(false);
+    localStorage.removeItem(NOTES_SEEN_KEY);
+    renderApp();
+    await settled();
+    expect(screen.queryByRole("dialog", whatsNew)).not.toBeInTheDocument();
+    expect(localStorage.getItem(NOTES_SEEN_KEY)).toBeNull();
+  });
+
+  it("shows every version from Settings", async () => {
+    const { user } = renderApp("#/settings/updates");
+    await user.click(
+      await screen.findByRole("button", { name: "Release notes" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Release notes" });
+    expect(versions(dialog)).toEqual(RELEASES.map((r) => r.version));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Release notes" }),
+    ).not.toBeInTheDocument();
   });
 });

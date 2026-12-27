@@ -1,4 +1,5 @@
 """Builds the running pieces (database, pipeline, job runner, recorder) from settings and a data folder."""
+import dataclasses
 import logging
 import sqlite3
 import sys
@@ -13,12 +14,13 @@ from meetingnotes import priority, runtime, store
 from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import titles
 from meetingnotes.db.connection import connect
+from meetingnotes.db.safety import is_disk_full
 from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Job, Meeting
 from meetingnotes.paths import keep_private
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
-from meetingnotes.ports import Diarizer, ModelPresence, Progress, SpeakerTurn, SummaryEngine, Transcriber
+from meetingnotes.ports import Diarizer, SummaryEngine, Transcriber
 from meetingnotes.recorder import (
     AudioSource,
     DeviceLost,
@@ -27,9 +29,9 @@ from meetingnotes.recorder import (
     RecorderStatus,
     RecordingResult,
 )
+from meetingnotes.recorder.core import SaveProblem
 from meetingnotes.recorder.room import low_space_min
 from meetingnotes.recovery import recover_recordings
-from meetingnotes.transcribe import TranscriberUnavailableError
 
 log = logging.getLogger(__name__)
 
@@ -46,8 +48,8 @@ TranscriberFactory = Callable[[Settings, Path], Transcriber]
 
 # A change to any of these needs a new transcriber; other settings are read when used.
 TRANSCRIBER_SETTINGS = frozenset(
-    name for name in Settings.__dataclass_fields__ if name.startswith(("openvino_", "whisper_"))
-) | {"transcriber", "default_language"}
+    name for name in Settings.__dataclass_fields__ if name.startswith("openvino_")
+) | {"default_language"}
 
 
 class AudioUnavailableError(RuntimeError):
@@ -172,74 +174,18 @@ def build_deps(
 
 
 def make_diarizer(settings: Settings, folder: Path) -> Diarizer:
-    return BackendDiarizer(settings, folder)
+    """The speaker labels' models; their files load at the first use."""
+    from meetingnotes.diarize_nemotron import NemotronDiarizer
+    from meetingnotes.diarize_sherpa import SherpaDiarizer
 
-
-class BackendDiarizer:
-    """The diarizer the speaker_backend setting names at each run; the settings are reloaded in place.
-    Each backend is made at its first use, and its models load there too."""
-
-    def __init__(self, settings: Settings, folder: Path) -> None:
-        self._settings = settings
-        self._folder = folder
-        self._backends: dict[str, Diarizer] = {}
-
-    def diarize(
-        self, audio_path: Path, *, on_progress: Progress | None = None, speakers: int | None = None
-    ) -> list[SpeakerTurn]:
-        return self._backend().diarize(audio_path, on_progress=on_progress, speakers=speakers)
-
-    def _backend(self) -> Diarizer:
-        name = "pyannote" if self._settings.speaker_backend == "pyannote" else "sherpa-onnx"
-        if name not in self._backends:
-            if name == "pyannote":
-                from meetingnotes.diarize_pyannote import PyannoteDiarizer
-                from meetingnotes.speakers import models_dir
-
-                self._backends[name] = PyannoteDiarizer(self._settings, models_dir(self._folder))
-            else:
-                from meetingnotes.diarize_sherpa import SherpaDiarizer
-
-                self._backends[name] = SherpaDiarizer(self._folder)
-        return self._backends[name]
+    return NemotronDiarizer(folder, told_count=SherpaDiarizer(folder))
 
 
 def make_transcriber(settings: Settings, folder: Path) -> Transcriber:
-    # Only the chosen backend's module is imported; a missing extra shows when it first runs.
-    name = settings.transcriber.strip().lower()
-    if name == "openvino":
-        from meetingnotes.transcribe_openvino import OpenVinoTranscriber
+    # A missing openvino extra shows when it first runs.
+    from meetingnotes.transcribe_openvino import OpenVinoTranscriber
 
-        return OpenVinoTranscriber(settings, cache_dir=folder / OPENVINO_CACHE_NAME)
-    if name == "faster-whisper":
-        from meetingnotes.transcribe import WhisperTranscriber
-
-        return WhisperTranscriber(settings)
-    return UnknownTranscriber(settings.transcriber)
-
-
-class UnknownTranscriber:
-    """Fails at the transcribe step, so commands that do not transcribe still work with a typo."""
-
-    def __init__(self, name: str) -> None:
-        self.message = (
-            f'Unknown transcriber "{name[:40]}" in settings.json: use "openvino" or "faster-whisper".'
-        )
-
-    def model_presence(self) -> ModelPresence:
-        return ModelPresence(present=True)
-
-    def download_model(self, on_progress: Progress | None = None) -> None:
-        pass
-
-    def prepare(self, on_progress: Progress | None = None) -> None:
-        pass
-
-    def detect_meeting_language(self, paths: list[Path]) -> str:
-        raise TranscriberUnavailableError(self.message)
-
-    def transcribe(self, *args: Any, **kwargs: Any) -> Any:
-        raise TranscriberUnavailableError(self.message)
+    return OpenVinoTranscriber(settings, cache_dir=folder / OPENVINO_CACHE_NAME)
 
 
 def _audio_module() -> Any:
@@ -302,6 +248,8 @@ class RecordingSession:
         space: str | None = None,
         engine: str | None = None,
         label_speakers: bool | None = None,
+        type_id: int | None = None,
+        series_id: int | None = None,
     ) -> None:
         self.conn = conn
         self._settings = deps.settings
@@ -318,6 +266,8 @@ class RecordingSession:
                 label_speakers=(
                     deps.settings.label_speakers_default if label_speakers is None else label_speakers
                 ),
+                type_id=type_id,
+                series_id=series_id,
             )
             audio_dir = deps.audio_dir_for(meeting.id)
             self.meeting = store.update_meeting(conn, meeting.id, audio_dir=str(audio_dir))
@@ -331,6 +281,8 @@ class RecordingSession:
             self._lock.release()
             raise
         self._result: RecordingResult | None = None
+        self._ended_at = ""
+        self._stop_problem: SaveProblem | None = None
         log.info("meeting %d recording", meeting.id)
         # Looked at once the recorder runs, so it can neither hold up nor stop the start.
         self.low_space_min = low_space_min(audio_dir)
@@ -347,8 +299,14 @@ class RecordingSession:
     def resume(self) -> None:
         self.recorder.resume()
 
+    @property
+    def stop_failed(self) -> bool:
+        """The recorder has stopped, but the meeting is not queued yet: stop() has to be called again."""
+        return self._stop_problem is not None
+
     def status(self) -> RecorderStatus:
-        return self.recorder.status()
+        status = self.recorder.status()
+        return dataclasses.replace(status, save_problem=self._stop_problem) if self.stop_failed else status
 
     def levels(self) -> RecorderLevels | None:
         return self.recorder.levels()
@@ -360,19 +318,29 @@ class RecordingSession:
         # If this raises, the lock stays held: stop can be called again, or a later process recovers it.
         if self._result is None:
             self._result = self.recorder.stop()
+            self._ended_at = store.now_iso()
+        try:
+            meeting, job = self._queue(self._result)
+        except Exception as exc:
+            self._stop_problem = "disk_full" if is_disk_full(exc) else "other"
+            raise
+        self._stop_problem = None
+        self._lock.release()
+        log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
+        return meeting, job
+
+    def _queue(self, result: RecordingResult) -> tuple[Meeting, Job]:
         destination = fixed_destination(self.conn, self.meeting_id, None, self._settings)
         # Together: a meeting queued without its job would wait forever.
         with store.transaction(self.conn):
             meeting = store.update_meeting(
                 self.conn,
                 self.meeting_id,
-                ended_at=store.now_iso(),
-                duration_ms=self._result.duration_ms,
+                ended_at=self._ended_at,
+                duration_ms=result.duration_ms,
                 status="queued",
             )
             job = store.enqueue_job(self.conn, self.meeting_id, destination=destination)
-        self._lock.release()
-        log.info("meeting %d stopped after %d ms, job %d queued", meeting.id, meeting.duration_ms, job.id)
         return meeting, job
 
 

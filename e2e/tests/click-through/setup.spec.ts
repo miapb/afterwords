@@ -15,12 +15,9 @@ test('a new install opens the setup, and it can be finished and does not come ba
   await address.fill(app.summaries.url)
   await address.press('Enter')
   await expect(page.getByText('Click to see the models')).toBeVisible()
-  // The field is made anew for the new address (#147), so a list opened too early is closed again.
+  await page.getByLabel('Model', { exact: true }).click()
   const model = page.getByRole('option', { name: /^invented-large/ })
-  await expect(async () => {
-    await page.getByLabel('Model', { exact: true }).click()
-    await expect(model).toBeVisible({ timeout: 2_000 })
-  }).toPass()
+  await expect(model).toBeVisible()
   await model.click()
   await page.getByRole('button', { name: 'Test', exact: true }).click()
   await expect(page.getByText(/^Works \(/)).toBeVisible()
@@ -28,8 +25,8 @@ test('a new install opens the setup, and it can be finished and does not come ba
   await page.getByRole('button', { name: 'Finish' }).click()
   await expect(page.getByRole('heading', heading)).toBeHidden()
   await app.restart()
-  await expect(page.locator('#sidebar').getByRole('button', { name: 'New meeting' })).toBeVisible()
-  await expect(page.getByRole('heading', heading)).toBeHidden()
+  await expect(app.page.locator('#sidebar').getByRole('button', { name: 'New meeting' })).toBeVisible()
+  await expect(app.page.getByRole('heading', heading)).toBeHidden()
 })
 
 test('each choice shows how to get started, and its links open in the browser', async ({ app }) => {
@@ -57,4 +54,13 @@ test('a key that is refused is saved, and the app says that it does not work', a
   await page.locator('input[type=password]').fill('not-a-real-key-0000')
   await page.getByRole('button', { name: 'Save key' }).click()
   await expect(page.getByText(/^Key saved, but the check failed: .*key/)).toBeVisible()
+
+  // Also after a restart it is not ready, until a key works.
+  const refused = /^The key was refused\./
+  await expect(page.getByText(refused)).toBeVisible()
+  await app.restart()
+  // The installed app has a new page after a restart.
+  await app.page.getByRole('radio', { name: '127.0.0.1' }).click()
+  await expect(app.page.getByText(refused)).toBeVisible()
+  await expect(app.page.getByRole('button', { name: 'Finish' })).toHaveAttribute('aria-disabled', 'true')
 })

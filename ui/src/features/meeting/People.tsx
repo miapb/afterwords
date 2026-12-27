@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { errorText } from '../../api/errors'
-import { useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useSetOwnSpeaker } from '../../api/queries'
+import { useClearOwnSpeaker, useMeeting, usePlaySpeakerClip, useRemoveSpeaker, useRenameSpeaker, useSetOwnSpeaker } from '../../api/queries'
 import { stopClip } from '../../lib/playClip'
 import type { MeetingDetail } from '../../api/types'
 import { Icon } from '../../components/Icon'
@@ -27,31 +27,37 @@ export function PeopleList({ meetingId, speakers }: { meetingId: number; speaker
     <ul className={styles.list} aria-label="Participants">
       {speakers.map((speaker) => (
         <li key={speaker.label}>
-          <Person meetingId={meetingId} speaker={speaker} />
+          <Person meetingId={meetingId} speaker={speaker} othersOnMic={speakers.some(canBeOwn)} />
         </li>
       ))}
     </ul>
   )
 }
 
-function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker }) {
+function Person({ meetingId, speaker, othersOnMic }: { meetingId: number; speaker: Speaker; othersOnMic: boolean }) {
   const rename = useRenameSpeaker(meetingId)
   const remove = useRemoveSpeaker(meetingId)
   const own = useSetOwnSpeaker(meetingId)
+  const notOwn = useClearOwnSpeaker(meetingId)
   const play = usePlaySpeakerClip(meetingId)
   const hasAudio = useMeeting(meetingId).data?.meeting.has_audio ?? false
   const [removing, setRemoving] = useState(false)
   const name = nameOf(speaker)
-  const problem = rename.error ?? remove.error ?? own.error ?? play.error
+  // The user stays in the list when their lines turned out to be someone else's.
+  const hasLines = !speaker.added && (!speaker.is_me || speaker.on_mic)
+  const problem = rename.error ?? remove.error ?? own.error ?? notOwn.error ?? play.error
 
   return (
     <div className={styles.row}>
       <Avatar speaker={speaker} />
-      {/* Keyed by the name, so a rename from elsewhere shows here. */}
-      <NameField key={name} speaker={speaker} onSave={(displayName) => rename.mutate({ label: speaker.label, displayName })} />
+      <NameField
+        speaker={speaker}
+        saving={rename.isPending}
+        onSave={(displayName, onError) => rename.mutate({ label: speaker.label, displayName }, { onError })}
+      />
       {speaker.display_name && !speaker.added && <span className={styles.label}>{speaker.label}</span>}
       <span className={styles.actions}>
-        {hasAudio && !speaker.added && (
+        {hasAudio && hasLines && (
           <button
             type="button"
             className={cx(styles.action, 'press')}
@@ -69,9 +75,20 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
             disabled={own.isPending}
             onClick={() => own.mutate(speaker.label)}
             aria-label={`${name} is me`}
-            title="This voice is you. The two trade lines; redo the summary to correct it too."
+            title="Adds these lines to yours"
           >
             This is me
+          </button>
+        )}
+        {speaker.is_me && speaker.on_mic && othersOnMic && (
+          <button
+            type="button"
+            className={cx(styles.notOwn, 'press')}
+            disabled={notOwn.isPending}
+            onClick={() => notOwn.mutate()}
+            title="Someone else was taken for you: these lines go to a new speaker. Redo the summary to correct it too."
+          >
+            Not me
           </button>
         )}
         {isRemovable(speaker) && (
@@ -98,15 +115,39 @@ function Person({ meetingId, speaker }: { meetingId: number; speaker: Speaker })
   )
 }
 
-function NameField({ speaker, onSave }: { speaker: Speaker; onSave: (displayName: string | null) => void }) {
+interface NameFieldProps {
+  speaker: Speaker
+  saving: boolean
+  onSave: (displayName: string | null, onError: () => void) => void
+}
+
+function NameField({ speaker, saving, onSave }: NameFieldProps) {
   const name = nameOf(speaker)
   const [draft, setDraft] = useState(name)
+  const [typing, setTyping] = useState(false)
+  const [listed, setListed] = useState(name)
+  // The name on its way to the service. The page gets the new list a moment after it is saved.
+  const [sent, setSent] = useState<{ displayName: string | null } | null>(null)
+  const saved = sent ? sent.displayName : (speaker.display_name ?? null)
+  // A rename from elsewhere shows here, but does not take away what is being typed. While a name is on its way,
+  // the list is one from before it.
+  if (listed !== name) {
+    setListed(name)
+    if (!saving) {
+      setSent(null)
+      if (!typing) setDraft(name)
+    }
+  }
   const save = () => {
+    setTyping(false)
     const value = draft.trim()
     // Emptied, or back to the detected label: the label is used again.
-    const displayName = value && value !== speaker.label ? value : null
-    if (displayName === (speaker.display_name ?? null)) setDraft(name)
-    else onSave(displayName)
+    const isLabel = speaker.is_me ? value.toLowerCase() === speaker.label : value === speaker.label
+    const displayName = value && !isLabel ? value : null
+    setDraft(displayName ?? speaker.label)
+    if (displayName === saved) return
+    setSent({ displayName })
+    onSave(displayName, () => setSent(null))
   }
   return (
     <input
@@ -115,15 +156,20 @@ function NameField({ speaker, onSave }: { speaker: Speaker; onSave: (displayName
       value={draft}
       maxLength={100}
       spellCheck={false}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        setTyping(true)
+        setDraft(e.target.value)
+      }}
       onBlur={save}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()
-        if (e.key === 'Escape' && draft !== name) {
+        const before = saved ?? speaker.label
+        if (e.key === 'Escape' && draft !== before) {
           // Undoes the typing first; the next Escape closes the panel or drawer.
           e.preventDefault()
           e.stopPropagation()
-          setDraft(name)
+          setTyping(false)
+          setDraft(before)
         }
       }}
     />

@@ -1,8 +1,14 @@
+import errno
+import functools
+import http.client
 import io
 import json
 import logging
+import os
 import shutil
 import socket
+import sqlite3
+import struct
 import threading
 import time
 from types import SimpleNamespace
@@ -13,6 +19,7 @@ from fastapi.testclient import TestClient
 from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, ThreadWorker, make_deps, queue_wav_meeting
 from meetingnotes import api, app, store
 from meetingnotes.app import AudioUnavailableError
+from meetingnotes.config import Settings
 from meetingnotes.recorder import room
 
 TOKEN = "test-token-0123456789abcdef"
@@ -278,6 +285,8 @@ def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
             "active": False, "meeting_id": None, "state": "idle", "elapsed_ms": 0,
             "mic_active": False, "system_active": False, "save_problem": None, "low_space_min": None,
             "live_transcript": "off",
+            "live_newest": [],
+            "live_keeps_up": True,
         }
         assert client.post("/recording/stop").status_code == 409
         assert client.post("/recording/pause").status_code == 409
@@ -466,6 +475,131 @@ def test_a_failed_stop_keeps_the_session_so_stop_can_be_retried(deps, monkeypatc
         assert client.get("/recording/status").json()["active"] is False
 
 
+def full_disk_error():
+    error = sqlite3.OperationalError("database or disk is full")
+    error.sqlite_errorcode = sqlite3.SQLITE_FULL
+    return error
+
+
+@pytest.fixture
+def full_disk(monkeypatch):
+    """While `full`, a stopped recording cannot be written to the database."""
+    disk = SimpleNamespace(full=True)
+    real_enqueue = store.enqueue_job
+
+    def enqueue(*args, **kwargs):
+        if disk.full:
+            raise full_disk_error()
+        return real_enqueue(*args, **kwargs)
+
+    monkeypatch.setattr(store, "enqueue_job", enqueue)
+    return disk
+
+
+@pytest.mark.parametrize("by", ["hand", "silence"])
+def test_a_stop_on_a_full_disk_says_so_and_ends_by_itself_when_there_is_space(
+    deps, monkeypatch, full_disk, by
+):
+    monkeypatch.setattr(api, "CALL_END_POLL_S", 0.01)
+    monkeypatch.setattr(app.RecordingSession, "call_quiet_s", lambda self: 3600.0)
+    with client_for(deps) as client:
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+        if by == "hand":
+            response = client.post("/recording/stop")
+            assert response.status_code == 507
+            assert "disk is full" in response.json()["detail"]
+        else:
+            client.patch("/settings", json={"stop_after_silence_min": 5})
+        time.sleep(0.1)
+        status = client.get("/recording/status").json()
+        assert status["active"] is True and status["state"] == "stopped"
+        assert status["save_problem"] == "disk_full"
+
+        # From here on, so that a time taken at the retry shows.
+        monkeypatch.setattr(store, "now_iso", lambda: "2099-01-01T00:00:00+00:00")
+        full_disk.full = False
+        assert wait_until_idle(client)
+        meeting = client.get(f"/meetings/{meeting_id}").json()["meeting"]
+        assert meeting["status"] == "queued"
+        assert not meeting["ended_at"].startswith("2099")
+        silence = client.get("/events/state").json()["silence_stop"]
+        assert silence == (None if by == "hand" else {"meeting_id": meeting_id, "minutes": 5})
+
+
+def test_a_new_recording_first_ends_the_one_that_a_full_disk_held_up(deps, full_disk):
+    with client_for(deps) as client:
+        first = client.post("/recording/start").json()["meeting_id"]
+        client.post("/recording/stop")
+        refused = client.post("/recording/start")
+        assert refused.status_code == 507 and "disk is full" in refused.json()["detail"]
+
+        full_disk.full = False
+        started = client.post("/recording/start")
+        assert started.status_code == 200 and started.json()["meeting_id"] != first
+        assert client.get(f"/meetings/{first}").json()["meeting"]["status"] == "queued"
+        client.post("/recording/stop")
+
+
+def test_settings_and_a_recording_that_do_not_fit_on_the_disk_say_so(deps, monkeypatch):
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with client_for(deps) as client:
+        monkeypatch.setattr(Settings, "save", full)
+        monkeypatch.setattr(api, "RecordingSession", full)
+        for response in (
+            client.patch("/settings", json={"stop_after_silence_min": 5}), client.post("/recording/start"),
+        ):
+            assert response.status_code == 507 and "disk is full" in response.json()["detail"]
+
+
+def test_a_note_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypatch):
+    connections = []
+    real_connect = app.Deps.connect
+
+    def connect(self):
+        connections.append(real_connect(self))
+        return connections[-1]
+
+    monkeypatch.setattr(app.Deps, "connect", connect)
+    meeting_id = add_meeting(deps)
+    connections.clear()
+    origin = "http://tauri.localhost"
+    with client_for(deps, allowed_origins=[origin]) as client:
+        def save(text):
+            return client.put(
+                f"/meetings/{meeting_id}/note", json={"body_markdown": text}, headers={"Origin": origin}
+            )
+
+        # SQLite gives the same error when the file may not grow as when the disk is full.
+        connections[0].execute("PRAGMA max_page_count = 1")
+        response = save("A long note. " * 5000)
+        assert response.status_code == 507
+        assert "disk is full" in response.json()["detail"]
+        # Without it the page cannot read the answer, and says that the service is not there.
+        assert response.headers["access-control-allow-origin"] == origin
+
+        connections[0].execute("PRAGMA max_page_count = 1000000")
+        assert save("A long note. " * 5000).status_code == 200
+
+
+def test_a_changed_meeting_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypatch):
+    def update(conn, *args, **kwargs):
+        conn.execute("ROLLBACK")  # as SQLite does by itself when a commit finds the disk full
+        raise full_disk_error()
+
+    meeting_id = add_meeting(deps)
+    origin = "http://tauri.localhost"
+    with client_for(deps, allowed_origins=[origin]) as client:
+        monkeypatch.setattr(store, "update_meeting", update)
+        response = client.patch(
+            f"/meetings/{meeting_id}", json={"title": "Budget"}, headers={"Origin": origin}
+        )
+        assert response.status_code == 507
+        assert "disk is full" in response.json()["detail"]
+        assert response.headers["access-control-allow-origin"] == origin
+
+
 def test_recording_start_is_409_while_another_process_records(deps, monkeypatch):
     monkeypatch.setattr(app, "RECORDER_LOCK_WAIT_S", 0.0)
     other = deps.recorder_lock()
@@ -565,9 +699,41 @@ def test_the_live_state_uses_the_shared_connection_on_the_loop_only(deps, monkey
     assert threads["active_jobs"] == threads["create_notes_meeting"]
 
 
+@pytest.mark.parametrize("cut_off", [False, True], ids=["closed", "cut off"])
+def test_who_asks_while_the_service_starts_is_answered_also_after_others_gave_up(deps, monkeypatch, cut_off):
+    monkeypatch.setenv(api.TOKEN_ENV, TOKEN)
+    monkeypatch.setattr(api, "create_app", functools.partial(api.create_app, run_jobs=False))
+    answers = []
+
+    def run(server, sock):
+        # The desktop app was just told the port, and its window asks at once.
+        port = sock.getsockname()[1]
+        for _ in range(5):
+            gave_up = socket.create_connection(("127.0.0.1", port), timeout=5)
+            gave_up.sendall(b"GET /events/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            if cut_off:
+                linger = struct.pack("hh" if os.name == "nt" else "ii", 1, 0)
+                gave_up.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+            gave_up.close()
+        waits = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        waits.request("GET", "/health", headers={"Authorization": f"Bearer {TOKEN}"})
+        service = threading.Thread(target=api._run_uvicorn, args=(server, sock))
+        service.start()
+        try:
+            answers.append(waits.getresponse().status)
+            later = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            later.request("GET", "/health", headers={"Authorization": f"Bearer {TOKEN}"})
+            answers.append(later.getresponse().status)
+        finally:
+            server.should_exit = True
+            service.join(20)
+
+    api.serve(deps, out=io.StringIO(), run=run)
+    assert answers == [200, 200]
+
+
 def test_a_restarted_service_gets_its_port_back_but_never_one_in_use():
     first = api.bind_loopback("127.0.0.1", 0)
-    first.listen()
     port = first.getsockname()[1]
     with pytest.raises(OSError):
         api.bind_loopback("127.0.0.1", port)

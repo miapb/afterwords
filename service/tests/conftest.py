@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from fakes import keyring_errors, make_deps
-from meetingnotes import exporter, logseq_api, modelfiles, speech_devices
+from meetingnotes import exporter, logseq_api, modelfiles, speakers, speech_devices
 from meetingnotes.db.connection import connect
 
 
@@ -41,6 +41,12 @@ def no_real_speech_devices(monkeypatch):
     """Tests never ask this PC's hardware: nothing is found unless a test passes its own core."""
     real = speech_devices.detect
     monkeypatch.setattr(speech_devices, "detect", lambda core=None: real(core) if core is not None else [])
+
+
+@pytest.fixture(autouse=True)
+def no_removal_of_a_real_token(monkeypatch):
+    """Tests that serve never touch this PC's own credential store."""
+    monkeypatch.setattr(speakers, "remove_old_token", lambda: None)
 
 
 @pytest.fixture(autouse=True)

@@ -45,8 +45,6 @@ function renderApp(scenario: Scenario = 'default', hash = '#/') {
 
 const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
 
-const WAIT = { timeout: 4000 }
-
 async function openMore(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'More actions' }))
   return screen.getByRole('menu', { name: 'More actions' })
@@ -119,7 +117,7 @@ describe('copy', () => {
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: 'Copy' }))
     const dialog = screen.getByRole('dialog', { name: 'Copy' })
-    await within(dialog).findByText(/This is long\..*Leave out the transcript/, undefined, WAIT)
+    await within(dialog).findByText(/This is long\..*Leave out the transcript/)
     expect(meeting.note).toContain('Typed just now')
 
     await user.click(within(dialog).getByRole('checkbox', { name: 'Transcript' }))
@@ -397,6 +395,7 @@ describe('export settings', () => {
     const section = await screen.findByRole('region', { name: 'Export' })
     const button = within(section).getByRole('button', { name: 'Export' })
     expect(button).toBeDisabled()
+    expect(within(section).getByText(/^Each file holds the summary\. Notes, yours and from others, are only used for a meeting that has no summary/)).toBeInTheDocument()
     const team = db.tags.find((t) => t.name === 'Team')
     if (!team) throw new Error('no tag')
     await waitFor(() => expect(within(section).getByRole('option', { name: 'Team' })).toBeInTheDocument())

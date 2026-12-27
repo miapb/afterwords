@@ -1,7 +1,7 @@
 # meetingnotes service
 
 The local service of AfterWords. It records a meeting as two audio tracks (your microphone
-and the computer audio), transcribes them on this PC with OpenVINO (or faster-whisper), merges them into one
+and the computer audio), transcribes them on this PC with OpenVINO, merges them into one
 transcript and writes a summary with the chosen engine (Ollama on this PC, Claude with your
 own API key, or any OpenAI-compatible service). Everything is stored in one SQLite file. A command-line tool drives it today; the desktop app
 will use the small HTTP API that `meetingnotes serve` starts.
@@ -9,9 +9,9 @@ will use the small HTTP API that `meetingnotes serve` starts.
 ## Install
 
 The Windows installer (`packaging/README.md`) ships its own Python with the service and the extras
-`audio`, `openvino`, `secrets` and `claude-api`; it leaves out `transcribe` and `speakers`.
+`audio`, `openvino`, `secrets` and `claude-api`.
 In that build (a `meetingnotes-installed` file next to `python.exe`, read by `runtime.py`) the
-messages that would name a `uv sync` command say what the build does not include instead.
+messages that would name a `uv sync` command say what to do there instead.
 The installer is not code signed, so Windows SmartScreen shows "Windows protected your PC" the first
 time it runs (More info, then Run anyway).
 
@@ -26,50 +26,62 @@ For development, needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 uv sync --all-extras
 ```
 
-The extras are `audio` (recording on Windows; Linux needs no extra), `openvino` (the default transcriber),
-`transcribe` (faster-whisper, the other transcriber), `claude-api` (the `claude_api` engine, the official `anthropic` SDK), `secrets`
-(the Windows Credential Manager, or the password store of a Linux desktop; needed for API keys) and `speakers` (the optional pyannote speaker labels, about 0.9 GB with a CPU-only torch).
-Without them the rest still installs and the tests run. The built-in speaker labels need no extra:
-`sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime) is a plain dependency. Only the transcriber you choose needs its
-extra, for example `uv sync --extra audio --extra openvino`.
+The extras are `audio` (recording on Windows; Linux needs no extra), `openvino` (transcription and speaker labels),
+`claude-api` (the `claude_api` engine, the official `anthropic` SDK), and `secrets`
+(the Windows Credential Manager, or the password store of a Linux desktop; needed for API keys).
+Without them the rest still installs; some tests need `openvino`. Speaker labels use `openvino` too, and
+`sherpa-onnx` (about 30 MB installed, with its own ONNX Runtime), a plain dependency.
 
 ## Transcription
 
-Two transcribers, chosen with the `transcriber` setting:
+Whisper large-v3-turbo runs through OpenVINO, on the integrated graphics of the processor (device
+`GPU`). No separate graphics card is needed; "GPU" is OpenVINO's name for the graphics built into Intel
+Core Ultra and similar processors. If the model cannot be loaded on that device, the CPU is used instead
+and the log says so. If the device fails during a run (a driver reset, out of memory), that part is done
+again on the CPU and the next track tries the device again. Voice detection (the Silero VAD model, shipped
+with the package and run by OpenVINO on the CPU) finds the speech first and only speech goes to the model,
+so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
+phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
+speech model never hears that copy. The first load compiles the model for the device; the compiled
+model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
+stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
+of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
+which speaker labels use, and the start of a line that the model puts too long before its first word; a model
+or device that cannot goes on without, and the log says so. For the last moment of such a talk the model can
+make up a line; one that begins after the last word is left out.
 
-- `openvino` (default): Whisper large-v3-turbo through OpenVINO, on the integrated graphics of the
-  processor (device `GPU`). No separate graphics card is needed; "GPU" is OpenVINO's name for the
-  graphics built into Intel Core Ultra and similar processors. If the model cannot be loaded on
-  that device, the CPU is used instead and the log says so. If the device fails during a run (a
-  driver reset, out of memory), that part is done again on the CPU and the next track tries the
-  device again. Voice detection (the Silero VAD model, shipped with the package and run by OpenVINO
-  on the CPU) finds the speech first and only speech goes to the model, so silent stretches give no
-  invented text; it needs no faster-whisper, so the `openvino` extra brings neither PyAV nor
-  ctranslate2. The first load compiles the model for the device; the compiled model is cached in
-  `openvino-cache` in the data folder, which makes later starts faster. Progress moves per stretch
-  of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25
-  seconds of audio each), so a long talk without pauses still counts up.
-  `scripts/vad_compare.py` prints the speech stretches it finds in 16 kHz mono WAVs next to
-  faster-whisper's (when that is installed) and the largest difference; the four public sherpa-onnx
-  diarization samples give the same stretches to the sample.
-- `faster-whisper`: Whisper on the CPU. Slower, and the `whisper_*` settings apply to it only.
+If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
+what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
+behind the `Transcriber` protocol (`ports.py`) and `make_transcriber` (`app.py`).
 
-If the chosen transcriber's extra is not installed, or `transcriber` has an unknown value, the
-meeting fails at the transcribe step with a message that says what to install or which values are
-valid; `retry` runs it again. Other commands keep working.
+The model is downloaded from Hugging Face on first use, the language is detected when the meeting has none,
+and the custom word list (`meetingnotes words`) helps with names and terms. Keep that list short: it shares
+the model's 448-token window with the text. The first 150 tokens are kept: about 75 ordinary English words,
+40 to 50 product names or acronyms, 25 Norwegian compound words or ids. A word list can make the model
+repeat a listed word in a loop, or answer with listed words that nobody said when the speech is drowned by
+music. So a line of only listed words is checked with the list turned around and one more word in it: words
+that were said stay, the others change. The sound up to the lines around it is then transcribed again without
+the list, and for a loop the whole part. A list the model refuses is left out for the rest of that track. All
+of this is logged.
 
-Both download their model from Hugging Face on first use, detect the language when the meeting has
-none, and use the custom word list (`meetingnotes words`) to help with names and terms. Keep that
-list short: it shares the model's 448-token window with the text. faster-whisper keeps the first
-500 characters; OpenVINO keeps the first 150 tokens: about 75 ordinary English words, 40 to 50
-product names or acronyms, 25 Norwegian compound words or ids. With OpenVINO, a word list can make the model repeat a
-listed word in a loop; such a part is transcribed again without the list, and a list the model
-refuses is left out for the rest of that track. Both are logged.
+On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
+voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
+it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
+subtracts that. When the recorder has set one of the tracks to the clock again, the delay changes from one
+moment to the next, and it finds that moment too. People in the room stay, and nearly all they say while
+the others talk. A microphone that does not hear the call is used as recorded. The files themselves never
+change. Live text and the voice labels hear the microphone the same way (`load_track` and `load_rest` in
+`transcribe.py`, `read_own` in `live.py`). It takes about a minute and a half of one processor core for an
+hour of a call on loudspeakers, and while recording about a quarter of one core. `quality/echo.py` measures
+how well it works.
 
-The language is heard from up to three stretches of speech per track, the tracks in turn, and finding it
-ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs: each costs a
-full pass of the model, 3 to 17 seconds on GitHub's 4-core machines. Until the first progress the live job
-has `activity: "preparing_transcription"` and `progress_known` is false.
+The language is heard from up to three stretches of speech per track, from all of it and the tracks in turn.
+It ends as soon as two stretches (15 seconds of speech or more in all) agree and none differs, or three for a
+language the person's last 20 meetings are not in: each costs a full pass of the model, 3 to 17 seconds on
+GitHub's 4-core machines. Without that, and with few stretches, their halves are heard too: with good sound
+they agree with the whole, with poor sound the model guesses. `settle` in `core/language.py` weighs the
+answers, and the languages of the last meetings go first when they differ. Until the first progress the live
+job has `activity: "preparing_transcription"` and `progress_known` is false.
 
 `POST /meetings/{id}/stop-transcription` stops the transcribe step of a meeting's first processing, or
 takes it out of the queue: the job fails at once with `stopped: true`, and the worker leaves it at its next
@@ -85,10 +97,30 @@ quiet, and not just a microphone nobody has spoken into. The lines go into `segm
 transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
 while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
 times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
-says which of these it is. Measured on the processor of GitHub's 4-core Windows machines, with 4 minutes
+says which of these it is.
+
+The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
+recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
+lines go and are written again from the start. Only a PC that is fast enough for the newest words does that. The
+transcribe step hears the language of the whole recording once more, on every PC; when it is another one, it
+starts from the beginning, and the lines from while recording stay until a whole track is there instead.
+
+What was said after the last finished line is written again every 2 seconds while somebody speaks, with the
+same model: the newest words. They go into `live_newest`, never into `segments`, so the transcript, search,
+summaries and exports do not have them, and a trigger deletes them when the recording ends. The state
+snapshot carries them as `recording.live_newest`, as they change too often for its `revision`. Before the
+language is known, and for a quiet microphone in its first 2 minutes, the lines are newest words too; a
+quiet microphone is raised for that only where the PC itself played nothing, or it could hear the others.
+The model works on them for a third of the time at most. After two passes in a row that took more than 2
+seconds they wait for a minute, then 2, 4 and so on (`recording.live_keeps_up` is false), and only whole
+stretches are written, as without them. Those of a quiet microphone, or from before the language is known,
+still go on the screen meanwhile, after the lines for the transcript.
+
+Measured without the newest words on the processor of GitHub's 4-core Windows machines, with 4 minutes
 of FLEURS (Norwegian, read) written in real time: lines came 23 to 27 seconds after they were said (34 at
 most), with the model busy 41 % of the time for one track with speech and 52 % for two. After the stop 8 to
 11 seconds were left, against 73 to 95 for the whole recording, with 9.4 to 9.7 % wrong words against 9.9 %.
+Since then the language is heard once more after the stop, which adds two passes of the model or more.
 
 The interface offers two models by name (`ui/src/lib/speechModels.ts`). Measured on the processor of
 GitHub's Windows machines with 4 minutes each of AMI (English meeting) and FLEURS (Norwegian, read), single
@@ -122,71 +154,73 @@ fails). Most of the size is one file, the 645 MB encoder.
 
 Optional. With labelling on, both tracks are split by voice on the CPU, one after the other, and their
 transcript lines get "Speaker 1", "Speaker 2" and so on. On the microphone track the loudest voice is
-"me" (`POST /meetings/{id}/speakers/{label}/own` corrects it, and labelling again keeps the correction),
-and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me".
+"me". `POST /meetings/{id}/speakers/{label}/own` adds another voice to "me", for someone heard as two people;
+labelling again can tell the two apart again. When someone else was taken for the person,
+`DELETE /meetings/{id}/own-speaker` gives those lines to a new speaker first, and labelling again keeps that
+correction. The rest of the microphone's voices are others in the room,
+and a voice heard mostly while the call has speech is taken for the call on loudspeakers and stays "me"
+(the call is taken out of that track first, see Transcription, so this is for what is left of it).
 `room_voices` is how many people shared the microphone besides the person: 0 skips that track, null finds
 out. With labelling off, the microphone is "me" and the computer audio "others". Rename a speaker once (`PUT /meetings/{id}/speakers/{label}`,
 or the transcript tab) and the name shows on every line, in search hits and in the next summary, where
 it is also used for action-item owners.
 
-Two backends, chosen with the `speaker_backend` setting (Settings > Speaker labels in the app):
+The speech model sometimes puts two people in one line, mostly when it writes no full stops. Such a line is
+cut where the voice changes, if the other voice says at least 3 words that take half a second while the first
+one is silent (`cut_at_voices` in `core/speakers.py`). A short "yes" stays in the line of the one who talks. Lines from
+before the app kept the time of each word are not cut: they go to the one who says most of them.
 
-- `sherpa-onnx` (default): built in, no account, no token and no extra install. It runs
-  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with the pyannote segmentation 3.0 model and
-  the 3D-Speaker ERes2Net (VoxCeleb) voice model, both converted to ONNX by the sherpa-onnx project.
-  The two files (33.4 MB) are downloaded at the first labelling from the sherpa-onnx releases on
-  github.com, into `models/speakers` in the data folder; after that labelling runs without the
-  internet. The address, size and SHA-256 of each file are fixed in `diarize_sherpa.py`; a file is
-  used only after both match, a wrong one is deleted, and only https on `github.com` and its asset host
-  `release-assets.githubusercontent.com` is contacted, redirects included. From the segmentation
-  archive only `model.onnx` and its `LICENSE` are kept. Each download has a 30-second limit per read
-  and 10 minutes in all. Before the models are loaded (once per worker, not at each status check) their
-  sizes and SHA-256 are checked again, and a file that differs is deleted and downloaded again in the
-  same job. This is on purpose: on some broken model files sherpa-onnx's native code ends the whole
-  process instead of raising an error, which would take the worker down. Load and run errors from the
-  library are reported in our own words with the error class only. Unlike the summary engines, this
-  download honours the system proxy and certificate settings (`HTTPS_PROXY`, `SSL_CERT_FILE`), so it
-  works on company networks; TLS verification stays on, and when the secure connection or the proxy
-  fails the job says "no secure connection to GitHub; a company network or proxy may be blocking it".
-  If the download fails (no internet), the
-  label job fails with "Speaker labels need a one-time download of about 33 MB, and it could not be
-  fetched: ..." and `retry` (or adding labels again) tries again; nothing else is affected. While it
-  downloads, the live job in `GET /events/state` has `activity: "downloading_speaker_model"` and its
-  progress is the download's; labelling then counts from 0. `meetingnotes speakers download` fetches
-  the files ahead of time. It uses half the logical processors (at least 1, at most 8); the worker's
-  lowered priority while recording covers these threads too. The clustering threshold (0.9) found the
-  right number of main speakers on two recorded calls with 3 and 8 people, where 0.7 and 0.8 split
-  each voice into several; it has not been compared with pyannote on real meetings. When labels are
-  added afterwards, `other_voices` on `POST /meetings/{id}/speaker-labels` gives the number of people
-  besides the person: both backends then look for exactly that many voices, and the rule that folds
-  short fragments into "others" is skipped (migration 022 keeps the number on the meeting). Licences
-  of the package and both models: `THIRD_PARTY.md` at the repo root.
-- `pyannote`: [pyannote.audio](https://github.com/pyannote/pyannote-audio) with the community-1
-  pipeline. It needs the `speakers` extra, a free Hugging Face account, its model terms accepted and
-  a token. Existing installs are not switched to it: choose it in Settings, or set
-  `"speaker_backend": "pyannote"` in `settings.json`.
+Labelling needs no account. It runs
+[NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) with OpenVINO on
+the processor (`diarize_nemotron.py`, `core/voices.py`). The model finds out how many people there are, up
+to eight. Its weights (one file, 120 MB) are downloaded once, while the first meeting with labels is transcribed, from
+[onnx-community](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX) on Hugging Face, into
+`models/speakers` in the data folder; after that labelling runs without the internet. The graph file
+ships with the app, as OpenVINO reads the published one without an error and then finds the wrong voices:
+`scripts/speaker_model_graph.py` says what is changed and makes it again.
 
-Both get the computer-audio track as 16 kHz mono in memory, loaded whole (a 2-hour track is about
-460 MB as 32-bit floats; `speaker_labels_max_minutes` bounds it).
+The model cannot be told how many people there were. When `other_voices` or `room_voices` gives a
+number (migration 022 keeps it on the meeting):
 
-Set up pyannote once:
+- The model found more: those who spoke least are taken for the voice it found most likely in the same
+  moments.
+- The model found fewer, or the number is above eight: the earlier model takes over, which looks for
+  exactly that many (`diarize_sherpa.py`). It is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with
+  pyannote segmentation 3.0 and the 3D-Speaker ERes2Net (VoxCeleb) voice model, two files (33.4 MB)
+  downloaded from the sherpa-onnx releases on github.com the first time it is needed. By itself it is
+  worse at finding out the number, so it is not used for that.
+- The rule that folds short fragments into "others" is skipped.
 
-1. `uv sync --extra speakers --extra secrets` (torch comes from PyTorch's CPU-only index).
-2. Sign in at Hugging Face and accept the terms of
-   [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
-   That one repo holds the whole pipeline (segmentation, embedding and clustering models).
-3. Create a token with read access at https://huggingface.co/settings/tokens and store it with
-   `meetingnotes speakers set-token` (it asks with hidden input, or reads one line from stdin; never
-   as an argument), or in the app's Settings. It goes to the credential store only, is
-   never shown again, and is needed only for the download.
-4. `meetingnotes speakers download`, or let the first labelling do it (about 35 MB, a pinned commit
-   set by `speaker_model_revision`). `meetingnotes speakers status` shows what is missing without
-   using the network; `--online` also asks Hugging Face whether the token may download.
+With more than eight people and no number given, some share a label.
 
-After the download the pipeline is loaded from `speaker-models` in the data folder by its path, so
-the hub is not contacted again and the token is no longer used. The audio goes to the model in
-memory as 16 kHz mono. pyannote's own usage statistics (sent to pyannote.ai by default) are turned
-off before it is imported. Nothing about a meeting is sent anywhere.
+The address, size and SHA-256 of each file are fixed in the two modules; a file is used only after both
+match, a wrong one is deleted, and only https on the hosts in `modelfiles.py` is contacted, redirects
+included: `github.com` with its asset host, and `huggingface.co` with Hugging Face's download hosts under
+`hf.co`, which differ by region. Each download has a 30-second limit per read and 10 minutes in all, or
+40 for the 120 MB file. Before a model is loaded its files are checked again, and a file that differs is
+deleted and downloaded again in the same job. This is on purpose: native code can end the whole process on
+a broken model file instead of raising an error, which would take the worker down. Load and run errors
+from the libraries are reported in our own words with the error class only. Unlike the summary engines,
+these downloads honour the system proxy and certificate settings (`HTTPS_PROXY`, `SSL_CERT_FILE`), so
+they work on company networks; TLS verification stays on, and when the secure connection or the proxy
+fails the job says "no secure connection to Hugging Face; a company network or proxy may be blocking it".
+If the download fails (no internet), the label job fails with "Speaker labels need a one-time download of
+about 120 MB, and it could not be fetched: ..." and `retry` (or adding labels again) tries again; nothing
+else is affected. While it downloads, the live job in `GET /events/state` has
+`activity: "downloading_speaker_model"` and its progress is the download's; labelling then counts from 0.
+The earlier model's download
+shows no activity: the progress waits meanwhile. `meetingnotes speakers download` fetches the new model's
+file ahead of time. Labelling uses half the logical
+processors (at least 1, at most 8); the worker's lowered priority while recording covers these threads
+too. Licences: `THIRD_PARTY.md` at the repo root. How well it works is measured in `quality/`.
+
+The track goes to the model as 16 kHz mono in memory, loaded whole (a 2-hour track is about 460 MB as
+32-bit floats; `speaker_labels_max_minutes` bounds it). Another model can be added behind the `Diarizer`
+protocol (`ports.py`) and `make_diarizer` (`app.py`).
+
+Versions up to 0.3.0 could also use pyannote, with a Hugging Face token. The service deletes a token saved
+for that from the credential store when it starts. Models it downloaded into `speaker-models` in the data
+folder are not used any more and can be deleted.
 
 When it runs:
 
@@ -194,14 +228,18 @@ When it runs:
   chosen when recording (`--label-speakers`). It can be changed until
   processing reaches the label step.
 - In a meeting's first processing, the label step runs after transcription and before the merge, so
-  the transcript and the summary have the names at once. If labelling fails (no token, terms not
-  accepted, model error) or is skipped (no computer audio, longer than
+  the transcript and the summary have the names at once. If labelling fails (a failed download,
+  a model error) or is skipped (no computer audio, longer than
   `speaker_labels_max_minutes`), the meeting is still transcribed and summarized and the reason is
   shown on it (`labels_state`, `labels_reason`).
+- The model's one-time download starts in the background with the transcription. The label step of a first
+  processing waits for it for at most 3 minutes, then skips the labels; the download goes on while the
+  worker runs, and the next meeting uses it. A label job waits for as long as it takes. A download that was
+  cut off by closing the app starts again from the beginning.
 - Labels can be added afterwards while the audio is kept (`audio_retention_hours`, at most 24):
   `meetingnotes speakers label ID [--summary]` or `POST /meetings/{id}/speaker-labels`. This is its
-  own job (`kind: "label"`): it labels the lines in place (their ids and the search index stay as
-  they are) and writes a new summary version only when asked. Once the audio is deleted, labels
+  own job (`kind: "label"`): it labels the lines in place (a line keeps its id, and one that is cut
+  keeps it for its first piece) and writes a new summary version only when asked. Once the audio is deleted, labels
   can no longer be added. A failed label job leaves the meeting `done`; `retry` runs it again.
 - Labelling again keeps renames: a voice that said most of what an earlier "Speaker N" said keeps
   that label and so its name, even when the model numbers the voices differently. A voice that is
@@ -210,9 +248,9 @@ When it runs:
   speakers are lost; the summary stays).
 
 Expect labelling to add CPU time and to make mistakes when people talk over each other; a line where
-two people speak goes to the one who spoke most of it.
+two people speak at the same time goes to the one who spoke most of it.
 
-`scripts/speakers_open_check.py` checks the built-in backend on any 16 kHz mono WAV files: it
+`scripts/speakers_open_check.py` checks the labelling on any 16 kHz mono WAV files: it
 downloads the models the way the app does and prints, per file, the speakers and segments found and
 the seconds taken (never any text). It refuses to run without `MEETINGNOTES_DATA_DIR`, so point that
 at a scratch folder:
@@ -223,29 +261,6 @@ MEETINGNOTES_DATA_DIR=<scratch folder> uv run python scripts/speakers_open_check
 
 The public samples of the sherpa-onnx speaker-diarization docs (one four-speaker, three two-speaker
 WAVs) give the expected counts.
-
-With the faster-whisper transcriber, the built-in labels and its voice detection run in the same
-worker, and both bring ONNX Runtime (the OpenVINO transcriber's voice detection runs on OpenVINO and
-loads none): sherpa-onnx ships `sherpa_onnx/lib/onnxruntime.dll` (version 1.28.2), the `onnxruntime`
-package 1.32.0 has `onnxruntime/capi/onnxruntime.dll`. They do not clash: the package's Python module
-(`onnxruntime_pybind11_state.pyd`) has the runtime built in and never loads its `onnxruntime.dll`, so
-a process holds sherpa-onnx's DLL and the package's module side by side, in either order, and voice
-detection gives the same regions as in a process without sherpa-onnx.
-`scripts/onnxruntime_order_check.py` checks this again after an upgrade of either package (it needs
-the `transcribe` extra, `MEETINGNOTES_DATA_DIR` and a 16 kHz mono WAV, and prints versions, loaded
-runtimes and counts only).
-
-`scripts/speakers_check.py` is the real check of pyannote, to run once the token and terms are in place. It
-downloads the models into the data folder's `speaker-models`, runs them on one WAV and prints the
-number of speakers found, the time taken and the real-time factor (never any text):
-
-```
-uv run --extra speakers --extra secrets python scripts/speakers_check.py ../phase0/data/en_10min.wav
-```
-
-`en_10min.wav` is a four-person meeting, so it should find 4 speakers (exit code 2 otherwise). If
-the real-time factor times the usual meeting length pushes processing past about half an hour, add
-labels afterwards (or turn the default off) so the summary is not delayed.
 
 ## Commands
 
@@ -264,7 +279,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `retry` | Runs a failed meeting again from the step that failed. | `meetingnotes retry 12` |
 | `devices` | Names of the microphones and outputs, for the settings file. | `meetingnotes devices` |
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
-| `speakers` | Speaker labels: `status [--online]`, `set-token`, `remove-token`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
+| `speakers` | Speaker labels: `status`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
 | `engines` | Summary engines: `list` (where each sends the text, whether it is ready), `set NAME [--model] [--base-url] [--name] [--context-tokens]`, `set-key NAME` (asked for hidden, or read from stdin; kept in the credential store), `delete-key NAME`, `test NAME` (one tiny fixed prompt, no meeting text) and `use NAME [--force]` (the default for new meetings). | `meetingnotes engines set openai --base-url http://127.0.0.1:1234/v1 --model m` |
 | `code` | Where in the code: `add PATH --space KEY [--name N] [--no-index]` links a repo folder and indexes it, `list`, `remove ID` (deletes the index, not the folder), `index [ID]` re-indexes changed files, `matches ID [--refresh] [--topics]` shows the files and symbols per topic of a meeting's summary (topic text only with `--topics`). See Where in the code. | `meetingnotes code add C:\src\shop --space work` |
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
@@ -290,6 +305,9 @@ when no usable audio is left. A meeting another process is still recording is le
 A job that was running when its process died is resumed at its step. After 3 attempts at the same
 job it is marked `failed` instead, so one meeting cannot block the queue; `retry` starts the count
 again. Stopping the worker with Ctrl+C does not count as an attempt.
+
+The app also imports M4A and MP4 (`POST /meetings/import`). Windows reads them with its own decoder, which
+Windows N has only after installing the Media Feature Pack. Linux needs `ffmpeg` on the PATH.
 
 To convert another audio file for `import`: `ffmpeg -i input.m4a -ar 16000 -ac 1 output.wav`.
 
@@ -318,24 +336,24 @@ The running service does not serve the schema.
 | Area | Routes |
 | --- | --- |
 | Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
-| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC or OGG file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
-| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine`; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC, OGG, M4A or MP4 file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
+| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
-| Action items | `GET /action-items?space=&state=&owner=&due_from=&due_to=&meeting_id=` (`state` `open`, `done` or `all`, the default; `owner` matches whatever the case; `due_from` inclusive, `due_to` exclusive, both `YYYY-MM-DD`; open items of archived meetings are left out unless `include_archived=true` or `meeting_id` is given; open items first by due day, items without one last, then done ones latest ticked first; each item carries its meeting's title, start and space), `POST /meetings/{id}/action-items` (`task` 1 to 500 characters, optional `owner` and `due_text` up to 100; 201, made by hand), `PATCH /meetings/{id}/action-items/{item_id}` (any of `task`, `owner`, `due_text`, `done`; an empty owner or due clears it), `DELETE /meetings/{id}/action-items/{item_id}` (204). See Action items |
+| Action items | `GET /action-items?space=&state=&owner=&due_from=&due_to=&meeting_id=` (`state` `open`, `done` or `all`, the default; `owner` matches whatever the case, also one of several owners; `due_from` inclusive, `due_to` exclusive, both `YYYY-MM-DD`; open items of archived meetings are left out unless `include_archived=true` or `meeting_id` is given; open items first by due day, items without one last, then done ones latest ticked first; each item carries its meeting's title, start and space), `POST /meetings/{id}/action-items` (`task` 1 to 500 characters, optional `owner` and `due_text` up to 100; 201, made by hand), `PATCH /meetings/{id}/action-items/{item_id}` (any of `task`, `owner`, `due_text`, `done`; an empty owner or due clears it), `DELETE /meetings/{id}/action-items/{item_id}` (204). See Action items |
 | Search | `POST /search` (body: `q` and the same filters as `GET /meetings`, `archived` null or `hide` by default, `limit`, `offset`; see Search below) |
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `GET /meetings/{id}/speakers/{label}/clip` (up to 8 seconds from that speaker's longest line as a base64 WAV, to hear who it is before naming them; 409 without lines, once the audio is deleted, or while a recording runs), `DELETE /meetings/{id}/speakers/{label}` (that speaker's lines go back under "others"; 409 for the user's own speaker and "others"), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary` and `other_voices`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels` |
-| Speakers | `GET /speakers` (whether labelling can run with the chosen backend and why not, and `download_bytes` still to fetch for the built-in one; this PC only, no network), `PUT /speakers/token` (write-only), `DELETE /speakers/token` |
+| Speakers | `GET /speakers` (whether labelling can run and why not, and `download_bytes` still to fetch; this PC only, no network) |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Spaces | `GET /spaces` (each with its `key`, `name`, own `export_dir`, the `folder` its exports go to, `is_default` and how many meetings and linked repos it holds), `POST /spaces` (`name`, up to 40 characters; 201; 409 when the name is taken, in any letter case, or there are 20 spaces), `PATCH /spaces/{key}` (`name`, `export_dir`; an empty folder goes back to a folder named after the space; 409 when the name is taken or the folder is, holds or sits in a linked repo folder), `DELETE /spaces/{key}?move_to=` (204; its meetings and linked repos move to `move_to` first, which also becomes the default when the removed space was; 409 when `move_to` is the same space or does not exist). A space's key never changes, and is what `space` means everywhere else. A `space` that does not exist is refused with 409 and a sentence |
-| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days, or when the export folder, the Logseq folder or the Obsidian vault is, holds or sits in a linked repo folder); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `GET`, `PATCH /templates/{id}`, `POST /templates/{id}/reset` |
+| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days, or when the export folder, the Logseq folder or the Obsidian vault is, holds or sits in a linked repo folder); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/word`, `POST /meetings/{id}/export/obsidian`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /meetings/{id}/export/logseq-db` (body: `parts`; a Logseq database graph, see below; 409 also when another graph is open in Logseq), `POST /export/batch` (`target` `file` or `logseq`, `space` a space's key or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
 | Code insights | `GET /meetings/{id}/code-insights` (the versions, newest first, each waiting one with its `job_state`; `has_strong_matches`, `threshold`, whether a new run can start now and why not, and where its text would go; reads no file, no network), `POST /meetings/{id}/code-insights` (optional `engine`; 202 with the version and its job, `kind: "code_insights"`; 409 with the reason, also when no match is strong enough), `POST /meetings/{id}/code-insights/{iid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/code-insights/{iid}` (204; 409 while it is being written). See Code insights |
 | Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, the copies the app made by itself, and `damaged`: the database was found damaged while the service ran), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder, the export and Logseq folders or the Obsidian vault), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
 | Restore | `GET /restore` (what can be restored, newest first, from `folder` or the chosen backup folder; a running restore with its `phase` and `progress`; the last one with its `undo_id`; the last failure), `POST /restore` (`id`, `folder`; 202; prepares it in the background: poll `GET /restore` until `phase` is `ready`, then start the service again; 409 with a sentence during a recording, a backup or another restore, or without enough space), `DELETE /restore` (stops it, also when it is ready), `POST /restore/empty` (only in recovery: start without meetings). See Backup and restore |
-| Recording | `POST /recording/start` (title, space, engine, label_speakers, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` (`save_problem` is `disk_full` or `other` while the audio cannot be saved; the recorder keeps trying, and the gap becomes silence; `low_space_min` is set when less than 3 hours of recording fitted on the disk at the start: about how many minutes, never a reason to refuse); `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
+| Recording | `POST /recording/start` (title, space, engine, label_speakers, type_id, series_id, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` (`save_problem` is `disk_full` or `other` while the audio cannot be saved; the recorder keeps trying, and the gap becomes silence; `low_space_min` is set when less than 3 hours of recording fitted on the disk at the start: about how many minutes, never a reason to refuse); `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
@@ -348,7 +366,8 @@ API keys are checked at the first summary or by `POST /engines/{name}/test`. A
 queued job keeps the address its engine had when it was queued and fails rather than send elsewhere;
 `POST /meetings/{id}/retry` is the person's own choice, so it takes the address the engine has now
 and the job it returns names it (`destination`). An API key belongs to one address (scheme, host and
-port) and is never sent to a server on this PC just to see whether it answers.
+port) and is never sent to a server on this PC just to see whether it answers. `PUT /engines/openai/key`
+takes that address as `base_url` and answers 409 when it is not the one in use.
 A summary or comparison keeps the engine's name and destination as they were when it was written
 (`engine_display_name`, `destination`; null on older ones). An engine's `reason` is a plain sentence;
 a command that fixes it, if any, is in `hint`.
@@ -362,7 +381,9 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, restarted with a growing pause if it dies (at most 5 times in a
-row), and stops by itself when the API's process is gone. `GET /health` shows whether it runs.
+row), and stops by itself when the API's process is gone. If it died because the processor refused an
+instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
+API ends. `GET /health` shows whether it runs.
 
 ## Search
 
@@ -472,7 +493,8 @@ Exporting the same meeting again replaces the file the app wrote before, as long
 since: the database keeps the path and a hash of each export. A file the app did not write, or one
 that was edited, is never overwritten; the export gets a numbered name instead (`Title (2).md`).
 Every write stays inside its folder and goes through a temporary file, except the journal, which is
-only appended to. Batch export takes a space (`work`, `personal` or `all`), leaves out meetings that
+only appended to. Without `parts`, a file of a batch export holds the summary; a meeting without one gives
+its combined summary, or else its notes and notes from others. Batch export takes a space (`work`, `personal` or `all`), leaves out meetings that
 are still recording or being processed, counts the meetings written per space, and serves other
 requests between meetings. The logs hold meeting ids and counts, not file names, since names hold
 titles.
@@ -557,10 +579,15 @@ needs `after_edit: true` (`--new-version`), so an edit is never replaced silentl
 version stays as an earlier one. A draft changed after a run was queued (or during it) fails that
 run, and a failed run cannot be retried over such an edit (409): start a new comparison. A version
 says `notes_changed` when my note or an added note was added, changed or deleted since it was made. `compare-info` and `compare` say which engine runs and whether
-it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is fixed
-when the run is queued. With Ollama the run keeps room in `ollama_num_ctx` for a 4096-token answer,
-so less input fits than for a summary; `compare-info` says when the notes are too long. Added notes
-cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
+it is on this PC (Ollama) or sends the notes and transcript to the cloud (Claude); the engine is
+fixed when the run is queued. The run keeps room for the answer in the engine's context size: half a
+token for each character of the notes, and at least 4,096 tokens. When that leaves no place for the
+transcript, the notes are compared without it, and when they don't fit then either, they are tried
+with less room, at most 4,096 tokens and at least 2,048. The answer may use what is left of the
+context (for an OpenAI-compatible service at most 32,768 tokens, or the room when that is more),
+since a model that thinks first spends the same tokens on it. When a service refuses that many it is
+asked for the room alone, and then for 4,096. `compare-info` says when the notes are too long. Added
+notes cannot be signed "Me", "You" or "Myself"; the owner's note is marked as such in the prompt.
 
 ### Choices on disagreements
 
@@ -615,22 +642,41 @@ deleting the meeting deletes its questions. At most 200 per meeting.
 ## Decision log
 
 A meeting can belong to a meeting series (`PUT /meetings/{id}/series`; `GET`, `POST /series`,
-`PATCH`, `DELETE /series/{id}`, where a series with decisions is not removed). Each series has a log of
+`PATCH`, `DELETE /series/{id}`, where a series with decisions is only removed, log and
+all, with `with_decisions=true`; `PUT /series/{id}/type` for the meeting type of its coming meetings,
+where the Standup type makes it a standup series). Each series has a log of
 decisions, numbered per series (D-1, D-2), and each decision has versions: agreed, changed or dropped,
 with the text, the day of the meeting it came from and optionally the person
 (`GET /series/{id}/decisions`). A decision's status is the kind of its newest version.
 
-Nothing enters the log on its own. `GET /meetings/{id}/decisions` lists the lines under a Decisions
+New decisions enter the log on their own after a summary, while changes to earlier decisions wait for
+the person. `GET /meetings/{id}/decisions` lists the lines under a Decisions
 heading in the meeting's latest summary (the combined notes for a meeting without one), each with what
 the person said about it so far and the standing decision it most likely repeats, changes or drops.
 The suggestion only pre-selects a choice. It comes from the summary's engine: right after a summary is
 written, the same engine is asked once what each found line is against the decisions that stood, so a
-rewording or another language is still recognised (migration 021 keeps the answers). An engine outside
-this PC only sees decisions whose every version came from a meeting that an engine outside this PC
-already summarised or compared; for the rest, and whenever the engine gave no usable answer, shared
-words decide as before. A meeting put in a series after its summary gets the word matching until its
-summary is redone. Lines of a meeting without a series are listed too, and `GET /decisions/pending`
-lists the newest meetings with lines nobody answered. `POST /series/{id}/decisions` adds a decision by
+rewording or another language is still recognised (migration 021 keeps the answers). A service outside
+this PC only sees decisions whose every version came from a meeting that the same service already got:
+for a summary, or for a comparison that had room for the transcript or a meeting without one. Services
+are told apart by the host in `destination` of those summaries and comparisons; without one it is not
+known who read the meeting, and the decision is not sent. With more than 60 standing decisions the
+engine sees 60: the ones that share the rarest words with the lines, each line in turn, and then the
+newest.
+
+What the engine is not shown is compared on this PC, by shared words, with all its versions. Filler words
+don't count, and a word with most other endings is the same word. A line that shares a word with such a
+decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
+so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
+languages: when the engine may not see a decision from a meeting that is known to be in another language,
+no line is taken as new. The same goes for a line or a decision in a script whose words can't be compared
+this way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
+suggestion, and `unchecked` is true for a line without one that the engine has not compared with every
+earlier decision. A meeting put in a series after its summary gets the word matching until its summary is
+redone.
+Lines of a meeting without a series are listed too,
+and `GET /decisions/pending`
+lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
+before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
 the next version of one in the same series),
 `PUT /meetings/{id}/decisions/found` sets a line aside as the same as before or not a decision, and
@@ -649,49 +695,103 @@ series of its decision, so a meeting moved to another series still shows where i
 heading per meeting day, newest first, and a line that a later meeting changed or dropped says
 "replaced later". It holds only what was decided, changed or dropped, the day and the series, and
 with `show_people` who decided; nothing from a transcript and no link to one. A `.decision-log.json`
-in the folder lists what the export wrote, by series and hash: only such a file, unchanged, is
+in the folder lists what the export wrote, by series, when that series was made
+(the id of a deleted one is used again) and hash: only such a file, unchanged, is
 replaced at the next export, and a changed or foreign file with the name, or one another series
 wrote, stops the export with 409.
 
 ## Action items
 
 Action items come from the latest summary's own section, with no engine call. Any heading level and
-numbering counts, in English or Norwegian (`Action items`, `Next steps`, `Oppgaver`,
-`Aksjonspunkter` and the like, also with a note in brackets after the name). Each bullet, numbered
-line or table row with a task column is one item; a line such as `None` or `Ingen` means there are
-none. A line is split as `task - owner - deadline` (also with `–`, `—` or `|`, or as
-`task (Owner: x, Deadline: y)`); `not stated`, `ikke oppgitt` and empty count as missing. A line that
-does not split cleanly into exactly those parts is all task: nothing is guessed. The section runs to
-the next heading as high as its own, or to a known section such as `Decisions`; a lower heading or a
-bold line inside it groups the items, often by owner (`### Speaker 1`). Such a label becomes the
-owner of the items under it when none of them names one and the label is short and not a generic
-word (`Other`, `Annet`) or a time (`Next week`); otherwise it is left out, and never made a task.
+numbering counts, in English, Norwegian (both forms), Swedish, Danish or German (`Action items`,
+`Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben` and the like, also with a note in brackets after
+the name). All words that action items and decisions are recognised by are in
+`core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
+language is. Each bullet, numbered line or table row with a task column is one item; a line such as
+`None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
+out.
+
+A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
+task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
+count as missing. The other shapes are `task (Owner: x, Deadline: y)`, `task - deadline`, and these,
+which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are `Kari
+- Send the list - Friday`, `Send the list - Friday - Kari`, `Send the list - Kari`, `Send the list
+(Kari, Friday)`, `Kari: send the list` and `Kari sends the list`, the last only with a word from
+`does_pattern` after the name; these two may end with ` - Friday` too. A dash within a span (`10 -
+12 January`, `Monday - Friday`, `week 2 - week 4`, `50 - 100 people`) splits nothing, unless the
+second day comes before the first (`28 December - 3 January` does not). A line of any other shape is
+all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them
+in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is
+left out.
+
+The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
+a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
+label becomes the owner of the items under it when it is an owner as above, not a generic word
+(`Other`, `Annet`) or a time (`Next week`), and none of the items is someone else's. When the app
+knows the person on the label, the items that name nobody are theirs in any case. `Kari gets the
+list` under `Ola` is Ola's when the app knows an Ola; under a topic such as `Budget` it is Kari's. A
+label is never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
-month in either language (a day already a month past at the meeting is next year's), `31.12`,
-`today` or `i morgen`. A note in brackets is left aside (`Friday (tentative)` is Friday). A weekday
-is the first one after the meeting's day; `next Friday` or `neste fredag` could mean either Friday,
-so it gets no date. `next week` is the Friday
-of the week after, `this week` that week's Friday, `end of month` its last day and `in 3 days` just
+month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
+`today`, `tonight` or `i morgen`. A note in brackets or a time of day is left aside (`Friday
+(tentative)` and `Friday at 12` are Friday). The interface shows the words themselves when the date
+is worked out from them, or is not all that was said. A weekday is the first one after the meeting's
+day; `next Friday` or `neste fredag` could mean either Friday, so it gets no date. `next week` is
+the Friday of the week after, `this week` that week's Friday, `week 2` the Friday of that week, `end
+of month` and `end of January` the last day, `before Christmas` 23 December and `in 3 days` just
 that; these are marked `due_approximate`. A slashed date that could be read two ways, or any other
-text, gets no date.
+text such as `next month`, gets no date.
 
-When a summary is redone, its items are matched to the stored ones by their task text (case, marks
-of punctuation and spacing aside), in order. A matched item keeps its tick and takes the new owner
-and deadline. An item that is gone is removed when it was open and kept with `in_summary: false`
-when it was done. Items added by hand, and items whose task, owner or deadline was edited, are never
-changed or removed by a redo; an edited one still matches its old task, so it is not added twice.
-Moving a meeting to another start time reads the relative deadlines again.
+When a summary is redone, its items are matched to the stored ones (`core/same_items.py`): first
+those from the very same line under the same label, and then those with the same task text (case,
+marks of punctuation and spacing aside). Among several of these the ones that have the most in
+common go together: the owner or the label, which count most, the deadline, the rest of the line,
+and the place among them when there are as many as before. "Kari" and "Kari Berg" can be the same,
+and an owner that the app is not sure of counts too; what neither of them says does not. When
+several are as likely, their order decides if there are as many items as tasks. Otherwise an item
+that is done or edited is matched to none of them, since a tick on the wrong task is worse than one
+too few. One that is no longer in the summary comes back when its task does, but among others with
+that task only if the owner or the label is the same too. A matched item keeps its tick and takes
+the new task, owner and deadline. An item that is gone is removed when it was open and kept with
+`in_summary: false` when it was done. Items added by hand, and items whose task, owner or deadline
+was edited, are never changed or removed by a redo; an edited one still matches its old task, so it
+is not added twice. Moving a meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
 per meeting, so the start does not wait for it and the lists fill in through the revision
 (`action_item_runs` records which summary each meeting was read from, so this happens once, and a
-newer summary is never overwritten by an older one). A summary's `action_item_lines` names the lines
-(0-based, end exclusive, lines split on LF or CRLF) of each action item section that became items in
-full, so the interface can show the items in place of that section. It is empty when any line of the
-section did not become an item, and when the meeting's items were not taken from this summary (not
-yet, or the run failed). Action items are not searched or exported on their own;
+newer summary is never overwritten by an older one).
+
+How a line is read depends on who the app knows, and people get a name, or another one, after a
+summary. So each item remembers its line (`read_from`), and the items are compared as those lines are
+read now. A line that is there again, after a redo or an edit, keeps what its item said,
+also an owner from the label over a group that another line has made a topic since. The item only
+takes what the app reads better now, such as the owner once the person has a name.
+
+The run also says which version of the words it went by. When the app reads more than that, the
+summary is read once more at the next start, both as that version did and as the app does now. An
+item that the earlier reading did not have is added. One that it had gets the task, owner and
+deadline that the app reads now, unless the person changed it or it would then say less than before;
+when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
+that the line itself names. Nothing is removed, and ticks stay. When several lines gave the same
+task and it can't be told which of them was deleted, the meeting is left as it is, and its summary
+goes on showing its own lines.
+
+A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
+of each action item section that the list can stand in for, so the interface can show the items in
+place of that section. The rule is one: every word, number and sign on a section's lines is on an
+item of that line as the page shows it, and the label over a group is the owner of each of them.
+Otherwise the section is shown, since a task that is there twice is better than one that is lost. An
+unsure owner, a note in the heading, `before 15 January` (the page shows the day alone), a table
+column the app does not know, a link's address and an item that the person has changed or deleted
+all make it shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
+stands for a missing owner or deadline count for nothing. The lines are decided when the items are
+taken and stored with the run (`listed_lines`), so naming someone or changing or deleting an item
+afterwards does not bring the section back. They are decided anew when a summary is edited, redone
+or, after an update, read once more; then a section with an item that the person changed or deleted
+is shown. Until that is done there are none. Action items are not searched or exported on their own;
 the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
 and counts only.
 
@@ -722,9 +822,9 @@ a missing folder is `missing` (the last index is kept), other trouble `failed` w
 from another process is left alone; one that stopped without finishing is taken over after 5 minutes.
 
 **Matching** needs no engine. Topics come from the latest summary: the bullets under action items,
-decisions, open questions and topics (English and Norwegian headings; owner and deadline cut off),
+decisions, open questions and topics (the headings of `core/summary_words.py`; owner and deadline cut off),
 plus identifiers, file names and quoted terms anywhere. Each topic's words (without filler words in
-both languages) are looked up in the index, and a hit is scored by how much of the topic's weight it
+English and Norwegian) are looked up in the index, and a hit is scored by how much of the topic's weight it
 covers, rarer words weighing more: a word in a symbol name counts 1.0, in the path 0.8, in the text
 0.35. A match needs 0.6, so text hits alone never make one, and one of its name hits must be a word
 found in at most 15% of the chunks. An identifier or file name written in the summary matches its
@@ -799,9 +899,8 @@ restores set aside, `last-restore.json` with the result of the last one (and `re
 two processes from running jobs, recording, backing up or running the rules for old meetings at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
 settings` prints it). The folder also holds `openvino-cache`, compiled speech models that can be
-deleted at any time, `models/speakers`, the built-in speaker-label models (deleting it means
-downloading them again at the next labelling), and `speaker-models`, the pyannote models (deleting it
-means downloading them again, with the token). To use another folder, or to move your data, stop the service, move the folder
+deleted at any time, and `models/speakers`, the speaker-label models (deleting it means
+downloading them again at the next labelling). To use another folder, or to move your data, stop the service, move the folder
 and set `MEETINGNOTES_DATA_DIR` to the new path.
 
 ## Backup and restore
@@ -842,8 +941,8 @@ folder `AfterWords backup <local date> <time>` inside the chosen folder:
 
 Left out: the database copies in `backups/`; `last-backup.json`; `openvino-cache`, `models` and `speaker-models`, which are made or
 downloaded again; lock files and scratch files; audio of deleted meetings; the audio of a meeting
-that is still being recorded, since it is being written (the result says so); and the API keys and
-the Hugging Face token, which stay in the credential store and are never exported. The
+that is still being recorded, since it is being written (the result says so); and the API keys,
+which stay in the credential store and are never exported. The
 access token of the service is made new at each start and is not stored. Audio deleted by the
 retention setting while the backup runs is left out of `backup.json` too.
 
@@ -903,7 +1002,7 @@ A restore by hand still works: quit the app, run `meetingnotes backup --verify "
 `meetingnotes.db`, `meetingnotes.db-wal`, `meetingnotes.db-shm`, `settings.json` and `audio` out of the
 data folder, copy those of the backup in, and start the app.
 
-API keys and the Hugging Face token are not in a backup: on another PC, enter them again in
+API keys are not in a backup: on another PC, enter them again in
 Settings.
 
 ## Settings file
@@ -915,36 +1014,28 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | --- | --- | --- |
 | `default_space` | `personal` | `work` or `personal` for new meetings |
 | `default_engine` | `claude_api` | `claude_api`, `openai` or `ollama` |
-| `label_speakers_default` | `false` | Speaker labels for new meetings (see Speaker labels) |
+| `label_speakers_default` | `true` | Speaker labels for new meetings (see Speaker labels). Off until 0.4.0: `false` in a file without `labels_from_start` is from then and counts as not chosen |
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
-| `speaker_backend` | `sherpa-onnx` | `sherpa-onnx` (built in, no account) or `pyannote` (needs the `speakers` extra and a token). A settings file from before this setting gets `sherpa-onnx` |
-| `speaker_model` | `pyannote/speaker-diarization-community-1` | pyannote only: Hugging Face repo id of the pipeline, or a local folder with its `config.yaml` and models |
-| `speaker_model_revision` | a fixed commit | pyannote only: commit of the Hugging Face pipeline; empty takes the latest. Change it together with `speaker_model` |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
-| `transcriber` | `openvino` | `openvino` or `faster-whisper` (see Transcription) |
-| `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (`openvino` only, see Transcription) |
+| `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
 | `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
-| `whisper_model` | `large-v3-turbo` | faster-whisper speech model |
-| `whisper_detect_model` | empty | Model for language detection; empty uses `whisper_model`. Set it to a multilingual model when `whisper_model` is English-only (such as `distil-large-v3`) |
-| `whisper_models_by_language` | `{}` | Another model per language, keyed by the detected language code, for example `{"no": "<model name>"}`. Norwegian is always `no` (`nb` and `nn` count as `no`) |
-| `whisper_compute_type` | `int8` | faster-whisper compute type |
-| `whisper_batch_size` | `8` | Batched transcription; `1` turns batching off |
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
-| `ollama_model` | empty | Ollama model name; needed for the `ollama` engine |
+| `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |
 | `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
-| `claude_api_model` | `claude-sonnet-5-5` | Model for the `claude_api` engine (own API key, kept in the credential store) |
+| `claude_api_model` | `claude-sonnet-5-6` | Model for the `claude_api` engine (own API key, kept in the credential store). A settings file keeps the model it has: someone on `claude-sonnet-5-5` is offered the newer one in the app |
+| `claude_api_declined_model` | empty | The offered model the person said no to; it is not offered again |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |
 | `openai_base_url` | empty | Base URL of an OpenAI-compatible service, such as `https://api.example.com/v1`; `https://` unless it is on this PC. Its key belongs to this address (scheme, host and port): a new address needs its key again, and the old address's key is deleted |
 | `openai_model` | empty | Model name; needed for the `openai` engine |
 | `openai_name` | empty | Shown instead of the host name |
 | `openai_context_tokens` | `32768` | The model's context window (at least 4096) |
 | `openai_timeout_s` | `600` | Seconds before an `openai` call gives up |
-| `setup_done` | `false` | The first-run setup was finished. Choosing `default_engine` (in settings or with `engines use`) also finishes it, and `GET /setup` counts an install with meetings, or a settings file from before this setting, as set up |
+| `setup_done` | `false` | The first-run setup was finished. Choosing `default_engine` (in settings or with `engines use`) also finishes it, and `GET /setup` counts an install with meetings, or a settings file from before this setting, as set up. Until it is really `true` here, a key from `ANTHROPIC_API_KEY` writes no summary by itself |
 | `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the system default |
 | `system_device` | empty | Output to capture; empty is the system default |
 | `export_dir` | empty | Folder for Markdown files; empty uses `AfterWords` in the user's Documents folder. Must be a full path on this PC, not a network path |
@@ -968,13 +1059,20 @@ no service and download no model.
 
 ## Known limits
 
-- A headset is the supported setup. With speakers, the microphone also picks up the other people,
-  so their words can appear twice.
+- A headset gives the best result. On loudspeakers the others' words are taken out of the microphone's
+  track, but now and then a few can still be written as "me", or some of yours be lost when you all talk
+  at once, most of all when you are much quieter than the loudspeakers.
+- When the PC plays your own voice back ("Listen to this device", or a headset's own monitoring) within
+  about 30 ms, it looks like an echo and is written as "others".
+- When the microphone and the loudspeakers have clocks of their own, the two tracks can shift against each
+  other in a long call. The echo is followed as they do, but not when they have shifted by more than about
+  0.1 s while nobody in the call spoke, by 30 ms before the first of them did, or in about the first or the
+  last half second of the recording.
 - Recording works on Windows (WASAPI) and Linux (PulseAudio, or PipeWire with its PulseAudio part).
 - The Ollama engine needs Ollama installed and the model pulled. The Claude engine needs your own
   API key.
 - The first transcription downloads the speech model from Hugging Face: 828 MB for the default
-  OpenVINO model, 1 to 3 GB for faster-whisper (see Transcription).
+  model (see Transcription).
 - If the service is killed while recording, that meeting stays in status `recording` until the
   next `record`, `import`, `worker` or `serve` finishes it (see Commands). Audio not yet written to
   disk when the process died is lost.

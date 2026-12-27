@@ -1,5 +1,5 @@
 """The seams between the pipeline and the heavy parts, so each can be swapped or faked in tests."""
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -42,7 +42,9 @@ class Transcriber(Protocol):
         download reports its own progress, then progress starts again from 0."""
         ...
 
-    def detect_meeting_language(self, paths: list[Path]) -> str: ...
+    def detect_meeting_language(self, paths: list[Path], known: Sequence[str] = ()) -> str:
+        """known: the languages of the person's meetings, the most usual first (see core.language.settle)."""
+        ...
 
     def transcribe(
         self,
@@ -65,6 +67,12 @@ class LivePiece:
     seconds: float
     # False when only silence was passed over.
     transcribed: bool
+    # The words after the finished stretch, from newest_from on. They can still change. None: not
+    # written this time.
+    newest: list[Segment] | None = None
+    newest_from: float = 0.0
+    # Where the speech behind newest ended.
+    heard: float = 0.0
 
 
 @runtime_checkable
@@ -74,9 +82,18 @@ class LiveTranscriber(Protocol):
 
     def model_presence(self) -> ModelPresence: ...
 
-    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
-        """The language heard across the tracks, each with its gain (see transcribe_next). None with less
-        than speech_s of speech, or none."""
+    def live_language(
+        self,
+        tracks: list[tuple[np.ndarray, float]],
+        speech_s: float,
+        known: Sequence[str] = (),
+        current: str | None = None,
+        slow_pass_s: float | None = None,
+    ) -> str | None:
+        """The language heard across the tracks or pieces of them, each with its gain (see
+        transcribe_next). None with less than speech_s of speech, or none. known and current: see
+        core.language.settle. When a pass of the model takes longer than slow_pass_s, no more are made
+        than the least it takes."""
         ...
 
     def transcribe_next(
@@ -84,12 +101,17 @@ class LiveTranscriber(Protocol):
         audio: np.ndarray,
         track: Track,
         *,
-        language: str,
+        language: str | None,
         hotwords: list[str] | None = None,
         gain: float = 1.0,
+        heard: float | None = None,
+        on_model: Callable[[], None] | None = None,
     ) -> LivePiece:
         """gain: how much to raise the audio to find speech in it. The caller knows the whole track; a
-        piece without speech says nothing about how quiet the track is."""
+        piece without speech says nothing about how quiet the track is.
+        language: None lets the model guess it, stretch by stretch.
+        heard: also give the newest words when somebody has spoken after this. None: leave them.
+        on_model: told just before the speech model runs, which it does not at every call."""
         ...
 
 
@@ -113,12 +135,28 @@ class Diarizer(Protocol):
         ...
 
 
+@runtime_checkable
+class FetchedDiarizer(Diarizer, Protocol):
+    """A diarizer whose model is downloaded once, in the background."""
+
+    def fetch_ahead(self) -> None:
+        """Starts the download when the model is not on this PC. Returns at once."""
+        ...
+
+    def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:
+        """Whether the model is here within so many seconds; if not, the download goes on. Raises
+        SpeakersUnavailableError when it failed."""
+        ...
+
+
 class SummaryEngine(Protocol):
     """A text-in, text-out model. It gets no tools: transcripts and code are untrusted text."""
 
     name: str
     model: str
     is_local: bool
+    # Where a service outside this PC gets the text; an engine on this PC need not have it.
+    host: str
     max_input_chars: int
     # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
     on_usage: Callable[[CallUsage], None] | None
@@ -127,4 +165,10 @@ class SummaryEngine(Protocol):
         """The input that fits with room for an answer of max_output_tokens (None: the usual room)."""
         ...
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str: ...
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
+        """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
+        the service refuses that many, and longer while the model can: one that thinks first spends the same
+        tokens on it."""
+        ...

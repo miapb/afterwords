@@ -41,8 +41,6 @@ function renderSettings(
   return { db, client, user: userEvent.setup() }
 }
 
-const WAIT = { timeout: 4000 }
-
 const section = () => screen.findByRole('region', { name: 'Backup' })
 const backUpNow = (s: HTMLElement) => within(s).getByRole('button', { name: /^(Back up now|Backing up…)$/ })
 
@@ -133,10 +131,10 @@ describe('backup in settings', () => {
     expect(await within(s).findByRole('progressbar', { name: 'Backup progress' })).toBeInTheDocument()
     expect(status).toHaveTextContent('Backup started.')
     expect(backUpNow(s)).toHaveAttribute('aria-disabled', 'true')
-    await waitFor(() => expect(within(s).getByText(/ of /)).toBeInTheDocument(), WAIT)
+    await waitFor(() => expect(within(s).getByText(/ of /)).toBeInTheDocument())
     expect(status).toHaveTextContent('Backup started.')
 
-    await waitFor(() => expect(status).toHaveTextContent(/^Backup finished: /), WAIT)
+    await waitFor(() => expect(status).toHaveTextContent(/^Backup finished: /))
     expect(within(s).queryByRole('progressbar')).not.toBeInTheDocument()
     expect(within(s).queryByText('Never backed up.')).not.toBeInTheDocument()
     expect(backUpNow(s)).toHaveFocus()
@@ -151,7 +149,7 @@ describe('backup in settings', () => {
     const s = await section()
     await user.click(await within(s).findByRole('button', { name: 'Back up now' }))
     const status = within(s).getByRole('status')
-    await waitFor(() => expect(status).toHaveTextContent(/^The backup failed\. The backup stopped: the disk is full/), WAIT)
+    await waitFor(() => expect(status).toHaveTextContent(/^The backup failed\. The backup stopped: the disk is full/))
     expect(within(s).getByText(/^The last backup failed\./)).toBeInTheDocument()
     expect(within(s).getByText(/1\.7 GB in 214 files\./)).toBeInTheDocument()
   })

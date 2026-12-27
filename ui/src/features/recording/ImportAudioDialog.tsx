@@ -12,6 +12,7 @@ import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
 import { canPickFile, onFileDrag, pickAudioFile } from '../../shell/shell'
 import controls from '../../styles/controls.module.css'
+import { TypeSelect } from '../meetingTypes/TypeSelect'
 import styles from './ImportAudioDialog.module.css'
 
 interface Props {
@@ -21,7 +22,7 @@ interface Props {
   onImported: (meetingId: number) => void
 }
 
-const AUDIO_FILE = /\.(wav|mp3|flac|ogg)$/i
+const AUDIO_FILE = /\.(wav|mp3|flac|ogg|m4a|mp4)$/i
 
 export function ImportAudioDialog({ file, onClose, onImported }: Props) {
   return (
@@ -37,6 +38,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
   const [path, setPath] = useState(file)
   const [title, setTitle] = useState('')
   const [engine, setEngine] = useState<EngineName | null>(null)
+  const [typeId, setTypeId] = useState<number | null>(null)
   const [labelSpeakers, setLabelSpeakers] = useState<boolean | null>(null)
   // As for a recording: nothing starts before the defaults are here, so a missing answer can never pick the cloud engine.
   const ready = settings.data != null
@@ -57,7 +59,7 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
       if (state !== 'dropped') return
       const audio = paths.find((p) => AUDIO_FILE.test(p))
       if (audio) setPath(audio)
-      setDropProblem(audio ? null : 'That is not a WAV, MP3, FLAC or OGG file.')
+      setDropProblem(audio ? null : 'That is not a WAV, MP3, FLAC, OGG, M4A or MP4 file.')
     })
       .then((unlisten) => {
         if (gone) unlisten()
@@ -86,14 +88,14 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
     event.preventDefault()
     if (!ready || !path.trim() || importAudio.isPending) return
     importAudio.mutate(
-      { path: path.trim(), title: title.trim() || null, engine: chosenEngine, label_speakers: chosenLabels },
+      { path: path.trim(), title: title.trim() || null, engine: chosenEngine, label_speakers: chosenLabels, type_id: typeId },
       { onSuccess: (meeting) => onImported(meeting.id) },
     )
   }
 
   return (
     <form onSubmit={submit} className={styles.form}>
-      <Field label="File" hint={desktop ? 'Drop a WAV, MP3, FLAC or OGG file on this window, or choose one.' : 'WAV, MP3, FLAC or OGG.'}>
+      <Field label="File" hint={desktop ? 'Drop a WAV, MP3, FLAC, OGG, M4A or MP4 file on this window, or choose one.' : 'WAV, MP3, FLAC, OGG, M4A or MP4.'}>
         {(id, hint) => (
           <div className={cx(styles.fileRow, dragging && styles.fileRowDrop)}>
             <input
@@ -125,6 +127,9 @@ function ImportForm({ file, onCancel, onImported }: { file: string; onCancel: ()
             onChange={(e) => setTitle(e.target.value)}
           />
         )}
+      </Field>
+      <Field label="Meeting type" hint="Decides the sections of the summary.">
+        {(id, hint) => <TypeSelect id={id} describedBy={hint} value={typeId} onChange={setTypeId} />}
       </Field>
       <Field label="Summary engine">
         {(id) => <EngineSelect id={id} value={chosenEngine} onChange={setEngine} disabled={!ready} />}

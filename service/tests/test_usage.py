@@ -170,14 +170,11 @@ def test_a_server_on_this_pc_costs_nothing():
     assert (used.input_tokens, used.output_tokens, used.cost_usd, used.basis) == (10, None, 0.0, "local")
 
 
-@pytest.mark.parametrize(
-    ("model", "dollars", "basis"), [("gemma:4b", 0.0, "local"), ("large:120b-cloud", None, "unknown")]
-)
-def test_ollama_is_free_except_for_its_cloud_models(model, dollars, basis):
+def test_ollama_is_free():
     data = {"message": {"content": "Notes"}, "prompt_eval_count": 30, "eval_count": 7}
     client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=data)))
-    used = answer(OllamaEngine("http://127.0.0.1:11434", model, client=client))
-    assert used == CallUsage(model, 30, 7, dollars, basis)
+    used = answer(OllamaEngine("http://127.0.0.1:11434", "gemma:4b", client=client))
+    assert used == CallUsage("gemma:4b", 30, 7, 0.0, "local")
 
 
 def claude_reply(tokens, *, model="claude-sonnet-5-5", stop="end_turn"):
@@ -245,9 +242,9 @@ def test_counts_that_cannot_be_read_never_cost_the_answer(caplog):
 class CountingEngine(FakeEngine):
     used = CallUsage("fake-1", 100, 20, 0.5, "list")
 
-    def complete(self, system, user, *, max_output_tokens=None):
+    def complete(self, system, user, **kwargs):
         self.on_usage(self.used)
-        return super().complete(system, user, max_output_tokens=max_output_tokens)
+        return super().complete(system, user, **kwargs)
 
 
 def summarized(conn, tmp_path, engine=None, name="a"):

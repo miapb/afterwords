@@ -11,7 +11,7 @@ import { openCount } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
-import { formatLength } from '../../lib/format'
+import { formatLength, languageName } from '../../lib/format'
 import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
@@ -21,6 +21,7 @@ import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
 import { FirstHome, type SetupNote } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
+import { SinceLastTime } from '../series/SinceLastTime'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
@@ -45,8 +46,6 @@ type View = 'comparison' | 'ask'
 type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
 // Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', others: 'others', combined: 'others', decisions: 'decisions' }
-
-const LANGUAGES: Record<string, string> = { en: 'English', no: 'Norwegian', nb: 'Norwegian', nn: 'Norwegian' }
 
 interface Props {
   meetingId: number | null
@@ -114,7 +113,7 @@ export function MeetingPane(props: Props) {
                 onFocused={props.onSetupFocused}
                 onRecord={props.onRecord} onImport={props.onImport} />
             ) : (
-              <HomePage query={props.listQuery} />
+              <HomePage query={props.listQuery} recording={props.recording} />
             )}
           </div>
         </div>
@@ -199,7 +198,7 @@ function MeetingView({
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
   const queueBusy = queue?.some((j) => j.state === 'running') ?? false
-  const language = meeting.language ? (LANGUAGES[meeting.language] ?? meeting.language) : null
+  const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   const code = useCodeMatches(meeting.id, detail.summary != null).data
@@ -308,7 +307,7 @@ function MeetingView({
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
-            <StatusMeta state={state} paused={liveRecording?.state === 'paused'} left={left} />
+            <StatusMeta state={state} recorder={liveRecording?.state} left={left} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
             {!meeting.recorded ? (
               <span>No recording</span>
@@ -340,6 +339,8 @@ function MeetingView({
               {actionError ?? `Not saved: ${errorText(update.error)}`}
             </p>
           )}
+
+          {meeting.series_id != null && <SinceLastTime meeting={meeting} startOpen={detail.summary == null} />}
 
           <div className={bar.tabRow}>
             {tabs.length > 0 && (
@@ -427,11 +428,11 @@ function MeetingView({
   )
 }
 
-function StatusMeta({ state, paused, left }: { state: MeetingState; paused: boolean; left: string | null }) {
+function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: RecordingStatus['state'] | undefined; left: string | null }) {
   switch (state.kind) {
     case 'recording':
-      return paused ? (
-        <span>Recording paused</span>
+      return recorder === 'paused' || recorder === 'stopped' ? (
+        <span>{recorder === 'paused' ? 'Recording paused' : 'Recording stopped'}</span>
       ) : (
         <span className={styles.recordingNow}>
           <span className={styles.liveDot} aria-hidden="true" />
@@ -550,7 +551,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => redo.mutate(engine)} disabled={redo.isPending}>
+        <Button size="sm" variant="accent" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />

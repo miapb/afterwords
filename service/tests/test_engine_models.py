@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from meetingnotes.config import Settings
-from meetingnotes.engines import EngineError, catalog
+from meetingnotes.engines import EngineError, KeyRefused, catalog
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.ollama import OllamaEngine
 from test_api import client_for
@@ -111,6 +111,7 @@ def test_a_refused_model_list_never_passes_the_services_text_on(status, words, c
     engine = openai(lambda r: httpx.Response(status, json={"error": {"message": f"bad key {KEY}"}}))
     with pytest.raises(EngineError, match=words) as caught:
         engine.models()
+    assert isinstance(caught.value, KeyRefused) == (status == 401)
     assert KEY not in str(caught.value) and KEY not in caplog.text
 
 
@@ -145,15 +146,15 @@ def test_claude_models_are_those_that_take_our_request():
         seen.append(request)
         data = [
             claude_model("claude-opus-5-6"),
-            claude_model("claude-sonnet-5-5"),
+            claude_model("claude-sonnet-5-6"),
             claude_model("claude-haiku-4-5", adaptive=False),
             claude_model("claude-old", lifecycle="retired"),
         ]
         return httpx2.Response(200, json={"data": data, "has_more": False, "first_id": "a", "last_id": "b"})
 
     models = claude_api(handler).models()
-    assert ids(models) == ["claude-opus-5-6", "claude-sonnet-5-5"]
-    assert models[1] == ModelChoice("claude-sonnet-5-5", "Claude Sonnet 5 5", 1000000, True)
+    assert ids(models) == ["claude-opus-5-6", "claude-sonnet-5-6"]
+    assert models[1] == ModelChoice("claude-sonnet-5-6", "Claude Sonnet 5 6", 1000000, True)
     assert seen[0].method == "GET" and seen[0].url.path == "/v1/models"
 
 

@@ -44,6 +44,7 @@ export type Scenario =
   | 'nomic'
   | 'firstrun'
   | 'localgeneral'
+  | 'oldmodel'
   | 'nobackup'
   | 'backuprunning'
   | 'backupfailed'
@@ -54,6 +55,7 @@ export type Scenario =
   | 'newpc'
   | 'retention'
   | 'standup'
+  | 'series'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -67,6 +69,17 @@ export interface MockTag {
   name: string
   color: string | null
 }
+
+export const STANDUP_TYPE_ID = 11
+/** The built-in meeting types besides General. */
+const MOCK_TYPES: [number, string][] = [
+  [STANDUP_TYPE_ID, 'Standup'],
+  [12, '1-1'],
+  [13, 'Retro'],
+  [14, 'Project status'],
+  [15, 'Customer meeting'],
+]
+export const typePrompt = (label: string) => `${DEFAULT_SUMMARY_PROMPT}\n\nThis was a meeting of the type: ${label}.`
 
 export interface MockMeeting {
   id: number
@@ -88,6 +101,7 @@ export interface MockMeeting {
   has_audio: boolean
   tagIds: number[]
   series_id?: number | null
+  type_id?: number | null
   note: string
   otherNotes: OtherNote[]
   pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
@@ -123,7 +137,7 @@ export interface MockCodeMatches {
 export type MockCodeInsight = CodeInsight & { summary_id: number | null }
 
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
-export type MockActionItem = Omit<ActionItem, 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
+export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
 
 export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
 
@@ -161,9 +175,7 @@ export interface MockDb {
   jobStarted: Map<number, number>
   settings: Settings
   engines: MockEngines
-  /** Whether a Hugging Face token is set; the mock never keeps the value. */
-  speakersToken: boolean
-  /** Whether the built-in speaker models were downloaded already. */
+  /** Whether the built-in speaker model was downloaded already. */
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
   speechModelPresent: boolean
@@ -176,7 +188,8 @@ export interface MockDb {
   devices: AudioDevices
   recording: {
     meetingId: number
-    state: 'recording' | 'paused'
+    /** `stopped` with a saveProblem: Stop was pressed on a full disk. */
+    state: 'recording' | 'paused' | 'stopped'
     startedAt: number
     pausedMs: number
     pausedAt: number | null
@@ -187,6 +200,8 @@ export interface MockDb {
     saveProblem?: 'disk_full' | 'other'
     /** For trying a PC that does not keep up. */
     liveEnded?: boolean
+    /** For trying a PC that is too slow for the newest words. */
+    liveSlow?: boolean
     /** About how many minutes fitted at the start, on an almost full disk. */
     lowSpaceMin?: number
   } | null
@@ -1040,25 +1055,18 @@ function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number
 export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude_api',
-  label_speakers_default: false,
+  label_speakers_default: true,
   code_tab: false,
   speaker_labels_max_minutes: 180,
-  speaker_backend: 'sherpa-onnx',
   audio_retention_hours: 24,
   stop_after_silence_min: 0,
   archive_after_days: null,
   delete_after_days: null,
   default_language: 'en',
-  transcriber: 'openvino',
   live_transcript: true,
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
   openvino_model_revision: 'b568445dd5dc8c695bde596f8acbb4694fd6ba64',
   openvino_device: 'GPU',
-  whisper_model: 'large-v3-turbo',
-  whisper_detect_model: '',
-  whisper_models_by_language: {},
-  whisper_compute_type: 'int8',
-  whisper_batch_size: 8,
   ollama_url: 'http://127.0.0.1:11434',
   ollama_model: 'qwen3:14b',
   mic_device: '',
@@ -1104,24 +1112,27 @@ export interface MockEngines {
   setupDone: boolean
   ollamaRunning: boolean
   ollamaContextTokens: number
-  claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean }
+  claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean; declinedModel?: string }
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
   /** Why the model list fails, per engine; without it the list follows the service. */
   noModels: Partial<Record<EngineName, string>>
+  /** The engines whose stored key a check found refused. */
+  keyRefused: Partial<Record<EngineName, boolean>>
   /** How long a mock test takes to answer. */
   testDelayMs: number
 }
 
 const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
+const KEY_REFUSED = 'The key was refused. Check it and save a new one, or press Test if this one should work.'
 
 export function createEngines(scenario: Scenario): MockEngines {
   const engines: MockEngines = {
     setupDone: scenario !== 'firstrun',
     ollamaRunning: false,
     ollamaContextTokens: 8192,
-    claudeApi: { model: 'claude-sonnet-5-5', keySet: true },
+    claudeApi: { model: 'claude-sonnet-5-6', keySet: true },
     openai: {
       baseUrl: 'https://llm.example.test/v1',
       name: '',
@@ -1132,11 +1143,13 @@ export function createEngines(scenario: Scenario): MockEngines {
     },
     tests: {},
     noModels: {},
+    keyRefused: {},
     testDelayMs: 600,
   }
   if (scenario === 'localgeneral') {
     engines.openai = { ...engines.openai, baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model', keySet: false }
   }
+  if (scenario === 'oldmodel') engines.claudeApi.model = 'claude-sonnet-5-5'
   if (scenario === 'firstrun') {
     engines.claudeApi.keySet = false
     engines.openai = { ...engines.openai, baseUrl: '', model: '', keySet: false }
@@ -1155,8 +1168,8 @@ export function engineModelList(engines: MockEngines, name: EngineName): EngineM
   if (name === 'ollama') return [model('qwen3:14b', 'qwen3:14b', null, true), model('gemma4:12b')]
   if (name === 'claude_api') {
     return [
-      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000, true),
-      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000),
+      model('claude-sonnet-5-6', 'Claude Sonnet 5.6', 1_000_000, true),
+      model('claude-sonnet-5-5', 'Claude Sonnet 5.5', 1_000_000),
       model('claude-opus-5-6', 'Claude Opus 5.6', 1_000_000),
       model('claude-haiku-5-5', 'Claude Haiku 5.5', 1_000_000),
     ]
@@ -1236,8 +1249,13 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
       uses_key: true,
       key_set: api.keySet || api.keyFromEnv === true,
       key_from_env: !api.keySet && api.keyFromEnv === true,
+      needs_choice: !api.keySet && api.keyFromEnv === true && !engines.setupDone,
+      offer:
+        (api.keySet || api.keyFromEnv) && api.model === 'claude-sonnet-5-5' && api.declinedModel !== 'claude-sonnet-5-6'
+          ? { model: 'claude-sonnet-5-6', name: 'Sonnet 5.6', current_name: 'Sonnet 5.5' }
+          : null,
     },
-    api.keySet || api.keyFromEnv ? null : 'No Claude API key is set.',
+    !api.keySet && !api.keyFromEnv ? 'No Claude API key is set.' : engines.keyRefused.claude_api ? KEY_REFUSED : null,
     KEY_CHECKED_LATER,
   )
 
@@ -1270,9 +1288,11 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
         ? `No API key is set for ${host}.`
         : local && !o.serverUp
           ? `No server answers at ${o.baseUrl}. Start it and try again.`
-          : !o.model
-            ? 'No model is chosen.'
-            : null,
+          : engines.keyRefused.openai
+            ? KEY_REFUSED
+            : !o.model
+              ? 'No model is chosen.'
+              : null,
     local ? null : KEY_CHECKED_LATER,
   )
   return [ollama, claudeApi, openai]
@@ -1423,17 +1443,26 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     jobStarted: new Map(),
     settings: { ...DEFAULT_SETTINGS },
     engines: createEngines(scenario),
-    speakersToken: false,
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
     speechDownloadStarted: null,
     speechDownloadError: null,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
-      { id: 1, name: 'summary', kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
-      { id: 2, name: 'Default code insight', kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
-      { id: 3, name: 'combine', kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
-      { id: 5, name: 'resolve', kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
+      { id: 1, name: 'summary', label: 'General', own: false, kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
+      { id: 2, name: 'Default code insight', label: 'Default code insight', own: false, kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
+      { id: 3, name: 'combine', label: 'combine', own: false, kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
+      { id: 5, name: 'resolve', label: 'resolve', own: false, kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
+      ...MOCK_TYPES.map(([id, label]) => ({
+        id,
+        name: `Default ${label.toLowerCase()}`,
+        label,
+        own: false,
+        kind: 'summary' as const,
+        prompt: typePrompt(label),
+        is_default: true,
+        has_default: true,
+      })),
     ],
     devices:
       scenario === 'nomic'
@@ -1795,7 +1824,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
-  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk') {
+  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk' || scenario === 'series') {
     const live = add({
       id: 9,
       title: 'Standup',
@@ -1817,6 +1846,11 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       micSilent: scenario === 'nosignal',
       lowSpaceMin: scenario === 'lowdisk' ? 40 : undefined,
     }
+  }
+  // The meeting being recorded follows two others that left something to do.
+  if (scenario === 'series') {
+    db.series.push({ id: 90, name: 'Release planning', kind: 'other', type_id: null })
+    for (const m of db.meetings) if ([9, 1, 4].includes(m.id)) Object.assign(m, { series_id: 90, title: m.id === 9 ? 'Release planning' : m.title })
   }
   return db
 }
@@ -1849,11 +1883,12 @@ export interface MockSeries {
   id: number
   name: string
   kind: 'other' | 'standup'
+  type_id?: number | null
 }
 
 /** A standup series: the release sync has updates to go through, the vendor demo logged some the day before. */
 function addStandups(db: MockDb, now: Date) {
-  db.series.push({ id: 90, name: 'Team standup', kind: 'standup' })
+  db.series.push({ id: 90, name: 'Team standup', kind: 'standup', type_id: STANDUP_TYPE_ID })
   for (const m of db.meetings) if (m.id === 1 || m.id === 3) m.series_id = 90
   db.standupFound.set(1, [
     { person: 'Kari', part: 'done', text: 'Finished the export dialog' },

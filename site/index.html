@@ -85,7 +85,7 @@
         <p class="lead">
           Start a recording and hold the meeting as usual. AfterWords hears your microphone and the sound your
           PC plays, so it should work with Teams, Zoom and Google Meet. The transcript is written
-          while you talk, about half a minute behind, and the summary when you stop. Claude can write the
+          while you talk, a few seconds behind on a PC with fast graphics, and the summary when you stop. Claude can write the
           summary, or a free model on your own PC, or another engine you choose.
         </p>
       </section>
@@ -154,11 +154,11 @@
         <h2>Also in the app</h2>
         <ul>
           <li><b>Ask about a meeting</b> The answer points to the lines in the transcript it builds on.</li>
+          <li><b>Meeting types</b> A 1-1, a retro and a customer meeting each get a summary with their own sections. Make your own types too.</li>
           <li><b>Standup log</b> Each person’s done, next and blockers, day by day, with the ones that keep coming back.</li>
           <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings.</li>
           <li><b>Take it with you</b> Word, PDF, Markdown, Obsidian and Logseq.</li>
           <li><b>Notes without a recording</b> Write your own, with screenshots in them.</li>
-          <li><b>Find it in the code</b> Link a folder with code under Settings, and see the places a meeting talked about.</li>
         </ul>
       </section>
 
@@ -196,12 +196,13 @@
                   <tr><th scope="col">What</th><th scope="col">Goes to</th><th scope="col">When</th></tr>
                 </thead>
                 <tbody>
-                  <tr><th scope="row">Transcript and notes, as text, with the meeting’s title, date and length</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
+                  <tr><th scope="row">Transcript with the names you typed, your own too, and notes, as text, with the meeting’s title, date, length and language</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
                   <tr><th scope="row">Pieces of code from folders you linked, with the summary</th><td>The engine you chose</td><td>Only when you press “Write code insights”</td></tr>
                   <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export, and on the backup schedule</td></tr>
                   <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
                   <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
-                  <tr><th scope="row">A request for the speaker model</th><td>GitHub</td><td>Once, if you use “Label speakers”</td></tr>
+                  <tr><th scope="row">A request for the speaker model</th><td>Hugging Face</td><td>Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off</td></tr>
+                  <tr><th scope="row">A request for a second speaker model</th><td>GitHub</td><td>Once, if the number of people you give is more than eight, or more than the first model finds</td></tr>
                   <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open</td></tr>
                 </tbody>
               </table>
@@ -211,7 +212,8 @@
               <p>
                 The audio is deleted 24 hours after it is transcribed, unless you change that. Meetings stay
                 until you delete them. Deleting one removes its recording, transcript, notes and summaries from
-                the app, but not from backups and exports you made. The app’s own copies, without audio, can
+                the app, but not from backups and exports you made. Its decisions stay in the decision log of its
+                series until you delete them there. The app’s own copies, without audio, can
                 hold it until newer ones replace them, and what a restore set aside is kept for 30 days.
               </p>
             </details>
@@ -283,7 +285,7 @@
               <p>It is slower, and it needs a strong PC.</p>
               <ol>
                 <li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
-                <li>In Ollama, choose a model, for example <code>qwen3:14b</code>, and send it any message to download it.</li>
+                <li>In Ollama, choose a model, for example <code>qwen3:14b</code>, and send it any message to download it. On Linux, run <code>ollama pull qwen3:14b</code> in a terminal instead.</li>
                 <li>In AfterWords, choose <b>Ollama on this PC</b> and pick the model.</li>
               </ol>
             </details>
@@ -299,8 +301,8 @@
             <h3>Record your first meeting</h3>
             <p>
               Tell the others first. Settings &gt; Recording has a sentence you can paste into the invitation or
-              the chat. Then choose <b>New recording</b>. The first time, the app downloads a speech model of
-              about 830 MB.
+              the chat. Then choose <b>New recording</b>. The first time, the app downloads a speech model
+              (about 830 MB) and a speaker model (about 120 MB).
             </p>
           </li>
           <li>
@@ -330,7 +332,7 @@
           </details>
           <details>
             <summary>Which languages does it understand?</summary>
-            <p>English, Norwegian, Swedish, Danish and German.</p>
+            <p>English, Norwegian, Swedish, Danish and German. Danish gets more words wrong than the others.</p>
           </details>
           <details>
             <summary>How good are the transcripts?</summary>

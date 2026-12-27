@@ -1,3 +1,6 @@
+import re
+from dataclasses import replace
+
 import pytest
 
 from meetingnotes.core.speakers import (
@@ -6,10 +9,13 @@ from meetingnotes.core.speakers import (
     MIN_TURN_MS,
     MINOR_SHARE,
     assign_speakers,
+    cut_at_voices,
     drop_minor_speakers,
     fill_gaps,
     final_labels,
+    labelled,
 )
+from meetingnotes.core.word_times import packed
 from meetingnotes.models import Segment
 from meetingnotes.ports import SpeakerTurn
 
@@ -178,3 +184,77 @@ def test_unplaced_lines_take_the_speaker_before_them_or_the_first_one():
     assert fill_gaps([None, "A", None, None, "B", None]) == ["A", "A", "A", "A", "B", "B"]
     assert fill_gaps([None, None]) == [None, None]
     assert fill_gaps([]) == []
+
+
+# cut_at_voices and labelled
+
+
+def spoken(text, start=0, each=500, id=1):
+    """A line with one word every `each` ms."""
+    said = [
+        (word, (start + i * each) / 1000, (start + (i + 1) * each) / 1000)
+        for i, word in enumerate(re.findall(r"\s*\S+", text))
+    ]
+    return Segment(start, start + len(said) * each, text, "system", id=id, words=packed(said, text, start))
+
+
+TWO = "one two three four five six seven eight"
+
+
+def texts(segments, turns):
+    return [s.text for s in cut_at_voices(segments, turns)]
+
+
+def test_a_line_is_cut_where_the_voice_changes():
+    pieces = cut_at_voices([spoken(TWO)], [turn(0, 2000, "A"), turn(2000, 4000, "B")])
+    assert [(p.text, p.start_ms, p.end_ms) for p in pieces] == [
+        ("one two three four", 0, 2000),
+        ("five six seven eight", 2000, 4000),
+    ]
+
+
+def test_a_line_can_be_cut_twice():
+    turns = [turn(0, 1500, "A"), turn(1500, 3000, "B"), turn(3000, 4000, "A")]
+    assert texts([spoken(TWO)], turns) == ["one two three", "four five six", "seven eight"]
+
+
+def test_a_few_words_or_a_moment_of_another_voice_leave_the_line_whole():
+    two_words = [turn(0, 3000, "A"), turn(3000, 4000, "B")]
+    assert texts([spoken(TWO)], two_words) == [TWO]
+    quick = [turn(0, 750, "A"), turn(750, 1200, "B")]
+    assert texts([spoken(TWO, each=150)], quick) == [TWO]
+
+
+def test_somebody_who_talks_at_the_same_time_does_not_cut_the_line():
+    turns = [turn(0, 4000, "A"), turn(1900, 4100, "B")]
+    assert texts([spoken(TWO)], turns) == [TWO]
+
+
+def test_words_nobody_was_found_for_stay_with_the_line():
+    turns = [turn(0, 500, "A"), turn(7000, 8000, "A"), turn(8000, 8500, "B")]
+    line = spoken(TWO, each=1000)
+    assert texts([line], turns) == [TWO]
+
+
+def test_a_line_without_word_times_stays_whole():
+    line = replace(spoken(TWO), words=None)
+    assert cut_at_voices([line], [turn(0, 2000, "A"), turn(2000, 4000, "B")]) == [line]
+
+
+def test_only_turns_near_the_line_matter():
+    lines = [spoken(TWO), spoken(TWO, start=10_000, id=2)]
+    pieces = cut_at_voices(lines, [turn(0, 4000, "A"), turn(10_000, 12_000, "A"), turn(12_000, 14_000, "B")])
+    assert [p.id for p in pieces] == [1, 2, 2]
+
+
+def test_pieces_that_get_the_same_label_are_one_line_again():
+    line = spoken(TWO)
+    turns = [turn(0, 1500, "A"), turn(1500, 3000, "B"), turn(3000, 4000, "A")]
+    pieces = cut_at_voices([line], turns)
+
+    assert labelled([line], pieces, ["Speaker 1"] * 3) == [[replace(line, speaker="Speaker 1")]]
+    [parts] = labelled([line], pieces, ["Speaker 1", "Speaker 1", "Speaker 2"])
+    assert [(p.speaker, p.text) for p in parts] == [
+        ("Speaker 1", "one two three four five six"),
+        ("Speaker 2", "seven eight"),
+    ]

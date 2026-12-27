@@ -1,4 +1,5 @@
 import type { EngineStatus } from '../api/types'
+import { isLinux } from './system'
 
 /** The desktop window opens only the hosts in src-tauri/src/pages.rs. */
 export interface Page {
@@ -99,8 +100,12 @@ export const CLAUDE_GUIDE: Guide = {
   ],
 }
 
-export const OLLAMA_GUIDE: Guide = {
-  title: 'How to set up Ollama, step by step',
+const OLLAMA_TITLE = 'How to set up Ollama, step by step'
+const OLLAMA_NOTE =
+  'The model runs on your own PC, so the speed depends on it. Without a good graphics card a summary can take many minutes.'
+
+const OLLAMA_WINDOWS: Guide = {
+  title: OLLAMA_TITLE,
   steps: [
     {
       text: 'Download Ollama and install it. It is free and needs no account.',
@@ -111,8 +116,26 @@ export const OLLAMA_GUIDE: Guide = {
     },
     { text: 'Leave Ollama running, come back here and choose Check again. Then pick the model below.' },
   ],
-  note: 'The model runs on your own PC, so the speed depends on it. Without a good graphics card a summary can take many minutes.',
+  note: OLLAMA_NOTE,
 }
+
+/** Ollama has no window of its own on Linux: it is used from a terminal. */
+const OLLAMA_LINUX: Guide = {
+  title: OLLAMA_TITLE,
+  steps: [
+    {
+      text: 'Install Ollama with the command on its download page, in a terminal. It is free and needs no account.',
+      page: { label: 'Open the download page', url: 'https://ollama.com/download/linux' },
+    },
+    { text: 'In the terminal, run: ollama pull qwen3:14b' },
+    {
+      text: 'When the model is downloaded, about 9 GB, come back here and choose Check again. Then pick the model below. If Ollama is not running, start it with: ollama serve',
+    },
+  ],
+  note: OLLAMA_NOTE,
+}
+
+export const ollamaGuide = (): Guide => (isLinux() ? OLLAMA_LINUX : OLLAMA_WINDOWS)
 
 export const SERVICES: readonly Service[] = [
   {

@@ -472,7 +472,7 @@ def test_someone_can_be_added_to_a_meeting_and_removed_again(deps):
         assert client.post("/meetings/99/speakers", json={"name": "Kari"}).status_code == 404
         # Named as the user's own speaker, the two become one.
         merged = client.put(f"/meetings/{meeting_id}/speakers/{added['label']}", json={"display_name": "me"})
-        assert merged.json() == ME | {"display_name": "me"}
+        assert merged.json() == ME
         again = client.post(f"/meetings/{meeting_id}/speakers", json={"name": "Ola"}).json()[1]
         left = client.delete(f"/meetings/{meeting_id}/speakers/{again['label']}").json()
         assert [s["label"] for s in left] == ["me"]
@@ -628,8 +628,8 @@ def plant_settings(deps, **values):
 def test_bad_values_in_settings_json_never_break_the_api(tmp_path, monkeypatch, caplog):
     deps = make_deps(tmp_path, monkeypatch, settings=None)
     plant_settings(
-        deps, default_engine="Claude ", default_space="Mitt Arbeid", transcriber="whisper.cpp",
-        audio_retention_hours="soon", whisper_batch_size=True, ollama_model=7,
+        deps, default_engine="Claude ", default_space="Mitt Arbeid", audio_retention_hours="soon",
+        ollama_num_ctx=True, ollama_model=7,
     )
     deps = make_deps(tmp_path, monkeypatch)
     assert deps.settings.default_engine == "claude_api" and deps.settings.default_space == "personal"
@@ -643,7 +643,7 @@ def test_bad_values_in_settings_json_never_break_the_api(tmp_path, monkeypatch, 
         assert client.get(f"/meetings/{meeting_id}").json()["meeting"]["engine"] == "claude_api"
         assert client.get("/meetings").status_code == 200
     saved = json.loads((deps.data_dir / "settings.json").read_text(encoding="utf-8"))
-    assert saved["default_engine"] == "claude_api" and saved["transcriber"] == "openvino"
+    assert saved["default_engine"] == "claude_api"
 
 
 def test_a_job_with_an_unknown_step_does_not_break_the_api(deps):

@@ -19,8 +19,8 @@ def test_get_settings_shows_only_the_editable_ones(deps):
     with client_for(deps) as client:
         body = client.get("/settings").json()
     assert body["default_engine"] == "claude_api" and body["default_space"] == "personal"
-    assert "ollama_num_ctx" not in body and "speaker_model" not in body
-    assert body["label_speakers_default"] is False and body["speaker_labels_max_minutes"] == 180
+    assert "ollama_num_ctx" not in body
+    assert body["label_speakers_default"] is True and body["speaker_labels_max_minutes"] == 180
 
 
 def test_patch_settings_saves_and_applies_at_once(deps):
@@ -28,8 +28,7 @@ def test_patch_settings_saves_and_applies_at_once(deps):
         response = client.patch(
             "/settings",
             json={"default_space": "work", "default_engine": "ollama", "audio_retention_hours": 2,
-                  "ollama_model": " llama3.1:8b ", "whisper_models_by_language": {"no": "nb-whisper"},
-                  "mic_device": "Headset Microphone"},
+                  "ollama_model": " llama3.1:8b ", "mic_device": "Headset Microphone"},
         )
         assert response.status_code == 200
         body = response.json()
@@ -41,7 +40,7 @@ def test_patch_settings_saves_and_applies_at_once(deps):
         meeting = client.get(f"/meetings/{meeting_id}").json()["meeting"]
         assert (meeting["space"], meeting["engine"]) == ("work", "ollama")
     saved = saved_settings(deps)
-    assert saved["audio_retention_hours"] == 2 and saved["whisper_models_by_language"] == {"no": "nb-whisper"}
+    assert saved["audio_retention_hours"] == 2
     # Settings the API does not edit are kept as they were.
     assert saved["ollama_num_ctx"] == Settings().ollama_num_ctx
 
@@ -50,7 +49,6 @@ def test_patch_settings_saves_and_applies_at_once(deps):
     "body",
     [
         {"ollama_num_ctx": 4096},
-        {"speaker_model": "someone/else"},
         {"speaker_labels_max_minutes": 0},
         {"label_speakers_default": "maybe"},
         {"nonsense": 1},
@@ -59,10 +57,6 @@ def test_patch_settings_saves_and_applies_at_once(deps):
         {"audio_retention_hours": -1},
         {"audio_retention_hours": 48},
         {"default_language": "Norsk"},
-        {"transcriber": "whisper.cpp"},
-        {"whisper_batch_size": 0},
-        {"whisper_compute_type": "int4"},
-        {"whisper_models_by_language": {"NO": "x"}},
         {"openvino_device": "GPU; rm"},
         {"openvino_model": ""},
         {"ollama_url": "http://192.168.1.5:11434"},
@@ -136,7 +130,9 @@ def test_words_get_and_replace(deps):
 def test_templates_list_update_and_reset(deps):
     with client_for(deps) as client:
         templates = client.get("/templates").json()
-        assert [t["kind"] for t in templates] == ["summary", "code_insights", "combine", "ask", "resolve"]
+        assert [t["kind"] for t in templates] == [
+            "summary", "code_insights", "combine", "ask", "resolve", *["summary"] * 5
+        ]
         summary = templates[0]
         assert summary["is_default"] and summary["has_default"]
         assert summary["prompt"] == DEFAULT_SUMMARY_TEMPLATE
@@ -239,9 +235,6 @@ def test_patch_settings_refuses_a_broken_file(deps):
     [
         {"openvino_model": "\\\\server\\share\\model"},
         {"openvino_model": "//server/share/model"},
-        {"whisper_model": "\\\\server\\m"},
-        {"whisper_detect_model": "//server/m"},
-        {"whisper_models_by_language": {"no": "\\\\server\\m"}},
     ],
 )
 def test_patch_settings_refuses_network_paths_for_models(deps, body):
@@ -252,7 +245,7 @@ def test_patch_settings_refuses_network_paths_for_models(deps, body):
 
 def test_patch_settings_accepts_local_model_folders(deps):
     with client_for(deps) as client:
-        body = {"openvino_model": "C:\\models\\whisper", "whisper_detect_model": ""}
+        body = {"openvino_model": "C:\\models\\whisper"}
         response = client.patch("/settings", json=body)
     assert response.status_code == 200
 

@@ -6,8 +6,8 @@ from collections.abc import Callable
 from typing import Any
 
 from meetingnotes.core.prices import CLAUDE_PRICES, CallUsage, Tokens, cost
-from meetingnotes.engines import AnswerCutOff, EngineError, report_usage
-from meetingnotes.engines.catalog import ModelChoice
+from meetingnotes.engines import AnswerCutOff, EngineError, KeyRefused, report_usage
+from meetingnotes.engines.catalog import ModelChoice, ModelOffer
 
 log = logging.getLogger(__name__)
 
@@ -15,7 +15,12 @@ log = logging.getLogger(__name__)
 MAX_INPUT_CHARS = 450_000
 API_BASE_URL = "https://api.anthropic.com"
 API_HOST = "api.anthropic.com"
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-6"
+# Models with a newer one of the same kind, at the same price per token, that takes the same request.
+# Settings keep the model they were saved with, so the newer one is offered, never switched to.
+SUCCESSORS = {
+    "claude-sonnet-5-5": ModelOffer("claude-sonnet-5-6", "Sonnet 5.6", "Sonnet 5.5"),
+}
 PROVIDER = "Claude (API key)"
 INSTALL_COMMAND = "uv sync --extra claude-api"
 NOT_INSTALLED = "The Claude API-key engine is not installed in this app (the anthropic package is missing)."
@@ -57,12 +62,14 @@ class ClaudeApiEngine:
         *,
         timeout_s: float = 600.0,
         max_retries: int = MAX_RETRIES,
+        fallback: bool = True,
         http_client: Any = None,
     ) -> None:
         self.model = model.strip() or DEFAULT_MODEL
         self._key = (api_key or "").strip() or None
         self._timeout_s = timeout_s
         self._max_retries = max_retries
+        self._fallback = fallback
         self._http_client = http_client
         self.on_usage: Callable[[CallUsage], None] | None = None
 
@@ -104,13 +111,16 @@ class ClaudeApiEngine:
             if info.lifecycle != "retired" and _takes_our_request(info.capabilities)
         ]
 
-    def complete(self, system: str, user: str, *, max_output_tokens: int | None = None) -> str:
+    def complete(
+        self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
+    ) -> str:
         if self._key is None:
             raise EngineError("No Claude API key is set. Add it in settings.")
         size = len(system) + len(user)
         if size > self.max_input_chars:
             raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")
         sdk = load_sdk()
+        fallback = {"betas": [FALLBACK_BETA], "fallbacks": "default"} if self._fallback else {}
         started = time.monotonic()
         try:
             with self.client().beta.messages.stream(
@@ -120,8 +130,7 @@ class ClaudeApiEngine:
                 messages=[{"role": "user", "content": user}],
                 thinking={"type": "adaptive"},
                 output_config={"effort": EFFORT},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **fallback,
             ) as stream:
                 message = stream.get_final_message()
         except sdk.AnthropicError as exc:
@@ -168,7 +177,7 @@ def _error(sdk: Any, exc: Exception, model: str) -> EngineError:
     status = getattr(exc, "status_code", None)
     log.warning("claude api call failed: %s%s", type(exc).__name__, f" (HTTP {status})" if status else "")
     if isinstance(exc, sdk.AuthenticationError):
-        return EngineError("Claude: the key was refused (HTTP 401). Check the API key in settings.")
+        return KeyRefused("Claude: the key was refused (HTTP 401). Check the API key in settings.")
     if isinstance(exc, sdk.PermissionDeniedError):
         return EngineError("Claude: the key was refused for this request (HTTP 403).")
     if isinstance(exc, sdk.PaymentRequiredError):
@@ -228,7 +237,7 @@ def _answer(message: Any) -> str:
         shown = f", {category}" if isinstance(category, str) and _CATEGORY.match(category) else ""
         raise EngineError(f"Claude declined to answer this request (refusal{shown}).")
     if message.stop_reason == "max_tokens":
-        raise AnswerCutOff("Claude stopped at its answer length limit; the answer was cut off")
+        raise AnswerCutOff("Claude")
     parts = [block.text for block in message.content if getattr(block, "type", None) == "text"]
     text = "\n\n".join(p.strip() for p in parts if p.strip())
     if not text:

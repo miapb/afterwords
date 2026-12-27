@@ -1,4 +1,6 @@
-DEFAULT_SUMMARY_TEMPLATE = """\
+# The parts that the meeting types share. Every type has the Decisions and Action items sections, under
+# those names: the decision log and the action items are read from them.
+_INTRO = """\
 You are writing notes for a meeting from its transcript. Someone who was not there should know after
 the first lines what came out of it, and someone who was there should find their tasks.
 Write in the same language as the transcript.
@@ -11,17 +13,34 @@ name, as in "Kari suggested moving the date".
 Speech recognition makes mistakes. When a name, number or term that matters looks wrong, write it as
 it stands with "(unclear)" after it.
 
+"""
+_SECTIONS = """\
 Sections, in this order, each under a Markdown heading with the section's name and no number.
 Leave a section out if it has no content.
+"""
+_SUMMARY = """\
 - Summary: what came out of the meeting first, then why it was held. 1 or 2 sentences for a short
   or simple meeting, up to 5 for a long one.
+"""
+_DECISIONS = """\
 - Decisions: one line each, with who decided if it was said. Only what was settled; a suggestion
   nobody agreed to is not a decision.
+"""
+_ACTION_ITEMS = """\
 - Action items: one line each as "task - owner - deadline", using "not stated" where missing.
   Only what someone took on or was given. Give an owner only when it was clear who takes the task,
   as a name alone. Give a deadline only when one was said: as a date like 2026-03-27 when the
   meeting's date makes the day certain, otherwise in the words that were used.
+"""
+# Small models copied the word "task" from the line above into the summary. The general type keeps its
+# words, so that a stored default still counts as unedited.
+_TYPE_ACTION_ITEMS = _ACTION_ITEMS.replace(
+    '"task - owner - deadline"', '"<what is to be done> - <owner> - <deadline>"'
+)
+_OPEN_QUESTIONS = """\
 - Open questions: things raised but not resolved.
+"""
+_TOPICS = """\
 - Topics: the full account, for someone who wants the details. A smaller heading per topic, named
   after its subject and in the order discussed, with as many bullets as the topic needs. Cover every
   topic that was discussed, small ones too, and keep the facts, numbers, names, reasons, examples and
@@ -29,12 +48,146 @@ Leave a section out if it has no content.
   given. No bullets inside bullets. Do not list a decision or action item again, but do keep the
   discussion that led to it. Leave this section out only for a short meeting where the sections above
   already say it all.
-
+"""
+_TOPICS_LAST = """
 Keep the sections above Topics short and let Topics be complete: when you are not sure whether a
 detail matters, keep it there. Leave out small talk and practical talk about the call itself.
-
+"""
+_NO_TOPICS = """
+Each bullet is one full sentence with one point. No bullets inside bullets. Do not say the same thing in
+two sections. Leave out small talk and practical talk about the call itself.
+"""
+_NOTES = """
 If the user's own notes follow the transcript, treat them as the most important
 points and make sure each one is covered. If there are none, do not mention that."""
+
+
+DEFAULT_SUMMARY_TEMPLATE = (
+    _INTRO + _SECTIONS + _SUMMARY + _DECISIONS + _ACTION_ITEMS + _OPEN_QUESTIONS + _TOPICS + _TOPICS_LAST
+    + _NOTES
+)
+
+_STANDUP = (
+    _INTRO
+    + """\
+This was a standup: a short meeting where each person says what they have done, what they do next and
+what stops them.
+
+"""
+    + _SECTIONS
+    + """\
+- Summary: 1 or 2 sentences on what the team should know, blockers first.
+- Updates: a smaller heading per person, named after the person, with one short bullet for each thing
+  they have done, do next or are stopped by, starting with "Done:", "Next:" or "Blocked:".
+"""
+    + _DECISIONS
+    + _TYPE_ACTION_ITEMS
+    + _OPEN_QUESTIONS
+    + _NO_TOPICS
+    + _NOTES
+)
+
+_ONE_TO_ONE = (
+    _INTRO
+    + """\
+This was a private talk between two people, such as someone and their manager. Write what was talked
+about and agreed, and do not judge or describe either person. Keep private matters, such as health or
+family, to the fact that they came up, without details.
+
+"""
+    + _SECTIONS
+    + """\
+- Summary: what they agreed first, then what the talk was mostly about. Up to 3 sentences.
+"""
+    + _DECISIONS
+    + _TYPE_ACTION_ITEMS
+    + """\
+- For next time: what they said they would come back to.
+"""
+    + _TOPICS
+    + _TOPICS_LAST
+    + _NOTES
+)
+
+_RETRO = (
+    _INTRO
+    + """\
+This was a retrospective: a team looking back at how a period of work went.
+
+"""
+    + _SECTIONS
+    + """\
+- Summary: the period or work they looked back at, and the most important thing they want to change.
+  Up to 3 sentences.
+- What went well: one bullet each, with the reason if one was given.
+- What to improve: one bullet each, with its cause and effect if they were said. Describe the work and
+  not a person.
+- Ideas: suggestions that were not settled.
+"""
+    + _DECISIONS
+    + _TYPE_ACTION_ITEMS
+    + _OPEN_QUESTIONS
+    + _NO_TOPICS
+    + _NOTES
+)
+
+_STATUS = (
+    _INTRO
+    + """\
+This was a status meeting about a project.
+
+"""
+    + _SECTIONS
+    + """\
+- Summary: where the project stands first, and whether it is on track if that was said. Up to 4
+  sentences.
+- Progress: a smaller heading per part of the work, with bullets for what is finished, what is going on
+  and what comes next. Keep dates and numbers.
+- Risks and problems: one bullet each, with what it can lead to and what is done about it if that was
+  said.
+"""
+    + _DECISIONS
+    + _TYPE_ACTION_ITEMS
+    + """\
+- Dates ahead: deadlines, deliveries and milestones that were named, in date order.
+"""
+    + _OPEN_QUESTIONS
+    + _NO_TOPICS
+    + _NOTES
+)
+
+_CUSTOMER = (
+    _INTRO
+    + """\
+This was a meeting with a customer or another party outside the team.
+
+"""
+    + _SECTIONS
+    + _SUMMARY
+    + """\
+- What the customer needs: their wishes, requirements and problems, one bullet each, close to their own
+  words.
+- What the customer thinks: praise, doubts and objections, and what they were about.
+"""
+    + _DECISIONS
+    + _TYPE_ACTION_ITEMS
+    + _OPEN_QUESTIONS
+    + _TOPICS
+    + _TOPICS_LAST
+    + _NOTES
+)
+
+# Stored names, which must never change; the label is what the person sees.
+GENERAL_TYPE = "Default summary"
+STANDUP_TYPE = "Default standup"
+MEETING_TYPES = (
+    (GENERAL_TYPE, "General", DEFAULT_SUMMARY_TEMPLATE),
+    (STANDUP_TYPE, "Standup", _STANDUP),
+    ("Default 1-1", "1-1", _ONE_TO_ONE),
+    ("Default retro", "Retro", _RETRO),
+    ("Default project status", "Project status", _STATUS),
+    ("Default customer meeting", "Customer meeting", _CUSTOMER),
+)
 
 # SHA-256 of the default summary texts of earlier versions. A stored one was never edited, so it
 # gives way to the text above; add the old text's hash here when the default changes.
@@ -141,9 +294,10 @@ they are, including what the person edited by hand. Do not fix, shorten, reword 
 and do not say what you changed."""
 
 DEFAULT_TEMPLATES = (
-    ("Default summary", "summary", DEFAULT_SUMMARY_TEMPLATE),
+    (GENERAL_TYPE, "summary", DEFAULT_SUMMARY_TEMPLATE),
     ("Default code insight", "code_insights", DEFAULT_CODE_INSIGHT_PROMPT),
     ("Default combine", "combine", DEFAULT_COMBINE_TEMPLATE),
     ("Default ask", "ask", DEFAULT_ASK_TEMPLATE),
     ("Default update with choices", "resolve", DEFAULT_RESOLVE_TEMPLATE),
+    *((name, "summary", prompt) for name, _, prompt in MEETING_TYPES[1:]),
 )

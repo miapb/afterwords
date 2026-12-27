@@ -50,8 +50,9 @@ class FakeTranscriber:
     def prepare(self, on_progress=None):
         pass
 
-    def detect_meeting_language(self, paths):
+    def detect_meeting_language(self, paths, known=()):
         self.detect_calls.append([p.name for p in paths])
+        self.known = list(known)
         return self.language
 
     def transcribe(self, audio_path, track, *, language=None, hotwords=None, on_progress=None):
@@ -105,6 +106,7 @@ class FakeEngine:
         self.max_input_chars = max_input_chars
         self.calls: list[tuple[str, str]] = []
         self.output_tokens: list[int | None] = []
+        self.rooms: list[int | None] = []
 
     @property
     def users(self) -> list[str]:
@@ -113,8 +115,9 @@ class FakeEngine:
     def input_limit(self, max_output_tokens=None):
         return self.max_input_chars - (max_output_tokens or 0)
 
-    def complete(self, system, user, *, max_output_tokens=None):
+    def complete(self, system, user, *, max_output_tokens=None, room=None):
         self.output_tokens.append(max_output_tokens)
+        self.rooms.append(room)
         self.calls.append((system, user))
         if self.hook:
             self.hook()

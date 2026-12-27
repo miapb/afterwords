@@ -30,6 +30,7 @@ import {
   movedDestination,
   WHERE_UNCHECKED,
   whereText,
+  whereTextAfterStop,
   whereUnchecked,
 } from '../../lib/engines'
 import type { MeetingState } from '../../lib/status'
@@ -40,6 +41,7 @@ import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { CopyForLlm } from './CopyForLlm'
 import { ExportForm, type ExportChoice } from './ExportForm'
+import { TypeSelect } from '../meetingTypes/TypeSelect'
 import { EngineMenu } from './EngineMenu'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
@@ -63,12 +65,15 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const unchecked = !engine && whereUnchecked(engines)
   const notice = engine ? cloudNotice(engine) : null
   // Short in the bar; the whole sentence is its title.
+  // A recording is not summarized by itself with an engine that nobody has chosen yet.
   const cloud =
-    engine && notice
+    engine && notice && !(engine.needs_choice && meeting.recorded)
       ? {
-          text: whereText(engine),
+          text: meeting.status === 'recording' ? whereTextAfterStop(engine) : whereText(engine),
           title: meeting.recorded
-            ? notice
+            ? meeting.status === 'recording'
+              ? `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(engine)} to write the summary.`
+              : notice
             : `Your notes and the notes from others are sent to ${destinationName(engine)} to combine them.`,
         }
       : null
@@ -413,7 +418,7 @@ function MoreMenu({
       onSelect: () => {
         onError(null)
         const after = { onError: (e: unknown) => onError(errorText(e)) }
-        if (state.redo) redo.mutate(state.engine, after)
+        if (state.redo) redo.mutate({ engine: state.engine }, after)
         else retry.mutate(undefined, after)
       },
     })
@@ -517,15 +522,16 @@ function MoreMenu({
         <Popover label="Redo the summary" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
           <RedoForm
             current={meeting.engine}
+            currentType={meeting.type_id ?? null}
             onCancel={() => {
               setOpen(null)
               trigger.current?.focus()
             }}
-            onRedo={(engine) => {
+            onRedo={(engine, typeId) => {
               setOpen(null)
               trigger.current?.focus()
               onError(null)
-              redo.mutate(engine, {
+              redo.mutate({ engine, type_id: typeId ?? undefined }, {
                 // The meeting keeps the engine last used, so a later redo or comparison starts from it.
                 onSuccess: () => {
                   if (engine !== meeting.engine) update.mutate({ engine }, { onError: (e) => onError(`Not saved: ${errorText(e)}`) })
@@ -573,9 +579,18 @@ function MoreMenu({
   )
 }
 
-function RedoForm({ current, onCancel, onRedo }: { current: EngineName; onCancel: () => void; onRedo: (engine: EngineName) => void }) {
+interface RedoFormProps {
+  current: EngineName
+  currentType: number | null
+  onCancel: () => void
+  /** The type is null when it was left as it is. */
+  onRedo: (engine: EngineName, typeId: number | null) => void
+}
+
+function RedoForm({ current, currentType, onCancel, onRedo }: RedoFormProps) {
   const engines = useEngines()
   const [engine, setEngine] = useState(current)
+  const [typeId, setTypeId] = useState(currentType)
   const status = findEngine(engines.data, engine)
   const unusable = status != null && !status.usable
   const openSettings = use(OpenSettingsContext)
@@ -584,10 +599,11 @@ function RedoForm({ current, onCancel, onRedo }: { current: EngineName; onCancel
       className={styles.confirm}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!unusable) onRedo(engine)
+        if (!unusable) onRedo(engine, typeId === currentType ? null : typeId)
       }}
     >
       <p className={styles.confirmTitle}>Redo the summary</p>
+      <TypeSelect value={typeId} onChange={setTypeId} ariaLabel="Meeting type" />
       <EngineSelect value={engine} onChange={setEngine} ariaLabel="Engine" />
       <p className={styles.confirmText}>
         {unusable

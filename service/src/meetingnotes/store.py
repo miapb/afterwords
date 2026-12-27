@@ -6,16 +6,24 @@ import logging
 import re
 import sqlite3
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 
-from meetingnotes.core import action_items, compare
+from meetingnotes.core import action_items, compare, same_items, summary_words
 from meetingnotes.core.code_index import Symbol
-from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, DEFAULT_TEMPLATES, EARLIER_SUMMARY_DEFAULTS
+from meetingnotes.core.code_match import plain_text
+from meetingnotes.core.prompts import (
+    DEFAULT_SUMMARY_TEMPLATE,
+    DEFAULT_TEMPLATES,
+    EARLIER_SUMMARY_DEFAULTS,
+    STANDUP_TYPE,
+)
+from meetingnotes.core.same_items import Said
 from meetingnotes.core.speaker_names import SpeakerNames, labels_in
 from meetingnotes.core.speakers import SPEAKER_PREFIX
+from meetingnotes.db.connection import rollback
 from meetingnotes.models import (
     ENGINE_NAMES,
     ME_LABEL,
@@ -106,14 +114,19 @@ def create_meeting(
     label_speakers: bool = False,
     started_at: str | None = None,
     audio_dir: str | None = None,
+    type_id: int | None = None,
+    series_id: int | None = None,
 ) -> Meeting:
     _check_engine(engine)
     _check_space(conn, space)
     cur = conn.execute(
         "INSERT INTO meetings"
-        " (title, started_at, space, status, engine, label_speakers, audio_dir, created_at)"
-        " VALUES (?, ?, ?, 'recording', ?, ?, ?, ?)",
-        (title, started_at or now_iso(), space, engine, int(label_speakers), audio_dir, now_iso()),
+        " (title, started_at, space, status, engine, label_speakers, audio_dir, created_at, type_id,"
+        " series_id) VALUES (?, ?, ?, 'recording', ?, ?, ?, ?, ?, ?)",
+        (
+            title, started_at or now_iso(), space, engine, int(label_speakers), audio_dir, now_iso(),
+            type_id, series_id,
+        ),
     )
     return get_meeting(conn, cur.lastrowid)
 
@@ -209,6 +222,7 @@ _MEETING_FIELDS = {
     "unarchived_at",
     "keep",
     "series_id",
+    "type_id",
 }
 
 
@@ -350,6 +364,10 @@ def archive_by_rule(conn: sqlite3.Connection, meeting_id: int, at: str) -> bool:
 
 
 RETENTION_RUNS_KEPT = 30
+# The languages a person uses are those of this share of their last meetings, and of more than one.
+LAST_MEETINGS = 20
+USUAL_SHARE = 0.2
+USUAL_MEETINGS = 2
 
 
 def add_retention_run(
@@ -414,13 +432,13 @@ def replace_segments(
                 )
                 speaker_ids[s.speaker] = cur.lastrowid
             conn.execute(
-                "INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (meeting_id, speaker_ids.get(s.speaker), s.start_ms, s.end_ms, s.text, s.track),
+                "INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track, words)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (meeting_id, speaker_ids.get(s.speaker), s.start_ms, s.end_ms, s.text, s.track, s.words),
             )
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -430,7 +448,7 @@ def get_segments(
     """Segments in time order. speaker is the display name when renamed, unless raw_labels is set."""
     speaker = "p.label" if raw_labels else "COALESCE(p.display_name, p.label)"
     sql = (
-        f"SELECT s.id, s.start_ms, s.end_ms, s.text, s.track, {speaker} AS speaker"
+        f"SELECT s.id, s.start_ms, s.end_ms, s.text, s.track, s.words, {speaker} AS speaker"
         " FROM segments s LEFT JOIN speakers p ON p.id = s.speaker_id WHERE s.meeting_id = ?"
     )
     args: tuple = (meeting_id,)
@@ -441,9 +459,12 @@ def get_segments(
 
 def live_transcript(conn: sqlite3.Connection, meeting_id: int) -> LiveTranscript | None:
     row = conn.execute(
-        "SELECT state, mic_ms, system_ms, busy FROM live_transcripts WHERE meeting_id = ?", (meeting_id,)
+        "SELECT state, mic_ms, system_ms, busy, keeps_up FROM live_transcripts WHERE meeting_id = ?",
+        (meeting_id,),
     ).fetchone()
-    return LiveTranscript(**(dict(row) | {"busy": bool(row["busy"])})) if row else None
+    if row is None:
+        return None
+    return LiveTranscript(**(dict(row) | {k: bool(row[k]) for k in ("busy", "keeps_up")}))
 
 
 def _live_row(conn: sqlite3.Connection, meeting_id: int) -> None:
@@ -468,12 +489,57 @@ def add_live_segments(
     with transaction(conn):
         _live_row(conn, meeting_id)
         conn.executemany(
-            "INSERT INTO segments (meeting_id, start_ms, end_ms, text, track) VALUES (?, ?, ?, ?, ?)",
-            [(meeting_id, s.start_ms, s.end_ms, s.text, track) for s in segments],
+            "INSERT INTO segments (meeting_id, start_ms, end_ms, text, track, words)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [(meeting_id, s.start_ms, s.end_ms, s.text, track, s.words) for s in segments],
         )
         conn.execute(f"UPDATE live_transcripts SET {column} = ? WHERE meeting_id = ?", (done_ms, meeting_id))
+        _drop_newest(conn, meeting_id, track, 0, done_ms)
         if segments:
             conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
+
+
+def set_live_newest(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    track: Track,
+    lines: list[Segment],
+    span_ms: tuple[int, int],
+    *,
+    keeps_up: bool,
+) -> None:
+    """The newest words of a running recording, in place of those in the same span of the track. They
+    change too often for the revision: the state snapshot carries them."""
+    with transaction(conn):
+        _live_row(conn, meeting_id)
+        conn.execute("UPDATE live_transcripts SET keeps_up = ? WHERE meeting_id = ?", (keeps_up, meeting_id))
+        _drop_newest(conn, meeting_id, track, *span_ms)
+        # Nothing when the recording was stopped, or the meeting deleted, while they were written.
+        conn.executemany(
+            "INSERT INTO live_newest (meeting_id, track, start_ms, end_ms, text)"
+            " SELECT id, ?, ?, ?, ? FROM meetings WHERE id = ? AND status = 'recording'",
+            [(track, s.start_ms, s.end_ms, s.text, meeting_id) for s in lines],
+        )
+
+
+def _drop_newest(conn: sqlite3.Connection, meeting_id: int, track: Track, from_ms: int, to_ms: int) -> None:
+    # A line belongs to the span its middle is in: the model moves the ends a little each time.
+    conn.execute(
+        "DELETE FROM live_newest WHERE meeting_id = ? AND track = ?"
+        " AND (start_ms + end_ms) / 2 BETWEEN ? AND ?",
+        (meeting_id, track, from_ms, to_ms),
+    )
+
+
+def live_newest(conn: sqlite3.Connection, meeting_id: int) -> list[Segment]:
+    return [
+        Segment(**dict(row))
+        for row in conn.execute(
+            "SELECT start_ms, end_ms, text, track FROM live_newest WHERE meeting_id = ?"
+            " ORDER BY start_ms, rowid",
+            (meeting_id,),
+        )
+    ]
 
 
 def end_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
@@ -483,6 +549,36 @@ def end_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
         conn.execute(
             "UPDATE live_transcripts SET state = 'off', busy = 0 WHERE meeting_id = ?", (meeting_id,)
         )
+        conn.execute("DELETE FROM live_newest WHERE meeting_id = ?", (meeting_id,))
+
+
+def write_again_in(conn: sqlite3.Connection, meeting_id: int, language: str) -> None:
+    """The running recording turned out to be in another language: its lines go, to be written again from
+    the start."""
+    with transaction(conn):
+        update_meeting(conn, meeting_id, language=language)
+        conn.execute("DELETE FROM segments WHERE meeting_id = ?", (meeting_id,))
+        conn.execute("DELETE FROM live_newest WHERE meeting_id = ?", (meeting_id,))
+        conn.execute(
+            "UPDATE live_transcripts SET mic_ms = 0, system_ms = 0 WHERE meeting_id = ?", (meeting_id,)
+        )
+        conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
+
+
+def known_languages(conn: sqlite3.Connection, meeting_id: int) -> list[str]:
+    """The languages of the person's last meetings, without this one, the most usual first. One that came
+    up only now and then is left out: it may have been heard wrong."""
+    rows = conn.execute(
+        "SELECT language, COUNT(*) AS meetings FROM (SELECT language FROM meetings m"
+        " WHERE language IS NOT NULL AND language != '' AND id != ? AND status = 'done'"
+        # Without speech it has the default language.
+        " AND EXISTS (SELECT 1 FROM segments WHERE meeting_id = m.id)"
+        " ORDER BY started_at DESC LIMIT ?) GROUP BY language ORDER BY meetings DESC, language",
+        (meeting_id, LAST_MEETINGS),
+    ).fetchall()
+    total = sum(row["meetings"] for row in rows)
+    least = max(USUAL_MEETINGS, USUAL_SHARE * total)
+    return [row["language"] for row in rows if row["meetings"] >= least]
 
 
 def forget_live_transcript(conn: sqlite3.Connection, meeting_id: int) -> None:
@@ -541,6 +637,15 @@ def rename_speaker(
             "SELECT id, label, is_me FROM speakers WHERE meeting_id = ? AND label = ?", (meeting_id, label)
         ).fetchone()
         other = _speaker_named(conn, meeting_id, display_name) if display_name else None
+        if display_name and display_name.casefold() == ME_LABEL:
+            # What the user is called without a name: it says who it is, also when they have one.
+            own = conn.execute(
+                "SELECT id, label, is_me, display_name FROM speakers WHERE meeting_id = ? AND is_me = 1",
+                (meeting_id,),
+            ).fetchone()
+            if own is not None:
+                other = own
+                display_name = None if own["label"] == label else own["display_name"]
         if row is None:
             if all(m.label != label for m in mentioned_labels(conn, meeting_id)):
                 raise KeyError(f"speaker {label!r}")
@@ -554,12 +659,7 @@ def rename_speaker(
             if busy:
                 raise ValueError("the meeting is being processed; try again when it is done")
             keep, gone = (row, other) if row["is_me"] else (other, row)
-            conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"]))
-            conn.execute(
-                "UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (keep["id"], gone["id"])
-            )
-            _set_alias(conn, meeting_id, gone["label"], keep["id"])
-            conn.execute("DELETE FROM speakers WHERE id = ?", (gone["id"],))
+            _make_one(conn, meeting_id, keep["id"], gone["id"], gone["label"])
             # The one that stays now has lines, whether or not it was added by hand.
             conn.execute(
                 "UPDATE speakers SET display_name = ?, added = added AND NOT EXISTS"
@@ -572,10 +672,18 @@ def rename_speaker(
             kept = row["id"]
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     kept_label = conn.execute("SELECT label FROM speakers WHERE id = ?", (kept,)).fetchone()[0]
     return next(s for s in list_speakers(conn, meeting_id) if s.label == kept_label)
+
+
+def _make_one(conn: sqlite3.Connection, meeting_id: int, keep: int, gone: int, gone_label: str) -> None:
+    """Give one speaker the lines of another, who is removed. Texts that speak of that one mean the first."""
+    conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (keep, gone))
+    conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (keep, gone))
+    _set_alias(conn, meeting_id, gone_label, keep)
+    conn.execute("DELETE FROM speakers WHERE id = ?", (gone,))
 
 
 def _set_alias(conn: sqlite3.Connection, meeting_id: int, label: str, speaker_id: int) -> None:
@@ -605,6 +713,42 @@ def own_name(conn: sqlite3.Connection) -> str | None:
     return row["display_name"] if row else None
 
 
+# What the app itself calls someone, beside the names that people type.
+_VOICE_LABEL = re.compile(r"(?:Speaker|Added) \d+")
+
+
+def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[Segment], str | None]:
+    """The segments with the user's own name on their lines, also in a meeting where they have none yet, and
+    that name. They stay "me", without a name, when someone else in the meeting has it."""
+    segments = get_segments(conn, meeting_id)
+    speakers = list_speakers(conn, meeting_id)
+    given = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
+    own = given or own_name(conn)
+    if given or own is None:
+        return segments, given
+    if _speaker_named(conn, meeting_id, own) is not None:
+        return segments, None
+    return [replace(s, speaker=own) if s.speaker == ME_LABEL else s for s in segments], own
+
+
+def remember_own_name(conn: sqlite3.Connection, meeting_id: int, name: str) -> None:
+    """The meeting's summary calls the user by this name, so that it is still them after they correct it or
+    take it away."""
+    row = conn.execute("SELECT id FROM speakers WHERE meeting_id = ? AND is_me = 1", (meeting_id,)).fetchone()
+    if row is not None:
+        _set_alias(conn, meeting_id, name, row["id"])
+
+
+def own_names(conn: sqlite3.Connection, meeting_id: int | None = None) -> set[str]:
+    """The names that summaries called the user by, of one meeting or of all."""
+    rows = conn.execute(
+        "SELECT a.label FROM speaker_aliases a JOIN speakers p ON p.id = a.speaker_id"
+        " WHERE p.is_me = 1 AND (:id IS NULL OR a.meeting_id = :id)",
+        {"id": meeting_id},
+    )
+    return {r["label"] for r in rows if not _VOICE_LABEL.fullmatch(r["label"])}
+
+
 def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
     """Everyone named as a participant, once each whatever the case, those of the latest meeting first.
     The user counts under their latest name in meetings where they have none; voices without a name are
@@ -630,10 +774,15 @@ def list_people(conn: sqlite3.Connection) -> list[KnownPerson]:
 def speaker_names(conn: sqlite3.Connection, meeting_id: int) -> SpeakerNames:
     """What to show for the "Speaker N" labels in the meeting's summary, action items and other texts."""
     speakers = list_speakers(conn, meeting_id)
+    me = next((s.display_name for s in speakers if s.is_me and s.display_name), None) or own_name(conn)
     # A speaker the meeting has now comes before an old label of the same number.
     names = _aliases(conn, meeting_id) | {s.label: s.display_name or s.label for s in speakers}
-    me = next((s.display_name for s in speakers if s.is_me and s.display_name), None)
-    return SpeakerNames(names, me or own_name(conn))
+    others = {s.display_name.casefold() for s in speakers if s.display_name and not s.is_me}
+    if me and me.casefold() not in others:
+        # A voice that turned out to be the user is called what the user is called.
+        names = {label: me if name == ME_LABEL else name for label, name in names.items()}
+    earlier = frozenset(name.casefold() for name in own_names(conn, meeting_id)) - others
+    return SpeakerNames(names, me, earlier)
 
 
 def mentioned_labels(conn: sqlite3.Connection, meeting_id: int) -> list[MentionedLabel]:
@@ -694,23 +843,42 @@ def remove_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> int
     return len(segment_ids)
 
 
-def set_segment_speakers(conn: sqlite3.Connection, meeting_id: int, labels: dict[int, str]) -> None:
+def set_segment_speakers(
+    conn: sqlite3.Connection, meeting_id: int, labels: dict[int, str], cut: Sequence[list[Segment]] = ()
+) -> None:
     """Give segments (by id) a speaker label in place, creating speakers for new labels. Speakers no
     segment uses any more are removed, except the user's own. Text and ids stay, so the search index
-    and links to lines are untouched."""
+    and links to lines are untouched. Only a line in cut is replaced by its pieces, each with its label:
+    the first keeps the row, so a link to the line leads there."""
     conn.execute("BEGIN")
     try:
         speaker_ids = {
             r["label"]: r["id"]
             for r in conn.execute("SELECT id, label FROM speakers WHERE meeting_id = ?", (meeting_id,))
         }
-        for segment_id, label in labels.items():
+        for label in dict.fromkeys([*labels.values(), *(p.speaker for pieces in cut for p in pieces)]):
             if label not in speaker_ids:
                 cur = conn.execute(
                     "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, ?)",
                     (meeting_id, label, int(label == ME_LABEL)),
                 )
                 speaker_ids[label] = cur.lastrowid
+        for first, *rest in cut:
+            changed = conn.execute(
+                "UPDATE segments SET end_ms = ?, text = ?, words = ? WHERE id = ? AND meeting_id = ?",
+                (first.end_ms, first.text, first.words, first.id, meeting_id),
+            )
+            if not changed.rowcount:
+                continue
+            conn.executemany(
+                "INSERT INTO segments (meeting_id, speaker_id, start_ms, end_ms, text, track, words)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (meeting_id, speaker_ids[p.speaker], p.start_ms, p.end_ms, p.text, p.track, p.words)
+                    for p in rest
+                ],
+            )
+        for segment_id, label in labels.items():
             conn.execute(
                 "UPDATE segments SET speaker_id = ? WHERE id = ? AND meeting_id = ?",
                 (speaker_ids[label], segment_id, meeting_id),
@@ -718,7 +886,7 @@ def set_segment_speakers(conn: sqlite3.Connection, meeting_id: int, labels: dict
         _delete_unused_speakers(conn, meeting_id)
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -739,45 +907,69 @@ def clear_speaker_labels(conn: sqlite3.Connection, meeting_id: int) -> int:
 
 
 def set_own_speaker(conn: sqlite3.Connection, meeting_id: int, label: str) -> None:
-    """Say that a voice on the microphone is the user, when labelling took someone else for them. The
-    two trade lines; the user's name stays the user's. Who had the user's lines gets a number nobody
-    had, so a text that speaks of either is not given the wrong person's name. KeyError without such a
-    speaker; ValueError when none of the speaker's lines are on the microphone."""
+    """Say that a voice on the microphone is the user: its lines become theirs. The user's name stays the
+    user's. KeyError without such a speaker; ValueError when none of the speaker's lines are on the
+    microphone."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         speakers = {
-            r["label"]: r["id"]
-            for r in conn.execute("SELECT id, label FROM speakers WHERE meeting_id = ?", (meeting_id,))
+            r["label"]: r
+            for r in conn.execute(
+                "SELECT id, label, display_name FROM speakers WHERE meeting_id = ?", (meeting_id,)
+            )
         }
         if label not in speakers:
             raise KeyError("speaker")
-        voice, me = speakers[label], speakers.get(ME_LABEL)
+        voice, own = speakers[label], speakers.get(ME_LABEL)
         on_mic = conn.execute(
-            "SELECT EXISTS (SELECT 1 FROM segments WHERE speaker_id = ? AND track = 'mic')", (voice,)
+            "SELECT EXISTS (SELECT 1 FROM segments WHERE speaker_id = ? AND track = 'mic')", (voice["id"],)
         ).fetchone()[0]
-        if label in (ME_LABEL, OTHERS_LABEL) or me is None or not on_mic:
+        if label in (ME_LABEL, OTHERS_LABEL) or own is None or not on_mic:
             raise ValueError("only a voice heard on your microphone can be you")
-        taken = used_labels(conn, meeting_id) | set(speakers)
+        me = own["id"]
+        _make_one(conn, meeting_id, me, voice["id"], label)
+        if voice["display_name"]:
+            # A name given to the voice was the user's all along. One they typed in any meeting comes first:
+            # the name of the latest meeting is theirs everywhere.
+            name = own["display_name"] or own_name(conn) or voice["display_name"]
+            if own["display_name"] is None and name.casefold() == voice["display_name"].casefold():
+                conn.execute(
+                    "UPDATE speakers SET display_name = ? WHERE id = ?", (voice["display_name"], me)
+                )
+            _set_alias(conn, meeting_id, voice["display_name"], me)
+        _delete_unused_speakers(conn, meeting_id)
+        conn.execute("COMMIT")
+    except Exception:
+        rollback(conn)
+        raise
+
+
+def clear_own_speaker(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """Say that the user's lines are someone else's, when labelling took that one for the user. They go to a
+    new speaker with a number nobody had, so a text that speaks of someone is not given the wrong person's
+    name. The user stays in the meeting, with their name. ValueError when they have no lines on the
+    microphone."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = conn.execute(
+            "SELECT id FROM speakers WHERE meeting_id = ? AND is_me = 1 AND EXISTS"
+            " (SELECT 1 FROM segments WHERE speaker_id = speakers.id AND track = 'mic')",
+            (meeting_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("you have no lines from your microphone in this meeting")
+        taken = used_labels(conn, meeting_id) | {s.label for s in list_speakers(conn, meeting_id)}
         numbers = (f"{SPEAKER_PREFIX}{n}" for n in itertools.count(1))
         fresh = next(number for number in numbers if number not in taken)
         other = conn.execute(
             "INSERT INTO speakers (meeting_id, label, is_me) VALUES (?, ?, 0)", (meeting_id, fresh)
         ).lastrowid
-        conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (other, me))
-        conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (me, voice))
-        conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (me, voice))
-        _set_alias(conn, meeting_id, label, me)
-        # A name given to the voice was the user's all along.
-        conn.execute(
-            "UPDATE speakers SET display_name = COALESCE(display_name,"
-            " (SELECT display_name FROM speakers WHERE id = ?)) WHERE id = ?",
-            (voice, me),
-        )
-        conn.execute("DELETE FROM speakers WHERE id = ?", (voice,))
-        _delete_unused_speakers(conn, meeting_id)
+        conn.execute("UPDATE segments SET speaker_id = ? WHERE speaker_id = ?", (other, row["id"]))
+        # What texts call the voice of those lines, a label or a name, is not the user any more.
+        conn.execute("UPDATE speaker_aliases SET speaker_id = ? WHERE speaker_id = ?", (other, row["id"]))
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -845,7 +1037,7 @@ def create_space(conn: sqlite3.Connection, name: str) -> Space:
         key = next(k for k in (base, *(f"{base}-{n}" for n in range(2, 1000))) if k not in taken)
         conn.execute("INSERT INTO spaces (key, name, created_at) VALUES (?, ?, ?)", (key, name, now_iso()))
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     conn.execute("COMMIT")
     return get_space(conn, key)
@@ -881,7 +1073,7 @@ def delete_space(conn: sqlite3.Connection, key: str, move_to: str) -> int:
         )
         conn.execute("DELETE FROM spaces WHERE key = ?", (key,))
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     conn.execute("COMMIT")
     return moved
@@ -1002,6 +1194,12 @@ def seed_templates(conn: sqlite3.Connection) -> None:
             "UPDATE templates SET prompt = ? WHERE id = ? AND prompt = ?",
             (DEFAULT_SUMMARY_TEMPLATE, stored["id"], stored["prompt"]),
         )
+    # A standup series from before series had types.
+    conn.execute(
+        "UPDATE series SET type_id = (SELECT id FROM templates WHERE name = ?)"
+        " WHERE kind = 'standup' AND type_id IS NULL",
+        (STANDUP_TYPE,),
+    )
 
 
 def get_template(conn: sqlite3.Connection, kind: str) -> tuple[int, str]:
@@ -1035,6 +1233,10 @@ def default_prompt(name: str) -> str | None:
     return next((prompt for n, _, prompt in DEFAULT_TEMPLATES if n == name), None)
 
 
+# The writer of a summary version the person edited; no engine has this name.
+EDITED_ENGINE = "edited"
+
+
 def add_summary(
     conn: sqlite3.Connection,
     meeting_id: int,
@@ -1047,9 +1249,11 @@ def add_summary(
     engine_display_name: str | None = None,
     destination: str | None = None,
 ) -> Summary:
+    # The template can be deleted while the engine writes; the summary is kept without it.
     cur = conn.execute(
         "INSERT INTO summaries (meeting_id, engine, model, template_id, job_id, body_markdown, created_at,"
-        " engine_display_name, destination) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " engine_display_name, destination)"
+        " VALUES (?, ?, ?, (SELECT id FROM templates WHERE id = ?), ?, ?, ?, ?, ?)",
         (
             meeting_id, engine, model, template_id, job_id, body_markdown, now_iso(), engine_display_name,
             destination,
@@ -1067,7 +1271,12 @@ def add_summary(
 
 def rewrite_summary(conn: sqlite3.Connection, summary: Summary, body_markdown: str) -> Summary:
     """The same version with new text, for a version the person is still editing."""
-    conn.execute("UPDATE summaries SET body_markdown = ? WHERE id = ?", (body_markdown, summary.id))
+    _read_what_was_read(conn, summary.meeting_id)
+    with transaction(conn):
+        conn.execute("UPDATE summaries SET body_markdown = ? WHERE id = ?", (body_markdown, summary.id))
+        # What the list has of the old text says nothing about the new one. When taking the items fails, the
+        # next start does it.
+        conn.execute("DELETE FROM action_item_runs WHERE summary_id = ?", (summary.id,))
     try:
         sync_action_items(conn, summary.meeting_id, summary.id, body_markdown)
     except Exception as exc:
@@ -1864,7 +2073,7 @@ def rebuild_search_index(conn: sqlite3.Connection) -> dict[str, int]:
             conn.execute(f"INSERT INTO {name} ({name}) VALUES ('rebuild')")
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     count = "SELECT COUNT(*) FROM {}"
     return {table: conn.execute(count.format(table)).fetchone()[0] for table in SEARCH_INDEXES.values()}
@@ -1948,7 +2157,7 @@ def delete_repo_files(conn: sqlite3.Connection, repo_id: int, limit: int) -> int
         )
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return cur.rowcount
 
@@ -2160,7 +2369,7 @@ def save_code_matches(
         )
         conn.execute("COMMIT")
     except Exception:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -2206,8 +2415,10 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
     try:
         yield
     except BaseException:
-        conn.execute("ROLLBACK TO nested" if nested else "ROLLBACK")
-        if nested:
+        if not nested:
+            rollback(conn)
+        elif conn.in_transaction:  # as in rollback()
+            conn.execute("ROLLBACK TO nested")
             conn.execute("RELEASE nested")
         raise
     conn.execute("RELEASE nested" if nested else "COMMIT")
@@ -2220,11 +2431,15 @@ _ACTION_ITEM_SELECT = (
 
 
 def _action_item(row: sqlite3.Row, names: SpeakerNames, people: set[str]) -> ActionItem:
-    data = {k: row[k] for k in row.keys() if k != "match_key"}
+    data = {k: row[k] for k in row.keys() if k not in ("match_key", "read_from")}
     data["task"] = names.in_text(data["task"])
     if data["owner"] is not None:
-        data["owner"] = names.person(data["owner"])
-        data["owner_is_participant"] = data["owner"].strip().casefold() in people
+        data["owner"] = action_items.each_person(data["owner"], names.person, people)
+        # Someone who had several labels is there once.
+        owners = action_items.people_in(row["owner"], people)
+        found = {(n := names.person(name)).casefold(): n for name in owners}
+        data["owners"] = list(found.values())
+        data["owner_is_participant"] = all(name.strip().casefold() in people for name in data["owners"])
     for flag in ("due_approximate", "done", "edited", "in_summary"):
         data[flag] = bool(data[flag])
     return ActionItem(**data)
@@ -2239,9 +2454,13 @@ def _action_items(conn: sqlite3.Connection, rows: Iterable[sqlite3.Row]) -> list
         if meeting_id not in known:
             names = speaker_names(conn, meeting_id)
             shown = [names.me if s.is_me else s.display_name for s in list_speakers(conn, meeting_id)]
-            known[meeting_id] = names, {name.strip().casefold() for name in shown if name}
+            known[meeting_id] = names, {n.strip().casefold() for n in shown if n} | names.earlier
         items.append(_action_item(row, *known[meeting_id]))
     return items
+
+
+def _due_columns_of(item: action_items.ExtractedItem) -> tuple[str | None, str | None, int]:
+    return item.due_text, item.due.date.isoformat() if item.due.date else None, int(item.due.approximate)
 
 
 def _due_columns(due_text: str | None, day: date) -> tuple[str | None, str | None, int]:
@@ -2250,16 +2469,22 @@ def _due_columns(due_text: str | None, day: date) -> tuple[str | None, str | Non
 
 
 def sync_action_items(
-    conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str, only_latest: bool = False
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    summary_id: int,
+    body_markdown: str,
+    only_latest: bool = False,
 ) -> bool:
-    """Take the items of a new summary version. Items found again (same task once normalised) keep
-    their tick; old items that are gone are removed unless done or edited, which stay marked as no
-    longer in the summary. Items added or edited by hand are never changed. With only_latest, nothing
-    is done (False) when a newer summary came meanwhile, or another run took these items already."""
+    """Take the items of a new summary version. Items found again (see _paired) keep their tick; old items
+    that are gone are removed unless done or edited, which stay marked as no longer in the summary. Items
+    added or edited by hand are never changed. With only_latest, nothing is done (False) when a newer
+    summary came meanwhile, or another run took these items already."""
     meeting = get_meeting(conn, meeting_id)
-    found = action_items.extract(body_markdown, action_items.meeting_date(meeting.started_at)).items
+    day = action_items.meeting_date(meeting.started_at)
+    people = _line_starts(conn)
     now = now_iso()
     with transaction(conn):
+        _read_what_was_read(conn, meeting_id)
         if only_latest:
             latest = conn.execute(
                 "SELECT MAX(id) FROM summaries WHERE meeting_id = ?", (meeting_id,)
@@ -2267,43 +2492,22 @@ def sync_action_items(
             if latest != summary_id or action_items_taken_from(conn, meeting_id) == summary_id:
                 return False
         rows = conn.execute(
-            "SELECT id, match_key, done, edited FROM action_items WHERE meeting_id = ? AND source = 'summary'"
-            " ORDER BY position, id",
+            "SELECT * FROM action_items WHERE meeting_id = ? AND source = 'summary' ORDER BY position, id",
             (meeting_id,),
         ).fetchall()
         # The new summary may have names where the one before had labels.
         names = speaker_names(conn, meeting_id)
-        waiting: dict[str, list[sqlite3.Row]] = {}
-        for row in rows:
-            waiting.setdefault(names.key(row["match_key"]), []).append(row)
-        kept: set[int] = set()
-        for position, item in enumerate(found):
-            key = action_items.match_key(item.task)
-            same = waiting.get(names.key(key))
-            row = same.pop(0) if same else None
-            due_date = item.due.date.isoformat() if item.due.date else None
+        read = action_items.extract(body_markdown, day, people)
+        found = read.items
+        pairs = _paired(found, rows, day, people, names)
+        kept = {row["id"] for row in pairs if row}
+        for position, (item, row) in enumerate(zip(found, pairs, strict=True)):
             if row is None:
-                conn.execute(
-                    "INSERT INTO action_items (meeting_id, position, task, owner, due_text, due_date,"
-                    " due_approximate, source, summary_id, match_key, in_summary, created_at, updated_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'summary', ?, ?, 1, ?, ?)",
-                    (meeting_id, position, item.task, item.owner, item.due_text, due_date,
-                     int(item.due.approximate), summary_id, key, now, now),
-                )
+                _insert_found(conn, meeting_id, summary_id, position, item, now)
                 continue
-            kept.add(row["id"])
-            if row["edited"]:
-                conn.execute(
-                    "UPDATE action_items SET position = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
-                    (position, summary_id, row["id"]),
-                )
-            else:
-                conn.execute(
-                    "UPDATE action_items SET position = ?, task = ?, owner = ?, due_text = ?, due_date = ?,"
-                    " due_approximate = ?, summary_id = ?, in_summary = 1, updated_at = ? WHERE id = ?",
-                    (position, item.task, item.owner, item.due_text, due_date, int(item.due.approximate),
-                     summary_id, now, row["id"]),
-                )
+            conn.execute("UPDATE action_items SET position = ? WHERE id = ?", (position, row["id"]))
+            is_same_line = row["read_from"] == item.read_from
+            _update_found(conn, row, summary_id, item, people, now, is_same_line)
         for row in rows:
             if row["id"] in kept:
                 continue
@@ -2320,38 +2524,308 @@ def sync_action_items(
             [(len(found) + i, r["id"], len(found) + i) for i, r in enumerate(rest)],
         )
         conn.execute(
-            "INSERT INTO action_item_runs (meeting_id, summary_id, extracted_at) VALUES (?, ?, ?)"
-            " ON CONFLICT (meeting_id) DO UPDATE SET summary_id = excluded.summary_id,"
-            " extracted_at = excluded.extracted_at",
-            (meeting_id, summary_id, now),
+            "INSERT INTO action_item_runs (meeting_id, summary_id, extracted_at, words, listed_lines)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT (meeting_id) DO UPDATE SET summary_id = excluded.summary_id,"
+            " extracted_at = excluded.extracted_at, words = excluded.words,"
+            " listed_lines = excluded.listed_lines",
+            (meeting_id, summary_id, now, summary_words.VERSION,
+             json.dumps(_listed_sections(conn, meeting_id, read, names))),
         )
     return True
 
 
-def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | None:
-    """The summary the meeting's items were last taken from, if any; a failed run leaves it as it was."""
+def _paired(
+    items: list[action_items.ExtractedItem],
+    rows: list[sqlite3.Row],
+    day: date,
+    people: frozenset[str],
+    names: SpeakerNames,
+) -> list[sqlite3.Row | None]:
+    """For each item of a summary the row that has it already, if any. How a line is read depends on who the
+    app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
+    lines are read now."""
+
+    def of_item(item: action_items.ExtractedItem, read_from: str, **state: bool) -> Said:
+        label, _, line = read_from.partition("\n")
+        key = action_items.match_key
+        return said(
+            read_from, key(plain_text(line)), key(item.task), key(item.first_part),
+            item.named, label, item.due_text, **state,
+        )
+
+    def said(
+        read_from: str | None, line: str, task: str, first_part: str,
+        owner: str | None, label: str, due_text: str | None, **state: bool,
+    ) -> Said:
+        return Said(
+            read_from, names.key(line), names.key(task), names.key(first_part),
+            names.person(owner or "").casefold(), names.person(label).casefold(),
+            names.in_text(due_text or "").casefold(), **state,
+        )
+
+    before = []
+    for row in rows:
+        state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
+        read_from = row["read_from"]
+        if read_from and (item := action_items.read_again(read_from, day, people)):
+            before.append(of_item(item, read_from, **state))
+        else:
+            # The earlier versions of the app kept no line, but one without a deadline was often all task.
+            key, due_text = row["match_key"], row["due_text"]
+            line = "" if due_text else key
+            before.append(said(None, line, key, key, row["owner"], "", due_text, **state))
+    found = same_items.pairs(before, [of_item(item, item.read_from) for item in items])
+    return [None if i is None else rows[i] for i in found]
+
+
+def _listed_sections(
+    conn: sqlite3.Connection, meeting_id: int, read: action_items.Extraction, names: SpeakerNames
+) -> list[tuple[int, int]]:
+    """The line ranges of the sections whose every word is on an item of the meeting as the page shows it."""
+    shown: dict[str, list[action_items.OnPage]] = {}
+    for row in conn.execute("SELECT * FROM action_items WHERE meeting_id = ?", (meeting_id,)):
+        due_date = date.fromisoformat(row["due_date"]) if row["due_date"] else None
+        item = action_items.OnPage(
+            names.in_text(row["task"]),
+            names.in_text(row["owner"] or ""),
+            names.in_text(row["due_text"] or ""),
+            action_items.Due(due_date, bool(row["due_approximate"])),
+        )
+        for key in {row["match_key"] or "", action_items.match_key(row["task"])}:
+            shown.setdefault(names.key(key), []).append(item)
+    pages = {item.line: shown.get(names.key(action_items.match_key(item.task)), []) for item in read.items}
+    return read.listed(pages, names.in_text)
+
+
+def listed_lines(conn: sqlite3.Connection, summary: Summary) -> list[tuple[int, int]]:
+    """The lines of the summary that the list of action items stands in for. None of them when the items were
+    taken from another version, or by an earlier version of the app."""
     row = conn.execute(
-        "SELECT summary_id FROM action_item_runs WHERE meeting_id = ?", (meeting_id,)
+        "SELECT listed_lines FROM action_item_runs WHERE meeting_id = ? AND summary_id = ? AND words = ?",
+        (summary.meeting_id, summary.id, summary_words.VERSION),
+    ).fetchone()
+    return [(start, end) for start, end in json.loads(row["listed_lines"] or "[]")] if row else []
+
+
+def changed_action_items(conn: sqlite3.Connection, summary: Summary) -> list[ActionItem] | None:
+    """The meeting's action items in the order of its list, when they no longer are what this summary says:
+    one was ticked, changed, added by hand or deleted, or is kept from an earlier summary. None while the
+    summary's own lines still say it all. A delete alone is seen only when the items were read from this
+    summary with the words the app has now, and as long as the summary's lines are read as they were then."""
+    meeting_id = summary.meeting_id
+    items = sorted(list_action_items(conn, meeting_id=meeting_id), key=lambda i: (i.position, i.id))
+    if any(i.done or i.edited or i.source != "summary" or not i.in_summary for i in items):
+        return items
+    if action_items_taken_from(conn, meeting_id) != summary.id:
+        # Not read from this summary (yet), so its lines cannot be counted against the list.
+        return None
+    day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
+    read = action_items.extract(summary.body_markdown, day, _line_starts(conn))
+    # A deleted item leaves nothing behind, so it shows only in the count.
+    return items if len(read.items) != len(items) else None
+
+
+def _insert_found(
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    summary_id: int,
+    position: int,
+    item: action_items.ExtractedItem,
+    now: str,
+) -> None:
+    conn.execute(
+        "INSERT INTO action_items (meeting_id, position, task, owner, due_text, due_date,"
+        " due_approximate, source, summary_id, match_key, read_from, in_summary, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, 'summary', ?, ?, ?, 1, ?, ?)",
+        (meeting_id, position, item.task, item.owner, item.due_text,
+         item.due.date.isoformat() if item.due.date else None, int(item.due.approximate), summary_id,
+         action_items.match_key(item.task), item.read_from, now, now),
+    )
+
+
+def _read_what_was_read(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """Before a meeting gets another summary: read the one its items are from again, if an earlier version of
+    the app read it. Otherwise the new summary's lines are not known as the items that are there."""
+    row = conn.execute(
+        "SELECT s.id, s.body_markdown FROM action_item_runs r JOIN summaries s ON s.id = r.summary_id"
+        " WHERE r.meeting_id = ? AND r.words < ?",
+        (meeting_id, summary_words.VERSION),
+    ).fetchone()
+    if row is None:
+        return
+    try:
+        reread_action_items(conn, meeting_id, row["id"], row["body_markdown"])
+    except Exception as exc:
+        # The new summary is still taken.
+        log.warning("meeting %d action items not read again: %s", meeting_id, type(exc).__name__)
+
+
+def reread_action_items(
+    conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
+) -> bool:
+    """Go through a summary that was read by an earlier version of the app once more: take the items it did
+    not find, and the owners and deadlines it could not keep. An item that it did find and that is gone was
+    deleted by the person, so it stays away; nothing they wrote, changed or ticked is touched. False when it
+    is done already, when a newer summary was read meanwhile, or when it can't be told which of two items the
+    person deleted."""
+    day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
+    people = _line_starts(conn)
+    now = now_iso()
+    with transaction(conn):
+        run = conn.execute(
+            "SELECT summary_id, words FROM action_item_runs WHERE meeting_id = ?", (meeting_id,)
+        ).fetchone()
+        if run is None or run["summary_id"] != summary_id or run["words"] >= summary_words.VERSION:
+            return False
+        names = speaker_names(conn, meeting_id)
+        key_of = lambda task: names.key(action_items.match_key(task))  # noqa: E731
+        rows = conn.execute(
+            "SELECT * FROM action_items WHERE meeting_id = ? ORDER BY position, id", (meeting_id,)
+        ).fetchall()
+        stored: dict[str, list[sqlite3.Row]] = {}
+        # Those that are kept from an earlier summary are no items of this one.
+        kept: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            if row["source"] == "summary":
+                key = names.key(row["match_key"] or action_items.match_key(row["task"]))
+                (stored if row["in_summary"] else kept).setdefault(key, []).append(row)
+        read = action_items.extract(body_markdown, day, people)
+        now_read = {item.line: item for item in read.items}
+        earlier: dict[str, list[action_items.ExtractedItem]] = {}
+        for item in action_items.extract(body_markdown, day, version=run["words"]).items:
+            earlier.setdefault(key_of(item.task), []).append(item)
+        updates: list[tuple[sqlite3.Row, action_items.ExtractedItem]] = []
+        for key, found in earlier.items():
+            pairs = _rows_of_lines(stored.pop(key, []), found, now_read)
+            if pairs is None:
+                return False
+            updates += [(row, now_read[line]) for row, line in pairs if line in now_read]
+        # The same task on a line that was read and on one that was not is one task, and so is one that the
+        # person typed in.
+        before = {item.line for found in earlier.values() for item in found}
+        known = {key_of(item.task) for item in read.items if item.line in before}
+        known |= {key_of(row["task"]) for row in rows if row["source"] == "manual" or row["edited"]}
+        position = max((row["position"] for row in rows), default=-1) + 1
+        for item in read.items:
+            if item.line in before or key_of(item.task) in known:
+                continue
+            if same := stored.get(key_of(item.task)) or kept.get(key_of(item.task)):
+                updates.append((same.pop(0), item))
+                continue
+            _insert_found(conn, meeting_id, summary_id, position, item, now)
+            position += 1
+        for row, item in updates:
+            _update_found(conn, row, summary_id, item, people, now, is_same_line=True)
+        conn.execute(
+            "UPDATE action_item_runs SET words = ?, listed_lines = ? WHERE meeting_id = ?",
+            (summary_words.VERSION, json.dumps(_listed_sections(conn, meeting_id, read, names)), meeting_id),
+        )
+        # What the summary shows depends on it, also when no item was added.
+        conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
+    return True
+
+
+def _rows_of_lines(
+    rows: list[sqlite3.Row],
+    found: list[action_items.ExtractedItem],
+    now_read: dict[int, action_items.ExtractedItem],
+) -> list[tuple[sqlite3.Row, int]] | None:
+    """Which line each of the rows with the same task was read from. The first versions kept only "Kari" of
+    "Kari - Call Berg - Friday", so several lines can have given the same task. None when some of those are
+    deleted and it can't be told which."""
+    lines = [item.line for item in found]
+    if len(rows) >= len(lines) or not rows:
+        return list(zip(rows, lines, strict=False))
+    said = {(item.task, item.owner, item.due_text) for line in lines if (item := now_read.get(line))}
+    if len(said) <= 1:
+        return list(zip(rows, lines, strict=False))
+    by_due = {row["due_text"]: row for row in rows if not row["edited"]}
+    pairs = [(by_due[item.due_text], item.line) for item in found if item.due_text in by_due]
+    return pairs if len(by_due) == len(rows) == len(pairs) else None
+
+
+def _update_found(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    summary_id: int,
+    item: action_items.ExtractedItem,
+    people: frozenset[str],
+    now: str,
+    is_same_line: bool,
+) -> None:
+    """Give an item what the app reads from its line now. One that the person changed keeps its texts, and
+    nothing that an item said is taken away when it is from the same line."""
+    conn.execute(
+        "UPDATE action_items SET match_key = ?, read_from = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
+        (action_items.match_key(item.task), item.read_from, summary_id, row["id"]),
+    )
+    if row["edited"]:
+        return
+    owner, due = item.owner, _due_columns_of(item)
+    if is_same_line:
+        before, due_before = row["owner"], row["due_text"] or ""
+        # The first versions took Monday for the owner in "Cover the desk - Monday - Friday".
+        span = action_items.match_key(f"{before} {due_before}")
+        if before and not (due_before and span in action_items.match_key(item.task)):
+            is_unsure = owner != before and not (owner and action_items.is_known(owner, people))
+            if is_unsure and action_items.says_all(before, item.task, None, None):
+                # "Kari (Sales) - Send it", when Kari (Sales) got another name since: it was read right.
+                return
+            if owner is None or item.task.startswith(owner):
+                # The label over "Kari gets the list" said whose it is.
+                owner = before
+        if item.task == row["task"] and not item.due_text:
+            due = row["due_text"], row["due_date"], row["due_approximate"]
+        if not action_items.says_all(f"{row['task']} - {due_before}", item.task, owner, due[0]):
+            return
+    texts = (item.task, owner, *due)
+    if texts == tuple(row[c] for c in ("task", "owner", "due_text", "due_date", "due_approximate")):
+        return
+    conn.execute(
+        "UPDATE action_items SET task = ?, owner = ?, due_text = ?, due_date = ?, due_approximate = ?,"
+        " updated_at = ? WHERE id = ?",
+        (*texts, now, row["id"]),
+    )
+
+
+def _line_starts(conn: sqlite3.Connection) -> frozenset[str]:
+    """What an action item of someone the app knows can start with."""
+    return action_items.name_starts({person.name for person in list_people(conn)} | own_names(conn))
+
+
+def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | None:
+    """The summary the meeting's items were last taken from, if any, with the words the app has now; a
+    failed run leaves it as it was."""
+    row = conn.execute(
+        "SELECT summary_id FROM action_item_runs WHERE meeting_id = ? AND words = ?",
+        (meeting_id, summary_words.VERSION),
     ).fetchone()
     return row["summary_id"] if row else None
 
 
 def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None = None) -> int:
     """Take the items of every latest summary not taken yet, as after the upgrade that added them, one
-    short transaction per meeting. Returns the number of meetings done."""
+    short transaction per meeting, and look again through those read before the app knew more words.
+    Returns the number of meetings done."""
     rows = conn.execute(
-        "SELECT s.meeting_id, s.id, s.body_markdown FROM summaries s"
+        "SELECT s.meeting_id, s.id, s.body_markdown, r.summary_id IS s.id AS read FROM summaries s"
         " LEFT JOIN action_item_runs r ON r.meeting_id = s.meeting_id"
         " WHERE s.id = (SELECT MAX(l.id) FROM summaries l WHERE l.meeting_id = s.meeting_id)"
-        "   AND (r.meeting_id IS NULL OR r.summary_id IS NOT s.id)"
-        " ORDER BY s.meeting_id"
+        "   AND (r.meeting_id IS NULL OR r.summary_id IS NOT s.id OR r.words < ?)"
+        " ORDER BY s.meeting_id",
+        (summary_words.VERSION,),
     ).fetchall()
     done = 0
     for row in rows:
         if stop is not None and stop.is_set():
             break
+        summary = row["meeting_id"], row["id"], row["body_markdown"]
         try:
-            if sync_action_items(conn, row["meeting_id"], row["id"], row["body_markdown"], True) is not False:
+            if row["read"]:
+                taken = reread_action_items(conn, *summary)
+            else:
+                taken = sync_action_items(conn, *summary, True)
+            if taken is not False:
                 done += 1
         except Exception as exc:
             # One summary must not stop the others, nor the service's start.
@@ -2371,7 +2845,8 @@ def list_action_items(
     include_archived: bool = True,
 ) -> list[ActionItem]:
     """Open items first, by due date (none last), then done ones, latest ticked first. due_from is
-    inclusive, due_before exclusive, both YYYY-MM-DD; owner matches the whole name, any case.
+    inclusive, due_before exclusive, both YYYY-MM-DD; owner matches a whole name, any case,
+    also of one of several owners.
     Without include_archived, open items of archived meetings are left out (done ones stay)."""
     where: list[str] = []
     args: list = []
@@ -2402,7 +2877,7 @@ def list_action_items(
     if owner is None:
         return items
     wanted = owner.strip().casefold()
-    return [i for i in items if (i.owner or "").strip().casefold() == wanted]
+    return [i for i in items if wanted in {name.strip().casefold() for name in (*i.owners, i.owner or "")}]
 
 
 def get_action_item(conn: sqlite3.Connection, meeting_id: int, item_id: int) -> ActionItem:

@@ -1,0 +1,296 @@
+"""Which item of the list is which task of the next summary: its tick may go to no other."""
+
+import pytest
+
+from fakes import make_deps
+from meetingnotes import store
+from meetingnotes.db.connection import connect
+from meetingnotes.models import ActionItem
+
+TABLE = "| Task | Owner | Deadline |\n|---|---|---|"
+
+# The tasks of a summary and of the next one, with [x] after the ones that are ticked, and how many ticked
+# items are only in the first one after that.
+CASES = {
+    "a label that is a topic to one version and a person to the other": (
+        "### Kari\n- Fill in the survey - not stated - not stated [x]\n- Send the offer - Lars - Monday",
+        "### Kari\n- Fill in the survey - not stated - Friday [x]\n- Send the offer - Lars - Monday\n"
+        "### Lars\n- Fill in the survey - not stated - not stated",
+        0,
+    ),
+    "topics that keep their place": (
+        "### Budget\n- Check the numbers - not stated - not stated [x]\n- Send the offer - Lars - Monday\n"
+        "### Website launch\n- Check the numbers - not stated - not stated",
+        "### Budget\n- Check the numbers - not stated - Friday [x]\n- Send the offer - Lars - Monday\n"
+        "### Website launch\n- Check the numbers - not stated - Tuesday",
+        0,
+    ),
+    "topics that are written in another way": (
+        "### Budget\n- Check the numbers - not stated - not stated [x]\n- Send the offer - Lars - Monday\n"
+        "### Website launch\n- Check the numbers - not stated - not stated",
+        "### Budget 2027\n- Check the numbers - not stated - not stated [x]\n"
+        "- Send the offer - Lars - Monday\n### Launch of the website\n"
+        "- Check the numbers - not stated - not stated",
+        0,
+    ),
+    "the day under a label that got a longer name": (
+        "### Kari\n- Fill in the survey - not stated - Friday [x]\n- Fill in the survey - Ida - Monday",
+        "- Fill in the survey - Ida - Friday\n### Kari Berg\n- Fill in the survey - not stated - Friday [x]",
+        0,
+    ),
+    "the second of two equal lines": (
+        "- Fill in the survey - not stated - Monday\n- Fill in the survey - not stated - Monday [x]",
+        "- Fill in the survey - not stated - Friday\n- Fill in the survey - not stated - Monday [x]",
+        0,
+    ),
+    "the second of two equal rows": (
+        f"{TABLE}\n| Book the room | not stated | Friday |\n| Book the room | not stated | Friday | [x]",
+        f"{TABLE}\n| Book the room | Lars | Friday |\n| Book the room | not stated | Friday | [x]",
+        0,
+    ),
+    "one of two equal lines that went away": (
+        "- Send the offer\n- Send the offer [x]\n- Check the numbers",
+        "- Send the offer\n- Check the numbers",
+        1,
+    ),
+    "someone the app does not know": (
+        "- Send the offer - Siri (Sales) - Monday [x]\n- Send the offer - not stated - Friday",
+        "- Send the offer - Siri (Sales) - Tuesday [x]\n- Send the offer - not stated - Monday",
+        0,
+    ),
+    "one task that became two": (
+        "- Send the offer - Kari - Friday [x]",
+        "- Send the offer - Ida - Monday\n- Send the offer - Lars - Tuesday",
+        1,
+    ),
+    "the day of a task that nobody was named for": (
+        "- Send the offer - not stated - Friday [x]",
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - not stated - Monday",
+        0,
+    ),
+    "the same, where one of two gets a name and the other loses it": (
+        "- Send the offer - not stated - Friday [x]\n- Send the offer - Lars - Monday",
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - not stated - Monday",
+        0,
+    ),
+    "two without a day": (
+        "- Send the offer - Kari - not stated [x]",
+        "- Send the offer - Ida - Monday\n- Send the offer - Lars - not stated",
+        1,
+    ),
+    "one that has moved while another changed": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Kari - Monday\n"
+        "- Send the offer - Lars - Wednesday",
+        "- Send the offer - Lars - Wednesday\n- Send the offer - Kari - Tuesday [x]\n"
+        "- Send the offer - Ida - Thursday",
+        0,
+    ),
+    "days that change places between two people": (
+        "### Kari\n- Send the offer - Friday [x]\n### Lars\n- Send the offer - Monday",
+        "### Kari\n- Send the offer - Monday [x]\n### Lars\n- Send the offer - Friday",
+        0,
+    ),
+    "a person who gets the day of another under one topic": (
+        "### Budget\n- Send the offer - not stated - Friday [x]",
+        "### Budget\n- Send the offer - not stated - Monday\n- Send the offer - Kari - Friday [x]",
+        0,
+    ),
+    "the day written in another way": (
+        "- Send the offer - not stated - Friday [x]",
+        "- Send the offer - Kari - friday [x]\n- Send the offer - Lars - Monday",
+        0,
+    ),
+    "a line that lost its label": (
+        "### Budget\n- Call Kari [x]\n- Check the numbers",
+        "- Call Kari [x]\n- Check the numbers\n- Call Kari - not stated - Friday",
+        0,
+    ),
+    "names that are written longer, with one more task": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Kari Berg - Friday [x]\n- Send the offer - Lars Holm - Friday\n"
+        "- Send the offer - Ida Moen - Friday",
+        0,
+    ),
+    "labels that are written longer, with other days": (
+        "### Kari\n- Fill in it - not stated - Friday [x]\n### Lars\n- Fill in it - not stated - Monday",
+        "### Kari Berg\n- Fill in it - not stated - Monday [x]\n"
+        "### Lars Holm\n- Fill in it - not stated - Tuesday",
+        0,
+    ),
+    "one of two people": (
+        "- Send the offer - Ola - Friday [x]\n- Send the offer - Lars - Friday",
+        "- Send the offer - Lars - Friday\n- Send the offer - Kari og Ola - Monday [x]\n"
+        "- Send the offer - Ida - Friday",
+        0,
+    ),
+    "an owner that was corrected, with one more task": (
+        "- Send the offer - Kari - Friday [x]",
+        "- Send the offer - Ida - Friday [x]\n- Send the offer - Lars - Monday",
+        0,
+    ),
+    "an owner that was unsure, with one more task": (
+        "- Send the offer - probably Kari - Friday [x]",
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Lars - Monday",
+        0,
+    ),
+    "the only task with its words among others that start like it": (
+        f"{TABLE}\n| Website - update the front page | Kari | Friday | [x]",
+        f"{TABLE}\n| Website - update the front page | Ida | Monday | [x]\n"
+        "| Website - order new pictures | Lars | Friday |",
+        0,
+    ),
+    "a line under another heading, in another place": (
+        "- Send the offer - Lars - Monday\n### Kari\n- Send the offer - not stated - Friday [x]",
+        "### Sales\n- Send the offer - not stated - Friday [x]\n- Send the offer - Lars - Tuesday\n"
+        "- Send the offer - Ida - Monday",
+        0,
+    ),
+    "one line that is there twice": (
+        "- Call Kari [x]", "### Budget\n- Call Kari [x]\n- Call Kari", 0
+    ),
+    "one of two that went away while the other changed": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Kari - Monday\n- Check the numbers",
+        "- Send the offer - Kari - Tuesday\n- Check the numbers",
+        1,
+    ),
+    "one that could be two of them": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Kari - Friday\n"
+        "### Lars\n- Send the offer - not stated - Monday [x]",
+        "- Send the offer - Kari - Friday\n- Send the offer - Ida - Friday",
+        2,
+    ),
+    "all that is left of several ticked ones": (
+        "- Send the offer - Kari - Friday [x]\n- Send the offer - Kari - Monday [x]",
+        "- Send the offer - Kari - Tuesday [x]",
+        1,
+    ),
+    "the only one, with another owner and day": (
+        "- Send the offer - Kari - Friday [x]", "- Send the offer - Lars - Monday [x]", 0
+    ),
+}
+
+
+def lines_and_ticks(text: str) -> tuple[str, list[bool]]:
+    lines = [line for line in text.split("\n") if line[0] != "#" and line not in TABLE]
+    return text.replace(" [x]", ""), [line.endswith("[x]") for line in lines]
+
+
+def write(conn, meeting_id: int, lines: str, again: str = "redo") -> None:
+    text = f"## Action items\n{lines}"
+    if again == "edit":
+        store.rewrite_summary(conn, store.latest_summary(conn, meeting_id), text)
+    else:
+        store.add_summary(conn, meeting_id, engine="e", model="m", template_id=None, body_markdown=text)
+
+
+def ticks(conn, meeting_id: int, in_summary: int = 1) -> list[bool]:
+    rows = conn.execute(
+        "SELECT done FROM action_items WHERE meeting_id = ? AND in_summary = ? ORDER BY position",
+        (meeting_id, in_summary),
+    )
+    return [bool(row["done"]) for row in rows]
+
+
+def items(conn, meeting_id: int) -> list[ActionItem]:
+    return sorted(store.list_action_items(conn, meeting_id=meeting_id), key=lambda item: item.position)
+
+
+def tick(conn, meeting_id: int, wanted: list[bool]) -> None:
+    for item, is_done in zip(items(conn, meeting_id), wanted, strict=True):
+        store.update_action_item(conn, meeting_id, item.id, done=is_done)
+
+
+@pytest.fixture
+def conn(tmp_path, monkeypatch):
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    yield conn
+    conn.close()
+
+
+@pytest.mark.parametrize("again", ["redo", "edit"])
+@pytest.mark.parametrize("before, after, gone", CASES.values(), ids=CASES)
+def test_a_tick_goes_to_no_other_task(conn, before, after, gone, again):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    text, wanted = lines_and_ticks(before)
+    write(conn, meeting.id, text)
+    tick(conn, meeting.id, wanted)
+    text, wanted = lines_and_ticks(after)
+    write(conn, meeting.id, text, again)
+    assert ticks(conn, meeting.id) == wanted
+    assert ticks(conn, meeting.id, in_summary=0) == [True] * gone
+
+
+def test_an_item_that_was_gone_comes_back_only_as_itself(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, "- Send the offer - Kari - Friday\n- Send the offer - Lars - Monday")
+    tick(conn, meeting.id, [False, True])
+    write(conn, meeting.id, "- Send the offer - Kari - Friday")
+    # Lars takes over what was Kari's.
+    write(conn, meeting.id, "- Send the offer - Lars - Friday")
+    assert ticks(conn, meeting.id) == [False]
+    write(conn, meeting.id, "- Send the offer - Lars - Friday\n- Send the offer - Lars - Monday")
+    assert ticks(conn, meeting.id) == [False, True]
+
+
+def test_an_item_that_was_gone_is_not_the_one_of_another_label(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    line = "- Fill in the survey - not stated - Friday"
+    write(conn, meeting.id, f"### Kari\n{line}\n### Lars\n{line}")
+    tick(conn, meeting.id, [True, False])
+    write(conn, meeting.id, f"### Lars\n{line}")
+    write(conn, meeting.id, f"### Lars\n{line}\n### Ida\n{line}")
+    assert ticks(conn, meeting.id) == [False, False]
+    assert ticks(conn, meeting.id, in_summary=0) == [True]
+
+
+@pytest.mark.parametrize("other", ["", "\n- Fill in the survey - Ida - Monday"])
+def test_an_item_that_was_gone_comes_back_with_its_line(conn, other):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    line = "- Fill in the survey - not stated - Friday"
+    write(conn, meeting.id, f"- Check the numbers{other}\n### Budget\n{line}")
+    tick(conn, meeting.id, [False] * (2 if other else 1) + [True])
+    write(conn, meeting.id, f"- Check the numbers{other}")
+    write(conn, meeting.id, f"- Check the numbers{other}\n{line}")
+    assert ticks(conn, meeting.id) == [False] * (2 if other else 1) + [True]
+
+
+def test_an_item_that_was_gone_comes_back_with_its_person(conn):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, "- Send the offer - Kari - Friday\n- Send the offer - Lars - Monday")
+    tick(conn, meeting.id, [False, True])
+    write(conn, meeting.id, "- Send the offer - Kari - Friday")
+    write(conn, meeting.id, "- Send the offer - Kari - Friday\n- Send the offer - Lars - Tuesday")
+    assert ticks(conn, meeting.id) == [False, True]
+    assert ticks(conn, meeting.id, in_summary=0) == []
+
+
+@pytest.mark.parametrize("after, wanted", [
+    # The first line is the item that the person gave to Kari.
+    ("- Send the offer - Kari - Friday\n- Send the offer - not stated - Monday",
+     [("Kari", "Friday", True), (None, "Monday", True)]),
+    # The summary has the right owner now too.
+    ("- Send the offer - Kari - Friday\n- Send the offer - Lars - Monday",
+     [("Kari", "Friday", True), ("Lars", "Monday", True)]),
+    # It could be either of them.
+    ("- Send the offer - Ida - Monday\n- Send the offer - Lars - Tuesday",
+     [("Ida", "Monday", True), ("Lars", "Tuesday", True), ("Kari", "Friday", False)]),
+])
+@pytest.mark.parametrize("owner", ["not stated", "Ola"])
+def test_an_item_that_the_person_changed_goes_to_no_other_task(conn, owner, after, wanted):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, f"- Send the offer - {owner} - Friday")
+    store.update_action_item(conn, meeting.id, items(conn, meeting.id)[0].id, owner="Kari")
+    write(conn, meeting.id, after)
+    assert [(i.owner, i.due_text, i.in_summary) for i in items(conn, meeting.id)] == wanted
+
+
+def test_the_row_of_a_table_is_compared_by_what_the_summary_said(conn):
+    # The person has changed the owner in the list, and the next summary has another day.
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    write(conn, meeting.id, f"{TABLE}\n| Book the room | Kari | Friday |\n| Book the room | Lars | Monday |")
+    first, _ = items(conn, meeting.id)
+    store.update_action_item(conn, meeting.id, first.id, done=True, owner="Ida")
+    write(conn, meeting.id, f"{TABLE}\n| Book the room | Ida | Tuesday |\n| Book the room | Kari | Tuesday |")
+    assert [(i.owner, i.done) for i in items(conn, meeting.id)] == [
+        ("Ida", False), ("Ida", True)
+    ]

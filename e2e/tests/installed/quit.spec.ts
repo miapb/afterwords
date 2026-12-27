@@ -1,0 +1,93 @@
+import type { Page } from '@playwright/test'
+import type { InstalledApp } from '../../rig/installed-app.ts'
+import { judgeTrack } from '../../rig/judge.ts'
+import { expect, finished, mix, startRecording, test, written } from '../recordings/record.ts'
+
+const [YES, NO] = ['6', '7']
+const NOTE = 'Typed just before Quit: blåbær'
+const EDITED = 'The oven is late, and the blåbær too.'
+const wait = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000))
+
+/** What is typed is also saved when nobody types for a moment. Held back here, so that Quit has to do it. */
+const holdBackSaving = (page: Page) =>
+  page.evaluate(() => {
+    const later = window.setTimeout
+    window.setTimeout = ((run: () => void, ms = 0) => later(run, ms < 500 ? ms : 1e9)) as typeof setTimeout
+  })
+const openQuestion = (app: InstalledApp, words: string) => expect.poll(() => app.desktop('question'), { timeout: 20_000 }).toContain(words)
+
+test.describe('with meetings', () => {
+  test.use({ start: 'meetings' })
+
+  test('Quit in the tray menu saves what was typed a moment before', async ({ app }) => {
+    const installed = app as InstalledApp
+    await app.go('/meetings/2')
+    await app.page.getByRole('button', { name: 'Your notes beside' }).click()
+    await holdBackSaving(app.page)
+    await app.page.getByRole('textbox', { name: 'Your notes' }).fill(NOTE)
+    await wait(2)
+    expect((await app.api<{ note: string }>('GET', '/meetings/2')).note).not.toBe(NOTE)
+    installed.desktop('tray-quit')
+    await installed.ended()
+    expect(app.log).toContain('service stopped cleanly')
+    await installed.open()
+    expect((await app.api<{ note: string }>('GET', '/meetings/2')).note).toBe(NOTE)
+  })
+
+  test('Quit saves a summary that is being edited, and asks first when it cannot be saved', async ({ app }) => {
+    const installed = app as InstalledApp
+    const summary = async () => (await app.api<{ summary: { id: number; body_markdown: string } }>('GET', '/meetings/1')).summary
+    const field = () => app.page.getByRole('textbox', { name: 'Summary text' })
+    const edit = async () => {
+      await app.go('/meetings/1')
+      await app.page.getByRole('button', { name: 'Edit the summary' }).click()
+    }
+    await edit()
+    const { id } = await summary()
+    // A newer version comes while the field is open, so what is typed there can't be saved.
+    await app.api('POST', '/meetings/1/summaries', {})
+    await expect.poll(async () => (await summary()).id, { timeout: 30_000 }).not.toBe(id)
+    await field().fill(EDITED)
+    installed.desktop('tray-quit')
+    await openQuestion(installed, 'could not be saved')
+    installed.desktop('answer', NO)
+    await expect(field()).toHaveValue(EDITED)
+    await expect(app.page.getByText('Your text is kept here')).toBeVisible()
+    await field().press('Escape')
+    await expect(field()).toBeHidden()
+
+    await edit()
+    await holdBackSaving(app.page)
+    await field().fill(EDITED)
+    await wait(2)
+    expect((await summary()).body_markdown).not.toBe(EDITED)
+    installed.desktop('tray-quit')
+    await installed.ended()
+    await installed.open()
+    expect((await summary()).body_markdown).toBe(EDITED)
+  })
+})
+
+test('Quit during a recording asks first; No goes on, and Yes keeps what was recorded', async ({ app, sound }) => {
+  const installed = app as InstalledApp
+  const { said, mic, system } = mix(app, 'call')
+  const question = () => openQuestion(installed, 'A recording is running.')
+  const id = await startRecording(app)
+  const playing = await sound.play(mic, system)
+  installed.desktop('tray-quit')
+  await question()
+  installed.desktop('answer', NO)
+  await expect.poll(() => installed.desktop('question'), { timeout: 20_000 }).toBe('')
+  await wait(said[3]!.end - (Date.now() - playing.started) / 1000)
+  expect((await app.api<{ active: boolean }>('GET', '/recording/status')).active).toBe(true)
+  installed.desktop('tray-quit')
+  await question()
+  installed.desktop('answer', YES)
+  await installed.ended()
+  playing.stop()
+
+  await installed.open()
+  await finished(app, id)
+  const lines = await written(app, id)
+  for (const track of ['mic', 'system'] as const) expect(judgeTrack(track, said.slice(0, 4), lines).lost, track).toBeLessThan(0.15)
+})

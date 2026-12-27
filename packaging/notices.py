@@ -20,8 +20,8 @@ LGPL = re.compile(r"\b(LGPL|GNU (Library|Lesser) General Public License)\b")
 CLASSIFIER = "License :: "
 NOT_TEXT = {".py", ".pyc", ".pyd", ".dll", ".so"}
 WINDOWS = sys.platform == "win32"
-SITE = "Lib/site-packages" if WINDOWS else "lib/python3.13/site-packages"
-PYTHON_LICENCE = "LICENSE.txt" if WINDOWS else "lib/python3.13/LICENSE.txt"
+SITE = "Lib/site-packages" if WINDOWS else "lib/python3.14/site-packages"
+PYTHON_LICENCE = "LICENSE.txt" if WINDOWS else "lib/python3.14/LICENSE.txt"
 TARGET = "x86_64-pc-windows-msvc" if WINDOWS else "x86_64-unknown-linux-gnu"
 ONNXRUNTIME = "onnxruntime.dll" if WINDOWS else "libonnxruntime.so"
 APP = "afterwords.exe" if WINDOWS else "afterwords"
@@ -35,6 +35,7 @@ RUNTIME_LIBRARIES = [
     ("XZ Utils (liblzma)", "0BSD", "https://github.com/tukaani-project/xz/blob/master/COPYING"),
     ("mpdecimal", "BSD-2-Clause", "https://www.bytereef.org/mpdecimal/"),
     ("Expat", "MIT", "https://github.com/libexpat/libexpat/blob/master/expat/COPYING"),
+    ("Zstandard", "BSD-3-Clause", "text below"),
     ("bzip2", "bzip2-1.0.6", "included in the Python licence below"),
 ]
 if not WINDOWS:
@@ -151,9 +152,12 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
                 flags.append(f"LGPL text in {path.relative_to(site).as_posix()} ({name} {version})")
 
     silero = site / "meetingnotes" / "assets" / "silero_vad_v6.LICENSE.txt"
+    speakers = site / "meetingnotes" / "assets" / "nemotron_3_diarization.LICENSE.txt"
     python_licence = runtime / PYTHON_LICENCE
-    onnxruntime = Path(__file__).with_name("licenses") / "onnxruntime-LICENSE.txt"
-    for required in (silero, python_licence, onnxruntime):
+    licenses = Path(__file__).with_name("licenses")
+    onnxruntime = licenses / "onnxruntime-LICENSE.txt"
+    zstd = licenses / "zstd-LICENSE.txt"
+    for required in (silero, speakers, python_licence, onnxruntime, zstd):
         if not required.is_file():
             print(f"missing: {required}", file=sys.stderr)
             return 1
@@ -178,8 +182,8 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
         "=" * 37,
         "",
         "AfterWords includes software made by others. Each part keeps its own licence, listed below",
-        "with the licence texts. The speech model and the speaker label models are downloaded at first",
-        "use from their own sources and are not part of this installation.",
+        "with the licence texts. The speech model and the weights of the speaker label models are",
+        "downloaded at first use from their own sources and are not part of this installation.",
         "",
         "1. Python runtime",
         "-----------------",
@@ -200,9 +204,19 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
         ]
     lines += [
         "",
-        "2. Silero VAD voice detection model (inside the meetingnotes package)",
-        "---------------------------------------------------------------------",
+        "2. Models inside the meetingnotes package",
+        "-----------------------------------------",
+        "Silero VAD voice detection:",
+        "",
         silero.read_text(encoding="utf-8").strip(),
+        "",
+        "Speaker labels:",
+        "",
+        speakers.read_text(encoding="utf-8").strip(),
+        "",
+        "meetingnotes/core/voices.py has code changed from Hugging Face transformers",
+        "(https://github.com/huggingface/transformers), Copyright 2026 The HuggingFace Inc. team, under",
+        "the Apache License 2.0, whose text is in this file.",
         "",
         "3. Python packages",
         "------------------",
@@ -225,6 +239,8 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
     lines += ["", f"{number}. Licence texts", "----------------"]
     lines += ["", f"== Python (runtime/{PYTHON_LICENCE}) ==", ""]
     lines.append(python_licence.read_text(encoding="utf-8", errors="replace").strip())
+    # On Linux the Python licence leaves this library out.
+    lines += ["", "== Zstandard (built into Python) ==", "", zstd.read_text(encoding="utf-8").strip()]
     # sherpa-onnx-core ships ONNX Runtime without its licence file.
     lines += ["", f"== ONNX Runtime (sherpa_onnx/lib/{ONNXRUNTIME}) ==", ""]
     lines.append(onnxruntime.read_text(encoding="utf-8").strip())

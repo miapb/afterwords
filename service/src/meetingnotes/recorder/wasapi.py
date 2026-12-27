@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from meetingnotes import wincom
 from meetingnotes.config import Settings
 from meetingnotes.recorder.core import DeviceLost
 from meetingnotes.recorder.devices import DeviceList
@@ -234,16 +235,6 @@ def _default_endpoint_id(capture: bool) -> str | None:
         return None
 
 
-def _com_call(obj: ctypes.c_void_p, index: int, argtypes: tuple, *args: Any) -> None:
-    vtable = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
-    ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *argtypes)(vtable[index])(obj, *args)
-
-
-def _release(obj: ctypes.c_void_p) -> None:
-    vtable = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
-    ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtable[2])(obj)
-
-
 def _query_default_endpoint(flow: int) -> str | None:
     ole32 = ctypes.WinDLL("ole32")
     ole32.CoInitializeEx.restype = ctypes.c_long
@@ -261,17 +252,17 @@ def _query_default_endpoint(flow: int) -> str | None:
         try:
             # IMMDeviceEnumerator::GetDefaultAudioEndpoint; fails when no device of that kind exists
             argtypes = (ctypes.c_int, ctypes.c_int, _PVOID)
-            _com_call(enumerator, 4, argtypes, flow, _E_MULTIMEDIA, ctypes.byref(device))
+            wincom.call(enumerator, 4, argtypes, flow, _E_MULTIMEDIA, ctypes.byref(device))
         except OSError:
             return None
         try:
             raw = ctypes.c_void_p()
-            _com_call(device, 5, (_PVOID,), ctypes.byref(raw))  # IMMDevice::GetId
+            wincom.call(device, 5, (_PVOID,), ctypes.byref(raw))  # IMMDevice::GetId
             try:
                 return ctypes.wstring_at(raw.value)
             finally:
                 ole32.CoTaskMemFree(raw)
         finally:
-            _release(device)
+            wincom.release(device)
     finally:
-        _release(enumerator)
+        wincom.release(enumerator)

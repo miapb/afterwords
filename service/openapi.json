@@ -518,7 +518,7 @@
           "meetings"
         ],
         "summary": "Import Audio",
-        "description": "An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a\nrecording. The answer comes when the copy is done, which takes seconds for an hour of sound.\n409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,\nempty or longer than 8 hours.",
+        "description": "An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a\nrecording. The answer comes when the copy is done: seconds for an hour of sound, up to a\nminute for M4A and MP4.\n409 with a plain sentence when the file is missing, not WAV, MP3, FLAC, OGG, M4A or MP4,\nunreadable, empty or longer than 8 hours, or when this PC has nothing to decode M4A and MP4 with.",
         "operationId": "importAudio",
         "requestBody": {
           "content": {
@@ -4394,7 +4394,7 @@
           "transcript"
         ],
         "summary": "Set Own Speaker",
-        "description": "Says that a voice from the person's microphone is the person, when labelling took someone\nelse in the room for them: the two trade lines. The summary is not changed. 409 for a voice\nthat is not on the microphone, or while the meeting is being processed.",
+        "description": "Says that a voice from the person's microphone is the person: its lines become theirs. The\nsummary is not changed. 409 for a voice that is not on the microphone, or while the meeting is\nbeing processed.",
         "operationId": "setOwnSpeaker",
         "parameters": [
           {
@@ -4429,6 +4429,85 @@
                     "$ref": "#/components/schemas/Speaker"
                   },
                   "title": "Response Setownspeaker"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/own-speaker": {
+      "delete": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Clear Own Speaker",
+        "description": "Says that the lines shown as the person's are someone else's: they go to a new speaker, and the\nperson has none until a voice is said to be them. The summary is not changed. 409 when they have\nno lines from the microphone, or while the meeting is being processed.",
+        "operationId": "clearOwnSpeaker",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Speaker"
+                  },
+                  "title": "Response Clearownspeaker"
                 }
               }
             }
@@ -4652,6 +4731,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -4753,7 +4842,7 @@
           "decisions"
         ],
         "summary": "Delete Series",
-        "description": "Its meetings stay, without a series. 409 when the series has decisions in its log.",
+        "description": "Its meetings stay, without a series. 409 when the series has decisions in its log, unless\nwith_decisions is set.",
         "operationId": "deleteSeries",
         "parameters": [
           {
@@ -4766,6 +4855,18 @@
               "minimum": -9223372036854775808,
               "title": "Series Id"
             }
+          },
+          {
+            "name": "with_decisions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Delete its decision log too",
+              "default": false,
+              "title": "With Decisions"
+            },
+            "description": "Delete its decision log too"
           }
         ],
         "responses": {
@@ -5185,14 +5286,83 @@
         }
       }
     },
-    "/series/{series_id}/kind": {
+    "/meetings/{meeting_id}/earlier": {
+      "get": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "List Earlier Meetings",
+        "description": "The meetings held before this one in its series, newest first, without archived ones. Empty for\na meeting without a series.",
+        "operationId": "listEarlierMeetings",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EarlierMeeting"
+                  },
+                  "title": "Response Listearliermeetings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/series/{series_id}/type": {
       "put": {
         "tags": [
-          "standups"
+          "decisions"
         ],
-        "summary": "Set Series Kind",
-        "description": "Makes a series a standup or not. What its meetings found or logged stays.",
-        "operationId": "setSeriesKind",
+        "summary": "Set Series Type",
+        "description": "The meeting type of its coming meetings; those with a summary keep theirs. The standup type\nmakes it a standup series. What its meetings found or logged stays.",
+        "operationId": "setSeriesType",
         "parameters": [
           {
             "name": "series_id",
@@ -5211,7 +5381,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SeriesKindBody"
+                "$ref": "#/components/schemas/SeriesTypeBody"
               }
             }
           }
@@ -6860,7 +7030,7 @@
           "settings"
         ],
         "summary": "Update Engine",
-        "description": "Change one engine's settings. A field the engine does not have is refused (422). A key\nbelongs to one address (scheme, host and port): moving the OpenAI-compatible service's address\ndeletes the old address's key, and the new one needs its key set again (503 when the\ncredential store fails; nothing is saved then).",
+        "description": "Change one engine's settings. A field the engine does not have is refused (422). A key\nbelongs to one address (scheme, host and port): moving the OpenAI-compatible service's address\ndeletes the old address's key, and the new one needs its key set again (503 when the\ncredential store fails; nothing is saved then). The context size then goes back to the standard,\nunless one is given.",
         "operationId": "updateEngine",
         "parameters": [
           {
@@ -6938,7 +7108,7 @@
           "settings"
         ],
         "summary": "Set Engine Key",
-        "description": "Store the engine's API key in the credential store. It is never returned. The\nOpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address\nfirst (409 otherwise).",
+        "description": "Store the engine's API key in the credential store. It is never returned. The\nOpenAI-compatible engine's key belongs to its address (scheme, host and port): set the address\nfirst, and send the same one with the key (409 when it is not the one in use).",
         "operationId": "setEngineKey",
         "parameters": [
           {
@@ -7490,118 +7660,6 @@
         }
       }
     },
-    "/speakers/token": {
-      "put": {
-        "tags": [
-          "settings"
-        ],
-        "summary": "Set Speakers Token",
-        "description": "Store the Hugging Face read token in the credential store. It is never returned.",
-        "operationId": "setSpeakersToken",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SpeakersToken"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeakersStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "settings"
-        ],
-        "summary": "Remove Speakers Token",
-        "description": "Remove the stored token. Models already downloaded stay and keep working.",
-        "operationId": "removeSpeakersToken",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeakersStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/words": {
       "get": {
         "tags": [
@@ -7736,6 +7794,66 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Create Template",
+        "description": "A meeting type of the person's own, with the instructions for its summaries.",
+        "operationId": "createTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/templates/{template_id}": {
@@ -7806,6 +7924,7 @@
           "settings"
         ],
         "summary": "Update Template",
+        "description": "409 for a name in use, or a name for a built-in template.",
         "operationId": "updateTemplate",
         "parameters": [
           {
@@ -7870,6 +7989,82 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Delete Template",
+        "description": "Deletes a meeting type the person made. Summaries written with it stay, and its meetings and\nseries go back to the general type. 409 for a built-in template.",
+        "operationId": "deleteTemplate",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         }
       }
@@ -8572,7 +8767,7 @@
           "export"
         ],
         "summary": "Export Meetings",
-        "description": "Exports every meeting in the space, with the tag and in the date range, as files or to\nLogseq. Meetings still recording or being processed are skipped. Other requests are served\nbetween meetings.",
+        "description": "Exports every meeting in the space, with the tag and in the date range, as files or to\nLogseq. Without parts a file holds the summary, or for a meeting that has none its combined\nsummary or its notes. Meetings still recording or being processed are skipped. Other requests are\nserved between meetings.",
         "operationId": "exportMeetings",
         "requestBody": {
           "content": {
@@ -10492,10 +10687,18 @@
             "title": "Owner",
             "description": "As written, with a speaker's name in place of its label; null when not stated"
           },
+          "owners": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Owners",
+            "description": "Everyone in owner, each alone: \"Kari og Ola\" is two"
+          },
           "owner_is_participant": {
             "type": "boolean",
             "title": "Owner Is Participant",
-            "description": "The owner is someone named among the meeting's participants. Always sent",
+            "description": "The owners are named among the meeting's participants. Always sent",
             "default": false
           },
           "due_text": {
@@ -10526,7 +10729,7 @@
           "due_approximate": {
             "type": "boolean",
             "title": "Due Approximate",
-            "description": "due_date was worked out from the meeting's day (\"Friday\", \"next week\")"
+            "description": "due_date was worked out from the meeting's day (\"Friday\", \"next week\"), or is not all that due_text says (\"10 January at 12\")"
           },
           "done": {
             "type": "boolean",
@@ -10596,6 +10799,7 @@
           "position",
           "task",
           "owner",
+          "owners",
           "due_text",
           "due_date",
           "due_approximate",
@@ -12853,6 +13057,38 @@
         ],
         "title": "DisagreementClaim"
       },
+      "EarlierMeeting": {
+        "properties": {
+          "meeting_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Meeting Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "to_decide": {
+            "type": "integer",
+            "title": "To Decide",
+            "description": "Found decisions nobody has said anything about yet; counted for the newest 30 meetings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "title",
+          "started_at",
+          "to_decide"
+        ],
+        "title": "EarlierMeeting"
+      },
       "EngineKey": {
         "properties": {
           "key": {
@@ -12861,6 +13097,12 @@
             "minLength": 1,
             "title": "Key",
             "description": "Write-only: kept in the credential store, never returned"
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Base Url",
+            "description": "openai only, and required there: the address the key was given for"
           }
         },
         "additionalProperties": false,
@@ -12962,6 +13204,12 @@
             "minimum": 4096.0,
             "title": "Context Tokens",
             "description": "openai and ollama"
+          },
+          "declined_model": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Declined Model",
+            "description": "claude_api only: the offered model that is not to be offered again"
           }
         },
         "additionalProperties": false,
@@ -13110,6 +13358,18 @@
             "title": "Key From Env",
             "description": "claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
           },
+          "needs_choice": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Choice",
+            "description": "claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person chooses an engine (completeSetup, or default_engine in updateSettings)"
+          },
           "base_url": {
             "anyOf": [
               {
@@ -13145,6 +13405,17 @@
             ],
             "title": "Included",
             "description": "False: this app does not include the engine, so it cannot be set up here"
+          },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used"
           }
         },
         "type": "object",
@@ -13437,6 +13708,11 @@
             ],
             "title": "Outcome",
             "description": "null until the person says"
+          },
+          "unchecked": {
+            "type": "boolean",
+            "title": "Unchecked",
+            "description": "A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new"
           }
         },
         "type": "object",
@@ -13444,7 +13720,8 @@
           "key",
           "text",
           "suggestion",
-          "outcome"
+          "outcome",
+          "unchecked"
         ],
         "title": "FoundDecision"
       },
@@ -13483,7 +13760,7 @@
             "maxLength": 1000,
             "minLength": 1,
             "title": "Path",
-            "description": "Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed"
+            "description": "Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed"
           },
           "title": {
             "anyOf": [
@@ -13553,6 +13830,20 @@
             ],
             "title": "Label Speakers",
             "description": "null uses label_speakers_default"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type; null is the general one"
           }
         },
         "additionalProperties": false,
@@ -13649,7 +13940,7 @@
               }
             ],
             "title": "Activity",
-            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker models once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent"
+            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent"
           },
           "error": {
             "anyOf": [
@@ -13888,6 +14179,43 @@
           "end"
         ],
         "title": "LineRange"
+      },
+      "LiveLine": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "title": "End Ms"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "track": {
+            "type": "string",
+            "enum": [
+              "mic",
+              "system"
+            ],
+            "title": "Track"
+          },
+          "speaker": {
+            "type": "string",
+            "title": "Speaker"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text",
+          "track",
+          "speaker"
+        ],
+        "title": "LiveLine"
       },
       "LogseqDbExport": {
         "properties": {
@@ -14312,6 +14640,34 @@
             "title": "Series Id",
             "description": "The meeting series whose decision log it adds to"
           },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type (a summary template) its next summary gets: the one set on it, else that of its latest summary, else its series' type, else the general one. Always sent"
+          },
+          "summary_type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Type Id",
+            "description": "The type its latest summary was written with; null without one, or when that type is deleted. Always sent"
+          },
           "tags": {
             "items": {
               "$ref": "#/components/schemas/Tag"
@@ -14526,6 +14882,20 @@
             "type": "boolean",
             "title": "Keep",
             "description": "Keep it from the retention rules"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type for the next summary; null follows the latest summary or the series"
           }
         },
         "additionalProperties": false,
@@ -14635,6 +15005,31 @@
           "name"
         ],
         "title": "MentionedLabel"
+      },
+      "ModelOffer": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The newer model, as the value for the engine's model setting"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "current_name": {
+            "type": "string",
+            "title": "Current Name",
+            "description": "The name of the model in use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "name",
+          "current_name"
+        ],
+        "title": "ModelOffer"
       },
       "ModelUsage": {
         "properties": {
@@ -15712,7 +16107,7 @@
               }
             ],
             "title": "Save Problem",
-            "description": "Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+            "description": "Why the recording is not being saved right now; null when it is. The service keeps trying, also after a stop: the state is then stopped and the recording still active"
           },
           "low_space_min": {
             "anyOf": [
@@ -15737,6 +16132,20 @@
             "title": "Live Transcript",
             "description": "The transcript while recording: off (turned off, or the speech model is not on this PC yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed after the recording). Always sent",
             "default": "off"
+          },
+          "live_newest": {
+            "items": {
+              "$ref": "#/components/schemas/LiveLine"
+            },
+            "type": "array",
+            "title": "Live Newest",
+            "description": "While recording: what was said after the transcript's last line, oldest first. Written again every couple of seconds, so it can still change, and gone once the recording ends. Always sent"
+          },
+          "live_keeps_up": {
+            "type": "boolean",
+            "title": "Live Keeps Up",
+            "description": "False while this PC is too slow for live_newest: the text then comes about half a minute behind. Always sent",
+            "default": true
           }
         },
         "type": "object",
@@ -15785,6 +16194,20 @@
             ],
             "title": "Engine",
             "description": "Engine for this redo only; null uses the meeting's"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "Becomes the meeting's type; null keeps the one it has"
           }
         },
         "additionalProperties": false,
@@ -16638,6 +17061,20 @@
             ],
             "title": "Kind",
             "description": "standup: its meetings list each person's updates for the standup log"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type of its meetings; null is the general one"
           }
         },
         "type": "object",
@@ -16646,7 +17083,8 @@
           "name",
           "meetings",
           "decisions",
-          "kind"
+          "kind",
+          "type_id"
         ],
         "title": "Series"
       },
@@ -16674,14 +17112,19 @@
             "minLength": 1,
             "title": "Name"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "other",
-              "standup"
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Kind",
-            "default": "other"
+            "title": "Type Id",
+            "description": "The meeting type; null is the general one"
           }
         },
         "additionalProperties": false,
@@ -16691,23 +17134,21 @@
         ],
         "title": "SeriesCreate"
       },
-      "SeriesKindBody": {
+      "SeriesTypeBody": {
         "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "other",
-              "standup"
-            ],
-            "title": "Kind"
+          "type_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
+            "title": "Type Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "kind"
+          "type_id"
         ],
-        "title": "SeriesKindBody"
+        "title": "SeriesTypeBody"
       },
       "SetAsideDecision": {
         "properties": {
@@ -16771,15 +17212,6 @@
             "title": "Code Tab",
             "description": "Show the Code tab on meetings while a code folder is linked"
           },
-          "speaker_backend": {
-            "type": "string",
-            "enum": [
-              "sherpa-onnx",
-              "pyannote"
-            ],
-            "title": "Speaker Backend",
-            "description": "sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra and a Hugging Face token"
-          },
           "audio_retention_hours": {
             "type": "integer",
             "title": "Audio Retention Hours"
@@ -16817,18 +17249,10 @@
             "type": "string",
             "title": "Default Language"
           },
-          "transcriber": {
-            "type": "string",
-            "enum": [
-              "openvino",
-              "faster-whisper"
-            ],
-            "title": "Transcriber"
-          },
           "live_transcript": {
             "type": "boolean",
             "title": "Live Transcript",
-            "description": "Transcribe a recording while it runs, as far as this PC keeps up (openvino only)"
+            "description": "Transcribe a recording while it runs, as far as this PC keeps up"
           },
           "openvino_model": {
             "type": "string",
@@ -16841,29 +17265,6 @@
           "openvino_device": {
             "type": "string",
             "title": "Openvino Device"
-          },
-          "whisper_model": {
-            "type": "string",
-            "title": "Whisper Model"
-          },
-          "whisper_detect_model": {
-            "type": "string",
-            "title": "Whisper Detect Model"
-          },
-          "whisper_models_by_language": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Whisper Models By Language"
-          },
-          "whisper_compute_type": {
-            "type": "string",
-            "title": "Whisper Compute Type"
-          },
-          "whisper_batch_size": {
-            "type": "integer",
-            "title": "Whisper Batch Size"
           },
           "ollama_url": {
             "type": "string",
@@ -16914,20 +17315,13 @@
           "label_speakers_default",
           "speaker_labels_max_minutes",
           "code_tab",
-          "speaker_backend",
           "audio_retention_hours",
           "stop_after_silence_min",
           "default_language",
-          "transcriber",
           "live_transcript",
           "openvino_model",
           "openvino_model_revision",
           "openvino_device",
-          "whisper_model",
-          "whisper_detect_model",
-          "whisper_models_by_language",
-          "whisper_compute_type",
-          "whisper_batch_size",
           "ollama_url",
           "ollama_model",
           "mic_device",
@@ -16968,14 +17362,6 @@
           "code_tab": {
             "type": "boolean",
             "title": "Code Tab"
-          },
-          "speaker_backend": {
-            "type": "string",
-            "enum": [
-              "sherpa-onnx",
-              "pyannote"
-            ],
-            "title": "Speaker Backend"
           },
           "audio_retention_hours": {
             "type": "integer",
@@ -17020,14 +17406,6 @@
             "pattern": "^[a-z]{2,3}$",
             "title": "Default Language"
           },
-          "transcriber": {
-            "type": "string",
-            "enum": [
-              "openvino",
-              "faster-whisper"
-            ],
-            "title": "Transcriber"
-          },
           "live_transcript": {
             "type": "boolean",
             "title": "Live Transcript"
@@ -17047,51 +17425,6 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9.:,_()-]{0,60}$",
             "title": "Openvino Device"
-          },
-          "whisper_model": {
-            "type": "string",
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Whisper Model"
-          },
-          "whisper_detect_model": {
-            "type": "string",
-            "maxLength": 300,
-            "title": "Whisper Detect Model"
-          },
-          "whisper_models_by_language": {
-            "patternProperties": {
-              "^[a-z]{2,3}$": {
-                "type": "string",
-                "maxLength": 300,
-                "minLength": 1
-              }
-            },
-            "type": "object",
-            "maxProperties": 20,
-            "title": "Whisper Models By Language"
-          },
-          "whisper_compute_type": {
-            "type": "string",
-            "enum": [
-              "default",
-              "auto",
-              "int8",
-              "int8_float32",
-              "int8_float16",
-              "int8_bfloat16",
-              "int16",
-              "float16",
-              "bfloat16",
-              "float32"
-            ],
-            "title": "Whisper Compute Type"
-          },
-          "whisper_batch_size": {
-            "type": "integer",
-            "maximum": 64.0,
-            "minimum": 1.0,
-            "title": "Whisper Batch Size"
           },
           "ollama_url": {
             "type": "string",
@@ -17511,34 +17844,16 @@
           "installed": {
             "type": "boolean",
             "title": "Installed",
-            "description": "What the backend needs is installed (pyannote: the speakers extra)"
-          },
-          "token_set": {
-            "type": "boolean",
-            "title": "Token Set",
-            "description": "A Hugging Face token is stored; the token itself is never shown"
+            "description": "The labelling library is installed"
           },
           "models_present": {
             "type": "boolean",
             "title": "Models Present",
-            "description": "The backend's models are on this PC, so no network is needed"
+            "description": "The model is on this PC, so no network is needed"
           },
           "model": {
             "type": "string",
             "title": "Model"
-          },
-          "model_pages": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Model Pages",
-            "description": "Pages whose terms the Hugging Face account must accept"
-          },
-          "token_page": {
-            "type": "string",
-            "title": "Token Page",
-            "description": "Where to create a read token"
           },
           "note": {
             "anyOf": [
@@ -17551,20 +17866,11 @@
             ],
             "title": "Note"
           },
-          "backend": {
-            "type": "string",
-            "enum": [
-              "sherpa-onnx",
-              "pyannote"
-            ],
-            "title": "Backend",
-            "description": "The backend these fields describe (speaker_backend)"
-          },
           "download_bytes": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Download Bytes",
-            "description": "sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts; 0 when the models are on this PC. Always 0 for pyannote"
+            "description": "Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the model is on this PC"
           }
         },
         "type": "object",
@@ -17572,33 +17878,12 @@
           "usable",
           "reason",
           "installed",
-          "token_set",
           "models_present",
           "model",
-          "model_pages",
-          "token_page",
           "note",
-          "backend",
           "download_bytes"
         ],
         "title": "SpeakersStatus"
-      },
-      "SpeakersToken": {
-        "properties": {
-          "token": {
-            "type": "string",
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Token",
-            "description": "Write-only: stored in the credential store and never returned"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "token"
-        ],
-        "title": "SpeakersToken"
       },
       "SpeechDevice": {
         "properties": {
@@ -17659,7 +17944,7 @@
           "present": {
             "type": "boolean",
             "title": "Present",
-            "description": "The speech model is on this PC, so transcription needs no network. Also true when it is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed"
+            "description": "The speech model is on this PC, so transcription needs no network. Also true when it is not checked: a model folder, the openvino extra not installed"
           },
           "download_bytes": {
             "anyOf": [
@@ -17917,6 +18202,34 @@
             ],
             "title": "Label Speakers",
             "description": "null uses label_speakers_default"
+          },
+          "type_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type Id",
+            "description": "The meeting type; null is the series' type, or the general one"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id",
+            "description": "The series it belongs to"
           }
         },
         "additionalProperties": false,
@@ -18087,7 +18400,7 @@
             },
             "type": "array",
             "title": "Action Item Lines",
-            "description": "Lines of body_markdown (from 0, end exclusive) holding action item sections that became action items whole, every line an item or a line saying there are none; the latest version's items are shown on their own (listActionItems), so these lines can be left out. Empty unless the meeting's items were taken from this very summary. Always sent"
+            "description": "Lines of body_markdown (from 0, end exclusive) holding action item sections of which every word is on the meeting's action items (listActionItems), so the items can be shown in their place. Empty unless the meeting's items were taken from this very summary. Always sent"
           }
         },
         "type": "object",
@@ -18396,6 +18709,16 @@
             "type": "boolean",
             "title": "Has Default",
             "description": "Reset to default is possible"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The name to show; for a summary template, the meeting type's name"
+          },
+          "own": {
+            "type": "boolean",
+            "title": "Own",
+            "description": "A meeting type the person made: it can be renamed and deleted"
           }
         },
         "type": "object",
@@ -18405,12 +18728,20 @@
           "kind",
           "prompt",
           "is_default",
-          "has_default"
+          "has_default",
+          "label",
+          "own"
         ],
         "title": "Template"
       },
-      "TemplatePatch": {
+      "TemplateCreate": {
         "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
           "prompt": {
             "type": "string",
             "maxLength": 50000,
@@ -18421,8 +18752,29 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "name",
           "prompt"
         ],
+        "title": "TemplateCreate"
+      },
+      "TemplatePatch": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 50000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Only for a meeting type the person made"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
         "title": "TemplatePatch"
       },
       "Transcript": {
@@ -18444,13 +18796,19 @@
             },
             "type": "array",
             "title": "Speakers"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "The state snapshot's revision this transcript is from, or older"
           }
         },
         "type": "object",
         "required": [
           "segments",
           "text",
-          "speakers"
+          "speakers",
+          "revision"
         ],
         "title": "Transcript"
       },

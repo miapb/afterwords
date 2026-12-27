@@ -14,13 +14,12 @@ def write(tmp_path, **values):
 
 def test_load_normalises_case_and_whitespace(tmp_path):
     write(
-        tmp_path, default_engine=" Ollama ", default_space="WORK", transcriber="Faster-Whisper",
-        default_language=" NO ", ollama_model=" qwen3 ", whisper_models_by_language={" NB ": " nb-whisper "},
+        tmp_path, default_engine=" Ollama ", default_space="WORK",
+        default_language=" NO ", ollama_model=" qwen3 ",
     )
     s = Settings.load(tmp_path)
-    assert (s.default_engine, s.default_space, s.transcriber) == ("ollama", "work", "faster-whisper")
+    assert (s.default_engine, s.default_space) == ("ollama", "work")
     assert (s.default_language, s.ollama_model) == ("no", "qwen3")
-    assert s.whisper_models_by_language == {"nb": "nb-whisper"}
 
 
 @pytest.mark.parametrize(
@@ -29,7 +28,6 @@ def test_load_normalises_case_and_whitespace(tmp_path):
         ("default_engine", "gpt"),
         ("default_engine", 3),
         ("default_space", None),
-        ("transcriber", "whisper.cpp"),
         ("default_language", "norsk"),
         ("audio_retention_hours", -1),
         ("audio_retention_hours", "24"),
@@ -37,11 +35,9 @@ def test_load_normalises_case_and_whitespace(tmp_path):
         ("stop_after_silence_min", 4),
         ("stop_after_silence_min", 121),
         ("stop_after_silence_min", True),
-        ("whisper_batch_size", 0),
         ("ollama_timeout_s", 0),
         ("label_speakers_default", "yes"),
         ("ollama_url", 11434),
-        ("whisper_models_by_language", ["no"]),
         ("backup_dir", "Backups"),
         ("backup_dir", 3),
     ],
@@ -55,10 +51,35 @@ def test_load_takes_the_default_for_an_invalid_value_and_logs_only_the_key(tmp_p
     assert caplog.messages == [f"settings.json: invalid {key}, using the default"]
 
 
+def test_speaker_labels_are_on_until_someone_turns_them_off(tmp_path):
+    assert Settings.load(tmp_path).label_speakers_default is True
+    # Every version before 0.4.0 wrote "off" into the file, whether or not anyone had chosen it.
+    write(tmp_path, label_speakers_default=False, ollama_model="kept")
+    loaded = Settings.load(tmp_path)
+    assert (loaded.label_speakers_default, loaded.ollama_model) == (True, "kept")
+    loaded.label_speakers_default = False
+    loaded.save(tmp_path)
+    assert Settings.load(tmp_path).label_speakers_default is False
+
+
 def test_load_keeps_valid_numbers_and_ignores_unknown_keys(tmp_path):
     write(tmp_path, audio_retention_hours=48, ollama_timeout_s=30, unknown="x")
     loaded = Settings.load(tmp_path)
     assert loaded.audio_retention_hours == 48 and loaded.ollama_timeout_s == 30.0
+
+
+def test_a_file_that_names_a_removed_engine_loads_without_a_warning(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    write(
+        tmp_path, transcriber="faster-whisper", whisper_model="small", whisper_batch_size=1,
+        speaker_backend="pyannote", speaker_model="pyannote/speaker-diarization-community-1",
+        ollama_model="kept",
+    )
+    loaded = Settings.load(tmp_path)
+    assert loaded == Settings(ollama_model="kept", setup_done=True) and caplog.messages == []
+    loaded.save(tmp_path)
+    saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert not {"transcriber", "speaker_backend"} & set(saved)
 
 
 def test_load_refuses_a_file_that_is_not_an_object(tmp_path):

@@ -3,7 +3,7 @@
 Parts made by others that the app uses for voice detection and speaker labels, and what the Windows
 installer and the Linux AppImage bundle. Python packages are installed from PyPI by `uv sync`. The voice detection model
 ships with the app; the speaker label model files are downloaded at first use and are not distributed
-with the app.
+with the app, except for the graph of the first one below.
 
 ## Voice detection (OpenVINO transcriber)
 
@@ -26,12 +26,12 @@ lines above.
 
 | Name | Source | Licence | How it reaches the PC |
 | --- | --- | --- | --- |
+| NVIDIA Nemotron 3 Diarization, INT8 ONNX conversion by onnx-community, the weights (`onnx/model_quantized.onnx_data`, saved as `nemotron_3_diarization_int8.onnx_data`) | https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX, converted from https://huggingface.co/nvidia/Nemotron-3-Diarization | OpenMDW-1.1 (the `license` field of both model cards; https://openmdw.ai/license/1-1/) | Downloaded from Hugging Face at first use, not distributed with the app |
+| The same model's graph (`service/src/meetingnotes/assets/nemotron_3_diarization_int8.onnx`, 371,308 bytes, SHA-256 `40b38c4a16ccfb45214368c5250b1e5e8de1616e58320ff45a8c8d55d413dd1c`), made from `onnx/model_quantized.onnx` by `service/scripts/speaker_model_graph.py`, which writes out the positions and renames the weights file | As above | OpenMDW-1.1. It asks that a copy of the agreement and the notices of origin go with the model: `nemotron_3_diarization.LICENSE.txt` beside the file, added to the installer's notices | Shipped inside the package |
+| The memory of earlier voices in `service/src/meetingnotes/core/voices.py`, written for numpy after the Sortformer code in Hugging Face transformers | https://github.com/huggingface/transformers | Apache-2.0 (Copyright 2026 The HuggingFace Inc. team) | Part of the app's code |
 | sherpa-onnx 2.0.4 and sherpa-onnx-core 2.0.4 (includes an ONNX Runtime build) | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0 (package metadata and the repository's LICENSE); ONNX Runtime is MIT | Installed from PyPI by `uv sync` |
 | pyannote segmentation 3.0, ONNX conversion by sherpa-onnx (`sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`, `model.onnx` and `LICENSE` kept) | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models, converted from https://huggingface.co/pyannote/segmentation-3.0 | MIT (the LICENSE file inside the archive, kept next to the model as `pyannote-segmentation-3-0-LICENSE.txt`; the original model card also says MIT) | Downloaded at first use, not distributed with the app |
 | 3D-Speaker ERes2Net speaker verification, English VoxCeleb (`3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx`) | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models, converted from ModelScope `iic/speech_eres2net_sv_en_voxceleb_16k` (project: https://github.com/modelscope/3D-Speaker) | Apache-2.0, as given for the original model by ModelScope (`"License": "Apache License 2.0"` at https://www.modelscope.cn/api/v1/models/iic/speech_eres2net_sv_en_voxceleb_16k) and for the 3D-Speaker project. The sherpa-onnx release says each model keeps the licence of its source and ships no licence file with this one | Downloaded at first use, not distributed with the app |
-
-The optional `pyannote` backend (the `speakers` extra) downloads its pipeline from Hugging Face under
-the terms the person accepts there.
 
 ## Windows installer
 
@@ -42,7 +42,7 @@ build stops if a package's licence is GPL.
 
 | Name | Source | Licence | How it reaches the PC |
 | --- | --- | --- | --- |
-| CPython 3.13, python-build-standalone `install_only` build | https://github.com/astral-sh/python-build-standalone | PSF License Version 2 (its `LICENSE.txt`, which also covers bzip2 and the Microsoft Distributable Code terms); built-in OpenSSL (Apache-2.0), libffi (MIT), SQLite (public domain), zlib, XZ (0BSD), mpdecimal (BSD-2-Clause), Expat (MIT) | In the installer, `runtime\` |
+| CPython 3.14, python-build-standalone `install_only` build | https://github.com/astral-sh/python-build-standalone | PSF License Version 2 (its `LICENSE.txt`, which also covers bzip2 and the Microsoft Distributable Code terms); built-in OpenSSL (Apache-2.0), libffi (MIT), SQLite (public domain), zlib, XZ (0BSD), mpdecimal (BSD-2-Clause), Expat (MIT), Zstandard (BSD-3-Clause; its text is kept in `packaging/licenses/zstd-LICENSE.txt`) | In the installer, `runtime\` |
 | Visual C++ runtime (`msvcp140*.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) | Visual Studio, `VC\Redist\MSVC\<version>\x64\Microsoft.VC*.CRT` | Microsoft Distributable Code: the files in `VC\redist` may be distributed with a program by licensed Visual Studio users (https://learn.microsoft.com/visualstudio/releases/2026/redistribution); app-local copies are not updated by Windows Update | In the installer, next to `python.exe` |
 | ONNX Runtime, inside `sherpa_onnx` (`sherpa_onnx/lib/onnxruntime.dll`) | https://github.com/microsoft/onnxruntime | MIT; the wheel ships no licence file, so the text is kept in `packaging/licenses/onnxruntime-LICENSE.txt` and added to the notices | In the installer |
 | sherpa-onnx | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0, its LICENSE from the package's `dist-info` | In the installer |

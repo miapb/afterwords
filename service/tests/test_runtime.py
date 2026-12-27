@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from meetingnotes import app, diarize_sherpa, pipeline, runtime, speakers, transcribe, worker_process
+from meetingnotes import app, diarize_sherpa, pipeline, runtime, transcribe, worker_process
 from meetingnotes.config import Settings
 from meetingnotes.engines import status as engine_status
 
@@ -16,23 +16,20 @@ def installed(monkeypatch):
 def test_the_marker_next_to_the_interpreter_makes_an_installed_build(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "base_prefix", str(tmp_path))
     assert not runtime.installed_build()
-    (tmp_path / runtime.MARKER).write_text("Python 3.13")
+    (tmp_path / runtime.MARKER).write_text("Python 3.14")
     assert runtime.installed_build()
 
 
 def test_development_wording_is_unchanged_without_the_marker(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "base_prefix", str(tmp_path))
-    assert "uv sync --extra speakers" in speakers.not_installed()
     assert "uv sync" in diarize_sherpa.install_hint()
-    assert "uv sync --extra transcribe" in transcribe.missing_extra("faster-whisper", "transcribe")
+    assert "uv sync --extra openvino" in transcribe.openvino_missing()
 
 
 def test_an_installed_build_never_names_a_uv_command(installed, monkeypatch):
     texts = [
-        speakers.not_installed(),
         diarize_sherpa.install_hint(),
-        transcribe.missing_extra("faster-whisper", "transcribe"),
-        transcribe.missing_extra("openvino", "openvino"),
+        transcribe.openvino_missing(),
     ]
     monkeypatch.setattr(engine_status, "anthropic_sdk_installed", lambda: False)
     status = engine_status.claude_api_status(Settings())
@@ -45,11 +42,6 @@ def test_an_installed_build_never_names_a_uv_command(installed, monkeypatch):
     texts.append(str(audio_error.value))
     for text in texts:
         assert "uv" not in text.split() and "uv sync" not in text, text
-
-
-def test_an_installed_build_says_what_it_leaves_out_and_what_to_use(installed, monkeypatch):
-    assert speakers.not_installed().startswith("This build does not include pyannote speaker labels.")
-    assert "Choose OpenVINO" in transcribe.missing_extra("faster-whisper", "transcribe")
 
 
 def test_included_engines_say_so(monkeypatch):

@@ -67,6 +67,8 @@ import {
   type MockActionItem,
   type MockCodeInsight,
   type MockDb,
+  STANDUP_TYPE_ID,
+  typePrompt,
   type MockSeries,
   type MockMeeting,
   type MockRepo,
@@ -105,9 +107,8 @@ const INSIGHTS_MS = 4_000
 // As the service: only matches this strong are sent for code insights.
 const STRONG_MATCH = 0.75
 const MAX_QUESTION_CHARS = 2000
-const SPEAKER_MODEL = 'pyannote/speaker-diarization-community-1'
-const OPEN_SPEAKER_MODEL = 'pyannote segmentation 3.0 + 3D-Speaker ERes2Net'
-const OPEN_SPEAKER_BYTES = 33_443_708
+const SPEAKER_MODEL = 'NVIDIA Nemotron 3 Diarization'
+const SPEAKER_BYTES = 120_479_872
 const EXPORT_PARTS: readonly ExportPart[] = ['summary', 'combined', 'notes', 'other_notes', 'transcript']
 const MAX_AUTHOR_CHARS = 100
 const MAX_NOTE_CHARS = 100_000
@@ -254,6 +255,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }
   }
 
+  const isType = (id: number | null | undefined) => db.templates.some((t) => t.id === id && t.kind === 'summary')
+  const summaryTypeOf = (m: MockMeeting) =>
+    db.summaries.filter((s) => s.meeting_id === m.id && isType(s.template_id)).at(-1)?.template_id ?? null
+  /** As the service: the meeting's own type, else its summary's, its series' and the general one. */
+  const typeOf = (m: MockMeeting) =>
+    m.type_id ?? summaryTypeOf(m) ?? db.series.find((s) => s.id === m.series_id)?.type_id ?? 1
+
   const meetingOut = (m: MockMeeting): Meeting => ({
     id: m.id,
     title: m.title,
@@ -273,6 +281,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     label_speakers_editable: labelsEditable(m),
     has_audio: m.has_audio,
     series_id: m.series_id ?? null,
+    type_id: typeOf(m),
+    summary_type_id: summaryTypeOf(m),
     audio_delete_after: null,
     audio_deleted_at: null,
     tags: db.tags
@@ -297,36 +307,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return job.step === 'transcribe' || (job.step === 'label' && job.state !== 'running')
   }
 
-  const speakersStatus = () =>
-    db.settings.speaker_backend === 'pyannote'
-      ? {
-          usable: db.speakersToken,
-          reason: db.speakersToken ? null : 'No Hugging Face token is set. Set one in Settings or with `meetingnotes speakers set-token`.',
-          installed: true,
-          token_set: db.speakersToken,
-          models_present: false,
-          model: SPEAKER_MODEL,
-          model_pages: [`https://huggingface.co/${SPEAKER_MODEL}`],
-          token_page: 'https://huggingface.co/settings/tokens',
-          note: null,
-          backend: 'pyannote' as const,
-          download_bytes: 0,
-        }
-      : {
-          usable: true,
-          reason: null,
-          installed: true,
-          token_set: db.speakersToken,
-          models_present: db.speakerModelsPresent,
-          model: OPEN_SPEAKER_MODEL,
-          model_pages: [],
-          token_page: 'https://huggingface.co/settings/tokens',
-          note: db.speakerModelsPresent
-            ? 'The models are on this PC; labelling runs without the internet.'
-            : 'The first labelling downloads the speaker models once (about 33 MB, from GitHub). The audio stays on this PC.',
-          backend: 'sherpa-onnx' as const,
-          download_bytes: db.speakerModelsPresent ? 0 : OPEN_SPEAKER_BYTES,
-        }
+  const speakersStatus = () => ({
+    usable: true,
+    reason: null,
+    installed: true,
+    models_present: db.speakerModelsPresent,
+    model: SPEAKER_MODEL,
+    note: db.speakerModelsPresent
+      ? 'The model is on this PC; labelling runs without the internet.'
+      : 'The first labelling downloads the speaker model once (about 120 MB, from Hugging Face). The audio stays on this PC.',
+    download_bytes: db.speakerModelsPresent ? 0 : SPEAKER_BYTES,
+  })
 
   const find = (id: unknown) => db.meetings.find((m) => m.id === Number(id))
 
@@ -406,6 +397,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       ...item,
       task: named(m, item.task),
       owner,
+      owners: owner ? owner.split(/\s*,\s*|\s+(?:and|og)\s+/) : [],
       owner_is_participant: m.speakers.some((s) => (s.is_me ? me : s.display_name) != null && (s.is_me ? me : s.display_name) === owner),
       meeting_title: m.title,
       meeting_started_at: m.started_at,
@@ -473,30 +465,43 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     db.revision += 1
   }
 
+  const LIVE_LINE_S = 4
   const LIVE_LINES: [atS: number, track: 'mic' | 'system', text: string][] = [
     [5, 'mic', 'Hi, let us start. We take the capacity first.'],
     [9, 'system', 'Two of our servers are almost full, so we should move something this week.'],
     [13, 'mic', 'Then we set aside Monday for it.'],
+    // Half said when the recording scenario opens, 14:32 into its meeting.
+    [875, 'system', 'Monday works for us, if the new disks are here by then.'],
   ]
 
-  /** As the service: lines come while the recording runs, a little behind. */
-  const liveTranscript = (rec: NonNullable<typeof db.recording>): RecordingStatus['live_transcript'] => {
-    if (rec.liveEnded) return 'ended'
-    if (!db.settings.live_transcript || db.settings.transcriber !== 'openvino' || !db.speechModelPresent) return 'off'
+  /** As the service: a line is there once it is finished, and its words before that, as they are said. */
+  const live = (rec: NonNullable<typeof db.recording>): Pick<RecordingStatus, 'live_transcript' | 'live_newest' | 'live_keeps_up'> => {
+    const without = { live_newest: [], live_keeps_up: !rec.liveSlow }
+    if (rec.liveEnded) return { ...without, live_transcript: 'ended' }
+    if (!db.settings.live_transcript || !db.speechModelPresent) {
+      return { ...without, live_transcript: 'off' }
+    }
     const m = find(rec.meetingId)
     const elapsed = ((rec.pausedAt ?? Date.now()) - rec.startedAt - rec.pausedMs) / 1000
+    const speaker = (track: 'mic' | 'system') => (track === 'mic' ? 'me' : 'others')
     for (const [at, track, text] of m ? LIVE_LINES.slice(m.segments.length) : []) {
       if (elapsed < at) break
-      m?.segments.push({ id: db.nextId++, start_ms: (at - 4) * 1000, end_ms: at * 1000, text, track, speaker: track === 'mic' ? 'me' : 'others' })
+      m?.segments.push({ id: db.nextId++, start_ms: (at - LIVE_LINE_S) * 1000, end_ms: at * 1000, text, track, speaker: speaker(track) })
       bump()
     }
-    return m?.segments.length ? 'on' : 'starting'
+    const newest = LIVE_LINES.filter(([at]) => elapsed < at && !rec.liveSlow).flatMap(([at, track, text]) => {
+      const words = text.split(' ')
+      const said = Math.floor((1 - (at - elapsed) / LIVE_LINE_S) * words.length)
+      if (said < 1) return []
+      return [{ start_ms: (at - LIVE_LINE_S) * 1000, end_ms: Math.round(elapsed * 1000), text: words.slice(0, said).join(' '), track, speaker: speaker(track) }]
+    })
+    return { ...without, live_newest: newest, live_transcript: m?.segments.length || newest.length ? 'on' : 'starting' }
   }
 
   const recordingStatus = (): RecordingStatus => {
     const rec = db.recording
     if (!rec) {
-      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null, live_transcript: 'off' }
+      return { active: false, meeting_id: null, state: 'idle', elapsed_ms: 0, mic_active: false, system_active: false, save_problem: null, low_space_min: null, live_transcript: 'off', live_newest: [], live_keeps_up: true }
     }
     const now = rec.pausedAt ?? Date.now()
     return {
@@ -508,7 +513,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       system_active: rec.state === 'recording' && !rec.systemSilent,
       save_problem: rec.saveProblem ?? null,
       low_space_min: rec.lowSpaceMin ?? null,
-      live_transcript: liveTranscript(rec),
+      ...live(rec),
     }
   }
 
@@ -523,7 +528,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   const downloadsSpeakerModels = (job: Job) =>
-    job.step === 'label' && db.settings.speaker_backend !== 'pyannote' && !db.speakerModelsPresent
+    job.step === 'label' && !db.speakerModelsPresent
 
   const canStop = (job: Job) =>
     job.kind === 'process' && job.step === 'transcribe' && (job.state === 'queued' || job.state === 'running')
@@ -610,7 +615,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         meeting_id: meeting.id,
         engine,
         model: engineModel(engine),
-        template_id: 1,
+        template_id: typeOf(meeting),
         job_id: job.id,
         created_at: iso(new Date()),
         body_markdown: `${previous?.body_markdown ?? '## Summary\n'}\n_Redone with ${status.display_name ?? engine}._\n`,
@@ -1313,8 +1318,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     logged: db.standupLogged.filter((e) => e.meeting_id === meetingId).map(({ person, part, text }) => ({ person, part, text })),
   })
 
+  const typeNameTaken = (name: string, own?: number) =>
+    db.templates.some((t) => t.id !== own && [t.name, t.label].some((n) => n.toLowerCase() === name.trim().toLowerCase()))
+
   const seriesOut = (series: MockSeries) => ({
     ...series,
+    type_id: series.type_id ?? null,
     meetings: db.meetings.filter((m) => m.series_id === series.id).length,
     decisions: db.decisions.filter((d) => d.series_id === series.id).length,
   })
@@ -1342,7 +1351,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           suggestion = { decision_id: d.id, kind: shared === mine.size && shared === theirs.size ? 'same' : 'changed' }
         }
       }
-      return { key, text, suggestion, outcome }
+      return { key, text, suggestion, outcome, unchecked: !outcome && !suggestion && standing.length > 0 }
     })
     return { series_id: m.series_id ?? null, found, recorded }
   }
@@ -1516,7 +1525,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const jobs = db.jobs
         .filter((j) => j.state === 'running' || j.state === 'queued')
         .sort((a, b) => (a.state === b.state ? 0 : a.state === 'running' ? -1 : 1))
-      return json({ revision: db.revision, recording: recordingStatus(), silence_stop: null, jobs, worker: true })
+      // Before the revision, as in the service: it may add a line.
+      const recording = recordingStatus()
+      return json({ revision: db.revision, recording, silence_stop: null, jobs, worker: true })
     }),
 
     http.get(url('/meetings'), ({ request }) => {
@@ -1636,8 +1647,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.post(url('/meetings/import'), async ({ request }) => {
       const body = (await request.json()) as ImportAudio
       const name = body.path.split(/[\\/]/).at(-1) ?? ''
-      if (!/\.(wav|mp3|flac|ogg)$/i.test(name)) {
-        return problem(409, 'Only WAV, MP3, FLAC, OGG files can be imported. Convert the file to MP3 or WAV first.')
+      if (!/\.(wav|mp3|flac|ogg|m4a|mp4)$/i.test(name)) {
+        return problem(409, 'Only WAV, MP3, FLAC, OGG, M4A, MP4 files can be imported. Convert the file to MP3 or WAV first.')
       }
       const id = db.nextId++
       db.meetings.push({
@@ -1655,6 +1666,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         labels_state: null,
         labels_reason: null,
         has_audio: true,
+        type_id: body.type_id ?? null,
         tagIds: [],
         note: '',
         otherNotes: [],
@@ -1991,7 +2003,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const body = (await request.json()) as Partial<
-        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'room_voices' | 'keep'> & { archived: boolean }
+        Pick<MockMeeting, 'title' | 'space' | 'engine' | 'started_at' | 'label_speakers' | 'room_voices' | 'keep' | 'type_id'> & { archived: boolean }
       >
       if (db.noRetention && (body.archived !== undefined || body.keep !== undefined)) {
         return json({ detail: [{ loc: ['body', 'archived'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] }, 422)
@@ -2001,6 +2013,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         if (!body.archived) m.unarchived_at = iso(new Date())
       }
       if (body.keep !== undefined) m.keep = body.keep
+      if (body.type_id !== undefined) m.type_id = body.type_id
       if (body.label_speakers !== undefined) {
         if (!labelsEditable(m)) return problem(409, `meeting ${m.id} is past the label step; add speaker labels instead`)
         m.label_speakers = body.label_speakers
@@ -2205,7 +2218,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         return problem(409, `meeting ${m.id} can be summarized again once processing is done (it is ${state}${hint})`)
       }
       if (!m.recorded || m.segments.length === 0) return problem(409, `meeting ${m.id} has no transcript to summarize`)
-      const body = (await request.json().catch(() => null)) as { engine?: EngineName | null } | null
+      const body = (await request.json().catch(() => null)) as { engine?: EngineName | null; type_id?: number | null } | null
+      if (body?.type_id != null) m.type_id = body.type_id
       const job = newJob(m.id, { kind: 'redo', step: 'summarize', step_index: 3, engine: body?.engine ?? null })
       bump()
       return json(job, 202)
@@ -2217,7 +2231,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const name = (label: string | null) =>
         m.speakers.find((s) => s.label === label)?.display_name ?? label
       const segments = m.segments.map((s) => ({ ...s, speaker: name(s.speaker) }))
-      return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers })
+      return json({ segments, text: segments.map((s) => `${s.speaker ?? ''}: ${s.text}`).join('\n'), speakers: m.speakers, revision: db.revision })
     }),
 
     http.post(url('/meetings/:id/speakers/:label/own'), ({ params }) => {
@@ -2226,15 +2240,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const me = m?.speakers.find((s) => s.is_me)
       if (!m || !speaker) return problem(404, `meeting ${String(params.id)} has no such speaker`)
       if (!me || !speaker.on_mic || speaker.is_me) return problem(409, 'only a voice heard on your microphone can be you')
-      let n = 1
-      while (m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
-      const other = `Speaker ${n}`
-      for (const segment of m.segments) {
-        if (segment.speaker === me.label) segment.speaker = other
-        else if (segment.speaker === speaker.label) segment.speaker = me.label
-      }
-      m.speakers = [...m.speakers.filter((s) => s !== speaker), { label: other, display_name: null, is_me: false, added: false, on_mic: true }]
+      me.on_mic = true
+      for (const segment of m.segments) if (segment.speaker === speaker.label) segment.speaker = me.label
+      if (!ownName()) me.display_name = speaker.display_name
+      m.speakers = m.speakers.filter((s) => s !== speaker)
       m.aliases = { ...m.aliases, [speaker.label]: me.label }
+      bump()
+      return json(m.speakers)
+    }),
+
+    http.delete(url('/meetings/:id/own-speaker'), ({ params }) => {
+      const m = find(params.id)
+      if (!m) return problem(404, `meeting ${String(params.id)} not found`)
+      const me = m.speakers.find((s) => s.is_me)
+      if (!me?.on_mic) return problem(409, 'you have no lines from your microphone in this meeting')
+      let n = 1
+      while (m.aliases?.[`Speaker ${n}`] || m.speakers.some((s) => s.label === `Speaker ${n}`)) n += 1
+      const other = `Speaker ${n}`
+      for (const segment of m.segments) if (segment.speaker === me.label) segment.speaker = other
+      for (const [label, to] of Object.entries(m.aliases ?? {})) if (to === me.label) m.aliases = { ...m.aliases, [label]: other }
+      m.speakers.push({ label: other, display_name: null, is_me: false, added: false, on_mic: true })
+      me.on_mic = false
       bump()
       return json(m.speakers)
     }),
@@ -2340,19 +2366,6 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
     http.get(url('/speakers'), () => json(speakersStatus())),
 
-    http.put(url('/speakers/token'), async ({ request }) => {
-      const body = (await request.json()) as { token?: string }
-      if (!/^hf_[A-Za-z0-9]{8,250}$/.test(body.token ?? ''))
-        return json({ detail: [{ loc: ['body', 'token'], msg: 'Value error, a Hugging Face token starts with hf_', type: 'value_error' }] }, 422)
-      db.speakersToken = true
-      return json(speakersStatus())
-    }),
-
-    http.delete(url('/speakers/token'), () => {
-      db.speakersToken = false
-      return json(speakersStatus())
-    }),
-
     http.get(url('/spaces'), () => json(db.spaces.map(spaceOut))),
 
     http.post(url('/spaces'), async ({ request }) => {
@@ -2406,15 +2419,40 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.get(url('/series'), () => json([...db.series].sort((a, b) => a.name.localeCompare(b.name)).map(seriesOut))),
 
     http.post(url('/series'), async ({ request }) => {
-      const body = (await request.json()) as { name: string; kind?: MockSeries['kind'] }
+      const body = (await request.json()) as { name: string; type_id?: number | null }
       const name = body.name.trim()
       if (db.series.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
         return problem(409, 'a series with that name exists already')
       }
-      const created: MockSeries = { id: db.nextId++, name, kind: body.kind ?? 'other' }
+      const created: MockSeries = { id: db.nextId++, name, kind: body.type_id === STANDUP_TYPE_ID ? 'standup' : 'other', type_id: body.type_id ?? null }
       db.series.push(created)
       bump()
       return json(seriesOut(created), 201)
+    }),
+
+    http.patch(url('/series/:id'), async ({ params, request }) => {
+      const series = db.series.find((s) => s.id === Number(params.id))
+      if (!series) return problem(404, `series ${String(params.id)} not found`)
+      const name = ((await request.json()) as { name: string }).name.trim()
+      if (db.series.some((s) => s !== series && s.name.toLowerCase() === name.toLowerCase())) {
+        return problem(409, 'a series with that name exists already')
+      }
+      series.name = name
+      bump()
+      return json(seriesOut(series))
+    }),
+
+    http.delete(url('/series/:id'), ({ params, request }) => {
+      const series = db.series.find((s) => s.id === Number(params.id))
+      if (!series) return problem(404, `series ${String(params.id)} not found`)
+      if (seriesOut(series).decisions > 0 && new URL(request.url).searchParams.get('with_decisions') !== 'true') {
+        return problem(409, 'this series has decisions in its log, which would be deleted with it')
+      }
+      db.series = db.series.filter((s) => s !== series)
+      db.decisions = db.decisions.filter((d) => d.series_id !== series.id)
+      for (const m of db.meetings) if (m.series_id === series.id) m.series_id = null
+      bump()
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.get(url('/series/:id/decisions'), ({ params }) => {
@@ -2441,10 +2479,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json({ path: `${exportFolder()}\\Decision log\\${series.name} decisions.${ext}` })
     }),
 
-    http.put(url('/series/:id/kind'), async ({ params, request }) => {
+    http.put(url('/series/:id/type'), async ({ params, request }) => {
       const series = db.series.find((s) => s.id === Number(params.id))
       if (!series) return problem(404, `series ${String(params.id)} not found`)
-      series.kind = ((await request.json()) as { kind: MockSeries['kind'] }).kind
+      series.type_id = ((await request.json()) as { type_id: number }).type_id
+      series.kind = series.type_id === STANDUP_TYPE_ID ? 'standup' : 'other'
       bump()
       return json(seriesOut(series))
     }),
@@ -2526,6 +2565,23 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           .filter((p) => p.count > 0),
       ),
     ),
+
+    http.get(url('/meetings/:id/earlier'), ({ params }) => {
+      const meeting = find(params.id)
+      if (!meeting) return problem(404, `meeting ${String(params.id)} not found`)
+      return json(
+        db.meetings
+          .filter((m) => meeting.series_id != null && m.series_id === meeting.series_id && !m.archived_at)
+          .filter((m) => m.started_at < meeting.started_at)
+          .sort((a, b) => b.started_at.localeCompare(a.started_at))
+          .map((m) => ({
+            meeting_id: m.id,
+            title: m.title,
+            started_at: m.started_at,
+            to_decide: meetingDecisions(m).found.filter((line) => !line.outcome).length,
+          })),
+      )
+    }),
 
     http.post(url('/series/:id/decisions'), async ({ params, request }) => {
       const seriesId = Number(params.id)
@@ -2659,7 +2715,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const tag = db.tags.find((t) => t.id === Number(params.id))
       if (!tag) return problem(404, `tag ${String(params.id)} not found`)
       const body = (await request.json()) as { name?: string; color?: string | null }
-      if (body.name !== undefined) tag.name = body.name.trim()
+      const name = body.name?.trim()
+      if (name !== undefined && db.tags.some((t) => t !== tag && t.name.toLowerCase() === name.toLowerCase())) {
+        return problem(409, 'a tag with that name exists already')
+      }
+      if (name !== undefined) tag.name = name
       if (body.color !== undefined) tag.color = body.color
       bump()
       return json(tagOut(tag))
@@ -2699,10 +2759,16 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.patch(url('/engines/:name'), async ({ params, request }) => {
       const name = engineName(params.name)
       if (!name) return problem(422, 'unknown engine')
-      const body = (await request.json()) as { model?: string; base_url?: string; display_name?: string; context_tokens?: number }
+      const body = (await request.json()) as {
+        model?: string
+        base_url?: string
+        display_name?: string
+        context_tokens?: number
+        declined_model?: string
+      }
       const allowed: Record<EngineName, readonly string[]> = {
         ollama: ['model', 'context_tokens'],
-        claude_api: ['model'],
+        claude_api: ['model', 'declined_model'],
         openai: ['model', 'base_url', 'display_name', 'context_tokens'],
       }
       const issues: { loc: string[]; msg: string; type: string }[] = []
@@ -2726,18 +2792,24 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (body.model !== undefined) {
         const model = body.model.trim()
         if (name === 'ollama') db.settings = { ...db.settings, ollama_model: model }
-        else if (name === 'claude_api') db.engines.claudeApi.model = model
-        else o.model = model
+        else if (name === 'claude_api') {
+          db.engines.claudeApi.model = model
+          if (model === 'claude-sonnet-5-5') db.engines.claudeApi.declinedModel = 'claude-sonnet-5-6'
+        } else o.model = model
       }
       if (body.context_tokens !== undefined) {
         if (name === 'ollama') db.engines.ollamaContextTokens = body.context_tokens
         else o.contextTokens = body.context_tokens
       }
+      if (body.declined_model !== undefined) db.engines.claudeApi.declinedModel = body.declined_model.trim()
       if (body.display_name !== undefined) o.name = body.display_name.trim()
       if (base !== undefined) {
         const next = base.replace(/\/+$/, '')
-        // A key belongs to one address: moving it deletes the old address's key.
-        if (originOf(next) !== originOf(o.baseUrl)) o.keySet = false
+        // A key belongs to one address: moving it deletes the old address's key, and its context size goes too.
+        if (originOf(next) !== originOf(o.baseUrl)) {
+          o.keySet = false
+          if (o.baseUrl && body.context_tokens === undefined) o.contextTokens = 32_768
+        }
         o.baseUrl = next
       }
       return json(engineOf(name))
@@ -2746,14 +2818,22 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.put(url('/engines/:name/key'), async ({ params, request }) => {
       const name = engineName(params.name)
       if (name !== 'claude_api' && name !== 'openai') return problem(422, 'this engine does not use a key')
-      const body = (await request.json()) as { key: string }
+      const body = (await request.json()) as { key: string; base_url?: string }
       // The value is checked and dropped; the mock keeps only that one is set.
       if (!/^[\x21-\x7e]{8,500}$/.test(body.key.trim())) {
         return json({ detail: [{ loc: ['body', 'key'], msg: 'That does not look like an API key: 8 to 500 characters, no spaces.', type: 'value_error' }] }, 422)
       }
-      if (name === 'openai' && !db.engines.openai.baseUrl) return problem(409, "Set the service's address before its key.")
+      if (name === 'openai') {
+        const { baseUrl } = db.engines.openai
+        if (!baseUrl) return problem(409, "Set the service's address before its key.")
+        const given = body.base_url ?? ''
+        if (!URL.canParse(given) || new URL(given).origin !== new URL(baseUrl).origin) {
+          return problem(409, "The service's address has changed or is not saved. Check it, and save the key again.")
+        }
+      }
       if (name === 'claude_api') db.engines.claudeApi.keySet = true
       else db.engines.openai.keySet = true
+      db.engines.keyRefused[name] = false
       return json(engineOf(name))
     }),
 
@@ -2776,6 +2856,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           : status.uses_key && !status.key_set && !status.is_local
             ? `No API key is set for ${status.display_name ?? name}. Add it in settings.`
             : null)
+      if (reason?.includes('the key was refused')) db.engines.keyRefused[name] = true
       return json({ models: reason ? [] : engineModelList(db.engines, name), reason })
     }),
 
@@ -2791,6 +2872,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (!name) return problem(422, 'unknown engine')
       await new Promise((resolve) => setTimeout(resolve, db.engines.testDelayMs))
       const fixed = db.engines.tests[name]
+      if (fixed?.ok) db.engines.keyRefused[name] = false
       if (fixed) return json({ ok: fixed.ok, reason: fixed.reason, elapsed_ms: fixed.elapsedMs })
       const status = engineOf(name)
       return json({ ok: status.usable, reason: status.reason, elapsed_ms: status.usable ? 1240 : 35 })
@@ -2822,17 +2904,44 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.patch(url('/templates/:id'), async ({ params, request }) => {
       const t = db.templates.find((x) => x.id === Number(params.id))
       if (!t) return problem(404, `template ${String(params.id)} not found`)
-      const body = (await request.json()) as { prompt: string }
-      t.prompt = body.prompt
-      t.is_default = false
+      const body = (await request.json()) as { prompt?: string; name?: string }
+      if (body.name !== undefined) {
+        if (!t.own) return problem(409, 'a built-in template cannot be renamed')
+        if (typeNameTaken(body.name, t.id)) return problem(409, 'a meeting type with that name exists already')
+        t.name = t.label = body.name.trim()
+      }
+      if (body.prompt !== undefined) {
+        t.prompt = body.prompt
+        t.is_default = false
+      }
       return json(t)
+    }),
+
+    http.post(url('/templates'), async ({ request }) => {
+      const body = (await request.json()) as { prompt: string; name: string }
+      if (typeNameTaken(body.name)) return problem(409, 'a meeting type with that name exists already')
+      const name = body.name.trim()
+      const made: Template = { id: db.nextId++, name, label: name, own: true, kind: 'summary', prompt: body.prompt, is_default: false, has_default: false }
+      db.templates.push(made)
+      return json(made, 201)
+    }),
+
+    http.delete(url('/templates/:id'), ({ params }) => {
+      const t = db.templates.find((x) => x.id === Number(params.id))
+      if (!t) return problem(404, `template ${String(params.id)} not found`)
+      if (!t.own) return problem(409, 'a built-in template cannot be deleted')
+      db.templates = db.templates.filter((x) => x !== t)
+      for (const m of db.meetings) if (m.type_id === t.id) m.type_id = null
+      for (const s of db.series) if (s.type_id === t.id) s.type_id = null
+      bump()
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.post(url('/templates/:id/reset'), ({ params }) => {
       const t = db.templates.find((x) => x.id === Number(params.id))
       if (!t) return problem(404, `template ${String(params.id)} not found`)
       const prompts: Partial<Record<Template['kind'], string>> = {
-        summary: DEFAULT_SUMMARY_PROMPT,
+        summary: t.id === 1 ? DEFAULT_SUMMARY_PROMPT : typePrompt(t.label),
         code_insights: DEFAULT_CODE_PROMPT,
         combine: DEFAULT_COMBINE_PROMPT,
         resolve: DEFAULT_RESOLVE_PROMPT,
@@ -2849,6 +2958,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         space?: string | null
         engine?: EngineName | null
         label_speakers?: boolean | null
+        type_id?: number | null
+        series_id?: number | null
       } | null
       const id = db.nextId++
       const now = new Date()
@@ -2867,6 +2978,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         labels_state: null,
         labels_reason: null,
         has_audio: true,
+        type_id: body?.type_id ?? null,
+        series_id: body?.series_id ?? null,
         tagIds: [],
         note: '',
         otherNotes: [],
@@ -3341,7 +3454,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   ]
 }
 
-/** As the service: two updates are about the same thing when they share at least half their words, and two or more. */
+/** Roughly as the service did before it left out small words: the sample data only needs some lines marked. */
 function related(a: string, b: string) {
   const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
   const x = words(a)

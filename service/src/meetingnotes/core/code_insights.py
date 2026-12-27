@@ -22,7 +22,8 @@ LINES_BEFORE = 3
 MAX_SNIPPET_CHARS = 2_000
 MAX_LINE_CHARS = 300
 MAX_INSIGHTS = 50
-OUTPUT_TOKENS = 2048
+# Tokens kept free for the answer.
+ANSWER_ROOM = 2048
 MAX_REPLY_CHARS = 100_000
 MAX_ANSWER_CHARS = 20_000
 
@@ -314,7 +315,8 @@ def build_request(
     if size([]) > max_input_chars:
         raise CodeInsightError(
             f"the summary is too long for this engine: {size([])} characters with the instructions,"
-            f" over this engine's limit of {max(max_input_chars, 0)}"
+            f" over this engine's limit of {max(max_input_chars, 0)}. Choose an engine that can read more at"
+            " once."
         )
     chosen: list[Snippet] = []
     for s in snippets:

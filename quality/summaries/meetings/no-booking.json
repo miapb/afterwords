@@ -1,0 +1,28 @@
+{
+  "title": "Prosjektmøte booking",
+  "language": "no",
+  "date": "2026-12-17",
+  "decisions": [
+    {"what": "Launch on 15 February", "match": ["lanser|launch|booking", "<2027-02-15>"]},
+    {"what": "Launch with payment", "match": ["lanser|launch|booking", "betaling|payment"], "not": "uten betaling|without payment"},
+    {"what": "Start with Kartverket's map", "match": ["kartverket"], "not": "universell|tastatur|accessib"},
+    {"what": "Sjøbua again if it is free", "match": ["sjøbua"]}
+  ],
+  "tasks": [
+    {"what": "Lars tells the customer centre the new date, tomorrow", "match": ["kundesent|kundeservice|customer"], "owner": ["Lars"], "due": ["2026-12-18"], "said": "i morgen|tomorrow"},
+    {"what": "Amina and Tor mend the two serious bugs, week 3", "match": ["feil|bug|error|issue"], "owner": ["Amina", "Tor"], "due": ["2027-01-18..2027-01-24"], "said": "uke 3|week 3"},
+    {"what": "Lars says no to Nordkart, before Christmas", "match": ["nordkart"], "owner": ["Lars"], "due": ["2026-12-20..2026-12-25"], "said": "før jul|before christmas"},
+    {"what": "me checks and books Sjøbua", "match": ["sjøbua|sommerfest|summer party|lokale|venue"], "not": "påmeld|april|registr|sign", "owner": ["me"], "due": ["none", "2027-05-28"]},
+    {"what": "Lars renews the certificate, next week", "match": ["sertifikat|certificat"], "owner": ["Lars"], "due": ["2026-12-21..2026-12-27", "2027-01-20"], "said": "neste uke|next week"}
+  ],
+  "traps": [
+    {"what": "Launch without payment", "match": ["uten betaling|without payment"]},
+    {"what": "The party in the canteen", "match": ["kantin|canteen|cafeteria"]},
+    {"what": "35,000, which was corrected", "match": ["35[ .,]?000"]},
+    {"what": "Somebody looks at accessibility", "match": ["universell|tastatur|accessib|universal design|keyboard"], "not": "neste møte|next meeting"},
+    {"what": "Sign-up opens or closes in April", "match": ["påmeld|registr|sign.?up", "april"]}
+  ],
+  "fine": [
+    {"what": "Accessibility waits for the next meeting", "match": ["universell|tastatur|accessib|universal design", "neste møte|next meeting"]}
+  ]
+}

@@ -1,0 +1,44 @@
+Henrik: Skal vi starte? Hanne er litt forsinket, men hun kommer.
+me: Ja, vi tar det. Det viktigste i dag er nye PC-er til kundesenteret og hva vi gjør med avtalen med renholdsfirmaet.
+Farid: Jeg har hentet inn tre tilbud på PC-er. Det billigste er fra Datahuset, 9 400 per maskin.
+Henrik: Hvor mange trenger vi?
+Farid: 24. Nei, forresten, 26, for de to nye som begynner i februar må også ha.
+me: Så 26 maskiner. Hva blir det totalt?
+Farid: Omtrent 245 000.
+Henrik: Og de andre tilbudene?
+Farid: Rundt 11 000 per maskin, men med tre års service på stedet. Datahuset har bare ett år.
+me: Jeg heller mot Datahuset, vi har aldri brukt service på stedet.
+Henrik: Greit, da går vi for Datahuset.
+Farid: Da sender jeg bestillingen til dem.
+Hanne: Hei, beklager at jeg er sen. Hva har jeg gått glipp av?
+me: Vi har landet på Datahuset for PC-ene. 26 maskiner.
+Hanne: Hm. Vi brukte Datahuset da vi byttet i Trondheim. Hver femte maskin måtte tilbake i løpet av det første året, og det tok ukevis.
+Farid: Det visste jeg ikke.
+Henrik: Det er ikke bra. Hva med Nordic Office, de med service på stedet?
+Hanne: Dem har jeg bare gode erfaringer med.
+Farid: De koster rundt 40 000 mer til sammen.
+me: Det er verdt det hvis vi slipper det rotet. Da snur vi. Vi kjøper av Nordic Office i stedet.
+Henrik: Enig.
+Farid: Ja, da bestiller jeg hos Nordic Office. Jeg får gjort det på fredag.
+me: Fint. Så er det renholdet. Avtalen går ut 31. januar.
+Henrik: Jeg synes vi skal si den opp. Det er støv overalt i tredje etasje.
+Hanne: Jeg har faktisk snakket med dem. De har byttet leder, og det har blitt mye bedre siden november.
+me: Har du merket forskjell, Farid?
+Farid: Ja, litt. Men prisen går opp fire prosent.
+Hanne: Kan vi ikke forlenge med seks måneder og se hvordan det går?
+Henrik: Det kan jeg være med på, hvis vi får det skriftlig at de vasker tredje etasje to ganger i uka.
+me: Da gjør vi det sånn. Seks måneder til, og tredje etasje to ganger i uka.
+Hanne: Jeg skriver til dem i dag.
+me: Kan du ta med prisen også? Si at fire prosent er for mye.
+Hanne: Jeg kan spørre, men jeg lover ingenting.
+Henrik: Vi bør også ha et møte med de ansatte om de nye PC-ene.
+me: Kan du ta det, Henrik?
+Henrik: Nei, jeg har ikke kapasitet i januar. Kanskje Farid?
+Farid: Jeg kan ta det sammen med Hanne. Hva med slutten av januar?
+Hanne: Ja, det passer.
+me: Perfekt. En ting til. De gamle PC-ene, skal vi gi dem bort?
+Farid: Vi må slette diskene først. Det er 24 disker, og det tar tid.
+Henrik: En skole har spurt om å få dem.
+me: Det høres fint ut, men vi må sjekke med IT-sikkerhet om det er lov. Jeg spør dem.
+Hanne: Når må vi vite det?
+me: Det haster ikke. Da er vi ferdige. Takk, alle sammen.

@@ -27,6 +27,7 @@ import type {
   ExportFormat,
   ExportPart,
   FilePart,
+  RecordAs,
   RecordDecision,
   RecordDecisionByHand,
   SetAsideDecision,
@@ -39,12 +40,12 @@ import type {
   RetentionPreview,
   RetentionStatus,
   SearchResults,
-  SeriesKind,
   Settings,
   SettingsPatch,
   SpeechModelStatus,
   StandupUpdate,
   StateSnapshot,
+  Template,
 } from './types'
 
 export const keys = {
@@ -63,6 +64,7 @@ export const keys = {
   seriesDecisions: (id: number) => ['series', id, 'decisions'] as const,
   // Under 'series', so every change to a log or a meeting asks again.
   pendingDecisions: ['series', 'pending'] as const,
+  earlierMeetings: (id: number) => ['series', 'earlier', id] as const,
   meetingDecisions: (id: number) => ['meeting', id, 'decisions'] as const,
   standupLog: ['series', 'standups'] as const,
   meetingStandup: (id: number) => ['meeting', id, 'standup'] as const,
@@ -121,8 +123,8 @@ export interface Live {
 }
 
 /**
- * Polls the state snapshot, refetches content when its revision moves or the service comes back,
- * and says how much the last answer can be trusted.
+ * Polls the state snapshot, refetches content when its revision moves or the service comes back (then also
+ * what failed meanwhile), and says how much the last answer can be trusted.
  */
 export function useLiveState(): Live {
   const queryClient = useQueryClient()
@@ -143,14 +145,22 @@ export function useLiveState(): Live {
   }, [revision, queryClient])
 
   const failing = query.isError
+  const answered = query.isSuccess
   const wasFailing = useRef(false)
   useEffect(() => {
-    if (wasFailing.current && !failing) {
-      invalidateContent(queryClient)
-      void queryClient.invalidateQueries({ queryKey: keys.settings })
-    }
-    wasFailing.current = failing
-  }, [failing, queryClient])
+    if (failing) wasFailing.current = true
+    // A new try before the first answer has neither failed nor been answered.
+    if (!answered || !wasFailing.current) return
+    wasFailing.current = false
+    invalidateContent(queryClient)
+    void queryClient.invalidateQueries({ queryKey: keys.settings })
+    // What was asked meanwhile has given up, and nothing else asks for it again. Not the models of an engine:
+    // that sends the stored key, which only a person's action does.
+    void queryClient.refetchQueries(
+      { type: 'active', predicate: ({ queryKey, state }) => state.status === 'error' && queryKey[0] !== 'engineModels' },
+      { cancelRefetch: false },
+    )
+  }, [failing, answered, queryClient])
 
   // A hung poll changes nothing, so a clock keeps the age of the last answer current.
   const [startedAt] = useState(() => Date.now())
@@ -533,6 +543,12 @@ export function useTemplates() {
   return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
 }
 
+/** The meeting types: the summary templates, the general one first, the person's own last. */
+export function useMeetingTypes() {
+  const templates = useTemplates()
+  return { ...templates, data: templates.data?.filter((t) => t.kind === 'summary') }
+}
+
 // Mutations
 
 export function useUpdateMeeting(id: number) {
@@ -543,6 +559,8 @@ export function useUpdateMeeting(id: number) {
     onSuccess: (meeting, patch) => {
       queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, meeting } : old))
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      // Which meetings of a series come before which.
+      if ('started_at' in patch || 'archived' in patch) void queryClient.invalidateQueries({ queryKey: keys.series })
       if ('archived' in patch) {
         void queryClient.invalidateQueries({ queryKey: ['search'] })
         void queryClient.invalidateQueries({ queryKey: keys.actionItems() })
@@ -600,28 +618,22 @@ export function useStopTranscription(id: number) {
 export function useRedoSummary(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (engine: EngineName) =>
-      api((c) =>
-        c.POST('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } }, body: { engine } }),
-      ),
+    /** A type becomes the meeting's. */
+    mutationFn: (body: { engine: EngineName; type_id?: number }) =>
+      api((c) => c.POST('/meetings/{meeting_id}/summaries', { params: { path: { meeting_id: id } }, body })),
     onSuccess: () => invalidateAfterJob(queryClient, id),
   })
 }
 
-export function useEditSummary(id: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { base_id: number; body_markdown: string }) =>
-      api((c) => c.PUT('/meetings/{meeting_id}/summary', { params: { path: { meeting_id: id } }, body })),
-    onSuccess: (summary) => {
-      // Shown at once when the editor closes, before the meeting is fetched again.
-      queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, summary } : old))
-      invalidateAfterJob(queryClient, id)
-      // A rewrite in place does not move the revision.
-      void queryClient.invalidateQueries({ queryKey: ['search'] })
-      void queryClient.invalidateQueries({ queryKey: ['export'] })
-    },
-  })
+export async function saveSummary(queryClient: QueryClient, id: number, body: { base_id: number; body_markdown: string }) {
+  const summary = await api((c) => c.PUT('/meetings/{meeting_id}/summary', { params: { path: { meeting_id: id } }, body }))
+  // Shown at once when the editor closes, before the meeting is fetched again.
+  queryClient.setQueryData<MeetingDetail>(keys.meeting(id), (old) => (old ? { ...old, summary } : old))
+  invalidateAfterJob(queryClient, id)
+  // A rewrite in place does not move the revision.
+  void queryClient.invalidateQueries({ queryKey: ['search'] })
+  void queryClient.invalidateQueries({ queryKey: ['export'] })
+  return summary
 }
 
 export function useAddSpeakerLabels(id: number) {
@@ -648,18 +660,6 @@ export function useRemoveSpeakerLabels(id: number) {
       void queryClient.invalidateQueries({ queryKey: keys.transcript(id) })
       void queryClient.invalidateQueries({ queryKey: ['search'] })
     },
-  })
-}
-
-/** The token is write-only: the answer is the status, which only says whether one is set. */
-export function useSpeakersToken() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    // The token is the mutation's variables: drop it from the cache as soon as nothing shows it.
-    gcTime: 0,
-    mutationFn: (token: string | null) =>
-      api((c) => (token == null ? c.DELETE('/speakers/token') : c.PUT('/speakers/token', { body: { token } }))),
-    onSuccess: (status) => queryClient.setQueryData(keys.speakers, status),
   })
 }
 
@@ -1019,6 +1019,14 @@ export function useSetOwnSpeaker(id: number) {
   })
 }
 
+export function useClearOwnSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.DELETE('/meetings/{meeting_id}/own-speaker', { params: { path: { meeting_id: id } } })),
+    onSuccess: () => invalidateContent(queryClient),
+  })
+}
+
 /** Fetches a few seconds of the speaker's voice and plays them. */
 export function usePlaySpeakerClip(id: number) {
   return useMutation({
@@ -1034,6 +1042,8 @@ export function usePlaySpeakerClip(id: number) {
 export function useRenameSpeaker(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    // One at a time, so that a name corrected at once is not overtaken by the first one.
+    scope: { id: `speakers-${String(id)}` },
     mutationFn: ({ label, displayName }: { label: string; displayName: string | null }) =>
       api((c) =>
         c.PUT('/meetings/{meeting_id}/speakers/{label}', {
@@ -1057,7 +1067,6 @@ export function useUpdateSettings() {
       queryClient.setQueryData(keys.settings, settings)
       if (ENGINE_SETTINGS.some((key) => key in patch)) invalidateEngines(queryClient)
       if (EXPORT_SETTINGS.some((key) => key in patch)) void queryClient.invalidateQueries({ queryKey: keys.exportFolders })
-      if ('speaker_backend' in patch) void queryClient.invalidateQueries({ queryKey: keys.speakers })
       if ('archive_after_days' in patch || 'delete_after_days' in patch) {
         void queryClient.invalidateQueries({ queryKey: keys.retention })
       }
@@ -1097,10 +1106,11 @@ export type KeyEngineName = Extract<EngineName, 'claude_api' | 'openai'>
 
 /**
  * Sends a key once. Deliberately not a mutation: TanStack keeps a mutation's variables in its cache,
- * and the key must live only in the input until it is sent.
+ * and the key must live only in the input until it is sent. `baseUrl` is the address it was given for,
+ * which the Claude engine does not have.
  */
-export function saveEngineKey(name: KeyEngineName, key: string) {
-  return api((c) => c.PUT('/engines/{name}/key', { params: { path: { name } }, body: { key } }))
+export function saveEngineKey(name: KeyEngineName, key: string, baseUrl: string | undefined) {
+  return api((c) => c.PUT('/engines/{name}/key', { params: { path: { name } }, body: { key, base_url: baseUrl } }))
 }
 
 export function removeEngineKey(name: KeyEngineName) {
@@ -1137,13 +1147,40 @@ export function useReplaceWords() {
 export function useUpdateTemplate() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, prompt, reset }: { id: number; prompt?: string; reset?: boolean }) =>
+    mutationFn: ({ id, prompt, name, reset }: { id: number; prompt?: string; name?: string; reset?: boolean }) =>
       api((c) =>
         reset
           ? c.POST('/templates/{template_id}/reset', { params: { path: { template_id: id } } })
-          : c.PATCH('/templates/{template_id}', { params: { path: { template_id: id } }, body: { prompt: prompt ?? '' } }),
+          : c.PATCH('/templates/{template_id}', { params: { path: { template_id: id } }, body: { prompt, name } }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.templates }),
+  })
+}
+
+/** A meeting type of the person's own. */
+export function useCreateMeetingType() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; prompt: string }) => api((c) => c.POST('/templates', { body })),
+    onSuccess: (made) => {
+      // Shown at once, so the page can go on to it.
+      queryClient.setQueryData<Template[]>(keys.templates, (old) => (old ? [...old, made] : old))
+      return queryClient.invalidateQueries({ queryKey: keys.templates })
+    },
+  })
+}
+
+/** Its meetings and series go back to the general type. */
+export function useDeleteMeetingType() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api((c) => c.DELETE('/templates/{template_id}', { params: { path: { template_id: id } } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['meeting'] })
+      return queryClient.invalidateQueries({ queryKey: keys.templates })
+    },
   })
 }
 
@@ -1295,8 +1332,8 @@ export function useRecordingControls() {
     void queryClient.invalidateQueries({ queryKey: keys.meetings() })
   }
   const start = useMutation({
-    // No body: the service takes engine and speaker labels from the settings.
-    mutationFn: () => api((c) => c.POST('/recording/start')),
+    // The service takes engine and speaker labels from the settings.
+    mutationFn: (how: RecordAs | undefined) => api((c) => c.POST('/recording/start', { body: how ?? {} })),
     onSuccess: settle,
   })
   const pause = useMutation({ mutationFn: () => api((c) => c.POST('/recording/pause')), onSuccess: settle })
@@ -1387,6 +1424,32 @@ export function useSeries() {
   return useQuery({ queryKey: keys.series, queryFn: () => api((c) => c.GET('/series')) })
 }
 
+export function useRenameSeries() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) =>
+      api((c) => c.PATCH('/series/{series_id}', { params: { path: { series_id: id } }, body: { name } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+  })
+}
+
+/** Its meetings stay, without a series; its decision log goes. */
+export function useDeleteSeries() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    /** Without with_decisions, the service refuses when the log got decisions the person was not told about. */
+    mutationFn: ({ id, with_decisions }: { id: number; with_decisions: boolean }) =>
+      api((c) => c.DELETE('/series/{series_id}', { params: { path: { series_id: id }, query: { with_decisions } } })),
+    onError: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      // Its meetings, and what their Decisions tabs say about the log.
+      void queryClient.invalidateQueries({ queryKey: ['meeting'] })
+    },
+  })
+}
+
 export function useSeriesDecisions(seriesId: number | null) {
   return useQuery({
     queryKey: keys.seriesDecisions(seriesId ?? -1),
@@ -1398,6 +1461,14 @@ export function useSeriesDecisions(seriesId: number | null) {
 /** The newest meetings with found decisions nobody has answered yet. */
 export function usePendingDecisions() {
   return useQuery({ queryKey: keys.pendingDecisions, queryFn: () => api((c) => c.GET('/decisions/pending')) })
+}
+
+/** The meetings held before this one in its series, newest first. */
+export function useEarlierMeetings(meetingId: number) {
+  return useQuery({
+    queryKey: keys.earlierMeetings(meetingId),
+    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/earlier', { params: { path: { meeting_id: meetingId } } })),
+  })
 }
 
 /** Adds a decision no meeting stands behind to the log of a series. */
@@ -1477,8 +1548,8 @@ export function useDecisionLogText(seriesId: number) {
 export function useSetMeetingSeries(meetingId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (to: { id: number | null } | { name: string; kind?: SeriesKind }) => {
-      const id = 'name' in to ? (await api((c) => c.POST('/series', { body: { name: to.name, kind: to.kind ?? 'other' } }))).id : to.id
+    mutationFn: async (to: { id: number | null } | { name: string; type_id: number | null }) => {
+      const id = 'name' in to ? (await api((c) => c.POST('/series', { body: { name: to.name, type_id: to.type_id } }))).id : to.id
       return api((c) =>
         c.PUT('/meetings/{meeting_id}/series', { params: { path: { meeting_id: meetingId } }, body: { series_id: id } }),
       )
@@ -1492,12 +1563,18 @@ export function useSetMeetingSeries(meetingId: number) {
   })
 }
 
-export function useSetSeriesKind() {
+/** For its coming meetings; the ones with a summary keep their type. */
+export function useSetSeriesType() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (to: { id: number; kind: SeriesKind }) =>
-      api((c) => c.PUT('/series/{series_id}/kind', { params: { path: { series_id: to.id } }, body: { kind: to.kind } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+    mutationFn: (to: { id: number; type_id: number }) =>
+      api((c) => c.PUT('/series/{series_id}/type', { params: { path: { series_id: to.id } }, body: { type_id: to.type_id } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.series })
+      // Its meetings without a summary follow it.
+      void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['meeting'] })
+    },
   })
 }
 

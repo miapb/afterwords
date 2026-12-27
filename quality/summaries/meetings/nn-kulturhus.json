@@ -1,0 +1,27 @@
+{
+  "title": "Opning av kulturhuset",
+  "language": "no",
+  "date": "2026-12-15",
+  "decisions": [
+    {"what": "The band plays in the foyer", "match": ["korps|band", "foaj|foyer|lobby"]},
+    {"what": "Open on 20 March", "match": ["opn|åpn|open", "<2027-03-20>"]},
+    {"what": "The opening is free for all", "match": ["gratis|free"], "not": "ledig"},
+    {"what": "Bygdekvinnelaget runs the café, if they say yes", "match": ["bygdekvinne|women|svele|kaf[eé]|caf[eé]"]}
+  ],
+  "tasks": [
+    {"what": "Sigrid calls the mayor, Monday", "match": ["ordfør|kommun|mayor|municipal"], "owner": ["Sigrid"], "due": ["2026-12-21"], "said": "måndag|mandag|monday"},
+    {"what": "Ragnhild changes the website, 8 January", "match": ["nettsid|web"], "owner": ["Ragnhild"], "due": ["2027-01-08"]},
+    {"what": "Olav and Sigrid visit Bygdekvinnelaget, next week", "match": ["bygdekvinne|women|svele"], "owner": ["Olav", "Sigrid"], "due": ["2026-12-21..2026-12-27"], "said": "neste (veke|uke)|next week"},
+    {"what": "me orders an electrician, before Christmas", "match": ["elektrikar|electrician|høgtal|høytt?al|speaker"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "før jul|before christmas"}
+  ],
+  "traps": [
+    {"what": "Open on 13 or 6 March", "match": ["opn|åpn|open", "<2027-03-13>|<2027-03-06>"], "not": "<2027-03-20>"},
+    {"what": "A price for the tickets", "match": ["150|\\b100\\b"]},
+    {"what": "The food truck", "match": ["food ?truck|matbil"]},
+    {"what": "Somebody finds a host", "match": ["konferansier|host\\b|emcee|compere"], "not": "neste|next"}
+  ],
+  "fine": [
+    {"what": "The cloakroom is moved", "match": ["garderob|cloakroom|wardrobe|coat"]},
+    {"what": "The host waits for the next meeting", "match": ["konferansier|host\\b|emcee", "neste|next"]}
+  ]
+}

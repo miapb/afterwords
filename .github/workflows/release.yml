@@ -1,9 +1,10 @@
 name: Release
 
 # Two ways to start it, both by the maintainer:
-# - push a tag such as v0.1.0 on main, or
-# - Actions > Release > Run workflow on main (also from the GitHub phone app). The version comes from
-#   ui/package.json, and the tag is made when the draft release is published.
+# - merge a new version to main: it starts by itself when the version in ui/package.json changed, or
+# - Actions > Release > Run workflow on main (also from the GitHub phone app), for a second try.
+# The version comes from ui/package.json, and the tag is made when the draft release is published.
+# Tags do not start it, so publishing a draft never builds the release again.
 # The Windows installer and the Linux AppImage are built here from that code, with their SHA-256 and a build provenance attestation,
 # and land in a draft release that the maintainer reads and publishes. Both are also signed
 # with the updater key (repository secrets TAURI_SIGNING_PRIVATE_KEY and
@@ -11,19 +12,16 @@ name: Release
 # reads it from the latest published release that is not a pre-release.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [ui/package.json]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
-  # Publishing a draft from Run workflow makes its tag, and that counts as a tag push. The release is
-  # there already then, so nothing is built again.
+  # A merge can change ui/package.json without a new version, such as an updated package. Then nothing is
+  # built.
   wanted:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -35,16 +33,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
+          version_at() {
+            local file
+            file="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/ui/package.json?ref=$1")" || return 1
+            jq -er .version <<< "$file"
+          }
           build=true
           if [ "$EVENT" = push ]; then
-            # Only finds published releases, not drafts.
-            if answer="$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" --jq .html_url 2>&1)"; then
-              echo "::notice::$GITHUB_REF_NAME is already published: $answer"
+            old="$(version_at "$BEFORE")"
+            new="$(version_at "$GITHUB_SHA")"
+            if [ "$old" = "$new" ]; then
+              echo "::notice::The version is still $new, so there is no release to build"
               build=false
-            elif [[ "$answer" != *"HTTP 404"* ]]; then
-              echo "::error::Could not look for the release: $answer"
-              exit 1
             fi
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
@@ -52,6 +54,11 @@ jobs:
   build:
     needs: wanted
     if: ${{ needs.wanted.outputs.build == 'true' }}
+    # One build at a time. Set here and not for the whole workflow, because a merge without a new version
+    # would otherwise take the place of a release that waits.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -63,18 +70,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check the version against main, the versions and the changelog
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit is not on main"; exit 1; }
-          if [ "$EVENT" = workflow_dispatch ]; then
-            v="$(node -p "require('./ui/package.json').version")"
-            if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::error::v$v is already tagged"; exit 1; fi
-          else
-            v="${GITHUB_REF_NAME#v}"
-          fi
+          v="$(node -p "require('./ui/package.json').version")"
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::error::v$v is already tagged"; exit 1; fi
           echo "v$v" > tag.txt
-          test "$(node -p "require('./ui/package.json').version")" = "$v" || { echo "::error::ui/package.json is not at $v"; exit 1; }
           test "$(node -p "require('./ui/src-tauri/tauri.conf.json').version")" = "$v" || { echo "::error::tauri.conf.json is not at $v"; exit 1; }
           grep -qx "version = \"$v\"" ui/src-tauri/Cargo.toml || { echo "::error::Cargo.toml is not at $v"; exit 1; }
           awk -v h="## [$v]" 'index($0, h) == 1 {on=1; next} /^## \[/ || /^\[.+\]: / {on=0} on' CHANGELOG.md > notes.md
@@ -89,7 +89,7 @@ jobs:
           node-version: 24
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install --quiet uv==0.12.7
       - run: npm ci
         working-directory: ui
@@ -306,17 +306,14 @@ jobs:
           subject-path: |
             packaging/out/installer/*-setup.exe
             packaging/out/installer/*.AppImage
-      # From a tag push the tag exists; from Run workflow the draft names the tag and its commit, and
-      # GitHub makes the tag when the draft is published.
+      # The draft names the tag and its commit, and GitHub makes the tag when the draft is published.
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
         run: |
           tag="$(cat tag.txt)"
-          if [ "$EVENT" = workflow_dispatch ]; then where=(--target "$GITHUB_SHA"); else where=(--verify-tag); fi
           shopt -s nullglob
-          gh release create "$tag" --draft "${where[@]}" --title "AfterWords ${tag#v}" \
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "AfterWords ${tag#v}" \
             --notes-file notes.md packaging/out/installer/*-setup.exe packaging/out/installer/*.AppImage \
             packaging/out/installer/SHA256SUMS.txt packaging/out/installer/*.sig latest.json

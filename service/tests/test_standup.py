@@ -1,6 +1,9 @@
+import pytest
+
 from fakes import FakeEngine
-from meetingnotes import decisions, pipeline, standups, store
+from meetingnotes import decisions, meeting_types, pipeline, standups, store
 from meetingnotes.core import standup
+from meetingnotes.core.prompts import STANDUP_TYPE
 from meetingnotes.core.standup import Update
 from test_api import client_for
 from test_decisions import add_meeting
@@ -15,6 +18,18 @@ Ola | maybe | not a part
 just a sentence
 | done | no name
 """
+
+
+def answer(system, user):
+    return ANSWER if system == standup.STANDUP_TEMPLATE else "## Summary\nTalked."
+
+
+def standup_type(conn):
+    return meeting_types.built_in_id(conn, STANDUP_TYPE)
+
+
+def type_id(client, label):
+    return next(t["id"] for t in client.get("/templates").json() if t["label"] == label)
 
 
 def test_parse_keeps_well_formed_lines_once():
@@ -34,13 +49,55 @@ def test_related_needs_shared_words_not_just_one():
     assert not standup.related("", "anything")
 
 
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Go on with the error messages", "Go on with the contrast faults"),
+        ("Working on the login page", "Working on the price table"),
+        ("Jobber videre med innlogging", "Jobber videre med fakturaeksport"),
+        ("Fortsetter med testing av betaling", "Fortsetter med testing av eksport"),
+        ("Error messages in the checkout", "Error messages in the search"),
+        ("Go on with the keyboard order in the date picker", "Go on with the contrast in the date picker"),
+        ("Waiting for the test database", "Write the script that moves the test database to a new server"),
+        ("Still waiting", "Still working"),
+        ("Review pull request 412", "Review pull request 415"),
+        ("Need to fix the login page", "Need to fix the export page"),
+        ("Jeg må få fikset innlogging", "Jeg må få fikset eksport"),
+        ("Fix the start page", "Fix the price page"),
+    ],
+)
+def test_the_same_small_words_do_not_make_two_updates_one(one, other):
+    assert not standup.related(one, other)
+    assert not standup.related(other, one)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Go on with the error messages", "Going on with the error messages today"),
+        ("Keyboard order in the date picker", "Go on with the keyboard order in the date picker"),
+        ("Waiting for the test database", "Still waiting on the test database from Ops"),
+        ("Jobber videre med innlogging", "Fortsetter med innlogging i dag"),
+        ("Venter på tilgang til testdatabasen", "Venter fortsatt på tilgang til testdatabasen"),
+        ("Testing", "testing"),
+        ("Venter på testdatabasen", "Venter ennå på testdatabasen"),
+        ("Review pull request 412", "Still reviewing pull request 412"),
+        ("Still waiting", "still waiting."),
+    ],
+)
+def test_the_same_task_in_nearly_the_same_words_is_said_again(one, other):
+    assert standup.related(one, other)
+    assert standup.related(other, one)
+
+
 def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
     first = add_meeting(deps, None, "2026-12-01T08:00:00+00:00", title="Daily")
     second = add_meeting(deps, None, "2026-12-02T08:00:00+00:00", title="Daily")
     other = add_meeting(deps, None, "2026-12-02T09:00:00+00:00", title="Planning")
     with client_for(deps) as client:
-        series = client.post("/series", json={"name": "Daily", "kind": "standup"}).json()
+        series = client.post("/series", json={"name": "Daily", "type_id": type_id(client, "Standup")}).json()
         assert series["kind"] == "standup"
+        general = type_id(client, "General")
         plain = client.post("/series", json={"name": "Planning"}).json()
         assert plain["kind"] == "other"
         for meeting_id in (first, second):
@@ -77,15 +134,15 @@ def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
         assert [e["also_on"] for e in entries] == [["2026-12-01"], [], [], []]
 
         assert client.put(f"/meetings/{first}/standup", json={"updates": []}).json()["logged"] == []
-        assert client.put(f"/series/{series['id']}/kind", json={"kind": "other"}).json()["kind"] == "other"
+        assert client.put(f"/series/{series['id']}/type", json={"type_id": general}).json()["kind"] == "other"
         assert client.get("/standups").json() == []
-        assert client.put("/series/999/kind", json={"kind": "standup"}).status_code == 404
+        assert client.put("/series/999/type", json={"type_id": general}).status_code == 404
 
 
 def test_the_summary_step_finds_updates_only_in_a_standup_series(conn, tmp_path):
-    engine = FakeEngine(reply=lambda system, user: ANSWER if "standup" in system else "## Summary\nTalked.")
+    engine = FakeEngine(reply=answer)
     meeting = make_meeting(conn, tmp_path / "a")
-    series = decisions.create_series(conn, "Daily", "standup")
+    series = decisions.create_series(conn, "Daily", standup_type(conn))
     decisions.set_meeting_series(conn, meeting.id, series.id)
     store.enqueue_job(conn, meeting.id)
     ctx = make_ctx(conn, engine=engine)
@@ -105,12 +162,12 @@ def test_the_summary_step_finds_updates_only_in_a_standup_series(conn, tmp_path)
 
 def test_a_failed_search_for_updates_keeps_the_summary(conn, tmp_path):
     def reply(system, user):
-        if "standup" in system:
+        if system == standup.STANDUP_TEMPLATE:
             raise RuntimeError("engine down")
         return "## Summary\nTalked."
 
     meeting = make_meeting(conn, tmp_path / "a")
-    series = decisions.create_series(conn, "Daily", "standup")
+    series = decisions.create_series(conn, "Daily", standup_type(conn))
     decisions.set_meeting_series(conn, meeting.id, series.id)
     store.enqueue_job(conn, meeting.id)
     ctx = make_ctx(conn, engine=FakeEngine(reply=reply))
@@ -121,9 +178,9 @@ def test_a_failed_search_for_updates_keeps_the_summary(conn, tmp_path):
 
 
 def test_a_redone_summary_keeps_what_the_person_logged(conn, tmp_path):
-    engine = FakeEngine(reply=lambda system, user: ANSWER if "standup" in system else "## Summary\nTalked.")
+    engine = FakeEngine(reply=answer)
     meeting = make_meeting(conn, tmp_path / "a")
-    series = decisions.create_series(conn, "Daily", "standup")
+    series = decisions.create_series(conn, "Daily", standup_type(conn))
     decisions.set_meeting_series(conn, meeting.id, series.id)
     store.enqueue_job(conn, meeting.id)
     ctx = make_ctx(conn, engine=engine)
@@ -138,7 +195,8 @@ def test_a_redone_summary_keeps_what_the_person_logged(conn, tmp_path):
 def test_correcting_a_meetings_date_moves_its_updates_in_the_log(deps):
     meeting = add_meeting(deps, None, "2026-12-23T08:00:00+00:00", title="Daily")
     with client_for(deps) as client:
-        series = client.post("/series", json={"name": "Daily", "kind": "standup"}).json()["id"]
+        body = {"name": "Daily", "type_id": type_id(client, "Standup")}
+        series = client.post("/series", json=body).json()["id"]
         client.put(f"/meetings/{meeting}/series", json={"series_id": series})
         update = {"person": "Ola", "part": "blocker", "text": "Waiting for the test database"}
         client.put(f"/meetings/{meeting}/standup", json={"updates": [update]})

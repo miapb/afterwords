@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   # actionlint (with shellcheck) checks every workflow, so a broken release workflow shows up before
-  # a tag is pushed.
+  # a new version reaches main.
   workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -100,7 +100,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ui/src-tauri
@@ -113,7 +115,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      UV_PYTHON: "3.13"
+      UV_PYTHON: "3.14"
     defaults:
       run:
         shell: bash
@@ -124,10 +126,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install --quiet uv==0.12.7
-      # The extras the tests import; the speaker models (torch) are left out to keep CI small.
-      - run: uv sync --frozen --extra audio --extra transcribe --extra openvino --extra claude-api --extra secrets
+      - run: uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen ruff check src tests
       - run: uv run --frozen pytest -q -p no:cacheprovider
 
@@ -135,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      UV_PYTHON: "3.13"
+      UV_PYTHON: "3.14"
       # Runs the recorder tests that need a sound server.
       AFTERWORDS_TEST_PULSE: "1"
     defaults:
@@ -147,19 +148,23 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils
+          python-version: "3.14"
+      - uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: pulseaudio pulseaudio-utils ffmpeg
       - run: pulseaudio --start --exit-idle-time=-1
       - run: pip install --quiet uv==0.12.7
-      - run: uv sync --frozen --extra transcribe --extra openvino --extra claude-api --extra secrets
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen pytest -q -p no:cacheprovider
+      # Saved summaries, to see that the app still reads as much from them (quality/summaries/README.md).
+      - run: uv run --frozen pytest -q -p no:cacheprovider ../quality/summaries
 
   # The built interface with the real service, used as a person uses it. e2e/README.md says what it covers.
   app:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      UV_PYTHON: "3.13"
+      UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -173,9 +178,9 @@ jobs:
             e2e/package-lock.json
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install --quiet uv==0.12.7
-      - run: uv sync --frozen --extra transcribe --extra openvino --extra claude-api --extra secrets
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
         working-directory: service
       - run: npm ci && npm run build
         working-directory: ui
@@ -183,21 +188,7 @@ jobs:
         working-directory: e2e
       - run: npm test
         working-directory: e2e
-      # What was on the page and in the service's log, for whoever can read the log but not download the report.
-      - name: Show what failed
-        if: failure()
-        working-directory: e2e
-        run: |
-          shopt -s globstar nullglob
-          for page in out/results/**/error-context.md; do
-            echo "::group::$(basename "$(dirname "$page")")"
-            cat "$page"
-            tail -n 100 "$(dirname "$page")/app/service.log" || true
-            echo "::endgroup::"
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:
           name: e2e-report
-          path: e2e/out/report
-          retention-days: 7

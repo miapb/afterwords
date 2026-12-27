@@ -1,0 +1,43 @@
+me: Hei, velkomne. I dag må vi bli ferdige med opninga av kulturhuset. Eg har skrive opp programmet, billettane og kaféen.
+Ragnhild: Eg har snakka med korpset. Dei kan spele på opninga, men dei vil ikkje stå ute dersom det regnar.
+Olav: Kor mange er dei?
+Ragnhild: 32 stykke, og så treng dei plass til trommene.
+me: Då set vi dei i foajeen. Er det plass nok der?
+Olav: Ja, om vi flyttar garderoben. Det går fint.
+me: Bra, då er det bestemt. Korpset spelar i foajeen.
+Sigrid: Kva med dato? Vi har sagt laurdag 13. mars, men kommunen har noko anna same dagen.
+Ragnhild: Eg høyrde det. Det er skirennet, og då kjem ingen til oss.
+Olav: Kan vi ta 6. mars i staden?
+Sigrid: Nei, då er ikkje lyset montert. Det kjem først 9. mars.
+me: Då må det bli laurdag 20. mars. Passar det for alle?
+Ragnhild: Ja, det passar for korpset òg.
+Sigrid: Det er greitt for meg.
+Olav: Ja, 20. mars.
+me: Fint, då opnar vi 20. mars. Kven seier frå til kommunen?
+Sigrid: Eg kan ringe ordføraren på måndag.
+me: Takk. Så er det billettane. Skal det koste noko å kome på opninga?
+Olav: Eg tenkte 150 kroner.
+Ragnhild: Er ikkje det litt mykje? Familiar med tre born betalar jo ein formue.
+Olav: Kanskje 100 for vaksne, og gratis for born?
+Sigrid: Eg synest heile opninga burde vere gratis. Vi får heller selje kaffi.
+me: Eg er samd med Sigrid. Olav, kan du leve med det?
+Olav: Ja, det er i orden. Då er opninga gratis for alle.
+me: Då skriv vi det. Olav, kan du endre nettsida?
+Olav: Eg får ikkje til nettsida, eg har ikkje passord. Kan ikkje Ragnhild gjere det?
+Ragnhild: Jo, eg tek det. Eg skal ha det klart til 8. januar.
+me: Supert. Så kaféen. Vi treng nokon til å lage mat.
+Sigrid: Syster mi har ein foodtruck. Det hadde vore moro.
+Olav: Ein foodtruck på snøen? Det trur eg ikkje.
+Sigrid: Nei, det var berre ein idé.
+Ragnhild: Bygdekvinnelaget har tilbode seg å steike sveler.
+me: Sveler er perfekt. Då spør vi dei. Kven tek kontakt?
+Ragnhild: Olav kjenner leiaren.
+Olav: Ja, eg og Sigrid kan gå innom dei saman. Vi gjer det i neste veke.
+Sigrid: Det er greitt.
+me: Då er det Bygdekvinnelaget som har kaféen, om dei seier ja. Noko anna?
+Sigrid: Høgtalarane i storsalen spraker framleis. Nokon burde sjå på dei.
+me: Eg bestiller ein elektrikar. Det må vere gjort før jul, elles får vi ingen.
+Ragnhild: Skal vi ha ein konferansier?
+me: Godt spørsmål. Det veit eg ikkje enno. Vi tek det opp neste gong.
+Olav: Når møtest vi att?
+me: Tysdag 5. januar klokka 18. Ha det fint så lenge.

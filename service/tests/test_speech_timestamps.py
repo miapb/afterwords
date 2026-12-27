@@ -1,9 +1,4 @@
-import importlib.util
-import subprocess
-import sys
-
 import numpy as np
-import pytest
 
 from meetingnotes.core.speech_timestamps import (
     CONTEXT_SAMPLES,
@@ -99,52 +94,11 @@ def test_model_frames_carry_the_previous_frames_tail():
     assert not frames[0, :CONTEXT_SAMPLES].any()
     assert np.array_equal(frames[1, :CONTEXT_SAMPLES], audio[F - CONTEXT_SAMPLES : F])
     assert np.array_equal(frames[1, CONTEXT_SAMPLES:], audio[F : 2 * F])
+    # The last frame: the sound that is left, but silence where the next frame's context would be.
+    assert np.array_equal(frames[2, :CONTEXT_SAMPLES], audio[2 * F - CONTEXT_SAMPLES : 2 * F])
+    assert np.array_equal(frames[2, CONTEXT_SAMPLES:F], audio[2 * F : 3 * F - CONTEXT_SAMPLES])
+    assert not frames[2, F:].any()
 
 
 def test_audio_of_whole_frames_gets_one_frame_more():
     assert model_frames(np.zeros(2 * F, dtype=np.float32)).shape[0] == 3
-
-
-# faster-whisper runs in a child process: importing it here would load PyAV and ctranslate2 into the
-# test process, which other tests check stays free of them.
-COMPARE = """
-import sys
-import numpy as np
-from faster_whisper import vad
-from meetingnotes.core.speech_timestamps import FRAME_SAMPLES, SpeechOptions, speech_timestamps
-
-for seed in range(300):
-    rng = np.random.default_rng(seed)
-    n_frames = int(rng.integers(1, 400))
-    # Runs of speech and silence, with values on and near both thresholds.
-    values = rng.choice([0.05, 0.3, 0.35, 0.36, 0.49, 0.5, 0.6, 0.7], size=n_frames // 5 + 1)
-    p = np.repeat(values, 5)[:n_frames].astype(np.float32)
-    n_samples = n_frames * FRAME_SAMPLES - int(rng.integers(1, FRAME_SAMPLES))
-    options = SpeechOptions(
-        threshold=float(rng.choice([0.5, 0.6])),
-        min_speech_ms=int(rng.choice([0, 250])),
-        max_speech_s=float(rng.choice([float("inf"), 1.5, 3.0])),
-        min_silence_ms=int(rng.choice([0, 100, 500, 2000])),
-        speech_pad_ms=int(rng.choice([0, 30, 400])),
-    )
-    vad.get_vad_model = lambda p=p: lambda audio: p.reshape(-1, 1)
-    old = vad.get_speech_timestamps(
-        np.zeros(n_samples, dtype=np.float32),
-        vad.VadOptions(
-            threshold=options.threshold,
-            min_speech_duration_ms=options.min_speech_ms,
-            max_speech_duration_s=options.max_speech_s,
-            min_silence_duration_ms=options.min_silence_ms,
-            speech_pad_ms=options.speech_pad_ms,
-        ),
-    )
-    new = speech_timestamps(p, n_samples, options)
-    if new != [(s["start"], s["end"]) for s in old]:
-        sys.exit(f"seed {seed}: {old} != {new}")
-"""
-
-
-@pytest.mark.skipif(importlib.util.find_spec("faster_whisper") is None, reason="faster-whisper not installed")
-def test_the_same_stretches_as_faster_whisper():
-    result = subprocess.run([sys.executable, "-c", COMPARE], capture_output=True, text=True, check=False)
-    assert result.returncode == 0, result.stderr[-2000:]

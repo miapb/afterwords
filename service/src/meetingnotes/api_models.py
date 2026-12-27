@@ -44,7 +44,6 @@ from meetingnotes.models import (
     TemplateKind,
     Track,
 )
-from meetingnotes.speakers import check_token_format
 from meetingnotes.usage import Purpose
 
 # A space's key, as getSpaces lists them. It stays the same when the space is renamed.
@@ -58,13 +57,7 @@ StepName = Literal[
     "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask", "code_insights"
 ]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
-TranscriberName = Literal["openvino", "faster-whisper"]
 LogseqContent = Literal["executive", "summary", "all"]
-SpeakerBackend = Literal["sherpa-onnx", "pyannote"]
-ComputeType = Literal[
-    "default", "auto", "int8", "int8_float32", "int8_float16", "int8_bfloat16", "int16", "float16",
-    "bfloat16", "float32",
-]
 
 MAX_NOTE_CHARS = 1_000_000
 MAX_OTHER_VOICES = 30
@@ -95,10 +88,6 @@ ModelRef = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=300),
     AfterValidator(_not_a_network_path),
 ]
-OptionalModelRef = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_not_a_network_path)
-]
-ModelsByLanguage = Annotated[dict[LanguageCode, ModelRef], Field(max_length=20)]
 DeviceName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9.:,_()-]{0,60}$")]
 
 
@@ -206,7 +195,7 @@ class Job(BaseModel):
     ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
-        " while the label step fetches the speaker models once, downloading_speech_model while the transcribe"
+        " while the label step fetches the speaker model once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
         " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
         " preparing_transcription while the transcribe step loads the speech model and finds the language"
@@ -289,6 +278,16 @@ class Meeting(BaseModel):
     series_id: DbId | None = Field(
         default=None, description="The meeting series whose decision log it adds to"
     )
+    type_id: DbId | None = Field(
+        default=None,
+        description="The meeting type (a summary template) its next summary gets: the one set on it, else"
+        " that of its latest summary, else its series' type, else the general one. Always sent",
+    )
+    summary_type_id: DbId | None = Field(
+        default=None,
+        description="The type its latest summary was written with; null without one, or when that type is"
+        " deleted. Always sent",
+    )
     tags: list[Tag]
     job: Job | None = Field(description="The meeting's latest job, whatever its state")
 
@@ -310,10 +309,9 @@ class Summary(BaseModel):
     )
     action_item_lines: list["LineRange"] = Field(
         default_factory=list,
-        description="Lines of body_markdown (from 0, end exclusive) holding action item sections that"
-        " became action items whole, every line an item or a line saying there are none; the latest"
-        " version's items are shown on their own (listActionItems), so these lines can be left out. Empty"
-        " unless the meeting's items were taken from this very summary. Always sent",
+        description="Lines of body_markdown (from 0, end exclusive) holding action item sections of which"
+        " every word is on the meeting's action items (listActionItems), so the items can be shown in their"
+        " place. Empty unless the meeting's items were taken from this very summary. Always sent",
     )
 
 
@@ -469,6 +467,7 @@ class Transcript(BaseModel):
     segments: list[Segment]
     text: str
     speakers: list[Speaker]
+    revision: int = Field(description="The state snapshot's revision this transcript is from, or older")
 
 
 class MeetingPatch(Request):
@@ -492,6 +491,10 @@ class MeetingPatch(Request):
         " archive rule again",
     )
     keep: bool | MISSING = Field(default=MISSING, description="Keep it from the retention rules")
+    type_id: DbId | None | MISSING = Field(
+        default=MISSING,
+        description="The meeting type for the next summary; null follows the latest summary or the series",
+    )
 
 
 class NoteBody(Request):
@@ -538,7 +541,7 @@ class NewMeeting(Request):
 
 class ImportAudio(Request):
     path: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)] = Field(
-        description="Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed"
+        description="Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed"
     )
     title: Title | None = Field(default=None, description="null uses the file's name")
     started_at: AwareDatetime | None = Field(
@@ -547,11 +550,15 @@ class ImportAudio(Request):
     space: SpaceName | None = Field(default=None, description="null uses default_space")
     engine: EngineName | None = Field(default=None, description="null uses default_engine")
     label_speakers: bool | None = Field(default=None, description="null uses label_speakers_default")
+    type_id: DbId | None = Field(default=None, description="The meeting type; null is the general one")
 
 
 class RedoSummary(Request):
     engine: EngineName | None = Field(
         default=None, description="Engine for this redo only; null uses the meeting's"
+    )
+    type_id: DbId | None = Field(
+        default=None, description="Becomes the meeting's type; null keeps the one it has"
     )
 
 
@@ -902,6 +909,18 @@ class StartRecording(Request):
     space: SpaceName | None = None
     engine: EngineName | None = None
     label_speakers: bool | None = Field(default=None, description="null uses label_speakers_default")
+    type_id: DbId | None = Field(
+        default=None, description="The meeting type; null is the series' type, or the general one"
+    )
+    series_id: DbId | None = Field(default=None, description="The series it belongs to")
+
+
+class LiveLine(BaseModel):
+    start_ms: int
+    end_ms: int
+    text: str
+    track: Track
+    speaker: str
 
 
 class RecordingStatus(BaseModel):
@@ -912,7 +931,8 @@ class RecordingStatus(BaseModel):
     mic_active: bool
     system_active: bool
     save_problem: Literal["disk_full", "other"] | None = Field(
-        description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+        description="Why the recording is not being saved right now; null when it is. The service keeps"
+        " trying, also after a stop: the state is then stopped and the recording still active"
     )
     low_space_min: int | None = Field(
         default=None,
@@ -924,6 +944,17 @@ class RecordingStatus(BaseModel):
         description="The transcript while recording: off (turned off, or the speech model is not on this PC"
         " yet), starting (no line yet), on, or ended (this PC did not keep up; the rest is transcribed"
         " after the recording). Always sent",
+    )
+    live_newest: list[LiveLine] = Field(
+        default_factory=list,
+        description="While recording: what was said after the transcript's last line, oldest first. Written"
+        " again every couple of seconds, so it can still change, and gone once the recording ends."
+        " Always sent",
+    )
+    live_keeps_up: bool = Field(
+        default=True,
+        description="False while this PC is too slow for live_newest: the text then comes about half a"
+        " minute behind. Always sent",
     )
 
 
@@ -1048,10 +1079,6 @@ class SettingsOut(BaseModel):
     label_speakers_default: bool
     speaker_labels_max_minutes: int
     code_tab: bool = Field(description="Show the Code tab on meetings while a code folder is linked")
-    speaker_backend: SpeakerBackend = Field(
-        description="sherpa-onnx: built in, no account (the default); pyannote: needs the speakers extra"
-        " and a Hugging Face token"
-    )
     audio_retention_hours: int
     stop_after_silence_min: int = Field(
         description="Stop a recording when the computer audio of a call has been silent this many"
@@ -1066,18 +1093,12 @@ class SettingsOut(BaseModel):
         " when both are set. Always sent",
     )
     default_language: str
-    transcriber: TranscriberName
     live_transcript: bool = Field(
-        description="Transcribe a recording while it runs, as far as this PC keeps up (openvino only)"
+        description="Transcribe a recording while it runs, as far as this PC keeps up"
     )
     openvino_model: str
     openvino_model_revision: str
     openvino_device: str
-    whisper_model: str
-    whisper_detect_model: str
-    whisper_models_by_language: dict[str, str]
-    whisper_compute_type: str
-    whisper_batch_size: int
     ollama_url: str
     ollama_model: str
     mic_device: str
@@ -1097,7 +1118,6 @@ class SettingsPatch(Request):
     label_speakers_default: bool | MISSING = MISSING
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
     code_tab: bool | MISSING = MISSING
-    speaker_backend: SpeakerBackend | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
@@ -1108,16 +1128,10 @@ class SettingsPatch(Request):
         description="null turns the delete rule off. Refused (409) unless more than archive_after_days",
     )
     default_language: LanguageCode | MISSING = MISSING
-    transcriber: TranscriberName | MISSING = MISSING
     live_transcript: bool | MISSING = MISSING
     openvino_model: ModelRef | MISSING = MISSING
     openvino_model_revision: SettingText | MISSING = MISSING
     openvino_device: DeviceName | MISSING = MISSING
-    whisper_model: ModelRef | MISSING = MISSING
-    whisper_detect_model: OptionalModelRef | MISSING = MISSING
-    whisper_models_by_language: ModelsByLanguage | MISSING = MISSING
-    whisper_compute_type: ComputeType | MISSING = MISSING
-    whisper_batch_size: Annotated[int, Field(ge=1, le=64)] | MISSING = MISSING
     ollama_url: SettingText | MISSING = MISSING
     ollama_model: SettingText | MISSING = MISSING
     mic_device: SettingText | MISSING = MISSING
@@ -1208,10 +1222,28 @@ class Template(BaseModel):
     prompt: str
     is_default: bool = Field(description="The prompt equals the built-in default")
     has_default: bool = Field(description="Reset to default is possible")
+    label: str = Field(description="The name to show; for a summary template, the meeting type's name")
+    own: bool = Field(description="A meeting type the person made: it can be renamed and deleted")
+
+
+TemplatePrompt = Annotated[str, StringConstraints(min_length=1, max_length=MAX_PROMPT_CHARS)]
+TypeName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
+class TemplateCreate(Request):
+    name: TypeName
+    prompt: TemplatePrompt
 
 
 class TemplatePatch(Request):
-    prompt: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PROMPT_CHARS)]
+    prompt: TemplatePrompt | MISSING = MISSING
+    name: TypeName | MISSING = Field(default=MISSING, description="Only for a meeting type the person made")
+
+
+class ModelOffer(BaseModel):
+    model: str = Field(description="The newer model, as the value for the engine's model setting")
+    name: str
+    current_name: str = Field(description="The name of the model in use")
 
 
 class EngineStatus(BaseModel):
@@ -1240,6 +1272,11 @@ class EngineStatus(BaseModel):
     key_from_env: bool | None = Field(
         default=None, description="claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
     )
+    needs_choice: bool | None = Field(
+        default=None,
+        description="claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person"
+        " chooses an engine (completeSetup, or default_engine in updateSettings)",
+    )
     base_url: str | None = Field(default=None, description="openai: the service's base URL, or empty")
     context_tokens: int | None = Field(
         default=None, description="ollama and openai: the model's context window in tokens"
@@ -1248,6 +1285,11 @@ class EngineStatus(BaseModel):
         default=None,
         description="False: this app does not include the engine, so it cannot be set up here",
     )
+    offer: ModelOffer | None = Field(
+        default=None,
+        description="A newer model at the same price per token, for the person to take (model) or refuse"
+        " (declined_model); null when there is none, it was refused, or the engine cannot be used",
+    )
 
 
 KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_KEY_CHARS)]
@@ -1255,6 +1297,11 @@ KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 class EngineKey(Request):
     key: KeyText = Field(description="Write-only: kept in the credential store, never returned")
+    base_url: str | MISSING = Field(
+        default=MISSING,
+        max_length=300,
+        description="openai only, and required there: the address the key was given for",
+    )
 
     @field_validator("key")
     @classmethod
@@ -1274,6 +1321,9 @@ class EnginePatch(Request):
         default=MISSING, description="openai only"
     )
     context_tokens: ContextTokens | MISSING = Field(default=MISSING, description="openai and ollama")
+    declined_model: SettingText | MISSING = Field(
+        default=MISSING, description="claude_api only: the offered model that is not to be offered again"
+    )
 
 
 class EngineModel(BaseModel):
@@ -1297,7 +1347,7 @@ class EngineTest(BaseModel):
 class SpeechModelStatus(BaseModel):
     present: bool = Field(
         description="The speech model is on this PC, so transcription needs no network. Also true when it"
-        " is not checked: the faster-whisper transcriber, a model folder, the openvino extra not installed"
+        " is not checked: a model folder, the openvino extra not installed"
     )
     download_bytes: int | None = Field(
         ge=0,
@@ -1343,30 +1393,15 @@ class SetupDone(Request):
 class SpeakersStatus(BaseModel):
     usable: bool = Field(description="Labelling can run now (the models may still be downloaded first)")
     reason: str | None = Field(description="Why labelling cannot run")
-    installed: bool = Field(description="What the backend needs is installed (pyannote: the speakers extra)")
-    token_set: bool = Field(description="A Hugging Face token is stored; the token itself is never shown")
-    models_present: bool = Field(description="The backend's models are on this PC, so no network is needed")
+    installed: bool = Field(description="The labelling library is installed")
+    models_present: bool = Field(description="The model is on this PC, so no network is needed")
     model: str
-    model_pages: list[str] = Field(description="Pages whose terms the Hugging Face account must accept")
-    token_page: str = Field(description="Where to create a read token")
     note: str | None
-    backend: SpeakerBackend = Field(description="The backend these fields describe (speaker_backend)")
     download_bytes: int = Field(
         ge=0,
-        description="sherpa-onnx: bytes the next labelling downloads once from GitHub before it starts;"
-        " 0 when the models are on this PC. Always 0 for pyannote",
+        description="Bytes the next labelling downloads once from Hugging Face before it starts; 0 when the"
+        " model is on this PC",
     )
-
-
-class SpeakersToken(Request):
-    token: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] = Field(
-        description="Write-only: stored in the credential store and never returned"
-    )
-
-    @field_validator("token")
-    @classmethod
-    def _format(cls, value: str) -> str:
-        return check_token_format(value)
 
 
 # Export
@@ -1870,15 +1905,17 @@ class ActionItem(BaseModel):
     owner: str | None = Field(
         description="As written, with a speaker's name in place of its label; null when not stated"
     )
+    owners: list[str] = Field(description="Everyone in owner, each alone: \"Kari og Ola\" is two")
     owner_is_participant: bool = Field(
-        default=False, description="The owner is someone named among the meeting's participants. Always sent"
+        default=False, description="The owners are named among the meeting's participants. Always sent"
     )
     due_text: str | None = Field(description="The deadline as written; null when not stated")
     due_date: date | None = Field(
         description="The day due_text names, when that is clear; null for text such as \"soon\" or 3/4"
     )
     due_approximate: bool = Field(
-        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\")"
+        description="due_date was worked out from the meeting's day (\"Friday\", \"next week\"), or is not"
+        " all that due_text says (\"10 January at 12\")"
     )
     done: bool
     done_at: datetime | None
@@ -1941,6 +1978,7 @@ class Series(BaseModel):
     kind: SeriesKind = Field(
         description="standup: its meetings list each person's updates for the standup log"
     )
+    type_id: DbId | None = Field(description="The meeting type of its meetings; null is the general one")
 
 
 class SeriesBody(Request):
@@ -1948,11 +1986,11 @@ class SeriesBody(Request):
 
 
 class SeriesCreate(SeriesBody):
-    kind: SeriesKind = "other"
+    type_id: DbId | None = Field(default=None, description="The meeting type; null is the general one")
 
 
-class SeriesKindBody(Request):
-    kind: SeriesKind
+class SeriesTypeBody(Request):
+    type_id: DbId
 
 
 class StandupUpdate(Request):
@@ -2028,6 +2066,10 @@ class FoundDecision(BaseModel):
         description="The standing decision this line most likely repeats or changes, by shared words"
     )
     outcome: Literal["recorded", "same", "ignored"] | None = Field(description="null until the person says")
+    unchecked: bool = Field(
+        description="A waiting line that the engine has not compared with every earlier decision, without a"
+        " suggestion and not surely new"
+    )
 
 
 class MeetingDecisions(BaseModel):
@@ -2058,6 +2100,15 @@ class PendingDecisions(BaseModel):
     started_at: datetime
     series_id: DbId | None
     count: int = Field(description="Found decisions nobody has said anything about yet")
+
+
+class EarlierMeeting(BaseModel):
+    meeting_id: DbId
+    title: str
+    started_at: datetime
+    to_decide: int = Field(
+        description="Found decisions nobody has said anything about yet; counted for the newest 30 meetings"
+    )
 
 
 class SetAsideDecision(Request):

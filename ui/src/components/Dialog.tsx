@@ -8,8 +8,8 @@ interface Props {
   onClose: () => void
   children: ReactNode
   actions?: ReactNode
-  /** For content that needs the room, such as a picture. */
-  size?: 'wide'
+  /** Wide for content that needs the room, such as a picture; reading for longer text. */
+  size?: 'wide' | 'reading'
 }
 
 /** A modal on the native <dialog>, which gives focus trapping and Escape for free. */
@@ -25,7 +25,7 @@ export function Dialog({ open, title, onClose, children, actions, size }: Props)
   }, [open])
 
   return (
-    <dialog ref={ref} className={cx(styles.dialog, size === 'wide' && styles.wide)} onClose={onClose} aria-labelledby={titleId}>
+    <dialog ref={ref} className={cx(styles.dialog, size && styles[size])} onClose={onClose} aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.title}>
         {title}
       </h2>

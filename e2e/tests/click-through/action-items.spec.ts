@@ -62,11 +62,15 @@ test('owner and meeting filters work together, and Reset takes both away', async
 })
 
 test('a finished item moves to Done, is still done after a new start, and can be opened again', async ({ app }) => {
+  // Counted at once; the answer says that it is saved.
+  const saved = app.page.waitForResponse((answer) => answer.request().method() === 'PATCH')
+  await row(app.page, 'Order flour').getByRole('checkbox').click()
+  await expect(app.page.locator('#sidebar').getByRole('button', { name: /^Action items/ })).toContainText('17')
+  expect((await saved).ok()).toBe(true)
+  await app.restart()
+  await app.go('/action-items')
   const { page } = app
   const items = page.getByRole('main').getByRole('checkbox')
-  await row(page, 'Order flour').getByRole('checkbox').click()
-  await expect(page.locator('#sidebar').getByRole('button', { name: /^Action items/ })).toContainText('17')
-  await app.restart()
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(items).toHaveCount(1)
   await row(page, 'Order flour').getByRole('checkbox').click()
@@ -81,4 +85,31 @@ test('several items are picked from the menu of a row', async ({ app }) => {
   await menus.getByRole('button', { name: /more|menu|actions/i }).last().click()
   await page.getByRole('menuitem', { name: 'Select', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: /^Select: /, checked: true })).toHaveCount(1)
+})
+
+test('a shared item is found under each of its people, and an unsure owner can still be read', async ({ app }) => {
+  const { page } = app
+  const actions = `- Kari Nordmann - Taste the bread - week 2
+- Paint the sign - Kari Nordmann og Ola Hansen - next week
+- Rent a van - the design team - Friday`
+  app.summaries.summary = `## Summary\nBread.\n\n## Action items\n${actions}\n`
+  await app.api('POST', '/meetings/1/summaries', {})
+  await expect(owner(page, 'Paint the sign')).toHaveValue('Kari Nordmann og Ola Hansen', { timeout: 30_000 })
+  await expect(row(page, 'Paint the sign')).toContainText('next week')
+  await page.getByLabel('Owner', { exact: true }).selectOption({ label: 'Ola Hansen' })
+  await expect(row(page, 'Paint the sign')).toBeVisible()
+  await expect(row(page, 'Taste the bread')).toBeHidden()
+  await page.getByLabel('Owner', { exact: true }).selectOption({ label: 'Kari Nordmann' })
+  await expect(row(page, 'Taste the bread')).toBeVisible()
+
+  // Nothing is lost in the list, so the summary leaves the section to it.
+  await app.go('/meetings/1')
+  await expect(page.getByText('Bread.')).toBeVisible()
+  await expect(page.getByText('Rent a van - the design team - Friday')).toBeHidden()
+  await page.getByRole('tab', { name: /^Action items/ }).click()
+  await expect(page.getByText('Rent a van')).toBeVisible()
+  await page.getByRole('tab', { name: 'Summary', exact: true }).click()
+  app.summaries.summary = `## Summary\nBread.\n\n## Action items\n${actions}\n- Call the baker - Ola or Kari - Friday\n`
+  await app.api('POST', '/meetings/1/summaries', {})
+  await expect(page.getByText('Call the baker - Ola or Kari - Friday')).toBeVisible({ timeout: 30_000 })
 })

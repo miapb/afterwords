@@ -1,6 +1,8 @@
 import io
 import logging
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
 
 import pytest
@@ -497,6 +499,49 @@ def test_ids_outside_sqlite_integers_are_refused_not_a_server_error(client, big)
 def test_the_largest_sqlite_id_is_a_plain_miss(client):
     assert client.post("/search", json={"q": "x", "tag_id": 2**63 - 1}).status_code == 200
     assert client.get(f"/meetings/{2**63 - 1}").status_code == 404
+
+
+def test_other_requests_are_answered_while_a_slow_search_runs(client, seeded, monkeypatch):
+    first, _ = seeded
+    running, go_on = threading.Event(), threading.Event()
+    plain_search = store.search
+
+    def slow_search(conn, *args, **kwargs):
+        # Slow inside the database, which also holds up everyone else on the same connection.
+        conn.create_function("wait", 0, lambda: running.set() or go_on.wait(20))
+        answered = conn.execute("SELECT wait() FROM meetings LIMIT 1").fetchone()[0]
+        assert answered, "nothing was answered while the search ran"
+        return plain_search(conn, *args, **kwargs)
+
+    monkeypatch.setattr(store, "search", slow_search)
+    with ThreadPoolExecutor(1) as pool:
+        slow = pool.submit(client.post, "/search", json={"q": "tak"})
+        assert running.wait(20)
+        try:
+            assert client.get(f"/meetings/{first}").json()["meeting"]["title"] == "Planlegging"
+            assert client.patch(f"/meetings/{first}", json={"title": "Taket"}).status_code == 200
+            assert not slow.done()
+        finally:
+            go_on.set()
+        assert slow.result().json()["total"] == 2
+
+
+def test_a_meeting_deleted_during_a_search_does_not_break_it(client, deps, seeded, monkeypatch):
+    first, second = seeded
+    plain_search = store.search
+
+    def search_then_delete(conn, *args, **kwargs):
+        page = plain_search(conn, *args, **kwargs)
+        other = deps.connect()
+        store.delete_meeting(other, second)
+        other.close()
+        return page
+
+    monkeypatch.setattr(store, "search", search_then_delete)
+    found = client.post("/search", json={"q": "tak"})
+    assert [m["meeting"]["id"] for m in found.json()["meetings"]] == [second, first]
+    monkeypatch.undo()
+    assert client.post("/search", json={"q": "tak"}).json()["total"] == 1
 
 
 def test_search_never_logs_the_query(client, seeded, caplog):

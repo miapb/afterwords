@@ -19,6 +19,7 @@ from typing import IO, Literal
 
 from meetingnotes import (
     app,
+    audio_import,
     backup,
     coderepos,
     exporter,
@@ -154,6 +155,7 @@ def _maintain(deps: Deps, *, recover: bool) -> None:
             app.recover(deps, conn)
         app.delete_due_audio(deps, conn)
         app.delete_orphan_audio(deps, conn)
+        audio_import.delete_leftovers(deps.data_dir)
         restore.set_aside_unknown_audio(deps.data_dir, lambda: store.meeting_ids(conn))
         coderepos.finish_removals(conn)
     finally:
@@ -321,20 +323,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("settings", help="show the settings file path and values")
     p.set_defaults(func=cmd_settings)
 
-    p = sub.add_parser("speakers", help="speaker labels: token, models, and labelling a processed meeting")
+    p = sub.add_parser("speakers", help="speaker labels: models, and labelling a processed meeting")
     speaker_sub = p.add_subparsers(dest="speakers_command", required=True)
-    q = speaker_sub.add_parser("status", help="whether labelling can run; no network unless --online")
-    q.add_argument("--online", action="store_true", help="also ask Hugging Face if the token may download")
+    q = speaker_sub.add_parser("status", help="whether labelling can run; no network")
     q.set_defaults(func=cmd_speakers_status)
-    q = speaker_sub.add_parser(
-        "set-token", help="store the Hugging Face read token (asked for hidden, or read from stdin)"
-    )
-    q.set_defaults(func=cmd_speakers_set_token)
-    q = speaker_sub.add_parser("remove-token", help="remove the stored token; downloaded models keep working")
-    q.set_defaults(func=cmd_speakers_remove_token)
-    q = speaker_sub.add_parser(
-        "download", help="download the speaker models now (pyannote: needs the token once)"
-    )
+    q = speaker_sub.add_parser("download", help="download the speaker model now")
     q.set_defaults(func=cmd_speakers_download)
     q = speaker_sub.add_parser("label", help="label a processed meeting while its audio is kept")
     q.add_argument("id", type=int)
@@ -1168,26 +1161,16 @@ def cmd_settings(args: argparse.Namespace, io: Io) -> int:
 
 
 def cmd_speakers_status(args: argparse.Namespace, io: Io) -> int:
-    status = speakers.speakers_status(io.deps.settings, io.deps.data_dir)
+    status = speakers.speakers_status(io.deps.data_dir)
     yes = {True: "yes", False: "no"}
-    pyannote = status.backend == "pyannote"
-    io.say(f"Backend:        {status.backend}")
     io.say(f"Usable:         {yes[status.usable]}")
     if status.reason:
         io.say(f"Why not:        {status.reason}")
     io.say(f"Installed:      {yes[status.installed]}")
-    if pyannote:
-        io.say(f"Token set:      {yes[status.token_set]}")
     io.say(f"Models on PC:   {yes[status.models_present]}")
     io.say(f"Model:          {status.model}")
-    for page in status.model_pages:
-        io.say(f"Accept terms:   {page}")
-    if pyannote:
-        io.say(f"Create a token: {status.token_page} (read access is enough)")
     if status.note:
         io.say(status.note)
-    if args.online and pyannote:
-        io.say("Online check:   " + speakers.check_online(io.deps.settings, speakers.read_token()))
     return 0 if status.usable else 1
 
 
@@ -1239,7 +1222,8 @@ def cmd_engines_set(args: argparse.Namespace, io: Io) -> int:
     from meetingnotes.engines import keys as engine_keys
 
     before = Settings.load(io.deps.data_dir)
-    settings = dataclasses.replace(before, **{allowed[f]: value for f, value in checked.items()})
+    updates = engine_status.with_context_size(before, engine_status.setting_updates(args.name, checked))
+    settings = dataclasses.replace(before, **updates)
     if args.name == "openai":
         try:
             engine_keys.forget_moved_key(before, settings)
@@ -1387,67 +1371,21 @@ def cmd_logseq_status(args: argparse.Namespace, io: Io) -> int:
     return 0 if status.ready else 1
 
 
-def cmd_speakers_set_token(args: argparse.Namespace, io: Io) -> int:
-    # Never an argument: it would end up in the shell history and the process list.
-    if io.stdin.isatty():
-        token = getpass.getpass("Hugging Face token (input hidden): ")
-    else:
-        token = io.stdin.readline()
-    try:
-        speakers.save_token(token)
-    except (ValueError, speakers.TokenStoreError) as exc:
-        io.fail(str(exc))
-        return 1
-    io.say(f"Token saved in {secrets.STORE}.")
-    return 0
-
-
-def cmd_speakers_remove_token(args: argparse.Namespace, io: Io) -> int:
-    try:
-        speakers.remove_token()
-    except speakers.TokenStoreError as exc:
-        io.fail(str(exc))
-        return 1
-    io.say("Token removed. Models already downloaded keep working.")
-    return 0
-
-
 def cmd_speakers_download(args: argparse.Namespace, io: Io) -> int:
-    settings = io.deps.settings
-    if settings.speaker_backend != "pyannote":
-        return _download_open_models(io)
-    cache_dir = speakers.models_dir(io.deps.data_dir)
-    if speakers.local_model_path(settings, cache_dir) is not None:
-        io.say("The speaker models are already on this PC.")
-        return 0
-    token = speakers.read_token()
-    if not token:
-        io.fail("no token is set: run `meetingnotes speakers set-token` first")
-        return 1
-    try:
-        speakers.download_model(settings, cache_dir, token)
-    except speakers.SpeakersUnavailableError as exc:
-        io.fail(str(exc))
-        return 1
-    io.say("Speaker models downloaded; labelling now runs without the internet.")
-    return 0
+    from meetingnotes import diarize_nemotron, modelfiles
 
-
-def _download_open_models(io: Io) -> int:
-    from meetingnotes import diarize_sherpa, modelfiles
-
-    folder = diarize_sherpa.models_folder(io.deps.data_dir)
-    size = diarize_sherpa.download_size(io.deps.data_dir)
+    folder = diarize_nemotron.models_folder(io.deps.data_dir)
+    size = diarize_nemotron.download_size(io.deps.data_dir)
     if not size:
-        io.say("The speaker models are already on this PC.")
+        io.say("The speaker model is already on this PC.")
         return 0
-    io.say(f"Downloading the speaker models from GitHub ({size / 1_000_000:.0f} MB)...")
+    io.say(f"Downloading the speaker model from Hugging Face ({size / 1_000_000:.0f} MB)...")
     try:
-        modelfiles.fetch(diarize_sherpa.MODEL_FILES, folder)
+        modelfiles.fetch(diarize_nemotron.MODEL_FILES, folder)
     except modelfiles.DownloadError as exc:
-        io.fail(diarize_sherpa.download_failed(str(exc)))
+        io.fail(diarize_nemotron.download_failed(str(exc)))
         return 1
-    io.say("Speaker models downloaded; labelling now runs without the internet.")
+    io.say("Speaker model downloaded; labelling now runs without the internet.")
     return 0
 
 

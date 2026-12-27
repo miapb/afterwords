@@ -3,7 +3,8 @@
 import re
 from datetime import datetime
 
-_LANGUAGES = {"en": "English", "no": "Norwegian"}
+from meetingnotes.core.language import language_name
+
 _DEFAULT = re.compile(r"Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}")
 MAX_TITLE_CHARS = 80
 # The start of a summary says what the meeting was about; the rest would only cost tokens.
@@ -40,8 +41,7 @@ def title_message(summary: str, input_limit: int, language: str | None) -> str:
     summary's language decides, as an edited template can ask for another than the meeting's."""
     around = "<summary>\n{}\n</summary>\n\n"
     if language:
-        spoken = _LANGUAGES.get(language, f'the language with the code "{language}"')
-        around += f"The meeting itself was held in {spoken}. "
+        around += f"The meeting itself was held in {language_name(language)}. "
     around += "Name it now, as you were instructed, in the language the summary is written in."
     room = input_limit - len(TITLE_SYSTEM) - len(around)
     start = summary[: min(MAX_SUMMARY_CHARS, max(room, 0))]

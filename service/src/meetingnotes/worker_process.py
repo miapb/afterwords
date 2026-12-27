@@ -1,6 +1,7 @@
 """Runs the job worker as a child process of the API, so lowering its priority leaves the recorder alone."""
 import logging
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -8,7 +9,7 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from meetingnotes.config import ENV_DATA_DIR
+from meetingnotes.config import ENV_DATA_DIR, ENV_PLAIN_CPU
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +19,8 @@ MAX_RESTARTS = 5
 # A child that ran this long before dying starts a fresh restart count.
 STABLE_S = 300.0
 STOP_TIMEOUT_S = 10.0
+# How a process ends on an instruction that the processor refuses: on Windows, and elsewhere.
+ILLEGAL_INSTRUCTION = (0xC000001D, -signal.SIGILL)
 
 
 def child_command(*args: str) -> list[str]:
@@ -70,6 +73,7 @@ class WorkerProcess:
         self._lock = threading.Lock()
         self._proc: subprocess.Popen | None = None
         self._started = 0.0
+        self._plain_cpu = False
         self._monitor: threading.Thread | None = None
 
     def start(self) -> None:
@@ -100,9 +104,12 @@ class WorkerProcess:
         with self._lock:
             if self._stopping.is_set():
                 return
+            env = child_environment(self.data_dir, self._drop_env)
+            if self._plain_cpu:
+                env[ENV_PLAIN_CPU] = "1"
             self._proc = self._popen(
                 worker_command(),
-                env=child_environment(self.data_dir, self._drop_env),
+                env=env,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 **spawn_options(),
@@ -118,6 +125,8 @@ class WorkerProcess:
             code = proc.wait()
             if self._stopping.is_set():
                 return
+            # Some cloud PCs report newer instructions than they allow. The next worker does without them.
+            self._plain_cpu = self._plain_cpu or code in ILLEGAL_INSTRUCTION
             if time.monotonic() - self._started >= STABLE_S:
                 restarts, backoff = 0, self._restart_first_s
             restarts += 1

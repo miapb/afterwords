@@ -1,0 +1,77 @@
+from dataclasses import replace
+
+import pytest
+
+from meetingnotes.core.merge import moved
+from meetingnotes.core.word_times import Word, cut, packed, words_of, words_per_line
+from meetingnotes.models import Segment
+
+SAID = [(" Yes,", 1.0, 1.3), (" on", 1.4, 1.5), (" Friday.", 1.5, 2.0), (" We", 3.0, 3.2), (" too", 3.2, 3.6)]
+TEXT = "Yes, on Friday. We too"
+
+
+def line(text=TEXT, said=SAID, **kwargs):
+    return Segment(900, 4000, text, "system", id=7, words=packed(said, text, 900), **kwargs)
+
+
+def test_words_go_to_the_line_they_are_in():
+    assert words_per_line([" Yes, on", " Friday."], SAID[:3]) == [SAID[:2], SAID[2:3]]
+
+
+@pytest.mark.parametrize(
+    ("lines", "known"),
+    [
+        ([" Yes,", " never", " We"], [1, 0, 0]),
+        ([" Yes, o", "n Friday."], [0, 0]),
+        ([" Yes,", " on Friday. We too. Really"], [1, 0]),
+    ],
+)
+def test_words_that_are_not_those_of_the_line_are_left_out_from_there_on(lines, known):
+    assert [len(words) for words in words_per_line(lines, SAID)] == known
+
+
+def test_word_times_are_kept_as_the_text_is_stored():
+    assert words_of(line()) == [
+        Word(4, 1000, 1300),
+        Word(7, 1400, 1500),
+        Word(15, 1500, 2000),
+        Word(18, 3000, 3200),
+        Word(22, 3200, 3600),
+    ]
+
+
+def test_no_times_for_another_text():
+    assert packed(SAID, "Yes", 0) is None
+    assert packed([], "", 0) is None
+    assert words_of(replace(line(), text="Yes, on Thursday. We too")) == []
+    assert words_of(Segment(0, 1, "old", "mic")) == []
+
+
+def test_a_line_moved_in_time_takes_its_words_along():
+    [later] = moved([line()], 5000)
+    assert [w.start_ms for w in words_of(later)] == [6000, 6400, 6500, 8000, 8200]
+
+
+def test_a_line_is_cut_between_words_and_the_pieces_know_theirs():
+    first, second = cut(line(speaker="others"), [3])
+
+    assert (first.start_ms, first.end_ms, first.text) == (900, 2000, "Yes, on Friday.")
+    assert (second.start_ms, second.end_ms, second.text) == (3000, 4000, "We too")
+    assert words_of(first) == words_of(line())[:3]
+    assert words_of(second) == [Word(2, 3000, 3200), Word(6, 3200, 3600)]
+    assert {(p.id, p.speaker, p.track) for p in (first, second)} == {(7, "others", "system")}
+
+
+def test_the_pieces_stay_inside_the_time_of_the_line():
+    short = replace(line(), start_ms=1200, end_ms=2900)
+    assert [(p.start_ms, p.end_ms) for p in cut(short, [1, 3])] == [(1200, 1600), (1700, 2300), (2900, 2900)]
+
+
+def test_a_piece_can_be_cut_again():
+    _, rest = cut(line(), [1])
+    assert [p.text for p in cut(rest, [2])] == ["on Friday.", "We too"]
+
+
+def test_text_without_spaces_between_words_is_cut_too():
+    said = [("はい", 0.0, 1.0), ("金曜日", 1.0, 2.0)]
+    assert [p.text for p in cut(line("はい金曜日", said), [1])] == ["はい", "金曜日"]
