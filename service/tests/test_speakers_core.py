@@ -15,6 +15,7 @@ from meetingnotes.core.speakers import (
     fill_gaps,
     final_labels,
     labelled,
+    rows_of_one_line,
 )
 from meetingnotes.core.word_times import packed
 from meetingnotes.models import Segment
@@ -137,28 +138,28 @@ def said(*lines, pause_ms=0):
     return [Segment(i * step, i * step + 1000, text, "mic") for i, text in enumerate(lines)]
 
 
-def test_a_voice_that_only_says_one_line_over_and_over_is_nobody():
+def test_one_line_over_and_over_is_a_row():
     lines = said("Shall we begin?", *["Well."] * 2, " well", *["Well."] * 3, "Yes, let's.")
-    found = ["A", "A", None, "MADE UP", "MADE UP", "MADE UP", None, "A"]
-    assert drop_made_up_speakers(lines, found) == ["A", "A", None, None, None, None, None, "A"]
+    assert rows_of_one_line(lines) == [[1, 2, 3, 4, 5, 6]]
 
 
 @pytest.mark.parametrize(
     "lines",
     [
+        [],
         said("Shall we begin?", "Yes.", "Yes.", "Yes."),
-        said("Yes.", "Yes.", "Yes.", "Yes.", "Let's go."),
         # Somebody who listens says yes every now and then.
         said("Yes.", "Yes.", "Yes.", "Yes.", "Yes.", pause_ms=5000),
     ],
 )
-def test_somebody_who_says_the_same_a_few_times_or_something_else_too_is_told_apart(lines):
-    found = ["B"] * len(lines)
-    assert drop_made_up_speakers(lines, found) == found
+def test_the_same_a_few_times_or_now_and_then_is_no_row(lines):
+    assert rows_of_one_line(lines) == []
 
 
-def test_without_lines_nobody_is_made_up():
-    assert drop_made_up_speakers([], []) == []
+def test_a_voice_that_only_says_made_up_lines_is_nobody():
+    found = ["A", "MADE UP", "MADE UP", "B", None, "B"]
+    assert drop_made_up_speakers(found, {1, 2, 3}) == ["A", None, None, "B", None, "B"]
+    assert drop_made_up_speakers(found, set()) == found
 
 
 # final_labels

@@ -72,6 +72,8 @@ PART_SUFFIX = ".part"
 # One line over and over that is so many times quieter than the other lines (16 dB) is made up. Somebody far
 # from the microphone was at most 13 dB quieter in the test recordings.
 MADE_UP_QUIETER = 6
+# Half as loud is enough to give such lines no voice of their own: the words stay.
+NOBODY_QUIETER = 2
 
 
 def utc_now() -> datetime:
@@ -445,7 +447,8 @@ def _found_voices(
     pieces = cut_at_voices(segments, turns)
     found = assign_speakers(pieces, turns)
     if count is None:
-        found = drop_minor_speakers(drop_made_up_speakers(pieces, found), _weights(pieces))
+        made_up = quiet_rows(path, pieces, NOBODY_QUIETER)
+        found = drop_minor_speakers(drop_made_up_speakers(found, made_up), _weights(pieces))
     # A number the person gave is kept: a quiet participant is not a fragment.
     return pieces, found
 
@@ -514,22 +517,26 @@ def voice_loudness(path: Path, segments: list[Segment], found: list[str | None])
     return {voice: float(np.median(levels)) for voice, levels in lines.items()}
 
 
-def without_made_up_rows(path: Path, lines: list[Segment]) -> list[Segment]:
-    """The lines without those that the speech model wrote over and over where nobody talks: far quieter than
-    the rest of the track. What somebody says that often is about as loud as everything else."""
+def quiet_rows(path: Path, lines: list[Segment], quieter: float) -> set[int]:
+    """The places of the lines that come over and over, right after each other, and are so many times quieter
+    than the other lines. The speech model makes up such rows where nobody talks."""
     rows = rows_of_one_line(lines)
     if not rows:
-        return lines
+        return set()
     names = ["talk"] * len(lines)
     for number, row in enumerate(rows):
         for i in row:
             names[i] = f"row {number}"
     loudness = voice_loudness(path, lines, names)
     talk = loudness.get("talk", 0.0)
-    made_up = {name for name, level in loudness.items() if level * MADE_UP_QUIETER < talk}
+    return {i for i, name in enumerate(names) if loudness.get(name, talk) * quieter < talk}
+
+
+def without_made_up_rows(path: Path, lines: list[Segment]) -> list[Segment]:
+    made_up = quiet_rows(path, lines, MADE_UP_QUIETER)
     if made_up:
-        log.info("left out %d rows of one line in a quiet stretch", len(made_up))
-    return [line for line, name in zip(lines, names, strict=True) if name not in made_up]
+        log.info("left out %d lines that say the same over and over in a quiet stretch", len(made_up))
+    return [line for i, line in enumerate(lines) if i not in made_up]
 
 
 def audio_minutes(path: Path) -> float:

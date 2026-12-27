@@ -1216,7 +1216,7 @@ def test_a_model_that_gets_stuck_again_and_again_leaves_no_long_line(wav):
     pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], *[[chunk(1, -1.0, IN_A_WORD)]] * 9])
     result = make(Factory(pipeline), [(0.0, 29.0)]).transcribe(wav(29), "mic", language="no")
 
-    assert [s.text for s in result.segments] == ["Vi ser på fugler som fortsetter med"] + ["Det var en"] * 3
+    assert [s.text for s in result.segments] == ["Vi ser på fugler som fortsetter med", "Det var en"]
     heard = [n for n, _ in pipeline.calls]
     assert len(heard) == 1 + transcribe_openvino.MAX_TRIES
     # Each try begins later than the one before it.
@@ -1244,6 +1244,29 @@ def test_a_stuck_line_somebody_could_have_said_gives_way_to_other_words(wav):
     pipeline = FakePipeline(chunks=[[chunk(0, 25, "Ja, " * 30)], lines("Vi begynner på nytt etter helgen.")])
     result = make(Factory(pipeline), [(0.0, 25.0)]).transcribe(wav(25), "mic", language="no")
     assert [s.text for s in result.segments] == ["Ja, Ja,", "Vi begynner på nytt etter helgen."]
+
+
+def test_real_words_do_not_give_way_to_what_a_stuck_model_writes(wav):
+    line = ("Ja, " * 30).strip()
+    pipeline = FakePipeline(chunks=[[chunk(0, 25, line)], *[[chunk(0, -1.0, IN_WORDS)]] * 9])
+    result = make(Factory(pipeline), [(0.0, 25.0)]).transcribe(wav(25), "mic", language="no")
+    assert [s.text for s in result.segments] == [line]
+
+
+def test_what_the_model_writes_after_the_last_stuck_line_stays(wav):
+    again = [[chunk(1, 3, IN_A_WORD), chunk(3, 5, "Vi går videre.")]] * 9
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], *again])
+    result = make(Factory(pipeline), [(0.0, 29.0)]).transcribe(wav(29), "mic", language="no")
+    assert [s.text for s in result.segments][1:] == ["Det var en", "Vi går videre."]
+
+
+def test_words_said_many_times_after_a_stuck_line_stay_too(wav):
+    said = ("Nei, " * 20).strip()
+    again = [chunk(0, 9, said), chunk(9, 11, "Vi går videre.")]
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], again])
+    result = make(Factory(pipeline), [(0.0, 29.0)]).transcribe(wav(29), "mic", language="no")
+    assert [s.text for s in result.segments][1:] == [said, "Vi går videre."]
+    assert len(pipeline.calls) == 2
 
 
 def test_live_text_goes_on_after_a_stuck_line():

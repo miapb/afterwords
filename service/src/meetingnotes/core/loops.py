@@ -21,6 +21,7 @@ STUCK_LINES = 4
 
 _AGAIN = re.compile(rf"(.{{1,{LONGEST_PIECE}}}?)\1{{3,}}", re.DOTALL)
 _SPACE = re.compile(r"\s")
+# The words of a line, without its signs.
 _WORDS = re.compile(r"[^\W_]+")
 
 

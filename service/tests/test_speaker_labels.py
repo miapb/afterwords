@@ -672,11 +672,17 @@ def with_a_quiet_stretch(conn, tmp_path, quiet, level):
 
 
 @pytest.mark.parametrize(
-    ("quiet", "speakers"),
-    [(["Takk."] * 6, {"me"}), (["Hei.", "Ja.", "Ja.", "Takk.", "Ja.", "Ha det."], {"me", "Speaker 1"})],
+    ("quiet", "level", "speakers"),
+    [
+        (["Takk."] * 6, 0.025, {"me"}),
+        (["Takk."] * 6, 0.08, {"me", "Speaker 1"}),
+        (["Hei.", "Ja.", "Ja.", "Takk.", "Ja.", "Ha det."], 0.025, {"me", "Speaker 1"}),
+    ],
 )
-def test_one_word_over_and_over_is_nobody_but_somebody_who_talks_quietly_is(conn, tmp_path, quiet, speakers):
-    meeting = with_a_quiet_stretch(conn, tmp_path, quiet, 0.025)
+def test_one_quiet_word_over_and_over_is_nobody_but_somebody_who_talks_is(
+    conn, tmp_path, quiet, level, speakers
+):
+    meeting = with_a_quiet_stretch(conn, tmp_path, quiet, level)
     assert set(mic_speakers(conn, meeting)) == speakers
     assert len(store.get_segments(conn, meeting.id)) == len(TALK) + 6
 

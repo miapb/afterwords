@@ -17,6 +17,7 @@ from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
 from meetingnotes.core.loops import (
     FASTEST_TALK,
+    MOST_SAID,
     STUCK_LINES,
     can_be_said,
     is_repetitive,
@@ -95,8 +96,9 @@ LINE_TIME_OFF_S = 5.0
 # Shorter sound is not looked at: a made-up line stands for seconds of talk, and for next to nothing the
 # model makes up a line without the list too.
 SHORTEST_STRETCH_S = 0.5
-# Each check has the model hear lines that stand together once or twice more, and Stop waits for that. After
-# so many in one window the lines stay as they are.
+# Each check has the model hear lines that stand together once or twice more, or what comes after a stuck line
+# up to MAX_TRIES times, and Stop waits for one such pass. After so many in one window the lines stay as they
+# are, but for a line nobody can have said.
 MAX_CHECKS = 5
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
@@ -120,7 +122,6 @@ MODEL_FILES = (
     "preprocessor_config.json",
 )
 _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
-# The words of a line, without its signs.
 
 # Size of the default model at its pinned revision (openvino_model_revision), all files: said before
 # the first download, which only then lists the files with their sizes.
@@ -503,9 +504,13 @@ class OpenVinoTranscriber:
             stuck += 1
             after = lines[at + 1] if at + 1 < len(lines) else None
             rest = time_after(line, before), after.start if after else window[1]
-            again = self._past_loops(audio, rest, kwargs, at_position) if stuck <= MAX_CHECKS else []
+            again, stuck_again = [], True
+            if stuck <= MAX_CHECKS:
+                again, stuck_again = self._past_loops(audio, rest, before, kwargs, at_position)
             known = f"{line.text} {after.text}" if after else line.text
-            if can_be_said(line.text, line.end - line.start) and not says_more(again, known):
+            # What a stuck model writes is no reason to take words away that somebody can have said.
+            other_words = not stuck_again and says_more(again, known)
+            if can_be_said(line.text, line.end - line.start) and not other_words:
                 kept.append(line)
                 continue
             self._warn_once("loop inside", "openvino got stuck in a line, the rest of it written again")
@@ -516,25 +521,37 @@ class OpenVinoTranscriber:
         self,
         audio: np.ndarray,
         part: Region,
+        said: str,
         kwargs: dict[str, Any],
         at_position: Callable[[float], None] | None,
-    ) -> list[RawSegment]:
-        """The lines of this part. Where the model gets stuck again, what comes after it is heard again."""
+    ) -> tuple[list[RawSegment], bool]:
+        """The lines of this part, after the line that had these words before it got stuck, and whether the
+        model got stuck again. What comes after such a place is heard again, a few times."""
         begin, end = part
         kept: list[RawSegment] = []
-        for _ in range(MAX_TRIES):
-            if end - begin < SHORTEST_STRETCH_S:
-                break
+        tries = 0
+        stuck = False
+        while tries < MAX_TRIES and end - begin >= SHORTEST_STRETCH_S:
+            tries += 1
+            if at_position:
+                at_position(begin)
             for line in self._lines(audio, (begin, end), without_words(kwargs), at_position):
                 before = said_before_a_loop(line.text)
-                if before is not None:
+                if before is None or is_short_and_can_be_said(line):
+                    kept.append(line)
+                    continue
+                stuck = True
+                # The same words once more are of the same place.
+                if words_in(before) != words_in(said):
                     kept.append(until(line, before))
+                said = before
+                if tries < MAX_TRIES:
                     begin = max(time_after(line, before), begin + LOOP_STEP_S)
                     break
-                kept.append(line)
+                # The last time, what the model wrote after it is all there is.
             else:
                 break
-        return kept
+        return kept, stuck
 
     def _without_repeats(
         self,
@@ -843,6 +860,10 @@ def language_code(raw: str | None) -> str:
 
 def token_count(tokenizer: Any, text: str) -> int:
     return int(tokenizer.encode(text, add_special_tokens=False).input_ids.data.shape[-1])
+
+
+def is_short_and_can_be_said(line: RawSegment) -> bool:
+    return len(line.text) <= MOST_SAID and can_be_said(line.text, line.end - line.start)
 
 
 def until(line: RawSegment, text: str) -> RawSegment:

@@ -207,8 +207,8 @@ Before the model listens, short moments of complete silence inside speech (10 ms
 with the sound around them (`core/gaps.py`), as call apps do. Some headsets and a busy PC leave such gaps, and with
 many of them the model can take two people for one. The files and the speech model keep the gaps.
 
-A voice that says nothing but one line over and over, one after the other, is nobody: the speech model writes such
-rows where nobody talks (`drop_made_up_speakers` in `core/speakers.py`).
+A voice that says nothing but one line over and over, right after each other and much quieter than the other lines, is
+nobody: the speech model writes such rows where nobody talks (`quiet_rows` in `pipeline.py`).
 
 The model cannot be told how many people there were. When `other_voices` or `room_voices` gives a
 number (migration 022 keeps it on the meeting):

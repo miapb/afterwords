@@ -140,20 +140,16 @@ def drop_minor_speakers(found: Sequence[str | None], weights: Sequence[int]) -> 
     return [label if label is not None and total[label] >= floor else None for label in found]
 
 
-def drop_made_up_speakers(
-    segments: Sequence[Segment], found: Sequence[str | None]
-) -> list[str | None]:
-    """The found speakers, with None for a voice that says nothing but one line over and over.
-
-    The speech model writes such rows in a quiet stretch where nobody talks, and what little sound is there
-    can get a voice of its own. Somebody who only says yes now and then has pauses between."""
-    made_up = {i for row in rows_of_one_line(segments) for i in row}
+def drop_made_up_speakers(found: Sequence[str | None], made_up: Collection[int]) -> list[str | None]:
+    """The found speakers, with None for a voice that is only heard in lines that the speech model made up,
+    given by their places."""
     people = {label for i, label in enumerate(found) if i not in made_up}
     return [label if label in people else None for label in found]
 
 
 def rows_of_one_line(segments: Sequence[Segment]) -> list[list[int]]:
-    """Where one line comes STUCK_LINES times or more, right after each other: the places of those lines."""
+    """Where one line comes STUCK_LINES times or more, right after each other: the places of those lines.
+    Somebody who listens and says yes now and then has pauses between."""
     rows: list[list[int]] = []
     for i, segment in enumerate(segments):
         last = segments[i - 1] if i else None
