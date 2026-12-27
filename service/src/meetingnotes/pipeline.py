@@ -37,6 +37,7 @@ from meetingnotes.core.speakers import (
 )
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
+from meetingnotes.core.word_times import without_words_heard_twice
 from meetingnotes.models import (
     ASK_STEP,
     CODE_INSIGHTS_STEP,
@@ -269,12 +270,13 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         result = ctx.transcriber.transcribe(
             path, track, language=language, hotwords=hotwords, on_progress=track_progress, **start
         )
-        store.replace_segments(ctx.conn, meeting_id, kept + result.segments, track=track)
+        rest = without_words_heard_twice(result.segments, kept[-1] if kept else None)
+        store.replace_segments(ctx.conn, meeting_id, kept + rest, track=track)
         log.info(
             "meeting %d track %s: %d segments, %d of them from while recording",
             meeting_id,
             track,
-            len(kept) + len(result.segments),
+            len(kept) + len(rest),
             len(kept),
         )
 
@@ -546,8 +548,9 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting_type = meeting_types.for_meeting(ctx.conn, meeting_id)
     notes = store.get_note(ctx.conn, meeting_id)
     engine = engine_for_job(ctx, job, meeting, "summary")
+    has_own_title = not (titles.is_default(meeting.title) or meeting.title_from_app)
     about = describe_meeting(
-        None if titles.is_default(meeting.title) else meeting.title,
+        meeting.title if has_own_title else None,
         meeting_date(meeting.started_at),
         meeting.duration_ms,
     )
@@ -566,7 +569,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
-    if titles.is_default(meeting.title):
+    if not has_own_title:
         try:
             # No cap on the answer: a thinking model spends it before it writes, and gives no title.
             answer = engine.complete(
@@ -574,7 +577,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
                 user=titles.title_message(body, engine.input_limit(), meeting.language),
             )
             title, source = titles.parse(answer), "its summary"
-            if title is None and titles.finds_none(answer):
+            if title is None and titles.finds_none(answer) and not meeting.title_from_app:
                 names, more = store.others_who_spoke(ctx.conn, meeting_id)
                 title, source = titles.conversation_with(names, meeting.language, more=more), "who took part"
             if title is None:
@@ -582,7 +585,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
                 why = "nothing to name it after" if titles.finds_none(answer) else "the answer is no title"
                 log.info("meeting %d not named: %s", meeting_id, why)
             else:
-                named = store.replace_title(ctx.conn, meeting_id, meeting.title, title)
+                named = store.give_title(ctx.conn, meeting, title)
                 log.info("meeting %d named from %s: %s", meeting_id, source, named)
         except Exception as exc:
             # The summary stands; the meeting keeps the title it had.
