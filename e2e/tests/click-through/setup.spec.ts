@@ -25,7 +25,7 @@ test('a new install opens the setup, and it can be finished and does not come ba
   await page.getByRole('button', { name: 'Finish' }).click()
   await expect(page.getByRole('heading', heading)).toBeHidden()
   await app.restart()
-  await expect(app.page.locator('#sidebar').getByRole('button', { name: 'New meeting' })).toBeVisible()
+  await expect(app.page.locator('#sidebar').getByRole('button', { name: 'More ways to start' })).toBeVisible()
   await expect(app.page.getByRole('heading', heading)).toBeHidden()
 })
 
@@ -54,4 +54,13 @@ test('a key that is refused is saved, and the app says that it does not work', a
   await page.locator('input[type=password]').fill('not-a-real-key-0000')
   await page.getByRole('button', { name: 'Save key' }).click()
   await expect(page.getByText(/^Key saved, but the check failed: .*key/)).toBeVisible()
+
+  // Also after a restart it is not ready, until a key works.
+  const refused = /^The key was refused\./
+  await expect(page.getByText(refused)).toBeVisible()
+  await app.restart()
+  // The installed app has a new page after a restart.
+  await app.page.getByRole('radio', { name: '127.0.0.1' }).click()
+  await expect(app.page.getByText(refused)).toBeVisible()
+  await expect(app.page.getByRole('button', { name: 'Finish' })).toHaveAttribute('aria-disabled', 'true')
 })

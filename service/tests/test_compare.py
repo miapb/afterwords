@@ -12,7 +12,7 @@ from fakes import SECRET_SUMMARY, FakeEngine, make_deps
 from meetingnotes import cli, exporter, jobqueue, store
 from meetingnotes.core import compare, export
 from meetingnotes.core.prompts import DEFAULT_COMBINE_TEMPLATE
-from meetingnotes.db.connection import connect, migrate
+from meetingnotes.db.connection import connect, known_version, migrate
 from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
 from test_api import add_meeting, client_for, client_with_worker
 
@@ -162,7 +162,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     first, second = store.get_meeting(conn, 1), store.get_meeting(conn, 2)
@@ -176,7 +176,6 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     assert store.latest_summary(conn, 1).template_id == 5 and store.latest_summary(conn, 1).job_id == 3
     assert [(t.id, t.kind, t.prompt) for t in store.list_templates(conn)] == [
         (1, "summary", "my own words"),
-        (2, "code_insights", "code"),
         (5, "summary", "short"),
     ]
     # Templates follow the existing rule: a missing default is added, an edited one is kept.

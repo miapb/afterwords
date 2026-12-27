@@ -19,6 +19,7 @@ import {
 import { useSavedFlash } from '../../lib/useSavedFlash'
 import controls from '../../styles/controls.module.css'
 import { SavedStatus } from './SavedStatus'
+import { cx } from '../../lib/cx'
 import styles from './SettingsPage.module.css'
 
 interface Rule {
@@ -153,7 +154,10 @@ export function RetentionSettings({ settings }: { settings: Settings }) {
             {deleteCount != null ? deleteCountText(deleteCount, deleteDays) : `Counting meetings older than ${deleteDays} days…`}{' '}
             They are deleted at the next run, within a day, and cannot be brought back.
           </p>
-          <div className={styles.formActions}>
+          <div className={cx(styles.formActions, styles.formEnd)}>
+            <Button size="sm" variant="ghost" onClick={cancelDelete}>
+              Cancel
+            </Button>
             <Button
               size="sm"
               variant="danger"
@@ -164,9 +168,6 @@ export function RetentionSettings({ settings }: { settings: Settings }) {
               }}
             >
               {deleteCount == null ? 'Delete old meetings' : `Delete ${meetingsText(deleteCount)}`}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={cancelDelete}>
-              Cancel
             </Button>
           </div>
         </div>
@@ -188,7 +189,10 @@ export function RetentionSettings({ settings }: { settings: Settings }) {
             {deleteCountText(heldBack, savedDelete)} That is {heldBack} of {lastRun?.meeting_count ?? 'all'} meetings.
             They are deleted now and cannot be brought back.
           </p>
-          <div className={styles.formActions}>
+          <div className={cx(styles.formActions, styles.formEnd)}>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmMany(false)}>
+              Cancel
+            </Button>
             <Button
               size="sm"
               variant="danger"
@@ -201,9 +205,6 @@ export function RetentionSettings({ settings }: { settings: Settings }) {
               }}
             >
               Delete {meetingsText(heldBack)}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirmMany(false)}>
-              Cancel
             </Button>
           </div>
         </div>

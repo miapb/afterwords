@@ -77,12 +77,32 @@
   background: var(--accent-tint);
 }
 
+/* The button that deletes, last in the window that asks first. */
 .danger {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+
+.danger:disabled,
+.danger[aria-disabled='true'] {
+  background: var(--field);
+}
+
+/* Leads to such a window, or deletes beside a button that is filled already. */
+.dangerText {
   background: transparent;
   color: var(--danger-text);
   font-weight: 600;
 }
 
-.danger:hover:not(:disabled, [aria-disabled='true']) {
+.dangerText:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--hover);
+}
+
+/* Links that look like buttons: global.css gives real buttons their edge in a contrast theme. */
+@media (forced-colors: active) {
+  a.button:not(:focus-visible) {
+    outline: 1px solid LinkText;
+    outline-offset: -1px;
+  }
 }

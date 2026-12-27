@@ -19,8 +19,7 @@ from meetingnotes.core.action_items import (
     parse_due,
     people_in,
 )
-from meetingnotes.core.code_match import extract_topics
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from test_api import add_meeting, client_for
 from test_compare import database_at
 
@@ -380,11 +379,6 @@ def test_match_key_ignores_case_marks_and_spacing():
     assert match_key("Write the notes") != match_key("Write the release notes")
 
 
-def test_code_topics_still_leave_owner_and_deadline_out():
-    texts = [t.text for t in extract_topics(ENGLISH) if t.kind == "action"]
-    assert "Write the TASK-A release notes" in texts
-
-
 # Matching when a summary is redone
 
 
@@ -588,7 +582,7 @@ Nothing to do.', 't');
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     legacy = store.get_action_item(conn, 2, 5)
     assert (legacy.task, legacy.owner, legacy.done, legacy.source) == ("Legacy TASK-T", "me", True, "manual")
@@ -597,6 +591,12 @@ Nothing to do.', 't');
 
     with client_for(deps) as client:
         listed = wait_for_items(client, 3)
+        # The start is not done yet: the meeting without items comes last, and a stop would leave it.
+        conn, deadline = connect(path), time.monotonic() + 10.0
+        while conn.execute("SELECT COUNT(*) FROM action_item_runs").fetchone()[0] < 2:
+            assert time.monotonic() < deadline, "the older meetings were not all looked through"
+            time.sleep(0.02)
+        conn.close()
     assert [(i["meeting_id"], i["task"]) for i in listed] == [
         (1, "New TASK-R"), (1, "New TASK-S"), (2, "Legacy TASK-T"),
     ]

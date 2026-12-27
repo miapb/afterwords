@@ -279,7 +279,8 @@ def test_every_part_of_a_long_meeting_knows_the_date_and_fits():
 
 
 def test_the_request_names_the_language_of_the_meeting_last():
-    for language, name in (("no", "Norwegian"), ("sv", "Swedish"), ("fi", "Finnish")):
+    for language, name in (("no", "Norwegian"), ("sv", "Swedish"), ("fr", "French"), ("nl", "Dutch"),
+                           ("fi", "Finnish")):
         for about in (ABOUT, ""):
             engine = engine_with(10_000)
             summarize(engine, TEMPLATE, segments(2), "my note", about, language)

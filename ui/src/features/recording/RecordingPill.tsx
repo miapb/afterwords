@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { barScales, noSignalText } from '../../lib/levels'
-import { lowSpaceText, recordedTracks, saveProblemText } from '../../lib/status'
+import { lowSpaceText, recordedTracks, saveProblemText, stopProblemText } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
 import { barFloats, isRecording, recorderKind, type RecorderKind } from './recorderKind'
@@ -28,6 +28,7 @@ export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: 
   const shown = barFloats(live)
   const announcement = useAnnouncement(kind)
   useWindowTitle(kind, wasRecording)
+  const unfinished = live.link === 'fresh' ? stopProblemText(recording) : null
   const active = (kind === 'recording' || kind === 'paused') && recording
 
   // The button that started or stopped the recording is gone by now.
@@ -48,11 +49,7 @@ export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: 
       aria-label={!shown ? undefined : kind === 'recording' && recording ? `Recorder: ${recordedTracks(recording).text}` : 'Recorder'}
     >
       {shown && (
-        <div
-          // With reduced motion the width does not animate; a new pill fades in instead.
-          key={reducedMotion ? width : undefined}
-          className={cx(styles.pill, styles[width], !active && styles.quiet)}
-        >
+        <div className={cx(styles.pill, styles[width], !active && styles.quiet)}>
           {active ? (
             <LiveControls key={`live-${String(recording.meeting_id)}`} recording={recording} reducedMotion={reducedMotion} />
           ) : (
@@ -68,6 +65,11 @@ export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: 
           )}
         </div>
       )}
+      {unfinished && (
+        <p className={cx(styles.error, styles.alone)} role="alert">
+          {unfinished.full}
+        </p>
+      )}
       <span className="visually-hidden" role="status">
         {announcement}
       </span>
@@ -79,6 +81,10 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
   const { pause, resume, stop } = useRecordingControls()
   const paused = recording.state === 'paused'
   const busy = pause.isPending || resume.isPending || stop.isPending
+  // A button that waits keeps the focus, so the next press of the key reaches it: `disabled` would drop it.
+  const press = (action: { mutate: () => void }) => {
+    if (!busy) action.mutate()
+  }
   const error = pause.error ?? resume.error ?? stop.error
   const clock = formatClock(recording.elapsed_ms)
   const levels = useRecordingLevels(!paused, reducedMotion ? LEVELS_REDUCED_MS : LEVELS_MS)
@@ -100,15 +106,15 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
           <Meter source="system" label="PC sound level" reading={levels?.system} />
         </span>
         {paused ? (
-          <button type="button" className={cx(styles.round, 'press')} aria-label="Resume recording" onClick={() => resume.mutate()} disabled={busy}>
+          <button type="button" className={cx(styles.round, 'press')} aria-label="Resume recording" onClick={() => press(resume)} aria-disabled={busy}>
             <Icon name="play" size={14} />
           </button>
         ) : (
-          <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => pause.mutate()} disabled={busy}>
+          <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => press(pause)} aria-disabled={busy}>
             <Icon name="pause" size={14} />
           </button>
         )}
-        <button type="button" className={cx(styles.stop, 'press')} onClick={() => stop.mutate()} disabled={busy}>
+        <button type="button" className={cx(styles.stop, 'press')} onClick={() => press(stop)} aria-disabled={busy}>
           <Icon name="stop" size={12} />
           Stop
         </button>

@@ -518,7 +518,7 @@
           "meetings"
         ],
         "summary": "Import Audio",
-        "description": "An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a\nrecording. The answer comes when the copy is done, which takes seconds for an hour of sound.\n409 with a plain sentence when the file is missing, not WAV, MP3, FLAC or OGG, unreadable,\nempty or longer than 8 hours.",
+        "description": "An audio file from this PC as a meeting: copied in as one 16 kHz track and queued like a\nrecording. The answer comes when the copy is done: seconds for an hour of sound, up to a\nminute for M4A and MP4.\n409 with a plain sentence when the file is missing, not WAV, MP3, FLAC, OGG, M4A or MP4,\nunreadable, empty or longer than 8 hours, or when this PC has nothing to decode M4A and MP4 with.",
         "operationId": "importAudio",
         "requestBody": {
           "content": {
@@ -655,7 +655,7 @@
           "meetings"
         ],
         "summary": "Stop Transcription",
-        "description": "Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and\nretryMeeting starts the transcription again from its beginning. 409 when it is not being\ntranscribed (see can_stop on its job).",
+        "description": "Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and\nretryMeeting starts the transcription again from its beginning. A meeting that was being\ntranscribed again (transcribeAgain) keeps the transcript it had, and that job is gone. 409 when it\nis not being transcribed (see can_stop on its job).",
         "operationId": "stopTranscription",
         "parameters": [
           {
@@ -3013,7 +3013,7 @@
           "action items"
         ],
         "summary": "Delete Action Item",
-        "description": "Deletes the item. A new summary that has it again brings it back, not ticked.",
+        "description": "Deletes the item. It stays away while other lines of the summary are edited. A new summary\nthat has it again brings it back, not ticked.",
         "operationId": "deleteActionItem",
         "parameters": [
           {
@@ -3364,7 +3364,7 @@
           "summaries"
         ],
         "summary": "Edit Summary",
-        "description": "Save the summary as edited by hand (for autosave). The first edit of a version an engine\nwrote makes a new version, so that one is kept; further edits change the edited version. Its\naction items are taken as for any new version. 409 when a newer version came since the edit\nbegan.",
+        "description": "Save the summary as edited by hand (for autosave). The first edit of a version an engine\nwrote makes a new version, so that one is kept; further edits change the edited version. Its\naction items are taken as for any new version, but a deleted one stays away while its line is\nnot changed. 409 when a newer version came since the edit began.",
         "operationId": "editSummary",
         "parameters": [
           {
@@ -4043,6 +4043,236 @@
         }
       }
     },
+    "/meetings/{meeting_id}/transcript-languages": {
+      "get": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Transcript Languages",
+        "description": "The languages a meeting can be transcribed in, by name.",
+        "operationId": "listTranscriptLanguages",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TranscriptLanguage"
+                  },
+                  "title": "Response Listtranscriptlanguages"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/sound-in-backups": {
+      "get": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Sound In Backups",
+        "description": "Whether a backup still has the audio of this meeting, for transcribeAgain once the meeting's own\nis deleted. An empty folder is the chosen backup folder.",
+        "operationId": "findSoundInBackups",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "default": "",
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundInBackups"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/transcribe-again": {
+      "post": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Transcribe Again",
+        "description": "Queue a new transcription of a processed meeting in the language the person chose, with new\nspeaker labels and a new summary. The transcript there now stays until the new one is whole, and\nearlier summaries stay as versions. 409 once the audio is deleted, unless a backup in\nbackup_folder still has it.",
+        "operationId": "transcribeAgain",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscribeAgain"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/meetings/{meeting_id}/speaker-labels": {
       "post": {
         "tags": [
@@ -4394,7 +4624,7 @@
           "transcript"
         ],
         "summary": "Set Own Speaker",
-        "description": "Says that a voice from the person's microphone is the person, when labelling took someone\nelse in the room for them: the two trade lines. The summary is not changed. 409 for a voice\nthat is not on the microphone, or while the meeting is being processed.",
+        "description": "Says that a voice from the person's microphone is the person: its lines become theirs. The\nsummary is not changed. 409 for a voice that is not on the microphone, or while the meeting is\nbeing processed.",
         "operationId": "setOwnSpeaker",
         "parameters": [
           {
@@ -4429,6 +4659,85 @@
                     "$ref": "#/components/schemas/Speaker"
                   },
                   "title": "Response Setownspeaker"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/meetings/{meeting_id}/own-speaker": {
+      "delete": {
+        "tags": [
+          "transcript"
+        ],
+        "summary": "Clear Own Speaker",
+        "description": "Says that the lines shown as the person's are someone else's: they go to a new speaker, and the\nperson has none until a voice is said to be them. The summary is not changed. 409 when they have\nno lines from the microphone, or while the meeting is being processed.",
+        "operationId": "clearOwnSpeaker",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Speaker"
+                  },
+                  "title": "Response Clearownspeaker"
                 }
               }
             }
@@ -5167,7 +5476,7 @@
           "decisions"
         ],
         "summary": "List Pending Decisions",
-        "description": "The newest meetings with found decisions nobody has said anything about yet.",
+        "description": "The meetings with found decisions nobody has said anything about yet, newest first.",
         "operationId": "listPendingDecisions",
         "responses": {
           "200": {
@@ -6297,7 +6606,7 @@
           "spaces"
         ],
         "summary": "List Spaces",
-        "description": "The spaces meetings and linked repos are grouped by, in the order they were added.",
+        "description": "The spaces meetings are grouped by, in the order they were added.",
         "operationId": "listSpaces",
         "responses": {
           "200": {
@@ -6403,7 +6712,7 @@
           "spaces"
         ],
         "summary": "Update Space",
-        "description": "Rename the space or choose its own export folder. Files exported earlier stay where they\nare. 409 when the name is taken, or the folder is, holds or sits in a linked repo folder.",
+        "description": "Rename the space or choose its own export folder. Files exported earlier stay where they\nare. 409 when the name is taken.",
         "operationId": "updateSpace",
         "parameters": [
           {
@@ -6485,7 +6794,7 @@
           "spaces"
         ],
         "summary": "Delete Space",
-        "description": "Removes the space. Its meetings and linked repos move to another space first, and that\nspace becomes the default when the removed one was. Exported files stay where they are. 409\nwhen move_to is this space or does not exist.",
+        "description": "Removes the space. Its meetings move to another space first, and that space becomes the\ndefault when the removed one was. Exported files stay where they are. 409 when move_to is this\nspace or does not exist.",
         "operationId": "deleteSpace",
         "parameters": [
           {
@@ -6505,10 +6814,10 @@
             "schema": {
               "type": "string",
               "pattern": "^[a-z0-9-]{1,40}$",
-              "description": "The space its meetings and repos move to",
+              "description": "The space its meetings move to",
               "title": "Move To"
             },
-            "description": "The space its meetings and repos move to"
+            "description": "The space its meetings move to"
           }
         ],
         "responses": {
@@ -6603,7 +6912,7 @@
           "settings"
         ],
         "summary": "Update Settings",
-        "description": "Change some settings. Unknown or non-editable keys are refused (422). Choosing the default\nengine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be\nmore than archive_after_days, when the export or Logseq folder would be, hold or sit in a linked\nrepo folder, and when default_space names no space.",
+        "description": "Change some settings. Unknown or non-editable keys are refused (422). Choosing the default\nengine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be\nmore than archive_after_days, and when default_space names no space.",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -8688,7 +8997,7 @@
           "export"
         ],
         "summary": "Export Meetings",
-        "description": "Exports every meeting in the space, with the tag and in the date range, as files or to\nLogseq. Meetings still recording or being processed are skipped. Other requests are served\nbetween meetings.",
+        "description": "Exports every meeting in the space, with the tag and in the date range, as files or to\nLogseq. Without parts a file holds the summary, or for a meeting that has none its combined\nsummary or its notes. Meetings still recording or being processed are skipped. Other requests are\nserved between meetings.",
         "operationId": "exportMeetings",
         "requestBody": {
           "content": {
@@ -9017,764 +9326,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/code/repos": {
-      "get": {
-        "tags": [
-          "code"
-        ],
-        "summary": "List Code Repos",
-        "description": "Linked repo folders with their index state and counts.",
-        "operationId": "listCodeRepos",
-        "parameters": [
-          {
-            "name": "space",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[a-z0-9-]{1,40}$"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Space"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CodeRepo"
-                  },
-                  "title": "Response Listcoderepos"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Add Code Repo",
-        "description": "Link a repo folder and, unless index is false, start indexing it in the\nbackground. 409 when the folder does not exist, is a drive root, sits on a network share, is\nlinked already, or is, holds or sits in the app's data, export or Logseq folder.",
-        "operationId": "addCodeRepo",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CodeRepoCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeRepo"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          }
-        }
-      }
-    },
-    "/code/repos/{repo_id}": {
-      "get": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Get Code Repo",
-        "operationId": "getCodeRepo",
-        "parameters": [
-          {
-            "name": "repo_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Repo Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeRepo"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Remove Code Repo",
-        "description": "Unlink the folder and delete its index and its matches. The folder itself is not touched.",
-        "operationId": "removeCodeRepo",
-        "parameters": [
-          {
-            "name": "repo_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Repo Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          }
-        }
-      }
-    },
-    "/code/repos/{repo_id}/index": {
-      "post": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Index Code Repo",
-        "description": "Re-index the repo's changed files in the background; poll getCodeRepo (or the revision)\nuntil index_state leaves indexing. A run that is going already is left to finish.",
-        "operationId": "indexCodeRepo",
-        "parameters": [
-          {
-            "name": "repo_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Repo Id"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeRepo"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          }
-        }
-      }
-    },
-    "/meetings/{meeting_id}/code-matches": {
-      "get": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Get Code Matches",
-        "description": "Where in the code, as stored by the meeting's last job or by findCodeMatches: files and\nsymbols for each topic of the summary, from every linked repo.",
-        "operationId": "getCodeMatches",
-        "parameters": [
-          {
-            "name": "meeting_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Meeting Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeMatches"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Find Code Matches",
-        "description": "Make the matches again now, from the latest summary and the index as it is (indexCodeRepo\nupdates the index). Local only: no engine is asked.",
-        "operationId": "findCodeMatches",
-        "parameters": [
-          {
-            "name": "meeting_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Meeting Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeMatches"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          }
-        }
-      }
-    },
-    "/meetings/{meeting_id}/code-insights": {
-      "get": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Get Code Insights",
-        "description": "The meeting's code insights, newest first, whether strong enough matches exist, whether a new\nrun can start now and where it would send the text. Contacts nothing and reads no file.",
-        "operationId": "getCodeInsights",
-        "parameters": [
-          {
-            "name": "meeting_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Meeting Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeInsights"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Write Code Insights",
-        "description": "Queue a new version of the code insights: the latest summary, its topics and the snippets of\ntheir strongest matches go to the engine; never the transcript or the notes. 409 while the\nmeeting records, is processed or runs another side job, before processing is done, without a\nsummary, without stored matches, and when no match is strong enough.",
-        "operationId": "writeCodeInsights",
-        "parameters": [
-          {
-            "name": "meeting_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Meeting Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/CodeInsightsRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeInsightQueued"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          }
-        }
-      }
-    },
-    "/meetings/{meeting_id}/code-insights/{insight_id}/retry": {
-      "post": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Retry Code Insights",
-        "description": "Write a failed version again, with the engine it was asked with. 409 when it did not fail or\na new run cannot start now.",
-        "operationId": "retryCodeInsights",
-        "parameters": [
-          {
-            "name": "meeting_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Meeting Id"
-            }
-          },
-          {
-            "name": "insight_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Insight Id"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeInsightQueued"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          }
-        }
-      }
-    },
-    "/meetings/{meeting_id}/code-insights/{insight_id}": {
-      "delete": {
-        "tags": [
-          "code"
-        ],
-        "summary": "Delete Code Insights",
-        "description": "Deletes one version; one still waiting leaves the queue. 409 while it is being written.",
-        "operationId": "deleteCodeInsights",
-        "parameters": [
-          {
-            "name": "meeting_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Meeting Id"
-            }
-          },
-          {
-            "name": "insight_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": -9223372036854775808,
-              "title": "Insight Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
           }
         }
       }
@@ -10218,6 +9769,72 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/calls/{call_id}/answer": {
+      "post": {
+        "tags": [
+          "recording"
+        ],
+        "summary": "Answer Call",
+        "description": "Answers the question about a call with no. To say yes, start or stop the recording.",
+        "operationId": "answerCall",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Call Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         }
       }
@@ -11334,6 +10951,80 @@
         ],
         "title": "BatchExportResult"
       },
+      "Call": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "A new number for each call, from 1 at each start of the service"
+          },
+          "program": {
+            "type": "string",
+            "title": "Program",
+            "description": "The program's name, such as Zoom, never the title of a window"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since",
+            "description": "When the program started to use the microphone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "program",
+          "since"
+        ],
+        "title": "Call"
+      },
+      "CallAnswer": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "not_now",
+              "never",
+              "keep_recording"
+            ],
+            "title": "Answer",
+            "description": "not_now: no more questions about this call. never: its program also goes on the list calls_left_alone. keep_recording: the call is over, and the recording goes on without more questions about it"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "CallAnswer"
+      },
+      "CallQuestion": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "record",
+              "stop"
+            ],
+            "title": "Kind",
+            "description": "record: a call has started, and nothing records. stop: the call that is recorded seems to be over"
+          },
+          "call_id": {
+            "type": "integer",
+            "title": "Call Id"
+          },
+          "program": {
+            "type": "string",
+            "title": "Program"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "call_id",
+          "program"
+        ],
+        "title": "CallQuestion"
+      },
       "ChoiceBody": {
         "properties": {
           "kind": {
@@ -11383,712 +11074,6 @@
           "kind"
         ],
         "title": "ChoiceBody"
-      },
-      "CodeInsight": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "meeting_id": {
-            "type": "integer",
-            "title": "Meeting Id"
-          },
-          "job_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Job Id",
-            "description": "The job that writes it, or wrote it last; null once that job is gone"
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "done",
-              "failed"
-            ],
-            "title": "State",
-            "description": "pending: queued or being written (see job_state); failed: see error"
-          },
-          "job_state": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "queued",
-                  "running"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Job State",
-            "description": "While pending: queued, waiting for other work of the queue, or running"
-          },
-          "body_markdown": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Body Markdown",
-            "description": "The answer; set when done, empty when nothing_found"
-          },
-          "nothing_found": {
-            "type": "boolean",
-            "title": "Nothing Found",
-            "description": "The engine found nothing in the snippets worth saying"
-          },
-          "partial": {
-            "type": "boolean",
-            "title": "Partial",
-            "description": "Some snippets were left out to fit the engine's input limit"
-          },
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/SentFile"
-            },
-            "type": "array",
-            "title": "Files",
-            "description": "The snippets that were sent; empty until done"
-          },
-          "referenced": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Referenced",
-            "description": "Paths of sent files that the answer names, in its order. Only these may be shown as links; any other path in the answer is the model's own and stays plain text"
-          },
-          "summary_changed": {
-            "type": "boolean",
-            "title": "Summary Changed",
-            "description": "Written from an earlier summary than the latest"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error",
-            "description": "Why it failed, as a sentence to show; never the engine's own text"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note",
-            "description": "When done: our own sentence on matched code that was not sent, such as a folder whose ignored files git could not check; null when everything matched was sent"
-          },
-          "engine": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Engine",
-            "description": "The engine that wrote it; null until done"
-          },
-          "asked_engine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "ollama",
-                  "claude_api",
-                  "openai"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Asked Engine",
-            "description": "The engine its job uses, which a retry uses again; null once that job is gone"
-          },
-          "model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Model"
-          },
-          "engine_display_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Engine Display Name",
-            "description": "The engine's name when it wrote it"
-          },
-          "destination": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Destination",
-            "description": "Where the engine sent the text when it wrote it, in words"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "finished_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Finished At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "meeting_id",
-          "job_id",
-          "state",
-          "body_markdown",
-          "nothing_found",
-          "partial",
-          "files",
-          "referenced",
-          "summary_changed",
-          "error",
-          "engine",
-          "model",
-          "created_at",
-          "finished_at"
-        ],
-        "title": "CodeInsight"
-      },
-      "CodeInsightQueued": {
-        "properties": {
-          "insight": {
-            "$ref": "#/components/schemas/CodeInsight"
-          },
-          "job": {
-            "$ref": "#/components/schemas/Job"
-          }
-        },
-        "type": "object",
-        "required": [
-          "insight",
-          "job"
-        ],
-        "title": "CodeInsightQueued"
-      },
-      "CodeInsights": {
-        "properties": {
-          "meeting_id": {
-            "type": "integer",
-            "title": "Meeting Id"
-          },
-          "versions": {
-            "items": {
-              "$ref": "#/components/schemas/CodeInsight"
-            },
-            "type": "array",
-            "title": "Versions",
-            "description": "Newest first"
-          },
-          "has_strong_matches": {
-            "type": "boolean",
-            "title": "Has Strong Matches",
-            "description": "The stored matches hold at least one at or above threshold. False: there is nothing to send, so no engine is asked and the interface offers no button"
-          },
-          "threshold": {
-            "type": "number",
-            "title": "Threshold",
-            "description": "The lowest match score whose code is sent"
-          },
-          "can_write": {
-            "type": "boolean",
-            "title": "Can Write"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason",
-            "description": "Why code insights cannot be written now"
-          },
-          "engine": {
-            "type": "string",
-            "enum": [
-              "ollama",
-              "claude_api",
-              "openai"
-            ],
-            "title": "Engine",
-            "description": "The engine a new run would use: the meeting's"
-          },
-          "label": {
-            "type": "string",
-            "enum": [
-              "free",
-              "fast",
-              "custom"
-            ],
-            "title": "Label"
-          },
-          "is_local": {
-            "type": "boolean",
-            "title": "Is Local",
-            "description": "False: the summary, the topics and code snippets from the linked folders are sent to the engine's service; true: nothing leaves this PC. The transcript and the notes are never sent"
-          },
-          "destination": {
-            "type": "string",
-            "title": "Destination",
-            "description": "Who would get the text, in words: \"this PC\", or the service and its host"
-          },
-          "host": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Host",
-            "description": "The host the text is sent to; null for Ollama"
-          }
-        },
-        "type": "object",
-        "required": [
-          "meeting_id",
-          "versions",
-          "has_strong_matches",
-          "threshold",
-          "can_write",
-          "reason",
-          "engine",
-          "label",
-          "is_local",
-          "destination",
-          "host"
-        ],
-        "title": "CodeInsights"
-      },
-      "CodeInsightsRequest": {
-        "properties": {
-          "engine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "ollama",
-                  "claude_api",
-                  "openai"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Engine",
-            "description": "Engine for this run; null uses the meeting's"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "CodeInsightsRequest"
-      },
-      "CodeMatch": {
-        "properties": {
-          "repo_id": {
-            "type": "integer",
-            "title": "Repo Id"
-          },
-          "repo_name": {
-            "type": "string",
-            "title": "Repo Name"
-          },
-          "path": {
-            "type": "string",
-            "title": "Path",
-            "description": "Relative to the repo folder, with forward slashes"
-          },
-          "symbol": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Symbol",
-            "description": "The function, class or other name that matched; null for a file"
-          },
-          "kind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind",
-            "description": "The symbol's kind, such as function, class, method, table"
-          },
-          "line": {
-            "type": "integer",
-            "title": "Line",
-            "description": "1-based line of the symbol, or of the first matching line"
-          },
-          "score": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Score",
-            "description": "How much of the topic the match covers"
-          }
-        },
-        "type": "object",
-        "required": [
-          "repo_id",
-          "repo_name",
-          "path",
-          "symbol",
-          "kind",
-          "line",
-          "score"
-        ],
-        "title": "CodeMatch"
-      },
-      "CodeMatches": {
-        "properties": {
-          "meeting_id": {
-            "type": "integer",
-            "title": "Meeting Id"
-          },
-          "space": {
-            "type": "string",
-            "pattern": "^[a-z0-9-]{1,40}$",
-            "title": "Space"
-          },
-          "repo_count": {
-            "type": "integer",
-            "title": "Repo Count",
-            "description": "Repos linked to the meeting's space; 0 means none to search"
-          },
-          "computed": {
-            "type": "boolean",
-            "title": "Computed",
-            "description": "False until the matches were made once"
-          },
-          "computed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Computed At"
-          },
-          "summary_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary Id",
-            "description": "The summary version the topics came from"
-          },
-          "stale": {
-            "type": "boolean",
-            "title": "Stale",
-            "description": "The summary, the meeting's space or a repo of that space changed since; ask for new matches with findCodeMatches"
-          },
-          "topic_count": {
-            "type": "integer",
-            "title": "Topic Count",
-            "description": "Topics found in the summary, with or without a match"
-          },
-          "threshold": {
-            "type": "number",
-            "title": "Threshold",
-            "description": "The lowest score a match needs"
-          },
-          "topics": {
-            "items": {
-              "$ref": "#/components/schemas/CodeTopic"
-            },
-            "type": "array",
-            "title": "Topics",
-            "description": "Only topics with a match strong enough, in summary order"
-          }
-        },
-        "type": "object",
-        "required": [
-          "meeting_id",
-          "space",
-          "repo_count",
-          "computed",
-          "computed_at",
-          "summary_id",
-          "stale",
-          "topic_count",
-          "threshold",
-          "topics"
-        ],
-        "title": "CodeMatches"
-      },
-      "CodeRepo": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "path": {
-            "type": "string",
-            "title": "Path",
-            "description": "Absolute folder path on this PC"
-          },
-          "space": {
-            "type": "string",
-            "pattern": "^[a-z0-9-]{1,40}$",
-            "title": "Space",
-            "description": "Only meetings of this space are matched against this repo"
-          },
-          "created_at": {
-            "type": "string",
-            "title": "Created At"
-          },
-          "index_state": {
-            "type": "string",
-            "enum": [
-              "new",
-              "indexing",
-              "ready",
-              "missing",
-              "failed"
-            ],
-            "title": "Index State",
-            "description": "new: never indexed; indexing: a run is going; ready: indexed; missing: the folder is not there (the last index is kept); failed: see index_error"
-          },
-          "index_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Index Error",
-            "description": "Why the last run did not finish; no file names"
-          },
-          "index_progress": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Index Progress",
-            "description": "While indexing: the share of the files gone through, 0 to 1; null while the files are still being listed, or when no run is going"
-          },
-          "last_indexed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Indexed At"
-          },
-          "file_count": {
-            "type": "integer",
-            "title": "File Count"
-          },
-          "symbol_count": {
-            "type": "integer",
-            "title": "Symbol Count"
-          },
-          "chunk_count": {
-            "type": "integer",
-            "title": "Chunk Count"
-          },
-          "skipped_count": {
-            "type": "integer",
-            "title": "Skipped Count",
-            "description": "Files left out by the last run: ignored, secrets, binaries, lock files, large files"
-          },
-          "truncated": {
-            "type": "boolean",
-            "title": "Truncated",
-            "description": "The repo has more files than are indexed"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "path",
-          "space",
-          "created_at",
-          "index_state",
-          "index_error",
-          "last_indexed_at",
-          "file_count",
-          "symbol_count",
-          "chunk_count",
-          "skipped_count",
-          "truncated"
-        ],
-        "title": "CodeRepo"
-      },
-      "CodeRepoCreate": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Path"
-          },
-          "space": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z0-9-]{1,40}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Space",
-            "description": "The default space when missing"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name",
-            "description": "Shown name; the folder name when missing"
-          },
-          "index": {
-            "type": "boolean",
-            "title": "Index",
-            "description": "Start indexing at once, in the background",
-            "default": true
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path"
-        ],
-        "title": "CodeRepoCreate"
-      },
-      "CodeTopic": {
-        "properties": {
-          "index": {
-            "type": "integer",
-            "title": "Index",
-            "description": "Position among the topics found in the summary"
-          },
-          "text": {
-            "type": "string",
-            "title": "Text"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "action",
-              "decision",
-              "question",
-              "topic",
-              "identifier",
-              "file",
-              "term"
-            ],
-            "title": "Kind"
-          },
-          "matches": {
-            "items": {
-              "$ref": "#/components/schemas/CodeMatch"
-            },
-            "type": "array",
-            "title": "Matches",
-            "description": "Best first; never empty"
-          }
-        },
-        "type": "object",
-        "required": [
-          "index",
-          "text",
-          "kind",
-          "matches"
-        ],
-        "title": "CodeTopic"
       },
       "CombinedDraftBody": {
         "properties": {
@@ -13279,6 +12264,18 @@
             "title": "Key From Env",
             "description": "claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
           },
+          "needs_choice": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Choice",
+            "description": "claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person chooses an engine (completeSetup, or default_engine in updateSettings)"
+          },
           "base_url": {
             "anyOf": [
               {
@@ -13669,7 +12666,7 @@
             "maxLength": 1000,
             "minLength": 1,
             "title": "Path",
-            "description": "Full path of a WAV, MP3, FLAC or OGG file on this PC; it is read, never changed"
+            "description": "Full path of a WAV, MP3, FLAC, OGG, M4A or MP4 file here; it is read, never changed"
           },
           "title": {
             "anyOf": [
@@ -13800,11 +12797,10 @@
               "redo",
               "label",
               "compare",
-              "ask",
-              "code_insights"
+              "ask"
             ],
             "title": "Kind",
-            "description": "redo: a summary redo of a processed meeting; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status); code_insights: write code insights from its code matches (one step, code_insights; like ask). Only process jobs fail the meeting; the others leave it done"
+            "description": "redo: a summary redo of a processed meeting, or the whole of it transcribed again when language is set; label: speaker labels added to one; compare: compare and combine the meeting's notes (one step, compare); ask: answer one question about the meeting (one step, ask; it does not change the meeting's status). Only process jobs fail the meeting; the others leave it done"
           },
           "with_summary": {
             "type": "boolean",
@@ -13831,7 +12827,7 @@
           "progress_known": {
             "type": "boolean",
             "title": "Progress Known",
-            "description": "Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare, ask, code_insights): show the step without a percent then. Always sent",
+            "description": "Whether the current step reports progress as it goes. False for steps that are one call with nothing to measure (merge, summarize, compare, ask): show the step without a percent then. Always sent",
             "default": true
           },
           "activity": {
@@ -13894,6 +12890,24 @@
             ],
             "title": "Destination",
             "description": "Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The language the person chose for a redo job that transcribes the meeting again (transcribeAgain). Null for other jobs. Always sent"
+          },
+          "from_backup": {
+            "type": "boolean",
+            "title": "From Backup",
+            "description": "Whether such a job copies the meeting's audio back from a backup first. Always sent",
+            "default": false
           },
           "can_stop": {
             "type": "boolean",
@@ -14021,6 +13035,7 @@
                   "daily",
                   "upgrade",
                   "retention",
+                  "before_test",
                   "set_aside"
                 ]
               },
@@ -16016,7 +15031,7 @@
               }
             ],
             "title": "Save Problem",
-            "description": "Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+            "description": "Why the recording is not being saved right now; null when it is. The service keeps trying, also after a stop: the state is then stopped and the recording still active"
           },
           "low_space_min": {
             "anyOf": [
@@ -16156,10 +15171,11 @@
               "daily",
               "upgrade",
               "retention",
+              "before_test",
               "set_aside"
             ],
             "title": "Kind",
-            "description": "full: a backup in the folder; daily, upgrade, retention: the app's own copies of the database, made once a day, before an upgrade or before old meetings were deleted; set_aside: the data from before an earlier restore, which undoes it"
+            "description": "full: a backup in the folder; daily, upgrade, retention, before_test: the app's own copies of the database, made once a day, before an upgrade, before old meetings were deleted or before the first test version; set_aside: the data from before an earlier restore, which undoes it"
           },
           "created_at": {
             "type": "string",
@@ -16200,7 +15216,7 @@
               }
             ],
             "title": "Expires At",
-            "description": "When the app deletes it by itself, for set_aside"
+            "description": "When the app deletes it by itself: for set_aside, and for before_test once a normal version is in use again"
           },
           "path": {
             "type": "string",
@@ -16265,7 +15281,8 @@
                 "type": "string",
                 "enum": [
                   "damaged",
-                  "missing"
+                  "missing",
+                  "newer"
                 ]
               },
               {
@@ -16273,7 +15290,7 @@
               }
             ],
             "title": "Reason",
-            "description": "Why the database could not be opened; null in a service that works"
+            "description": "Why the database could not be opened, newer when a newer version of the app changed it; null in a service that works"
           },
           "folder": {
             "type": "string",
@@ -16893,55 +15910,6 @@
         ],
         "title": "Segment"
       },
-      "SentFile": {
-        "properties": {
-          "repo_id": {
-            "type": "integer",
-            "title": "Repo Id"
-          },
-          "repo_name": {
-            "type": "string",
-            "title": "Repo Name"
-          },
-          "path": {
-            "type": "string",
-            "title": "Path",
-            "description": "Relative to the repo folder, with forward slashes"
-          },
-          "symbol": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Symbol",
-            "description": "The symbol the match named; null for a file"
-          },
-          "start_line": {
-            "type": "integer",
-            "title": "Start Line",
-            "description": "1-based first line sent"
-          },
-          "end_line": {
-            "type": "integer",
-            "title": "End Line",
-            "description": "Last line sent"
-          }
-        },
-        "type": "object",
-        "required": [
-          "repo_id",
-          "repo_name",
-          "path",
-          "symbol",
-          "start_line",
-          "end_line"
-        ],
-        "title": "SentFile"
-      },
       "Series": {
         "properties": {
           "id": {
@@ -17116,11 +16084,6 @@
             "type": "integer",
             "title": "Speaker Labels Max Minutes"
           },
-          "code_tab": {
-            "type": "boolean",
-            "title": "Code Tab",
-            "description": "Show the Code tab on meetings while a code folder is linked"
-          },
           "audio_retention_hours": {
             "type": "integer",
             "title": "Audio Retention Hours"
@@ -17129,6 +16092,24 @@
             "type": "integer",
             "title": "Stop After Silence Min",
             "description": "Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off, otherwise 5 to 120"
+          },
+          "remind_to_tell_others": {
+            "type": "boolean",
+            "title": "Remind To Tell Others",
+            "description": "Ask on the page of a running recording to tell the others about it"
+          },
+          "notice_calls": {
+            "type": "boolean",
+            "title": "Notice Calls",
+            "description": "Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
+          },
+          "calls_left_alone": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Calls Left Alone",
+            "description": "Programs that are never taken for a call, by the names in a call's program"
           },
           "archive_after_days": {
             "anyOf": [
@@ -17223,9 +16204,11 @@
           "default_engine",
           "label_speakers_default",
           "speaker_labels_max_minutes",
-          "code_tab",
           "audio_retention_hours",
           "stop_after_silence_min",
+          "remind_to_tell_others",
+          "notice_calls",
+          "calls_left_alone",
           "default_language",
           "live_transcript",
           "openvino_model",
@@ -17268,10 +16251,6 @@
             "minimum": 1.0,
             "title": "Speaker Labels Max Minutes"
           },
-          "code_tab": {
-            "type": "boolean",
-            "title": "Code Tab"
-          },
           "audio_retention_hours": {
             "type": "integer",
             "maximum": 24.0,
@@ -17281,6 +16260,24 @@
           "stop_after_silence_min": {
             "type": "integer",
             "title": "Stop After Silence Min"
+          },
+          "remind_to_tell_others": {
+            "type": "boolean",
+            "title": "Remind To Tell Others"
+          },
+          "notice_calls": {
+            "type": "boolean",
+            "title": "Notice Calls"
+          },
+          "calls_left_alone": {
+            "items": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Calls Left Alone"
           },
           "archive_after_days": {
             "anyOf": [
@@ -17507,6 +16504,65 @@
         ],
         "title": "SnippetPart"
       },
+      "SoundInBackup": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the backup was made"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "bytes"
+        ],
+        "title": "SoundInBackup"
+      },
+      "SoundInBackups": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder looked in; empty when no backup folder is chosen"
+          },
+          "folder_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Problem",
+            "description": "Why it could not be looked in, as a sentence"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SoundInBackup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest backup there with this meeting's audio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "folder_problem",
+          "found"
+        ],
+        "title": "SoundInBackups"
+      },
       "SourceLevel": {
         "properties": {
           "level": {
@@ -17558,10 +16614,6 @@
           "meeting_count": {
             "type": "integer",
             "title": "Meeting Count"
-          },
-          "repo_count": {
-            "type": "integer",
-            "title": "Repo Count"
           }
         },
         "type": "object",
@@ -17571,8 +16623,7 @@
           "export_dir",
           "folder",
           "is_default",
-          "meeting_count",
-          "repo_count"
+          "meeting_count"
         ],
         "title": "Space"
       },
@@ -18200,6 +17251,33 @@
           "worker": {
             "type": "boolean",
             "title": "Worker"
+          },
+          "backup": {
+            "type": "boolean",
+            "title": "Backup",
+            "description": "A backup is being made; the service stops it when it ends"
+          },
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Call"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A program that has used the microphone for 10 seconds or more; null while none does, and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent"
+          },
+          "call_question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CallQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to ask the person about a call, until it is answered (answerCall, or by recording) or the call is over. Always sent"
           }
         },
         "type": "object",
@@ -18208,7 +17286,8 @@
           "recording",
           "silence_stop",
           "jobs",
-          "worker"
+          "worker",
+          "backup"
         ],
         "title": "StateSnapshot"
       },
@@ -18598,7 +17677,6 @@
             "type": "string",
             "enum": [
               "summary",
-              "code_insights",
               "combine",
               "ask",
               "resolve"
@@ -18686,6 +17764,35 @@
         "type": "object",
         "title": "TemplatePatch"
       },
+      "TranscribeAgain": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "description": "A code from listTranscriptLanguages"
+          },
+          "backup_folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Folder",
+            "description": "For a meeting without audio: the folder in which findSoundInBackups found it. The job copies the audio back first"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "TranscribeAgain"
+      },
       "Transcript": {
         "properties": {
           "segments": {
@@ -18765,6 +17872,31 @@
           "comment"
         ],
         "title": "TranscriptEvidence"
+      },
+      "TranscriptLanguage": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "In English"
+          },
+          "usual": {
+            "type": "boolean",
+            "title": "Usual",
+            "description": "Several of the person's other meetings are in it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "usual"
+        ],
+        "title": "TranscriptLanguage"
       },
       "TranscriptLine": {
         "properties": {

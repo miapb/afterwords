@@ -34,6 +34,31 @@ describe('PendingDeletes', () => {
     expect(listener).toHaveBeenCalledTimes(2)
   })
 
+  it('waits while the person is on Undo, and the whole undo time again after that', async () => {
+    const { deletes, remove } = setup()
+    deletes.schedule(5, 'Retro')
+    await vi.advanceTimersByTimeAsync(UNDO_MS - 1)
+    deletes.hold()
+    deletes.schedule(6, 'Planning')
+    await vi.advanceTimersByTimeAsync(UNDO_MS * 10)
+    expect(remove).not.toHaveBeenCalled()
+    deletes.release()
+    await vi.advanceTimersByTimeAsync(UNDO_MS - 1)
+    expect(remove).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(remove.mock.calls).toEqual([[5], [6]])
+  })
+
+  it('does not hold the next delete after Undo took the button away', async () => {
+    const { deletes, remove } = setup()
+    deletes.schedule(5, 'Retro')
+    deletes.hold()
+    expect(deletes.undoAll()).toEqual([5])
+    deletes.schedule(6, 'Planning')
+    await vi.advanceTimersByTimeAsync(UNDO_MS)
+    expect(remove.mock.calls).toEqual([[6]])
+  })
+
   it('cannot undo once the delete is sent', async () => {
     let finish: () => void = () => undefined
     const { deletes } = setup(vi.fn(() => new Promise<void>((resolve) => (finish = resolve))))

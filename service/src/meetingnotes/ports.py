@@ -1,5 +1,5 @@
 """The seams between the pipeline and the heavy parts, so each can be swapped or faked in tests."""
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -42,7 +42,9 @@ class Transcriber(Protocol):
         download reports its own progress, then progress starts again from 0."""
         ...
 
-    def detect_meeting_language(self, paths: list[Path]) -> str: ...
+    def detect_meeting_language(self, paths: list[Path], known: Sequence[str] = ()) -> str:
+        """known: the languages of the person's meetings, the most usual first (see core.language.settle)."""
+        ...
 
     def transcribe(
         self,
@@ -80,9 +82,18 @@ class LiveTranscriber(Protocol):
 
     def model_presence(self) -> ModelPresence: ...
 
-    def live_language(self, tracks: list[tuple[np.ndarray, float]], speech_s: float) -> str | None:
-        """The language heard across the tracks, each with its gain (see transcribe_next). None with less
-        than speech_s of speech, or none."""
+    def live_language(
+        self,
+        tracks: list[tuple[np.ndarray, float]],
+        speech_s: float,
+        known: Sequence[str] = (),
+        current: str | None = None,
+        slow_pass_s: float | None = None,
+    ) -> str | None:
+        """The language heard across the tracks or pieces of them, each with its gain (see
+        transcribe_next). None with less than speech_s of speech, or none. known and current: see
+        core.language.settle. When a pass of the model takes longer than slow_pass_s, no more are made
+        than the least it takes."""
         ...
 
     def transcribe_next(
