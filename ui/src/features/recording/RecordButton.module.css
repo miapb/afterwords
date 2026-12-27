@@ -114,12 +114,15 @@ button.button.primary:hover:enabled {
   white-space: normal;
 }
 
+/* The ring sets the red dot apart from the button, as in the recording bar. */
 .dot {
   flex: none;
-  width: 10px;
-  height: 10px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--on-accent);
   border-radius: 50%;
-  background: currentcolor;
+  background: var(--live);
 }
 
 .error {
