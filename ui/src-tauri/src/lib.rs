@@ -516,6 +516,10 @@ fn sync_question(app: &AppHandle, asked: bool) {
             let built = small_window(app, question::LABEL)
                 .title("Record this meeting?")
                 .inner_size(question::WIDTH, question::FIRST_HEIGHT)
+                .min_inner_size(question::WIDTH, question::MIN_HEIGHT)
+                .max_inner_size(question::WIDTH, question::MAX_HEIGHT)
+                // Some Linux desktops leave what is not in the taskbar out of Alt+Tab, the way to it by keyboard.
+                .skip_taskbar(cfg!(windows))
                 .position(x, y)
                 .build();
             if let Err(e) = built {
@@ -534,7 +538,7 @@ fn sync_question(app: &AppHandle, asked: bool) {
 /// On top of other apps and without taking the keyboard from the one the person is in.
 fn small_window<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
     app_window(app, label)
-        // GTK makes a window that cannot be resized at least 200 high.
+        // GTK makes a window that cannot be resized at least 200 high. The smallest and largest size keep it as it is.
         .resizable(cfg!(target_os = "linux"))
         .maximizable(false)
         .minimizable(false)
@@ -800,6 +804,8 @@ fn quit(app: &AppHandle) {
 }
 
 fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
+    // Record must not be pressed while the app closes. A cancelled quit brings the question back.
+    sync_question(app, false);
     let flush = flush_notes(app, shell);
     log::info!("notes flush before quit: {flush:?}");
     let state = match api(app, CHECK_TIMEOUT) {

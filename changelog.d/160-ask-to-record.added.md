@@ -1,1 +1,1 @@
-When a call starts in Teams, Zoom, a browser or another program, AfterWords asks if you want to record it. It only sees which program uses the microphone, hears nothing until you record, and never starts by itself. Turn it off in Settings > Recording.
+When a call starts in Teams, Zoom, a browser or another program, AfterWords asks if you want to record it. It looks at which program uses the microphone, hears nothing until you record, and never starts by itself. Turn it off in Settings > Recording.

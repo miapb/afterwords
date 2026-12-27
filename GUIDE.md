@@ -97,7 +97,7 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window in the
 corner asks **Record this meeting?** Choose **Record** or **Not now**. It asks once for each call, and goes away
 when the call ends. AfterWords never starts a recording by itself. **Copy recording notice** copies a sentence for the
-call chat, so the others know. **Never ask for ...** leaves that program alone from then on.
+call chat, so the others know. **Never ask for ...** leaves that program alone from then on. The window does not take the keyboard from your call: Alt+Tab reaches it.
 
 To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
 does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting

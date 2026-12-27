@@ -72,7 +72,7 @@ function Record({ callId, program }: { callId: number; program: string }) {
         </h1>
         <p id="call-text" className={styles.text} data-tauri-drag-region>
           {program} is using the microphone.
-          {explain && ' AfterWords only sees which program does, and hears nothing until you record.'}
+          {explain && ' AfterWords sees which program does, and hears nothing until you record.'}
         </p>
         {error && <p className={styles.error}>{errorText(error)}</p>}
       </div>

@@ -5,8 +5,8 @@ pub const LABEL: &str = "question";
 pub const WIDTH: f64 = 380.0;
 /// Until the page has said how high it is.
 pub const FIRST_HEIGHT: f64 = 190.0;
-const MIN_HEIGHT: f64 = 60.0;
-const MAX_HEIGHT: f64 = 700.0;
+pub const MIN_HEIGHT: f64 = 60.0;
+pub const MAX_HEIGHT: f64 = 700.0;
 const MARGIN: f64 = 24.0;
 
 /// Where the window starts, in logical pixels: the bottom right corner of the screen's work area, or
