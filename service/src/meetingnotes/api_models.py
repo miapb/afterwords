@@ -947,7 +947,8 @@ class RecordingStatus(BaseModel):
     mic_active: bool
     system_active: bool
     save_problem: Literal["disk_full", "other"] | None = Field(
-        description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+        description="Why the recording is not being saved right now; null when it is. The service keeps"
+        " trying, also after a stop: the state is then stopped and the recording still active"
     )
     low_space_min: int | None = Field(
         default=None,
@@ -1286,6 +1287,11 @@ class EngineStatus(BaseModel):
     )
     key_from_env: bool | None = Field(
         default=None, description="claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
+    )
+    needs_choice: bool | None = Field(
+        default=None,
+        description="claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person"
+        " chooses an engine (completeSetup, or default_engine in updateSettings)",
     )
     base_url: str | None = Field(default=None, description="openai: the service's base URL, or empty")
     context_tokens: int | None = Field(

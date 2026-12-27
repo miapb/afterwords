@@ -40,7 +40,9 @@ Core Ultra and similar processors. If the model cannot be loaded on that device,
 and the log says so. If the device fails during a run (a driver reset, out of memory), that part is done
 again on the CPU and the next track tries the device again. Voice detection (the Silero VAD model, shipped
 with the package and run by OpenVINO on the CPU) finds the speech first and only speech goes to the model,
-so silent stretches give no invented text. The first load compiles the model for the device; the compiled
+so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
+phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
+speech model never hears that copy. The first load compiles the model for the device; the compiled
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
@@ -499,7 +501,8 @@ Exporting the same meeting again replaces the file the app wrote before, as long
 since: the database keeps the path and a hash of each export. A file the app did not write, or one
 that was edited, is never overwritten; the export gets a numbered name instead (`Title (2).md`).
 Every write stays inside its folder and goes through a temporary file, except the journal, which is
-only appended to. Batch export takes a space (`work`, `personal` or `all`), leaves out meetings that
+only appended to. Without `parts`, a file of a batch export holds the summary; a meeting without one gives
+its combined summary, or else its notes and notes from others. Batch export takes a space (`work`, `personal` or `all`), leaves out meetings that
 are still recording or being processed, counts the meetings written per space, and serves other
 requests between meetings. The logs hold meeting ids and counts, not file names, since names hold
 titles.
@@ -1029,7 +1032,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
 | `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
-| `ollama_model` | empty | Ollama model name; needed for the `ollama` engine |
+| `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |
 | `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
 | `claude_api_model` | `claude-sonnet-5-6` | Model for the `claude_api` engine (own API key, kept in the credential store). A settings file keeps the model it has: someone on `claude-sonnet-5-5` is offered the newer one in the app |
@@ -1040,7 +1043,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `openai_name` | empty | Shown instead of the host name |
 | `openai_context_tokens` | `32768` | The model's context window (at least 4096) |
 | `openai_timeout_s` | `600` | Seconds before an `openai` call gives up |
-| `setup_done` | `false` | The first-run setup was finished. Choosing `default_engine` (in settings or with `engines use`) also finishes it, and `GET /setup` counts an install with meetings, or a settings file from before this setting, as set up |
+| `setup_done` | `false` | The first-run setup was finished. Choosing `default_engine` (in settings or with `engines use`) also finishes it, and `GET /setup` counts an install with meetings, or a settings file from before this setting, as set up. Until it is really `true` here, a key from `ANTHROPIC_API_KEY` writes no summary by itself |
 | `mic_device` | empty | Microphone name from `meetingnotes devices`; empty is the system default |
 | `system_device` | empty | Output to capture; empty is the system default |
 | `export_dir` | empty | Folder for Markdown files; empty uses `AfterWords` in the user's Documents folder. Must be a full path on this PC, not a network path |

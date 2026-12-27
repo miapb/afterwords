@@ -230,6 +230,85 @@ def test_resampling_48k_stereo_to_16k_mono_keeps_length_and_signal(tmp_path):
     assert np.max(np.abs(data - expected)) < 0.01
 
 
+def converted(path, samples, rate, block=None):
+    writer = TrackWriter(path)
+    for start in range(0, len(samples), block or len(samples)):
+        writer.write(samples[start : start + (block or len(samples))], rate)
+    writer.close()
+    return read(path)
+
+
+def loudness_db(samples, tone):
+    middle = samples[1000:-1000]
+    # Nothing at all would be minus infinity.
+    return 20 * np.log10(max(np.sqrt(np.mean(middle**2)), 1e-9) / np.sqrt(np.mean(tone**2)))
+
+
+@pytest.mark.parametrize("rate", [22_050, 24_000, 44_100, 48_000, 96_000])
+def test_tones_the_lower_rate_cannot_hold_do_not_fold_back(tmp_path, rate):
+    at = np.arange(rate) / rate
+    for hertz in (8_100, 8_500, *range(9_000, rate // 2, 1_000)):
+        tone = (0.5 * np.sin(2 * np.pi * hertz * at)).astype(np.float32)
+        assert loudness_db(converted(tmp_path / "x.wav", tone, rate), tone) < -40, hertz
+
+
+@pytest.mark.parametrize("rate", [22_050, 24_000, 44_100, 48_000, 96_000])
+def test_speech_stays_as_loud_at_a_lower_rate(tmp_path, rate):
+    at = np.arange(rate) / rate
+    # Drawing straight lines between samples dulls the top a little when there are few of them.
+    for hertz in (100, 300, 1_000, 3_000) if rate < 44_100 else (100, 300, 1_000, 3_000, 6_000):
+        tone = (0.5 * np.sin(2 * np.pi * hertz * at)).astype(np.float32)
+        assert abs(loudness_db(converted(tmp_path / "x.wav", tone, rate), tone)) < 1, hertz
+
+
+@pytest.mark.parametrize("rate", [44_100, 48_000])
+@pytest.mark.parametrize("block", [1, 7, 97, 480, 2_401])
+def test_small_blocks_give_the_same_sound_as_one(tmp_path, rate, block):
+    noise = np.random.default_rng(1).normal(0, 0.1, rate // 4).astype(np.float32)
+    whole = converted(tmp_path / "whole.wav", noise, rate)
+    parts = converted(tmp_path / "parts.wav", noise, rate, block)
+    assert len(whole) == len(parts) == TARGET_RATE // 4
+    assert np.max(np.abs(whole - parts)) < 1e-4
+
+
+@pytest.mark.parametrize("quiet_first", [False, True])
+def test_tracks_from_devices_with_different_rates_stay_in_step(tmp_path, quiet_first):
+    # The same click reaches a 16 kHz microphone and the computer's sound at 48 kHz.
+    tracks = []
+    for rate in (16_000, 48_000):
+        writer = TrackWriter(tmp_path / f"{rate}.wav")
+        sound = np.zeros(rate, dtype=np.float32)
+        sound[rate // 2 : rate // 2 + rate // 1000] = 0.5
+        for start in range(0, rate, rate // 20):
+            end_at = round((start / rate + 0.05) * TARGET_RATE)
+            # After a quiet spell the recorder says where the first block ends.
+            placed = end_at if quiet_first and start == rate // 20 * 9 else None
+            if not quiet_first or end_at >= TARGET_RATE // 2:
+                writer.write(sound[start : start + rate // 20], rate, end_at=placed, limit=end_at + 1600)
+        writer.pad_to(TARGET_RATE)
+        writer.close()
+        tracks.append(read(tmp_path / f"{rate}.wav"))
+    low, high = tracks
+    assert len(low) == len(high) == TARGET_RATE
+    assert abs(int(np.argmax(np.correlate(high, low, "full"))) - (TARGET_RATE - 1)) <= 1
+
+
+def test_a_file_whose_rate_changes_keeps_all_its_sound(tmp_path):
+    writer = TrackWriter(tmp_path / "x.wav")
+    writer.write(np.full(24_000, 0.5, dtype=np.float32), 48_000)
+    writer.write(np.full(22_050, 0.5, dtype=np.float32), 44_100)
+    writer.close()
+    assert abs(len(read(tmp_path / "x.wav")) - TARGET_RATE) <= 1
+
+
+def test_a_recording_is_not_longer_than_its_clock(tmp_path):
+    writer = TrackWriter(tmp_path / "x.wav")
+    writer.write(np.full(4_800, 0.5, dtype=np.float32), 48_000, limit=TARGET_RATE)
+    before = writer.frames
+    writer.close()
+    assert len(read(tmp_path / "x.wav")) == before
+
+
 def test_resampler_at_target_rate_passes_samples_through():
     block = np.linspace(-1, 1, 1000, dtype=np.float32)
     resampler = LinearResampler(TARGET_RATE)

@@ -1941,8 +1941,9 @@ export interface paths {
         /**
          * Export Meetings
          * @description Exports every meeting in the space, with the tag and in the date range, as files or to
-         *     Logseq. Meetings still recording or being processed are skipped. Other requests are served
-         *     between meetings.
+         *     Logseq. Without parts a file holds the summary, or for a meeting that has none its combined
+         *     summary or its notes. Meetings still recording or being processed are skipped. Other requests are
+         *     served between meetings.
          */
         post: operations["exportMeetings"];
         delete?: never;
@@ -3699,6 +3700,11 @@ export interface components {
              */
             key_from_env?: boolean | null;
             /**
+             * Needs Choice
+             * @description claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person chooses an engine (completeSetup, or default_engine in updateSettings)
+             */
+            needs_choice?: boolean | null;
+            /**
              * Base Url
              * @description openai: the service's base URL, or empty
              */
@@ -4888,7 +4894,7 @@ export interface components {
             system_active: boolean;
             /**
              * Save Problem
-             * @description Why the audio is not being saved right now; null when it is. The recorder keeps trying
+             * @description Why the recording is not being saved right now; null when it is. The service keeps trying, also after a stop: the state is then stopped and the recording still active
              */
             save_problem: ("disk_full" | "other") | null;
             /**

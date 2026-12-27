@@ -21,6 +21,7 @@ from meetingnotes.core.compare import (
 )
 from meetingnotes.core.language import can_transcribe
 from meetingnotes.core.summarize import SummarizeError
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines import EngineError
 from meetingnotes.live import LiveTranscript
 from meetingnotes.models import (
@@ -258,7 +259,7 @@ class JobRunner:
                 store.update_meeting(conn, job.meeting_id, status=status)
             conn.execute("COMMIT")
         except Exception:
-            conn.execute("ROLLBACK")
+            rollback(conn)
             raise
         log.warning("job %d meeting %d failed at %s: %s", job.id, job.meeting_id, step, error.split(":")[0])
 
@@ -367,7 +368,7 @@ def stop_transcription(conn: sqlite3.Connection, meeting_id: int) -> Job:
             store.update_meeting(conn, meeting_id, status="done")
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return job
 
@@ -653,7 +654,7 @@ def ask_question(
         added = store.add_question(conn, meeting_id, text, job.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return added, job
 
@@ -676,7 +677,7 @@ def retry_question(
             store.delete_job(conn, old.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return store.get_question(conn, meeting_id, question_id), job
 
@@ -697,7 +698,7 @@ def delete_question(conn: sqlite3.Connection, meeting_id: int, question_id: int)
             store.delete_job(conn, job.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -754,7 +755,7 @@ def write_code_insights(
         added = store.add_code_insight(conn, meeting_id, job.id, summary.id if summary else None)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return added, job
 
@@ -778,7 +779,7 @@ def retry_code_insights(
             store.delete_job(conn, old.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
     return store.get_code_insight(conn, meeting_id, insight_id), job
 
@@ -799,5 +800,5 @@ def delete_code_insights(conn: sqlite3.Connection, meeting_id: int, insight_id: 
             store.delete_job(conn, job.id)
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
