@@ -21,6 +21,7 @@ from typing import IO, Annotated, Any, Protocol, TypeVar, cast
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -34,7 +35,6 @@ from meetingnotes import (
     backup,
     backup_scheduler,
     clips,
-    coderepos,
     config,
     daily_copy,
     decisions,
@@ -50,15 +50,18 @@ from meetingnotes import (
     speech_devices,
     standups,
     store,
+    trial_copy,
     usage,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
+from meetingnotes.calls import Call, CallWatcher, Recording
 from meetingnotes.config import Settings
-from meetingnotes.core import action_items, code_insights, code_match, pictures
+from meetingnotes.core import action_items, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
+from meetingnotes.core.language import transcribed_languages
 from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
 from meetingnotes.core.speaker_names import SpeakerNames
@@ -68,9 +71,10 @@ from meetingnotes.db.connection import rollback
 from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
-from meetingnotes.pipeline import iso, track_paths
+from meetingnotes.pipeline import has_sound, iso
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
+from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.worker_process import WorkerProcess
 
@@ -109,8 +113,6 @@ LEVELS_INTERVAL_S = 0.1
 # How often a running recording is checked for a call that has ended.
 CALL_END_POLL_S = 5.0
 
-# How long shutdown waits for a background index run to stop between two files.
-INDEX_STOP_TIMEOUT_S = 10.0
 # A backup stops between two chunks of a file; its unfinished folder is then removed.
 BACKUP_STOP_TIMEOUT_S = 10.0
 # Taking older summaries' action items stops between two meetings.
@@ -173,6 +175,22 @@ class Worker(Protocol):
     def is_alive(self) -> bool: ...
 
 
+class Calls(Protocol):
+    def start(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+    def current(self) -> Call | None: ...
+
+    def to_record(self) -> Call | None: ...
+
+    def to_stop(self) -> Call | None: ...
+
+    def answer(self, call_id: int) -> Call | None: ...
+
+    def keep_recording(self, call_id: int) -> Call | None: ...
+
+
 class SpeechDownload(Protocol):
     def state(self) -> DownloadState: ...
 
@@ -189,9 +207,7 @@ class _State:
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
     speech_download: SpeechDownload | None = None
-    index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
-    index_progress: dict[int, float] = dataclasses.field(default_factory=dict)
-    stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
+    calls: Calls | None = None
     backup: "_Backup | None" = None
     backup_starting: threading.Lock = dataclasses.field(default_factory=threading.Lock)
     stop_backup: threading.Event = dataclasses.field(default_factory=threading.Event)
@@ -249,6 +265,7 @@ def _job(job: models.Job, *, activity: str | None = None) -> m.Job:
             "can_stop": jobqueue.can_stop(job),
             "stopped": job.state == "failed" and job.error == jobqueue.STOPPED,
             "applies_choices": job.applies_choices,
+            "from_backup": job.sound_from is not None,
         }
     )
 
@@ -270,12 +287,6 @@ def labels_editable(meeting: models.Meeting, job: models.Job | None) -> bool:
     return job.step == "transcribe" or (job.step == "label" and job.state != "running")
 
 
-def _has_audio(meeting: models.Meeting) -> bool:
-    if meeting.audio_deleted_at or not meeting.audio_dir:
-        return False
-    return any(path.is_file() for path in track_paths(meeting.audio_dir).values())
-
-
 def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.Meeting]:
     ids = [x.id for x in found]
     tags = store.tags_by_meeting(conn, ids)
@@ -285,7 +296,7 @@ def _meetings(conn: sqlite3.Connection, found: list[models.Meeting]) -> list[m.M
         m.Meeting.model_validate(
             asdict(x)
             | {
-                "has_audio": _has_audio(x),
+                "has_audio": has_sound(x),
                 "archived": x.archived_at is not None,
                 "label_speakers_editable": labels_editable(x, jobs.get(x.id)),
                 "tags": [asdict(t) for t in tags[x.id]],
@@ -332,42 +343,6 @@ def _template(t: models.Template) -> m.Template:
             "has_default": default is not None,
             "label": meeting_types.label(t),
             "own": meeting_types.is_own(t),
-        }
-    )
-
-
-def _code_repo(repo: models.Repo) -> m.CodeRepo:
-    return m.CodeRepo.model_validate(asdict(repo))
-
-
-def _code_matches(conn: sqlite3.Connection, meeting_id: int) -> m.CodeMatches:
-    meeting = store.get_meeting(conn, meeting_id)
-    run = store.get_code_match_run(conn, meeting_id)
-    names = store.speaker_names(conn, meeting_id)
-    topics: dict[int, dict[str, Any]] = {}
-    for x in store.get_code_matches(conn, meeting_id) if run else []:
-        topic = topics.setdefault(
-            x.topic_index, {"index": x.topic_index, "text": names.in_text(x.topic), "kind": x.topic_kind,
-             "matches": []}
-        )
-        topic["matches"].append(
-            {
-                "repo_id": x.repo_id, "repo_name": x.repo_name, "path": x.path, "symbol": x.symbol,
-                "kind": x.symbol_kind, "line": x.line, "score": x.score,
-            }
-        )
-    return m.CodeMatches.model_validate(
-        {
-            "meeting_id": meeting_id,
-            "space": meeting.space,
-            "repo_count": store.count_repos(conn),
-            "computed": run is not None,
-            "computed_at": run.computed_at if run else None,
-            "summary_id": run.summary_id if run else None,
-            "stale": store.code_matches_stale(conn, meeting_id, run) if run else False,
-            "topic_count": run.topic_count if run else 0,
-            "threshold": code_match.MATCH_THRESHOLD,
-            "topics": [topics[i] for i in sorted(topics)],
         }
     )
 
@@ -456,29 +431,6 @@ def _questions(
     ]
 
 
-def _code_insights(
-    conn: sqlite3.Connection, meeting_id: int, insights: list[models.CodeInsight]
-) -> list[m.CodeInsight]:
-    latest = store.latest_summary(conn, meeting_id)
-    latest_id = latest.id if latest else None
-    jobs = {i.job_id: store.get_job(conn, i.job_id) for i in insights if i.job_id is not None}
-    names = store.speaker_names(conn, meeting_id)
-    return [
-        m.CodeInsight.model_validate(
-            asdict(i)
-            | {
-                "body_markdown": i.body_markdown and names.in_text(i.body_markdown),
-                "job_state": job.state
-                if i.state == "pending" and (job := jobs.get(i.job_id)) and job.state in ("queued", "running")
-                else None,
-                "asked_engine": job.engine if (job := jobs.get(i.job_id)) else None,
-                "summary_changed": i.summary_id is not None and i.summary_id != latest_id,
-            }
-        )
-        for i in insights
-    ]
-
-
 def _comparison(conn: sqlite3.Connection, c: models.Comparison) -> m.Comparison:
     data = json.loads(c.result_json)
     sources = {s["label"]: m.NoteSource.model_validate(s) for s in data["sources"]}
@@ -548,6 +500,9 @@ def _choice(choice: compare_text.Choice) -> m.DisagreementChoice:
 
 DAMAGED_MESSAGE = "The database is damaged. Restore a backup in Settings > Backup."
 DISK_FULL_MESSAGE = "This could not be saved because the disk is full. Free up some space."
+BUSY_MESSAGE = (
+    "This could not be saved because another program is using your meetings. Try again in a moment."
+)
 
 
 def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastAPI:
@@ -612,7 +567,7 @@ def create_recovery_app(
     async def live_state() -> m.StateSnapshot:
         # The desktop shell asks this before it quits and for the tray icon.
         return m.StateSnapshot(
-            revision=0, recording=_not_recording(), silence_stop=None, jobs=[], worker=False
+            revision=0, recording=_not_recording(), silence_stop=None, jobs=[], worker=False, backup=False
         )
 
     restore_api.add_routes(app, restores)
@@ -637,10 +592,11 @@ def create_app(
     backup_schedule: bool | None = None,
     daily_copies: bool | None = None,
     speech_download: SpeechDownload | None = None,
+    calls: Calls | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
-    The daily retention run, the scheduled backups and the daily database copies follow run_jobs unless
-    retention_schedule, backup_schedule and daily_copies say otherwise."""
+    The daily retention run, the scheduled backups, the daily database copies and the look for calls follow
+    run_jobs unless retention_schedule, backup_schedule, daily_copies and calls say otherwise."""
     if retention_schedule is None:
         retention_schedule = run_jobs
     if backup_schedule is None:
@@ -664,17 +620,12 @@ def create_app(
             error=download.error,
         )
 
-    def _finish_removals() -> None:
-        db = deps.connect()
-        try:
-            coderepos.finish_removals(db)
-        except sqlite3.Error as exc:
-            log.warning("unlinked repos not deleted yet: %s", type(exc).__name__)
-        finally:
-            db.close()
-
     def _backfill_action_items() -> None:
         db = deps.connect()
+        try:
+            store.backfill_other_language(db)
+        except sqlite3.Error as exc:
+            log.warning("languages of older summaries not looked at: %s", type(exc).__name__)
         try:
             taken = store.backfill_action_items(db, state.stop_backfill)
             if taken:
@@ -707,6 +658,10 @@ def create_app(
         if state.session is session:
             state.session = None
         return meeting
+
+    def being_recorded() -> Recording | None:
+        session = state.session
+        return None if session is None else Recording(session.meeting_id, session.call_quiet_s())
 
     async def _end_recordings() -> None:
         # On the loop, as the handlers are: stop() writes through the shared connection.
@@ -744,8 +699,6 @@ def create_app(
         # Off the start: the lists fill in as it goes, through the revision.
         state.backfill = threading.Thread(target=_backfill_action_items, name="action-items", daemon=True)
         state.backfill.start()
-        if store.repos_being_deleted(state.conn):
-            threading.Thread(target=_finish_removals, name="code-removals", daemon=True).start()
         if retention_schedule:
             scheduler = retention.Scheduler(_retention_run, state.stop_retention)
             state.retention = threading.Thread(target=scheduler.loop, name="retention", daemon=True)
@@ -771,6 +724,13 @@ def create_app(
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
         state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
+        if calls is not None or run_jobs:
+            state.calls = calls or CallWatcher(
+                enabled=lambda: deps.settings.notice_calls,
+                left_alone=lambda: deps.settings.calls_left_alone,
+                recording=being_recorded,
+            )
+            state.calls.start()
         call_end = asyncio.create_task(_end_recordings())
         try:
             yield
@@ -783,15 +743,15 @@ def create_app(
                 except Exception as exc:
                     log.error("recording not stopped at shutdown: %s", type(exc).__name__)
                 state.session = None
-            state.stop_indexing.set()
+            # After the recording, which must not wait for a sound server that does not answer.
+            if state.calls is not None:
+                state.calls.stop()
             state.stop_backfill.set()
             state.stop_retention.set()
             if state.backfill is not None:
                 state.backfill.join(BACKFILL_STOP_TIMEOUT_S)
             if state.retention is not None:
                 state.retention.join(RETENTION_STOP_TIMEOUT_S)
-            for thread in list(state.index_threads.values()):
-                thread.join(INDEX_STOP_TIMEOUT_S)
             state.stop_backup_schedule.set()
             state.stop_backup.set()
             running = state.backup
@@ -814,6 +774,9 @@ def create_app(
         if safety.is_disk_full(exc):
             log.warning("a change was not saved: the disk is full")
             return JSONResponse({"detail": DISK_FULL_MESSAGE}, status_code=507)
+        if safety.is_busy(exc):
+            log.warning("a change was not saved: something else holds the database")
+            return JSONResponse({"detail": BUSY_MESSAGE}, status_code=503)
         if not safety.is_damage(exc):
             raise exc
         if not state.damaged:
@@ -855,7 +818,6 @@ def create_app(
             folder=str(exporter.space_folder(exporter.export_dir(deps.settings), space)),
             is_default=space.key == store.space_or_first(conn(), deps.settings.default_space),
             meeting_count=space.meeting_count,
-            repo_count=space.repo_count,
         )
 
     def template_or_404(template_id: int) -> models.Template:
@@ -915,6 +877,18 @@ def create_app(
             **asdict(session.status()),
         )
 
+    def call_question() -> m.CallQuestion | None:
+        if state.calls is None:
+            return None
+        over = state.calls.to_stop()
+        if over is not None:
+            return m.CallQuestion(kind="stop", call_id=over.id, program=over.program)
+        call = state.calls.to_record()
+        # Somebody who has not set up the app yet is not asked to record.
+        if call is None or not (deps.settings.setup_done or store.has_meetings(conn())):
+            return None
+        return m.CallQuestion(kind="record", call_id=call.id, program=call.program)
+
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
 
@@ -955,6 +929,7 @@ def create_app(
         # Before the revision: a line that joins the transcript in between is then on the screen twice for
         # a moment, not missing.
         recording = recording_status()
+        call = state.calls.current() if state.calls is not None else None
         return m.StateSnapshot(
             revision=store.revision(conn()),
             recording=recording,
@@ -965,6 +940,9 @@ def create_app(
             ),
             jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
+            backup=state.backup is not None,
+            call=m.Call.model_validate(asdict(call)) if call is not None else None,
+            call_question=call_question(),
         )
 
     # Meetings
@@ -1163,8 +1141,9 @@ def create_app(
     )
     async def stop_transcription(meeting_id: m.DbId) -> m.Job:
         """Stop transcribing a recorded meeting, or take it out of the queue. The recording is kept, and
-        retryMeeting starts the transcription again from its beginning. 409 when it is not being
-        transcribed (see can_stop on its job)."""
+        retryMeeting starts the transcription again from its beginning. A meeting that was being
+        transcribed again (transcribeAgain) keeps the transcript it had, and that job is gone. 409 when it
+        is not being transcribed (see can_stop on its job)."""
         meeting_or_404(meeting_id)
         try:
             job = jobqueue.stop_transcription(conn(), meeting_id)
@@ -1750,7 +1729,8 @@ def create_app(
         responses=NOT_FOUND,
     )
     async def delete_action_item(meeting_id: m.DbId, item_id: m.DbId) -> Response:
-        """Deletes the item. A new summary that has it again brings it back, not ticked."""
+        """Deletes the item. It stays away while other lines of the summary are edited. A new summary
+        that has it again brings it back, not ticked."""
         action_item_or_404(meeting_id, item_id)
         store.delete_action_item(conn(), meeting_id, item_id)
         log.info("meeting %d action item %d deleted", meeting_id, item_id)
@@ -1761,8 +1741,8 @@ def create_app(
     # POST, so the words searched for stay out of URLs and the access log.
     @app.post("/search", operation_id="searchMeetings", tags=["search"], responses={503: _PROBLEM})
     def search(body: m.SearchRequest) -> m.SearchResults:
-        """Meetings whose transcript, latest summary or note has every word, newest first, with the
-        same filters as listMeetings."""
+        """Meetings whose transcript, latest summary or note has every word, or whose title, series and
+        tags have them all together, newest first, with the same filters as listMeetings."""
         phrases = search_text.parse_query(body.q)
         match = search_text.match_expression(phrases)
         if match is None:
@@ -1772,9 +1752,11 @@ def create_app(
             with closing(deps.connect()) as db:
                 # All its reads see the same data, also when a meeting is deleted or renamed meanwhile.
                 db.execute("BEGIN")
+                names_of = store.names_to_search(db)
                 page = store.search(
                     db,
                     match,
+                    named=[i for i, names in names_of.items() if search_text.names_match(names, phrases)],
                     space=body.space,
                     tag_id=body.tag_id,
                     status=body.status,
@@ -1854,8 +1836,8 @@ def create_app(
     async def edit_summary(meeting_id: m.DbId, body: m.SummaryEdit) -> m.Summary:
         """Save the summary as edited by hand (for autosave). The first edit of a version an engine
         wrote makes a new version, so that one is kept; further edits change the edited version. Its
-        action items are taken as for any new version. 409 when a newer version came since the edit
-        began."""
+        action items are taken as for any new version, but a deleted one stays away while its line is
+        not changed. 409 when a newer version came since the edit began."""
         meeting_or_404(meeting_id)
         latest = store.latest_summary(conn(), meeting_id)
         if latest is None:
@@ -1965,7 +1947,7 @@ def create_app(
         meeting_or_404(meeting_id)
         # First, so that a line written meanwhile is asked for again.
         revision = store.revision(conn())
-        segments = with_track_labels(store.get_segments(conn(), meeting_id))
+        segments = store.get_segments(conn(), meeting_id)
         return m.Transcript(
             revision=revision,
             segments=[m.Segment.model_validate(asdict(s)) for s in segments],
@@ -1982,6 +1964,75 @@ def create_app(
     async def list_speakers(meeting_id: m.DbId) -> list[m.Speaker]:
         meeting_or_404(meeting_id)
         return _speakers(conn(), meeting_id)
+
+    @app.get(
+        "/meetings/{meeting_id}/transcript-languages",
+        operation_id="listTranscriptLanguages",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def transcript_languages(meeting_id: m.DbId) -> list[m.TranscriptLanguage]:
+        """The languages a meeting can be transcribed in, by name."""
+        meeting_or_404(meeting_id)
+        usual = store.known_languages(conn(), meeting_id)
+        return [
+            m.TranscriptLanguage(code=code, name=name, usual=code in usual)
+            for code, name in sorted(transcribed_languages().items(), key=lambda item: item[1])
+        ]
+
+    @app.get(
+        "/meetings/{meeting_id}/sound-in-backups",
+        operation_id="findSoundInBackups",
+        tags=["transcript"],
+        responses=NOT_FOUND,
+    )
+    async def sound_in_backups(
+        meeting_id: m.DbId, folder: Annotated[m.BackupFolder, Query()] = ""
+    ) -> m.SoundInBackups:
+        """Whether a backup still has the audio of this meeting, for transcribeAgain once the meeting's own
+        is deleted. An empty folder is the chosen backup folder."""
+        meeting = meeting_or_404(meeting_id)
+        looked_in = folder or deps.settings.backup_dir
+
+        def look() -> tuple[str | None, list[SoundCopy]]:
+            path = Path(looked_in)
+            if not path.is_dir():
+                return restore_api.FOLDER_MISSING, []
+            copies = find_sound(path, meeting)
+            newer = not copies and any(item.problem for item in restore.full_backups(path))
+            return NEWER_BACKUP if newer else None, copies
+
+        # In a thread: the folder can be on a slow drive.
+        problem, copies = await run_in_threadpool(look) if looked_in else (None, [])
+        newest = m.SoundInBackup(created_at=copies[0].made_at, bytes=copies[0].size) if copies else None
+        return m.SoundInBackups(folder=looked_in, folder_problem=problem, found=newest)
+
+    @app.post(
+        "/meetings/{meeting_id}/transcribe-again",
+        operation_id="transcribeAgain",
+        tags=["transcript"],
+        status_code=202,
+        responses=NOT_FOUND_OR_CONFLICT,
+    )
+    async def transcribe_again(meeting_id: m.DbId, body: m.TranscribeAgain) -> m.Job:
+        """Queue a new transcription of a processed meeting in the language the person chose, with new
+        speaker labels and a new summary. The transcript there now stays until the new one is whole, and
+        earlier summaries stay as versions. 409 once the audio is deleted, unless a backup in
+        backup_folder still has it."""
+        meeting = meeting_or_404(meeting_id)
+        backups = Path(body.backup_folder) if body.backup_folder else None
+        if backups and not has_sound(meeting) and not await run_in_threadpool(find_sound, backups, meeting):
+            raise HTTPException(409, "No backup in that folder has the recording of this meeting.")
+        try:
+            job = jobqueue.transcribe_again(
+                conn(), meeting_id, body.language, sound_from=backups, settings=deps.settings
+            )
+        except KeyError:
+            raise HTTPException(404, f"meeting {meeting_id} not found") from None  # deleted meanwhile
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        log.info("meeting %d queued to be transcribed again as job %d", meeting_id, job.id)
+        return _job(job)
 
     @app.post(
         "/meetings/{meeting_id}/speaker-labels",
@@ -2292,9 +2343,12 @@ def create_app(
         return [m.Decision.model_validate(asdict(d)) for d in decisions.series_decisions(conn(), series_id)]
 
     @app.get("/decisions/pending", operation_id="listPendingDecisions", tags=["decisions"])
-    async def list_pending_decisions() -> list[m.PendingDecisions]:
-        """The newest meetings with found decisions nobody has said anything about yet."""
-        return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
+    def list_pending_decisions() -> list[m.PendingDecisions]:
+        """The meetings with found decisions nobody has said anything about yet, newest first."""
+        # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
+        with closing(deps.connect()) as db:
+            db.execute("BEGIN")
+            return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(db)]
 
     @app.get(
         "/meetings/{meeting_id}/earlier",
@@ -2509,7 +2563,7 @@ def create_app(
 
     @app.get("/spaces", operation_id="listSpaces", tags=["spaces"])
     async def list_spaces() -> list[m.Space]:
-        """The spaces meetings and linked repos are grouped by, in the order they were added."""
+        """The spaces meetings are grouped by, in the order they were added."""
         return [space_out(s) for s in store.list_spaces(conn())]
 
     @app.post("/spaces", operation_id="createSpace", tags=["spaces"], status_code=201, responses=CONFLICT)
@@ -2529,16 +2583,11 @@ def create_app(
     )
     async def update_space(key: m.SpaceName, body: m.SpacePatch) -> m.Space:
         """Rename the space or choose its own export folder. Files exported earlier stay where they
-        are. 409 when the name is taken, or the folder is, holds or sits in a linked repo folder."""
+        are. 409 when the name is taken."""
         space_or_404(key)
         changes = body.model_dump()
         if "export_dir" in changes:
-            folder = changes["export_dir"]
-            if folder and coderepos.linked_repo_clash(conn(), Path(folder)):
-                raise HTTPException(
-                    409, "the export folder is, holds or sits in a linked repo folder; choose another folder"
-                )
-            changes["export_dir"] = folder or None
+            changes["export_dir"] = changes["export_dir"] or None
         try:
             space = store.update_space(conn(), key, **changes)
         except sqlite3.IntegrityError:
@@ -2556,11 +2605,11 @@ def create_app(
     )
     async def delete_space(
         key: m.SpaceName,
-        move_to: Annotated[m.SpaceName, Query(description="The space its meetings and repos move to")],
+        move_to: Annotated[m.SpaceName, Query(description="The space its meetings move to")],
     ) -> Response:
-        """Removes the space. Its meetings and linked repos move to another space first, and that
-        space becomes the default when the removed one was. Exported files stay where they are. 409
-        when move_to is this space or does not exist."""
+        """Removes the space. Its meetings move to another space first, and that space becomes the
+        default when the removed one was. Exported files stay where they are. 409 when move_to is this
+        space or does not exist."""
         space_or_404(key)
         was_default = key == store.space_or_first(conn(), deps.settings.default_space)
         try:
@@ -2584,8 +2633,7 @@ def create_app(
     async def update_settings(body: m.SettingsPatch) -> m.SettingsOut:
         """Change some settings. Unknown or non-editable keys are refused (422). Choosing the default
         engine also finishes the first-run setup. 409 with a sentence when delete_after_days would not be
-        more than archive_after_days, when the export or Logseq folder would be, hold or sit in a linked
-        repo folder, and when default_space names no space."""
+        more than archive_after_days, and when default_space names no space."""
         changes = body.model_dump()
         if "archive_after_days" in changes or "delete_after_days" in changes:
             problem = retention.days_problem(
@@ -2594,8 +2642,6 @@ def create_app(
             )
             if problem:
                 raise HTTPException(409, problem)
-        if (problem := app_folder_problem(changes)) is not None:
-            raise HTTPException(409, problem)
         if "default_space" in changes:
             try:
                 store.get_space(conn(), changes["default_space"])
@@ -2608,20 +2654,6 @@ def create_app(
         if "default_engine" in changes:
             follow_default(old_default)
         return _settings(deps.settings, conn())
-
-    def app_folder_problem(changes: dict[str, Any]) -> str | None:
-        # Exported meetings must never become part of a linked repo, nor a repo part of an export.
-        updated = dataclasses.replace(deps.settings, **changes)
-        db = conn()
-        if "export_dir" in changes and coderepos.linked_repo_clash(db, exporter.export_dir(updated)):
-            return "the export folder is, holds or sits in a linked repo folder; choose another folder"
-        graph = updated.logseq_graph_dir
-        if "logseq_graph_dir" in changes and graph and coderepos.linked_repo_clash(db, Path(graph)):
-            return "the Logseq folder is, holds or sits in a linked repo folder; choose another folder"
-        vault = updated.obsidian_vault_dir
-        if "obsidian_vault_dir" in changes and vault and coderepos.linked_repo_clash(db, Path(vault)):
-            return "the Obsidian vault is, holds or sits in a linked repo folder; choose another folder"
-        return None
 
     def follow_default(old: str) -> None:
         # Never from an engine on this PC to one elsewhere: that meeting may have been kept local on purpose.
@@ -3254,237 +3286,6 @@ def create_app(
         save_settings({"logseq_db_graph": body.name})
         return logseq_status()
 
-    # Where in the code
-
-    def repo_or_404(repo_id: int) -> models.Repo:
-        try:
-            return store.get_repo(conn(), repo_id)
-        except KeyError:
-            raise HTTPException(404, f"repo {repo_id} not found") from None
-
-    def code_repo(repo: models.Repo) -> m.CodeRepo:
-        progress = state.index_progress.get(repo.id) if repo.index_state == "indexing" else None
-        return _code_repo(repo).model_copy(update={"index_progress": progress})
-
-    def start_indexing(repo_id: int) -> None:
-        """Index a claimed repo on its own thread and connection, so the loop keeps serving."""
-
-        def run() -> None:
-            db = deps.connect()
-            try:
-                coderepos.index_repo(
-                    db, repo_id, claimed=True, stop=state.stop_indexing,
-                    on_progress=lambda share: state.index_progress.__setitem__(repo_id, share),
-                    keep_out=coderepos.app_folders(db, deps.data_dir, deps.settings),
-                )
-            except BaseException:
-                pass  # index_repo recorded the reason on the repo and logged it
-            finally:
-                db.close()
-                state.index_threads.pop(repo_id, None)
-                state.index_progress.pop(repo_id, None)
-
-        thread = threading.Thread(target=run, name=f"index-repo-{repo_id}", daemon=True)
-        state.index_threads[repo_id] = thread
-        thread.start()
-
-    @app.get("/code/repos", operation_id="listCodeRepos", tags=["code"])
-    async def list_code_repos(space: m.SpaceName | None = None) -> list[m.CodeRepo]:
-        """Linked repo folders with their index state and counts."""
-        return [code_repo(r) for r in store.list_repos(conn(), space=space)]
-
-    @app.post("/code/repos", operation_id="addCodeRepo", tags=["code"], status_code=201, responses=CONFLICT)
-    async def add_code_repo(body: m.CodeRepoCreate) -> m.CodeRepo:
-        """Link a repo folder and, unless index is false, start indexing it in the
-        background. 409 when the folder does not exist, is a drive root, sits on a network share, is
-        linked already, or is, holds or sits in the app's data, export or Logseq folder."""
-        try:
-            space = body.space or store.space_or_first(conn(), deps.settings.default_space)
-            repo = coderepos.add_repo(
-                conn(), body.path, space, body.name,
-                keep_out=coderepos.app_folders(conn(), deps.data_dir, deps.settings),
-            )
-        except coderepos.RepoError as exc:
-            raise HTTPException(409, str(exc)) from None
-        if body.index and coderepos.claim(conn(), repo.id):
-            start_indexing(repo.id)
-        return code_repo(store.get_repo(conn(), repo.id))
-
-    @app.get("/code/repos/{repo_id}", operation_id="getCodeRepo", tags=["code"], responses=NOT_FOUND)
-    async def get_code_repo(repo_id: m.DbId) -> m.CodeRepo:
-        return code_repo(repo_or_404(repo_id))
-
-    @app.delete(
-        "/code/repos/{repo_id}",
-        operation_id="removeCodeRepo",
-        tags=["code"],
-        status_code=204,
-        response_class=Response,
-        responses=NOT_FOUND,
-    )
-    def remove_code_repo(repo_id: m.DbId) -> Response:
-        """Unlink the folder and delete its index and its matches. The folder itself is not touched."""
-        # Its own connection, off the loop: deleting a large index takes a moment.
-        db = deps.connect()
-        try:
-            if not coderepos.remove_repo(db, repo_id):
-                raise HTTPException(404, f"repo {repo_id} not found")
-        finally:
-            db.close()
-        return Response(status_code=204)
-
-    @app.post(
-        "/code/repos/{repo_id}/index",
-        operation_id="indexCodeRepo",
-        tags=["code"],
-        status_code=202,
-        responses=NOT_FOUND,
-    )
-    async def index_code_repo(repo_id: m.DbId) -> m.CodeRepo:
-        """Re-index the repo's changed files in the background; poll getCodeRepo (or the revision)
-        until index_state leaves indexing. A run that is going already is left to finish."""
-        repo_or_404(repo_id)
-        if coderepos.claim(conn(), repo_id):
-            start_indexing(repo_id)
-        return code_repo(store.get_repo(conn(), repo_id))
-
-    @app.get(
-        "/meetings/{meeting_id}/code-matches",
-        operation_id="getCodeMatches",
-        tags=["code"],
-        responses=NOT_FOUND,
-    )
-    async def get_code_matches(meeting_id: m.DbId) -> m.CodeMatches:
-        """Where in the code, as stored by the meeting's last job or by findCodeMatches: files and
-        symbols for each topic of the summary, from every linked repo."""
-        meeting_or_404(meeting_id)
-        return _code_matches(conn(), meeting_id)
-
-    @app.post(
-        "/meetings/{meeting_id}/code-matches",
-        operation_id="findCodeMatches",
-        tags=["code"],
-        responses=NOT_FOUND,
-    )
-    def find_code_matches(meeting_id: m.DbId) -> m.CodeMatches:
-        """Make the matches again now, from the latest summary and the index as it is (indexCodeRepo
-        updates the index). Local only: no engine is asked."""
-        db = deps.connect()
-        try:
-            try:
-                store.get_meeting(db, meeting_id)
-            except KeyError:
-                raise HTTPException(404, f"meeting {meeting_id} not found") from None
-            coderepos.refresh_matches(db, meeting_id)
-            return _code_matches(db, meeting_id)
-        finally:
-            db.close()
-
-    def code_insight_or_404(meeting_id: int, insight_id: int) -> models.CodeInsight:
-        meeting_or_404(meeting_id)
-        try:
-            return store.get_code_insight(conn(), meeting_id, insight_id)
-        except KeyError:
-            raise HTTPException(404, f"meeting {meeting_id} has no code insights {insight_id}") from None
-
-    @app.get(
-        "/meetings/{meeting_id}/code-insights",
-        operation_id="getCodeInsights",
-        tags=["code"],
-        responses=NOT_FOUND,
-    )
-    async def get_code_insights(meeting_id: m.DbId) -> m.CodeInsights:
-        """The meeting's code insights, newest first, whether strong enough matches exist, whether a new
-        run can start now and where it would send the text. Contacts nothing and reads no file."""
-        meeting = meeting_or_404(meeting_id)
-        db = conn()
-        try:
-            jobqueue.check_can_write_code_insights(db, meeting_id)
-            reason = None
-        except ValueError as exc:
-            reason = str(exc)
-        strong = store.get_code_match_run(db, meeting_id) is not None and bool(
-            code_insights.strong_matches(store.get_code_matches(db, meeting_id))
-        )
-        name = meeting.engine
-        where, host = engine_status.destination(deps.settings, name)
-        return m.CodeInsights(
-            meeting_id=meeting_id,
-            versions=_code_insights(db, meeting_id, store.list_code_insights(db, meeting_id)),
-            has_strong_matches=strong,
-            threshold=code_insights.STRONG_MATCH,
-            can_write=reason is None,
-            reason=reason,
-            engine=name,
-            label=engine_status.ENGINE_LABELS[name],
-            is_local=engine_status.is_local(deps.settings, name),
-            destination=where,
-            host=host,
-        )
-
-    @app.post(
-        "/meetings/{meeting_id}/code-insights",
-        operation_id="writeCodeInsights",
-        tags=["code"],
-        status_code=202,
-        responses=NOT_FOUND_OR_CONFLICT,
-    )
-    async def write_code_insights(
-        meeting_id: m.DbId, body: m.CodeInsightsRequest | None = None
-    ) -> m.CodeInsightQueued:
-        """Queue a new version of the code insights: the latest summary, its topics and the snippets of
-        their strongest matches go to the engine; never the transcript or the notes. 409 while the
-        meeting records, is processed or runs another side job, before processing is done, without a
-        summary, without stored matches, and when no match is strong enough."""
-        meeting_or_404(meeting_id)
-        body = body or m.CodeInsightsRequest()
-        db = conn()
-        try:
-            insight, job = jobqueue.write_code_insights(db, meeting_id, body.engine, settings=deps.settings)
-        except ValueError as exc:
-            raise HTTPException(409, str(exc)) from None
-        log.info("meeting %d code insights %d queued as job %d", meeting_id, insight.id, job.id)
-        return m.CodeInsightQueued(insight=_code_insights(db, meeting_id, [insight])[0], job=_job(job))
-
-    @app.post(
-        "/meetings/{meeting_id}/code-insights/{insight_id}/retry",
-        operation_id="retryCodeInsights",
-        tags=["code"],
-        status_code=202,
-        responses=NOT_FOUND_OR_CONFLICT,
-    )
-    async def retry_code_insights(meeting_id: m.DbId, insight_id: m.DbId) -> m.CodeInsightQueued:
-        """Write a failed version again, with the engine it was asked with. 409 when it did not fail or
-        a new run cannot start now."""
-        code_insight_or_404(meeting_id, insight_id)
-        db = conn()
-        try:
-            insight, job = jobqueue.retry_code_insights(db, meeting_id, insight_id, settings=deps.settings)
-        except ValueError as exc:
-            raise HTTPException(409, str(exc)) from None
-        log.info("meeting %d code insights %d queued again as job %d", meeting_id, insight_id, job.id)
-        return m.CodeInsightQueued(insight=_code_insights(db, meeting_id, [insight])[0], job=_job(job))
-
-    @app.delete(
-        "/meetings/{meeting_id}/code-insights/{insight_id}",
-        operation_id="deleteCodeInsights",
-        tags=["code"],
-        status_code=204,
-        response_class=Response,
-        responses=NOT_FOUND_OR_CONFLICT,
-    )
-    async def delete_code_insights(meeting_id: m.DbId, insight_id: m.DbId) -> Response:
-        """Deletes one version; one still waiting leaves the queue. 409 while it is being written."""
-        code_insight_or_404(meeting_id, insight_id)
-        try:
-            jobqueue.delete_code_insights(conn(), meeting_id, insight_id)
-        except KeyError:
-            raise HTTPException(404, f"meeting {meeting_id} has no code insights {insight_id}") from None
-        except ValueError as exc:
-            raise HTTPException(409, str(exc)) from None
-        log.info("meeting %d code insights %d deleted", meeting_id, insight_id)
-        return Response(status_code=204)
-
     # Backup
 
     def space_folders() -> list[Path]:
@@ -3649,6 +3450,7 @@ def create_app(
             return "busy"
         assert daily is not None
         restore.prune_set_aside(deps.data_dir)
+        trial_copy.prune(deps.data_dir)
         outcome = daily.look()
         if outcome == "damaged":
             state.damaged = True
@@ -3658,6 +3460,23 @@ def create_app(
 
     restores = restore_api.Restores(deps, recording=lambda: state.session is not None)
     restore_api.add_routes(app, restores)
+
+    # Calls
+
+    @app.post("/calls/{call_id}/answer", operation_id="answerCall", tags=["recording"], status_code=204,
+              responses=NOT_FOUND)
+    async def answer_call(call_id: int, body: m.CallAnswer) -> Response:
+        """Answers the question about a call with no. To say yes, start or stop the recording."""
+        call = None
+        if state.calls is not None:
+            keep = body.answer == "keep_recording"
+            call = state.calls.keep_recording(call_id) if keep else state.calls.answer(call_id)
+        if call is None:
+            raise HTTPException(404, "that call is over")
+        if body.answer == "never":
+            names = config.each_once([*deps.settings.calls_left_alone, call.program])
+            save_settings({"calls_left_alone": names[-config.CALLS_LEFT_ALONE_MAX :]})
+        return Response(status_code=204)
 
     # Recording
 

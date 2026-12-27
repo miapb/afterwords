@@ -36,6 +36,12 @@ export const reloadPage = () => window.location.reload()
 
 export const WIDGET_WINDOW = 'widget'
 
+/** The window of the question about a call. */
+export const QUESTION_WINDOW = 'question'
+
+/** Makes the question's window as high as its text, in physical pixels; the shell keeps it on the screen. */
+export const fitQuestion = (height: number) => invoke<undefined>('fit_question', { height }).catch(() => undefined)
+
 /** From the recording widget: brings the main window forward. */
 export const openMainWindow = () => invoke<undefined>('open_main').catch(() => undefined)
 
@@ -98,6 +104,26 @@ export const pendingUpdate = () => invoke<UpdateInfo | null>('pending_update')
 
 /** Downloads the update, then closes the app as Quit does (asking first when needed) and installs it. */
 export const installUpdate = () => invoke<undefined>('install_update')
+
+export interface TestVersions {
+  on: boolean
+  /** The version of the app. */
+  current: string
+}
+
+/** Whether the person also gets test versions. */
+export const getTestVersions = () => invoke<TestVersions>('test_versions')
+
+/** Saves the choice and gives the update that still waits; rejects with a sentence when it cannot be saved. */
+export const setTestVersions = (on: boolean) => invoke<UpdateInfo | null>('set_test_versions', { on })
+
+/** An update on its way: `percent` is null until the size of the download is known. */
+export type UpdateProgress = { state: 'downloading'; percent: number | null } | { state: 'closing' }
+
+/** How far the update has come, from the press until the app closes; null when it was given up. */
+export function onUpdateProgress(handler: (progress: UpdateProgress | null) => void): Promise<UnlistenFn> {
+  return listen<UpdateProgress | null>('update-progress', (event) => handler(event.payload))
+}
 
 export function onUpdateAvailable(handler: (info: UpdateInfo) => void): Promise<UnlistenFn> {
   return listen<UpdateInfo>('update-available', (event) => handler(event.payload))

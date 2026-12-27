@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useAddSpeakerLabels, useRemoveSpeakerLabels, useSpeakersStatus, useUpdateMeeting } from '../../api/queries'
 import type { Meeting } from '../../api/types'
@@ -8,7 +8,7 @@ import { Dialog } from '../../components/Dialog'
 import { cx } from '../../lib/cx'
 import { formatDateTime } from '../../lib/format'
 import { speakerDownloadNote } from '../../lib/speakers'
-import type { MeetingState } from '../../lib/status'
+import { isProcessed, type MeetingState } from '../../lib/status'
 import controls from '../../styles/controls.module.css'
 import styles from './SpeakerLabels.module.css'
 
@@ -20,7 +20,17 @@ const asCount = (text: string) => (text.trim() === '' ? null : Number(text))
 const isCount = (count: number | null, min: number) =>
   count == null || (Number.isInteger(count) && count >= min && count <= MAX_OTHER_VOICES)
 
-function VoicesField({ label, min, value, onChange, onBlur }: { label: string; min: number; value: string; onChange: (value: string) => void; onBlur?: () => void }) {
+interface VoicesFieldProps {
+  label: string
+  min: number
+  value: string
+  /** Keeps the participants open, where a number that is not saved would go unseen. */
+  unsaved?: boolean
+  onChange: (value: string) => void
+  onBlur?: () => void
+}
+
+function VoicesField({ label, min, value, unsaved, onChange, onBlur }: VoicesFieldProps) {
   const id = useId()
   return (
     <div className={styles.voices}>
@@ -35,6 +45,7 @@ function VoicesField({ label, min, value, onChange, onBlur }: { label: string; m
         placeholder="Auto"
         aria-invalid={isCount(asCount(value), min) ? undefined : true}
         value={value}
+        data-unsaved={unsaved ? '' : undefined}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
       />
@@ -45,17 +56,24 @@ function VoicesField({ label, min, value, onChange, onBlur }: { label: string; m
 const ROOM_LABEL = 'People in the room besides you'
 
 /** Asked before labelling, as the voices at one microphone are hard to count without help. */
-function RoomVoices({ meeting, onSave }: { meeting: Meeting; onSave: (count: number | null) => void }) {
+function RoomVoices({ meeting, onSave, onSaved }: { meeting: Meeting; onSave: (count: number | null) => void; onSaved: () => void }) {
   const [text, setText] = useState(asText(meeting.room_voices))
   const count = asCount(text)
+  const unsaved = count !== (meeting.room_voices ?? null)
+  const wasUnsaved = useRef(false)
+  useEffect(() => {
+    if (wasUnsaved.current && !unsaved) onSaved()
+    wasUnsaved.current = unsaved
+  }, [unsaved, onSaved])
   return (
     <VoicesField
       label={ROOM_LABEL}
       min={0}
       value={text}
+      unsaved={unsaved}
       onChange={setText}
       onBlur={() => {
-        if (isCount(count, 0) && count !== (meeting.room_voices ?? null)) onSave(count)
+        if (isCount(count, 0) && unsaved) onSave(count)
       }}
     />
   )
@@ -63,9 +81,10 @@ function RoomVoices({ meeting, onSave }: { meeting: Meeting; onSave: (count: num
 
 /**
  * The meeting's speaker-label switch. Before processing labels it is a checkbox; after, labels are
- * added (while the audio is kept) or removed as their own actions.
+ * added (while the audio is kept) or removed as their own actions. `onSaved` is called when the number
+ * of people in the room is saved.
  */
-export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: MeetingState }) {
+export function SpeakerLabels({ meeting, state, onSaved }: { meeting: Meeting; state: MeetingState; onSaved: () => void }) {
   const update = useUpdateMeeting(meeting.id)
   const status = useSpeakersStatus()
   const setupNote =
@@ -84,7 +103,7 @@ export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: Mee
           hint={meeting.label_speakers ? setupNote : null}
         />
         {meeting.label_speakers && (
-          <RoomVoices meeting={meeting} onSave={(room_voices) => update.mutate({ room_voices })} />
+          <RoomVoices meeting={meeting} onSave={(room_voices) => update.mutate({ room_voices })} onSaved={onSaved} />
         )}
         {update.error && (
           <p className={styles.error} role="alert">
@@ -95,8 +114,7 @@ export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: Mee
     )
   }
 
-  // A failed redo or label job leaves the meeting processed; a failed first processing does not.
-  const processed = state.kind === 'done' || (state.kind === 'failed' && (state.redo || state.labels))
+  const processed = isProcessed(state)
   const labelled = meeting.labels_state === 'done'
   return (
     <div className={cx(styles.block, labelled && styles.line)}>
@@ -185,7 +203,7 @@ function AddLabels({ meeting, again, setupNote }: { meeting: Meeting; again: boo
           label="Also write the summary again, with the names"
           checked={withSummary}
           onChange={setWithSummary}
-          hint="The current summary is kept as an earlier version."
+          hint="The current summary is kept as an earlier version. A title that the app wrote is written again too."
         />
         {setupNote && <p className={styles.reason}>{setupNote}</p>}
         {add.error && (

@@ -28,7 +28,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
-from meetingnotes import backup
+from meetingnotes import backup, trial_copy
 from meetingnotes.app import DB_NAME, DELETED_MARK, RECORDER_LOCK_NAME, RETENTION_LOCK_NAME, WORKER_LOCK_NAME
 from meetingnotes.config import Settings, replace_file
 from meetingnotes.db import safety
@@ -39,7 +39,9 @@ from meetingnotes.pipeline import TRACK_FILES, iso
 
 log = logging.getLogger(__name__)
 
-Kind = Literal["full", "daily", "upgrade", "retention", "set_aside"]
+Kind = Literal["full", "daily", "upgrade", "retention", "before_test", "set_aside"]
+# Why the database cannot be opened. newer: a newer version of the app changed how it is built.
+Reason = Literal["damaged", "missing", "newer"]
 # everything: database, settings and audio. database: the audio that belongs to it stays where it is.
 Contents = Literal["everything", "database"]
 
@@ -64,6 +66,7 @@ _COPY_KINDS: tuple[tuple[Kind, str], ...] = (
     ("daily", safety.DAILY_PREFIX),
     ("upgrade", safety.AUTO_PREFIX),
     ("retention", safety.RETENTION_PREFIX),
+    ("before_test", safety.TRIAL_PREFIX),
 )
 _TRACKS = "|".join(re.escape(name) for name in TRACK_FILES.values())
 # The only files a restore takes from a backup.
@@ -122,11 +125,11 @@ def list_items(data_dir: Path, folder: Path | None) -> list[Item]:
     copies, and the data set aside by earlier restores."""
     found = [*_own_copies(data_dir), *_set_aside(data_dir)]
     if folder is not None:
-        found += _full_backups(folder)
+        found += full_backups(folder)
     return sorted(found, key=lambda item: item.created_at, reverse=True)
 
 
-def _full_backups(folder: Path) -> list[Item]:
+def full_backups(folder: Path) -> list[Item]:
     """The backups inside folder, or the folder itself when it is one."""
     itself = _full_backup(Path(extended(folder)), "full:.")
     if itself is not None:
@@ -141,7 +144,7 @@ def _full_backups(folder: Path) -> list[Item]:
 
 
 def _full_backup(path: Path, item_id: str) -> Item | None:
-    manifest = _manifest(path)
+    manifest = read_manifest(path)
     if manifest is None:
         return None
     created = backup.parse_time(manifest.get("created_at"))
@@ -155,7 +158,7 @@ def _full_backup(path: Path, item_id: str) -> Item | None:
     )
 
 
-def _manifest(path: Path) -> dict[str, Any] | None:
+def read_manifest(path: Path) -> dict[str, Any] | None:
     manifest = path / backup.MANIFEST_NAME
     data = None if is_link(manifest) else _read_json(manifest)
     return data if data is not None and data.get("app") == "meetingnotes" else None
@@ -163,11 +166,13 @@ def _manifest(path: Path) -> dict[str, Any] | None:
 
 def _own_copies(data_dir: Path) -> list[Item]:
     known = known_version()
+    before_test_until = trial_copy.expires_at(data_dir)
     return [
         Item(
             id=f"copy:{copy.path.name}", kind=kind, created_at=copy.created_at, size=copy.size,
             contents="database", path=copy.path, version=copy.version,
             problem=NEWER_VERSION if copy.version > known else None,
+            expires_at=before_test_until if kind == "before_test" else None,
         )
         for kind, prefix in _COPY_KINDS
         for copy in safety.list_auto_backups(data_dir, prefix)
@@ -363,7 +368,7 @@ class RestoreRun:
         if item.kind != "full":
             self._copy_file(item.path, DB_NAME, stop)
             return item.version
-        manifest = _manifest(item.path)
+        manifest = read_manifest(item.path)
         files = manifest.get("files") if manifest else None
         if manifest is None or not isinstance(files, list):
             raise _bad_backup("its backup.json cannot be read")
@@ -860,11 +865,13 @@ def _all_locks(data_dir: Path):
 # The database at the start
 
 
-def why_not_open(data_dir: Path, exc: BaseException | None = None) -> Literal["damaged", "missing"] | None:
-    """Whether the app should offer a restore instead of starting: the database is damaged (exc is what
-    opening it gave), or it is gone while there are copies of it or it was backed up before. None when it
-    can be opened, or when a restore would not help."""
+def why_not_open(data_dir: Path, exc: BaseException | None = None) -> Reason | None:
+    """Whether the app should offer a restore instead of starting: the database is damaged or from a newer
+    version (exc is what opening it gave), or it is gone while there are copies of it or it was backed up
+    before. None when it can be opened, or when a restore would not help."""
     database = data_dir / DB_NAME
+    if isinstance(exc, safety.DatabaseTooNewError):
+        return "newer"
     if exc is not None:
         # An upgrade that cannot make its copy says nothing about why, so the database is looked at.
         return "damaged" if safety.is_damage(exc) or safety.database_damaged(database) else None

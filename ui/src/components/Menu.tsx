@@ -75,6 +75,11 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, className
     start?.focus()
   }, [open])
 
+  // An item that goes away while it has the focus would leave the menu open with no way to close it by keyboard.
+  useEffect(() => {
+    if (open && document.activeElement === document.body) list.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
+  }, [open, items])
+
   const close = (returnFocus: boolean) => {
     setOpen(false)
     if (returnFocus) trigger.current?.focus()

@@ -3,6 +3,140 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, a pause inside a line
+
+The speech model can write what somebody says before and after another person's answer as one line, mostly when it
+writes no full stops. The answer then stood after all of it (#527). Now a line is cut where 2 seconds or more pass
+between two of its words (`cut_at_pauses` in `core/word_times.py`). Finished transcripts from the same answers of the
+speech model, before and after the cut. "In the wrong place" are words that stand before a line of the other track which
+was over when they were said:
+
+| | Lines before | Lines now | Words in the wrong place, before | Now |
+| --- | --- | --- | --- | --- |
+| The test rig's call over a phone line, seven languages, four starts each | 410 | 424 | 288 of 5,356 | 0 |
+| 36 invented calls of a minute that break off in the middle of a sentence | 586 | 773 | 270 of 4,032 | 69 |
+| Other talk in nine languages, 85 minutes | 815 | 817 | | |
+
+- **The call over a phone line.** English had 6 such lines, German and French 4 each, and Dutch, Norwegian, Swedish and
+  Danish none. The words were 4.6 to 5.6 seconds apart there, and in no other line more than 0.7.
+- **Ordinary pauses cut next to nothing.** The other talk is three English meetings (AMI), Norwegian parliament (NPSC)
+  and read sentences (FLEURS), with good sound and over a poor line. Two lines were cut: one where somebody hesitates
+  for 3 seconds, and one where the model had left out a whole sentence in the middle.
+- **What stays.** An answer in a shorter pause than 2 seconds still stands after the line around it. A line in a language
+  that is written without spaces, such as Japanese, is not cut.
+- **Live text** leaves out the same words that were heard twice as before, in all 859 parts of its recordings (#399).
+
+## 2026-12-27, a stuck speech model, and silent gaps in the sound
+
+**Stuck inside a line (#466).** The speech model can write a syllable or a few words over and over within one line
+until it may write no more. What was said meanwhile was lost, and hundreds of letters stood there. Now that part is
+heard again (`core/loops.py`). 60 invented phone calls, 12 in each language, with holes as from noise removal, so that
+the model gets stuck often. Wrong words were never more than before:
+
+| Calls | Stuck before | Stuck now | Words too many before | Words too many now |
+| --- | --- | --- | --- | --- |
+| Norwegian | 0 | 0 | 49 | 49 |
+| Swedish | 3 | 0 | 281 | 15 |
+| Danish | 1 | 0 | 108 | 14 |
+| German | 2 | 0 | 464 | 17 |
+| English | 3 | 0 | 1,627 | 27 |
+
+The calls are so poor that most words are lost either way (5,171 of 6,684 before, 5,129 now). In two better recordings
+that get stuck every time, 26 seconds of speech are back. In 24 recordings of invented voices who really say a word
+many times, only lines of more than 800 letters changed. In the test rig's calls nothing changed (97 stretches).
+
+**Silent gaps (#461).** With complete silence inside speech now and then, the voice model takes two people for one, but
+only when the sound is as on a phone. The gaps, 10 ms to half a second, are now filled with the sound around them
+(`core/gaps.py`). Every fourth recording of `voices.py` (66), made to sound as on a phone (300 to 3,400 Hz, 8 bits, a
+hiss), with a gap about every 4 seconds, nobody saying how many people there were:
+
+| Recordings, right number of people | No gaps | 50 ms, before | 50 ms, now | 200 ms, before | 200 ms, now |
+| --- | --- | --- | --- | --- | --- |
+| English, two people | 13 of 13 | 8 | 13 | 4 | 13 |
+| English, group | 1 of 2 | 1 | 1 | 0 | 1 |
+| Norwegian, two people | 33 of 33 | 6 | 33 | 1 | 33 |
+| Norwegian, group | 4 of 4 | 0 | 4 | 0 | 4 |
+| One person | 14 of 14 | 14 | 14 | 14 | 13 |
+
+- **With good sound** the same gaps of 50 ms do no harm: the number is right in 64 of 66, without them in 63.
+- **How often real recordings have such gaps.** None of the 263 recordings of `voices.py` (13 hours) is completely
+  silent for 10 ms to a second, and the 141 minutes of NB Samtale are once. The recordings that people made with their
+  own devices for Microsoft's echo challenge often are: every 4 seconds or more often in 81 of 1,015 from the
+  microphone, from 47 of 259 devices, and in 59 of 770 of what came over the call.
+- **A gap need not be quite silent.** A phone line leaves a few steps of 16 bits in it, so it counts as one when it is
+  57 dB below the loud parts and 12 dB below the quiet moments of the recording. That finds the gaps in the calls of
+  #461 too, and two people in all five languages, before one.
+- **The other recordings are no worse.** 89 of the 263, all Norwegian, have pauses so quiet that they are filled too.
+  All 89 have the right number of people, as before, and as many right persons.
+- **Tried and not used:** a faint hiss under everything the voice model hears. It mended all invented calls, but made
+  real recordings worse: English with two people 32 of 42 right, before 37.
+
+**A word over and over where nobody talks (#352).** Such a row of lines gives no extra person any more, and is left out
+when it is far quieter than the rest (16 dB). In `one-room-far` and `one-room-far-cleaned` the person who sits far
+from the microphone is still found, with every line. The model writes such rows rarely: a voice far away after noise
+removal gave them in 3 of 43 made-up sounds, such as "I'm sorry." six times, but not as part of a whole recording. The
+tests hold the row itself.
+
+## 2026-12-27, summaries in French and Dutch
+
+Measured with [`summaries/`](summaries/README.md) for #218: qwen3:14b on GitHub's processors, on two new invented
+meetings, one in French and one in Dutch. They are the bakery meeting that German, Swedish and Danish have too, so
+those are beside them, from the run of 2026-12-25, read with the same code. "Redo" is the same meetings once more.
+
+| | French and Dutch (2) | Redo (2) | German, Swedish and Danish (3) |
+| --- | --- | --- | --- |
+| Decisions found | 4 of 4 | 4 of 4 | 6 of 6 |
+| Tasks found | 6 of 8 | 6 of 8 | 9 of 12 |
+| Owner right in the app | 6 of 6 | 6 of 6 | 5 of 9 |
+| Deadline right in the app | 6 of 6 | 6 of 6 | 6 of 9 |
+| Owner or deadline wrong in the app | 0 | 0 | 0 |
+| In the meeting's language | 2 of 2 | 2 of 2 | 3 of 3 |
+
+**The task that is missing** is the same one everywhere: two people who take the till together. The model writes it
+among the decisions, in French and Dutch both times.
+
+**One heading was not known.** One of the two French answers has its tasks under "Éléments à traiter", and "dès
+demain" got no date. Both are mended, and the numbers are from after that. Two meetings are few, so other models can
+write headings that are not known yet.
+
+A smaller model, qwen3 with 4 billion parameters, also gave each meeting a title and wrote a standup log in the right
+language. Its action items were poor: a deadline within the task, and in Dutch tasks given to the wrong person.
+
+## 2026-12-27, words that come twice where live text is cut
+
+While somebody talks on, live text writes the recording in parts, and the next part starts where the speech model says
+that a line began. When that is too early, the end of the line before it was written once more (#399). Now a word that
+both lines have, from the same moment, stands there once.
+
+Longer talk: three real English meetings (AMI), Norwegian parliament (NPSC) and read sentences in nine languages (FLEURS)
+one after another, with good sound and over a poor line. And the 36 invented calls of a minute described below, with
+short turns that break off in the middle of a sentence. All were cut as live text does it, from one to five starts.
+
+| | Cuts | The same sound twice, before | Now | Changed where nothing was twice |
+| --- | --- | --- | --- | --- |
+| Longer talk | 507 | 12 | 0 | 0 |
+| Invented calls | 147 | 1 | 0 | 0 |
+
+- **Where it happens.** 8 of the 12 are at three places in one lively English meeting. One each is in another meeting, and
+  in French, Danish and Swedish read sentences. The one in the calls is Danish. It was one word to five words, such as
+  "the things we thought of." and then "thought of so maybe".
+- **At all 13 those words stand there once now, as they were said** by the reference.
+- **Also where the recording ends.** In the English call over a poor line, played through the whole of live text, the rest
+  written after the recording began with "speak Catalan," once more. The app could not tell: the model gives "and..." at
+  the end of one line and "...then" at the start of the next as one word, and from there on no line of that stretch had
+  the times of its words. Such a word is now parted. In the calls 129 of 1,518 lines had no times, and now 4.
+- **Finished transcripts keep every line.** The 72 tracks of the calls have the same 586 lines, before and now. 14 that
+  begin with three dots start nearer to when they were said: 0.4 seconds off, it was 2.1.
+- **Words that are said again stay.** "Okay." at the end of one line and the start of the next, 48 seconds later, is
+  still there twice.
+- The model gives the last word of a line the same end in both parts, or 180 to 200 ms apart. The same word of another
+  sound ended at least 700 ms apart. The limit is 250 ms, and the word has to begin before the first one ended.
+
+**What stays:** when somebody stops in the middle of a sentence, the model can also write the next word before it is said,
+or the last one once more after the pause. That is so at 12 of the 147 cuts in the calls, and was the Danish case in #399.
+In the longer talk it is one "the". It is not the same sound, so nothing tells it from a word that was said twice. Two
+short lines that are both heard twice stay twice as well; there were none.
+
 ## 2026-12-26, speech that sounds as on a phone
 
 Voice detection missed much of a voice without its bass, as on a phone or a small headset (#394). Now it listens a

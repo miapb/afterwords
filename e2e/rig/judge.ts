@@ -4,6 +4,8 @@ export type Track = 'mic' | 'system'
 export interface Said {
   person: string
   track: Track
+  /** As the app names it, such as "no". */
+  language: string
   text: string
   start: number
   end: number
@@ -67,17 +69,26 @@ const count = (things: (string | undefined)[]) => {
   return counts
 }
 
+/** So many words of a line that was said are more than chance. */
+const SOME_WORDS = 3
+/**
+ * After so many seconds without a word on its track, a new line has to begin: somebody else could have answered. The app
+ * cuts at 2, but by the times that the speech model gives the words, and those can be half a second off.
+ */
+const PAUSE_S = 3
+
 /** Finds the lines of one track in what was written there. All at once, so no word is counted for two lines. */
 function find(track: Track, said: Said[], written: Written[]) {
   const lines = said.filter((line) => line.track === track)
   const spoken = spokenWords(lines)
-  const got = written
-    .filter((line) => line.track === track)
-    .flatMap((line) => wordsOf(line.text).map((word, i, all) => ({ word, speaker: line.speaker, start: line.start, i, all: all.length })))
+  const rows = written.filter((line) => line.track === track)
+  const got = rows.flatMap((row) => wordsOf(row.text).map((word, i, all) => ({ word, row, speaker: row.speaker, start: row.start, i, all: all.length })))
   const pairs = matching(spoken.map((w) => w.word), got.map((w) => w.word))
   const heard = lines.map((line, index): Heard => {
     const own = pairs.filter(([a]) => spoken[a]!.index === index)
-    return { ...line, words: wordsOf(line.text).length, written: own.length, tag: mostly(count(own.map(([, b]) => got[b]!.speaker))) }
+    // Words without a name count too: a line where most have none has no tag.
+    const tag = mostly(count(own.map(([, b]) => got[b]!.speaker ?? ''))) || undefined
+    return { ...line, words: wordsOf(line.text).length, written: own.length, tag }
   })
   const used = new Set(pairs.map(([, b]) => b))
   // How much later than it was said each written line stands, when it begins with the right word and most of the rest
@@ -86,7 +97,13 @@ function find(track: Track, said: Said[], written: Written[]) {
     const { start, i, all } = got[b]!
     return i === 0 && pairs.filter(([, other]) => other >= b && other < b + all).length > all / 2 && spoken[a] ? [start - spoken[a].start] : []
   })
-  return { heard, later, over: got.filter((_, b) => !used.has(b)).map((w) => w.word) }
+  const joined = rows.filter((row) => {
+    const own = pairs.filter(([, b]) => got[b]!.row === row).map(([a]) => spoken[a]!.index)
+    const parts = lines.flatMap((_, index) => (own.filter((other) => other === index).length >= SOME_WORDS ? [index] : []))
+    // From its first part to its last, with the lines between them of which hardly a word is right.
+    return lines.slice(parts[0], (parts.at(-1) ?? -1) + 1).some((line, i, all) => i > 0 && line.start - all[i - 1]!.end >= PAUSE_S)
+  })
+  return { heard, later, joined: joined.map((row) => row.text), over: got.filter((_, b) => !used.has(b)).map((w) => w.word) }
 }
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
@@ -98,10 +115,11 @@ export const hear = (said: Said[], written: Written[]) => (['mic', 'system'] as 
 
 /**
  * How much of what one track heard was written, and how much was written that nobody said there. A line is `missing`
- * when more than half of it was not written, and stands there `twice` when more than half of it is left over.
+ * when more than half of it was not written, and stands there `twice` when more than half of it is left over. A written
+ * line is `joined` when it goes on after a long pause: what somebody else said in between then stands after all of it.
  */
 export function judgeTrack(track: Track, said: Said[], written: Written[]) {
-  const { heard, over } = find(track, said, written)
+  const { heard, over, joined } = find(track, said, written)
   const words = sum(heard.map((line) => line.words))
   return {
     said: words,
@@ -110,6 +128,7 @@ export function judgeTrack(track: Track, said: Said[], written: Written[]) {
     added: share(over.length, words || over.length),
     missing: heard.filter((line) => line.written < line.words / 2).map((line) => line.text),
     twice: heard.filter((line) => matching(wordsOf(line.text), over).length > line.words / 2).map((line) => line.text),
+    joined,
   }
 }
 
@@ -123,23 +142,37 @@ export function judgeTimes(said: Said[], written: Written[], ahead: number) {
 }
 
 /**
+ * Gives each person the name tag that most of their lines have, and each tag to one person only: the pair with the most
+ * lines first. So when one person's lines are split evenly between a tag of their own and somebody else's, only the lines
+ * with the wrong one are wrong. Whoever has no tag left has none.
+ */
+function tagsOf(lines: Heard[]) {
+  const people = [...new Set(lines.map((line) => line.person))]
+  const own = new Map<string, string | undefined>(people.map((person) => [person, undefined]))
+  const taken = new Set<string>()
+  const pairs = people.flatMap((person) => [...count(lines.filter((line) => line.person === person).map((line) => line.tag))].map(([tag, times]) => ({ person, tag, times })))
+  for (const { person, tag } of pairs.sort((a, b) => b.times - a.times)) {
+    if (own.get(person) !== undefined || taken.has(tag)) continue
+    own.set(person, tag)
+    taken.add(tag)
+  }
+  return own
+}
+
+/**
  * Whether each person has a name tag of their own, and the person at the microphone the tag "me". `right` is the share
- * of lines whose tag is the one its person mostly has, and that nobody else mostly has. `lost` is the share of each
- * person's own words that is missing: a weak voice can go missing while most of the meeting is written.
+ * of lines that have their person's own tag. `lost` is the share of each person's own words that is missing: a weak voice
+ * can go missing while most of the meeting is written.
  */
 export function judgePeople(said: Said[], written: Written[]) {
   const heard = hear(said, written)
-  const each = [...new Set(said.map((line) => line.person))].map((person) => ({ person, lines: heard.filter((line) => line.person === person) }))
-  const own = new Map(each.map(({ person, lines }) => [person, mostly(count(lines.map((line) => line.tag)))]))
-  const holders = count([...own.values()])
-  const right = heard.filter(
-    ({ tag, person }) => tag !== undefined && tag === own.get(person) && holders.get(tag) === 1 && (tag === 'me') === (person === 'me'),
-  ).length
+  const own = tagsOf(heard)
+  const right = heard.filter(({ tag, person }) => tag !== undefined && tag === own.get(person) && (tag === 'me') === (person === 'me')).length
   return {
-    tags: new Set(written.map((line) => line.speaker)).size,
+    tags: new Set(written.map((line) => line.speaker).filter(Boolean)).size,
     right: share(right, heard.length),
     own: Object.fromEntries(own),
-    lost: Object.fromEntries(each.map(({ person, lines }) => [person, lost(lines)])),
+    lost: Object.fromEntries([...own.keys()].map((person) => [person, lost(heard.filter((line) => line.person === person))])),
   }
 }
 

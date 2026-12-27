@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { RecoveryGate } from '../features/restore/RecoveryGate'
@@ -97,6 +97,21 @@ describe('restore in settings', () => {
     expect(shell.restart).not.toHaveBeenCalled()
   })
 
+  it('goes on after a click outside the dialog', async () => {
+    const { db, user } = renderApp('default', (d) => {
+      d.restore.runMs = 60_000
+    })
+    await user.click(await firstButton(await section()))
+    const dialog = await screen.findByRole('dialog', { name: /^Restore .*\?$/ })
+    dialog.getBoundingClientRect = () => new DOMRect(200, 200, 400, 300)
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+    await within(dialog).findByRole('progressbar', { name: 'Restore progress' })
+    fireEvent.mouseDown(dialog, { clientX: 20, clientY: 20 })
+    fireEvent.click(dialog, { clientX: 20, clientY: 20 })
+    expect(dialog).toHaveAttribute('open')
+    expect(db.restore.running).not.toBeNull()
+  })
+
   it('can be cancelled while it copies', async () => {
     const { db, user } = renderApp('default', (d) => {
       d.restore.runMs = 60_000
@@ -180,6 +195,27 @@ describe('a damaged database', () => {
     expect(await screen.findByText(/Start the service again to finish it/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel the restore' }))
     expect(await restoreButtons(screen.getByRole('main'))).toHaveLength(5)
+  })
+
+  it('offers the copy from before a test version when a newer version changed the database', async () => {
+    shell.desktop = true
+    const { user } = renderApp(
+      'damaged',
+      (db) => {
+        db.restore.reason = 'newer'
+        const [first] = db.restore.items
+        if (first) db.restore.items = [{ ...first, kind: 'before_test' }]
+      },
+      '',
+    )
+    expect(await screen.findByRole('heading', { name: 'Your meetings need a newer AfterWords' })).toBeInTheDocument()
+    const main = screen.getByRole('main')
+    expect(main).toHaveTextContent('install the newer version again')
+    expect(main).toHaveTextContent('Copy from before the first test version')
+    // The newer version can still open the meetings, so nothing here offers to go on without them.
+    expect(screen.queryByRole('button', { name: 'Start without meetings' })).not.toBeInTheDocument()
+    await user.click(await firstButton(main))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('What you had in the newer version is kept for 30 days.')
   })
 
   it('says why the last restore did not work', async () => {

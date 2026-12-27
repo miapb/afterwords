@@ -24,8 +24,8 @@
 .long {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-box);
-  background: var(--warm-tint);
-  color: var(--warm-text);
+  background: var(--field);
+  color: var(--text);
   font-size: var(--fs-label);
 }
 
@@ -36,6 +36,7 @@
 
 .actions {
   display: flex;
+  justify-content: flex-end;
   gap: 4px;
   margin-top: 6px;
 }

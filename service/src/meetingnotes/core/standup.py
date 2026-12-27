@@ -6,7 +6,7 @@ from typing import Literal
 
 from meetingnotes.core.action_items import match_key
 from meetingnotes.core.ask import STOP_WORDS
-from meetingnotes.core.code_match import BULLET
+from meetingnotes.core.summary_lines import BULLET
 
 Part = Literal["done", "next", "blocker"]
 PARTS: tuple[Part, ...] = ("done", "next", "blocker")
@@ -15,7 +15,9 @@ MAX_TEXT_CHARS = 500
 MAX_PERSON_CHARS = 100
 # Two updates are about the same thing when more than this share of all their topic words is in both.
 _RELATED = 0.5
-# Words that say how the work goes, not what it is. Nearly every update has some, in English and Norwegian.
+# Words that say how the work goes, not what it is. Nearly every update has some, in English, Norwegian,
+# French and Dutch. Left out are those that are the thing itself in another language, such as "door" (by) and
+# "dans" (in).
 _SMALL_WORDS = STOP_WORDS | frozenset(
     """
     again began begin carry continue continued continues continuing doing finish finished finishing go goes
@@ -25,6 +27,15 @@ _SMALL_WORDS = STOP_WORDS | frozenset(
     arbeide arbeider arbeidet bare begynne begynner begynte dag enda ennå ferdig fikk fortsatt fortsatte
     fortsette fortsetter fremdeles få får gjør går holde holder igjen jobbe jobber jobbet litt mer morgen må
     også ser stadig starte starter startet vente venter ventet videre
+    as attend attendre attends au aujourd aussi aux avec bientôt ce cela ces cette chez commencé commencer
+    continue continuer demain déjà des doit doivent dois du elle elles encore est et été être faire fini ils
+    je la le les leur moi nos notre nous on ont ou pas peu pour qui que se sont sous
+    sur ta terminé terminer toujours travail travaille travailler travaillé très un une va vais vos votre
+    vous à ça où
+    aan alweer andere bezig bij bijna daar dat de deze dit doe doen doet eerst een eens
+    gaan gaat ga gedaan geen gisteren hadden heb hebben heeft het hier hij ik is klaar komt mee mijn
+    moeten moet morgen naar niet nog om onze ook op steeds te toe uit vandaag verder voor waar wacht wachten
+    want we weer werk werken werkt werkte wij worden wordt ze zich zij zijn zou
     """.split()
 )
 

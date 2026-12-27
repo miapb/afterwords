@@ -56,7 +56,7 @@ def test_transcribe_stores_segments_per_track(conn, tmp_path):
     pipeline.transcribe(make_ctx(conn), meeting.id, lambda p: None)
     assert len(store.get_segments(conn, meeting.id, track="mic")) == 2
     assert len(store.get_segments(conn, meeting.id, track="system")) == 1
-    assert all(s.speaker is None for s in store.get_segments(conn, meeting.id))
+    assert all(s.speaker is None for s in store.get_segments(conn, meeting.id, raw_labels=True))
 
 
 def test_transcribe_splits_progress_across_tracks(conn, tmp_path):
@@ -154,6 +154,35 @@ def test_summarize_stores_summary_with_template_and_notes(conn, tmp_path):
     assert (summary.engine, summary.model, summary.template_id) == ("fake", "fake-1", template_id)
     assert summary.body_markdown == SECRET_SUMMARY
     assert "remember the budget" in engine.users[0]
+
+
+@pytest.mark.parametrize(
+    ("prompt", "other"), [("Write everything in English.", 1), ("Skriv på norsk.", 0), ("Notes, please.", 0)]
+)
+def test_a_summary_asked_for_in_another_language_is_not_in_the_meetings(conn, tmp_path, prompt, other):
+    meeting = make_meeting(conn, tmp_path / "a")
+    store.enqueue_job(conn, meeting.id)
+    ctx = make_ctx(conn)
+    run_until_summary(conn, meeting.id, ctx)
+    store.update_meeting(conn, meeting.id, language="no")
+    store.seed_templates(conn)
+    conn.execute("UPDATE templates SET prompt = ? WHERE kind = 'summary'", (prompt,))
+    pipeline.summarize(ctx, meeting.id, lambda p: None)
+    after = store.get_meeting(conn, meeting.id)
+    assert (after.language, after.other_language) == ("no", other)
+    assert after.text_language == (None if other else "no")
+
+    # As after the update that added it: worked out from the summary's type, once.
+    conn.execute("UPDATE meetings SET other_language = NULL")
+    assert store.get_meeting(conn, meeting.id).text_language == "no"
+    assert store.backfill_other_language(conn) == 1
+    assert store.get_meeting(conn, meeting.id) == after
+    # Later starts have nothing to write, and must not keep others from writing.
+    asked = []
+    conn.set_trace_callback(asked.append)
+    assert store.backfill_other_language(conn) == 0
+    conn.set_trace_callback(None)
+    assert [sql.split()[0] for sql in asked] == ["SELECT"]
 
 
 def test_summarize_without_speech_stores_nothing(conn, tmp_path):

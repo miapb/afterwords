@@ -1,5 +1,5 @@
 import type { ActionItem, KnownPerson } from '../api/types'
-import { dueGroup, dueHint, filterItems, formatDay, groupItems, linesIn, meetingsOf, NO_OWNER, openCount, ownersOf, ownerWithout, peoplePicker, setDate, UNNAMED_VOICES, withoutLines } from './actionItems'
+import { dueGroup, dueHint, filterItems, formatDay, groupItems, hintMeaning, isOverdue, linesIn, meetingsOf, NO_OWNER, openCount, ownersOf, ownerWithout, peoplePicker, setDate, UNNAMED_VOICES, withoutLines } from './actionItems'
 
 const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   meeting_id: 1,
@@ -22,6 +22,7 @@ const item = (fields: Partial<ActionItem> & { id: number }): ActionItem => ({
   meeting_title: 'Weekly sync',
   meeting_started_at: '2026-12-01T09:00:00Z',
   meeting_space: 'work',
+  meeting_language: null,
   ...fields,
 })
 
@@ -37,6 +38,24 @@ describe('action item groups', () => {
     expect(dueGroup(item({ id: 1, due_text: 'soon' }), TODAY)).toBe('none')
     // On a Sunday the week ends today.
     expect(dueGroup(item({ id: 1, due_date: '2026-12-07' }), new Date(2026, 11, 6))).toBe('later')
+  })
+
+  it('lists a day worked out from the words until it has passed, and never as overdue', () => {
+    const said = (id: number, due_text: string, due_date: string | null) => item({ id, due_text, due_date, due_approximate: due_date != null })
+    const friday = said(1, 'Friday', '2026-12-04')
+    const nextWeek = said(2, 'next week', '2026-12-11')
+    const thursday = item({ id: 3, due_date: '2026-12-03' })
+    const soon = said(4, 'soon', null)
+    const on = (day: number) => groupItems([soon, nextWeek, friday, thursday], new Date(2026, 11, day)).map((g) => [g.key, g.items.map((i) => i.id)])
+    expect(on(2)).toEqual([['week', [3, 1]], ['later', [2]], ['none', [4]]])
+    expect(on(4)).toEqual([['overdue', [3]], ['week', [1]], ['later', [2]], ['none', [4]]])
+    // The day after, and once next week has come.
+    expect(dueGroup(friday, new Date(2026, 11, 5))).toBe('none')
+    expect(isOverdue(friday, new Date(2026, 11, 5))).toBe(false)
+    expect(dueGroup(nextWeek, new Date(2026, 11, 7))).toBe('week')
+    expect(hintMeaning(friday, TODAY, 'en-US')).toBe('Said in the meeting: Friday. Taken to mean Fri, Dec 4')
+    expect(hintMeaning(soon, TODAY)).toBe('Said in the meeting: soon')
+    expect(hintMeaning(thursday, TODAY)).toBeNull()
   })
 
   it('orders open groups by due and done items latest first, leaving empty groups out', () => {
@@ -102,6 +121,9 @@ describe('several owners', () => {
     expect(filterItems(voices, 'all', UNNAMED_VOICES)).toHaveLength(voices.length)
     // Andra is a first name too.
     expect(ownersOf([item({ id: 1, owner: 'Andra' })])).toEqual(['Andra'])
+    // Some models write another hyphen, which looks the same.
+    const hyphens = ['Anne-Marie', 'Anne\u2011Marie', 'Anne\u2010Marie'].map((owner, id) => item({ id, owner }))
+    expect(ownersOf(hyphens)).toEqual(['Anne-Marie'])
   })
 })
 
@@ -131,6 +153,12 @@ describe('people to pick', () => {
     expect(here(2)).toEqual(['Mia', 'Kari', 'Nora'])
     expect(pick(1).filter((p) => p.from)).toEqual([{ name: 'Nora', from: expect.stringMatching(/^Meeting 2, .*2031/) as string }])
   })
+
+  it('offers someone once when their name has another hyphen in an older meeting', () => {
+    const pick = peoplePicker([person('Anne-Marie', [2]), person('Anne\u2011Marie', [1], true)], [])
+    expect(pick(1)).toEqual([{ name: 'Anne-Marie' }])
+    expect(pick(2)).toEqual([{ name: 'Anne-Marie' }])
+  })
 })
 
 describe('meeting filter', () => {
@@ -151,7 +179,6 @@ describe('due date', () => {
     const friday = item({ id: 1, due_text: 'Friday', due_date: '2026-12-04', due_approximate: true })
     expect(setDate(friday)).toBeNull()
     expect(dueHint(friday)).toBe('Friday')
-    expect(dueGroup(friday, new Date(2026, 11, 20))).toBe('none')
     const chosen = item({ id: 2, due_text: '2026-12-04', due_date: '2026-12-04' })
     expect(setDate(chosen)).toBe('2026-12-04')
     expect(dueHint(chosen)).toBeNull()

@@ -64,10 +64,10 @@
             <li><a href="#action-items">Action items</a></li>
             <li><a href="#decision-log">Decision log</a></li>
             <li><a href="#standup-log">Standup log</a></li>
-            <li><a href="#code-insights">Code insights</a></li>
             <li><a href="#search">Search</a></li>
             <li><a href="#share-a-meeting">Share a meeting</a></li>
             <li><a href="#keep-things-tidy">Keep things tidy</a></li>
+            <li><a href="#go-back-from-a-test-version">Go back from a test version</a></li>
             <li><a href="#if-your-meetings-cannot-be-opened">If your meetings cannot be opened</a></li>
             <li><a href="#good-to-know">Good to know</a></li>
           </ul>
@@ -76,15 +76,19 @@
       <article>
 <h2 id="the-window">The window</h2>
 <ul>
-<li><strong>Side menu</strong> on the left: New meeting, New recording, Meetings, Action items, the list of recent
+<li><strong>Side menu</strong> on the left: New recording, Meetings, Action items, the list of recent
 meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
-once a series is a standup. The button beside New meeting hides the menu.</li>
-<li><strong>Front page</strong>: shown when no meeting is open. It has your latest meeting, earlier meetings,
-decisions to go through and your open action items.</li>
+once a series is a standup. The button beside New recording hides the menu.</li>
+<li><strong>Front page</strong>: shown when no meeting is open. It says what your latest meeting was about, and has your
+own open action items and the decisions to go through. Earlier meetings are there too while the side menu
+is hidden. To have your action items found, give yourself your name under <strong>Participants</strong>.</li>
 <li><strong>Meeting page</strong>: one meeting, with tabs for its summary, action items, combined summary and
 decisions. Under the title are its tags, its series, its type and who took part.</li>
+<li><strong>Size</strong>: press Ctrl and + to make everything in the window bigger, Ctrl and - to make it smaller, and
+Ctrl and 0 for the normal size. AfterWords remembers the size. In a narrow window it only gets as big as there
+is room for.</li>
 </ul>
-<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meetings and open action items"/></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meeting, your open action items and decisions to go through"/></picture>
 <h2 id="before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</h2>
 <p>The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
 questions. The first screen asks you to choose one, shows the steps for it and opens each page you need
@@ -148,14 +152,16 @@ on Windows too.</li>
 <p>The first screen can also download the speech model (about 830 MB), so your first meeting does not have
 to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
 <strong>Label speakers</strong>. On a slow connection the summary comes without the names, and you can choose
-<strong>Add speaker labels</strong> on the meeting later.</p>
+<strong>Label speakers</strong> beside <strong>Participants</strong> on the meeting later, and then <strong>Add speaker labels</strong>.</p>
 <h2 id="record-a-meeting">Record a meeting</h2>
 <ol>
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
-the window. <strong>New meeting</strong>, then <strong>Record now</strong> does the same. The arrow beside New recording starts
-the next meeting of a series, or a meeting of one type, see &quot;Meeting types&quot; below.
-Tell the others that you record: Settings &gt; Recording has a sentence to copy into the invitation
-or the chat, and so does <strong>Copy recording notice</strong> in a recorded meeting&#x27;s … menu.</li>
+the window. The arrow beside it starts the next meeting of a series, or a meeting of one type, see
+&quot;Meeting types&quot; below.
+Tell the others that you record. A line on the page reminds you, and <strong>Copy notice</strong> there gives you a
+sentence for the call&#x27;s chat. The line goes away when you press that or close it. To turn it off,
+use <strong>Remind me to tell the others</strong> in Settings &gt; Recording. The same sentence is there too, for the
+invitation, and under <strong>Copy recording notice</strong> in a recorded meeting&#x27;s … menu.</li>
 <li>Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
 to keep a picture with them.</li>
 <li>Read along in the transcript panel if you want. The words show up a few seconds after they are said,
@@ -167,23 +173,59 @@ recording</strong> in Settings &gt; Transcription. Until the speech model is on 
 download it during the setup.</li>
 <li>Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
 summary. The status line shows which step it is on. A recording you have not named gets a title
-from its summary; click the title to change it.</li>
+from its summary, or from the names of the people you talked with when the summary is unclear; click the
+title to change it.</li>
 </ol>
+<h3>When a call starts</h3>
+<p>When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window comes up
+in the corner with <strong>Start recording</strong>. The cross means not now. It asks once for each call, and goes away when the call
+ends. AfterWords never starts a recording by itself. The window does not take the keyboard from your call: Alt+Tab
+reaches it.</p>
+<p>Behind the three dots, <strong>Copy recording notice</strong> copies a sentence for the call chat, so the others know, and <strong>Never
+ask for ...</strong> leaves that program alone from then on.</p>
+<p>To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
+does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
+in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
+microphone for a while, such as a voice message, can bring up the question too.</p>
+<p><strong>Ask when a call starts or ends</strong> in Settings &gt; Recording turns it off, and then nothing is looked at. The programs
+it never asks for are listed there too, and you can take them off the list.</p>
+<h3>When the call ends</h3>
+<p>When the call that you record is over, the same window asks <strong>Call over?</strong> Choose <strong>Stop recording</strong>, or the cross to go on.
+It comes about 15 seconds after the program lets go of the microphone and goes silent, or when nothing has been heard
+from the computer for a minute. It does not come when you only mute yourself while others talk, and it goes away when the
+program uses the microphone again. After the cross, it does not ask about that call again. AfterWords never
+stops the recording because a call ended without asking you, and does not ask this when you record a meeting in a room
+and no program uses the microphone.
+To stop a forgotten recording by itself, use <strong>Stop when the computer has been silent</strong> in Settings &gt; Recording.</p>
+<h3>After the recording</h3>
 <p>Transcribing uses the PC&#x27;s Intel graphics when it has them. Without, it can take as long as the meeting
 or longer, more so while other heavy programs run. <strong>Stop transcribing</strong> on the meeting&#x27;s page puts it
 off: the recording is kept, and <strong>Transcribe now</strong> starts it again. In Settings &gt; Transcription you can
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.</p>
-<p>The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. <strong>New meeting</strong> also offers
-<strong>Notes only</strong>, a meeting without a recording, and <strong>From an audio file</strong>: a WAV, MP3, FLAC, OGG, M4A or
-MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+<p>The first recording downloads the speech model (about 830 MB) if you have not done it during the setup.</p>
+<p>The arrow beside <strong>New recording</strong> also has <strong>Notes without a recording</strong> and <strong>From an audio file</strong>: a WAV,
+MP3, FLAC, OGG, M4A or MP4 file, such as a recording from your phone or a call that was saved as a film.
+While a recording runs, they are under <strong>Add notes or a file</strong> in the side menu. On Linux, M4A and MP4
 need the program ffmpeg (<code>sudo apt install ffmpeg</code> on Ubuntu).</p>
 <p>While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
 where you want it.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/recording-dark.webp"/><img src="images/guide/recording-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting being recorded, with the recording bar at the bottom"/></picture>
 <h2 id="read-a-meeting">Read a meeting</h2>
-<table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Code</td><td>Off until you turn it on, see &quot;Code insights&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
-<p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another type and engine.</p>
+<table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text. Shows once someone&#x27;s notes are added, see &quot;Compare notes with others&quot; below.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
+<p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another type and engine. When the app
+writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
+title that you typed stays, and so does every title from before version 0.5.0.</p>
+<p>If a meeting was written in the wrong language, click the language beside the date, or choose <strong>Change
+language</strong> in the … menu, and pick the one that was spoken. The transcript and the summary are written
+again, and so is a title that the app wrote. Your notes, a title you typed, the tags and the tasks you ticked
+or changed stay, names you gave stay with the same voice, and the summary you had is kept as an earlier
+version. What the meeting has in the decision log or the standup log stays as it is: correct that on its
+Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
+deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings &gt; Audio.</p>
+<p>If the recording is already deleted, AfterWords looks for it in your backups, and you can choose <strong>Look in
+another folder</strong> when the backup is somewhere else. Only that recording is copied back, so everything newer
+than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.</p>
 <p>Beside the date is what the summary cost, for example &quot;About $0.08&quot;. Click it to see the tokens and the
 model. Settings &gt; <strong>Usage and cost</strong> has the totals for this month, last month, this year and in all.
 &quot;About&quot; means an estimate from the service&#x27;s public prices, before tax; the service&#x27;s own bill is what
@@ -195,7 +237,8 @@ summary. Nothing is sent to an engine for it.</p>
 <p><strong>Participants</strong> under the title shows who took part. Open it to give each speaker a name; a speaker
 still called &quot;Speaker 1&quot; shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
-summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was.
+summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was. This is also
+where you label the speakers again, or remove the labels.
 Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
 gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
 one from your latest meeting that has it. Without a name the summaries say &quot;I&quot;. To go back to that, clear
@@ -220,19 +263,23 @@ You can change the built-in types too, and set them back to the default.</li>
 <p>A meeting without a type is General.</p>
 <h2 id="compare-notes-with-others">Compare notes with others</h2>
 <ol>
-<li>Open the meeting&#x27;s <strong>Combined summary</strong> tab, choose <strong>Add notes</strong> and paste the notes someone else
-took, or open them from a Markdown or text file.</li>
+<li>Choose <strong>Add someone&#x27;s notes</strong> in the meeting&#x27;s … menu and paste the notes someone else took, or open
+them from a Markdown or text file. They get a tab of their own, <strong>Combined summary</strong>, where <strong>Add notes</strong>
+adds more.</li>
 <li>Choose <strong>Compare and combine</strong>. You get one combined summary and a list of differences.</li>
 <li>Under <strong>Differences</strong>, pick which version is right where the notes disagree. The recording&#x27;s own
 words are shown beside each one when there is a recording.</li>
 <li>Choose <strong>Update combined summary with your choices</strong>.</li>
 </ol>
-<p><strong>Compare notes</strong> in the <strong>New meeting</strong> menu does the same without a recording, for two or more sets of
+<p><strong>Compare notes</strong> behind the arrow beside <strong>New recording</strong> does the same without a recording, for two or more sets of
 pasted notes.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/combined-summary-dark.webp"/><img src="images/guide/combined-summary-light.webp" width="2560" height="1600" loading="lazy" alt="The combined summary of a meeting"/></picture>
 <h2 id="action-items">Action items</h2>
 <p>Action items from a summary are listed on the meeting&#x27;s own tab and on the <strong>Action items</strong> page in
-the side menu, grouped as overdue, this week, later and no date. Tick one when it is done. Owner,
+the side menu, grouped as overdue, this week, later and no date. When a deadline was said in words, such as
+&quot;Friday&quot; or &quot;next week&quot;, the item stands under this week or later by the day it means, and shows the words; point at
+them to see the day.
+Once that day has passed, it stands under no date, and is never called overdue. Tick an item when it is done. Owner,
 deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
 make the column wider or narrower.</p>
 <p>The page can be filtered by owner and by meeting. The owner list of an item holds the people of its own
@@ -244,12 +291,13 @@ share an item, write their names with a comma between; it is then found under ea
 <p>A decision log follows a meeting series, such as a weekly meeting with the same customer.</p>
 <ol>
 <li>Put the meeting in a series with <strong>Series</strong> under its title, then open its <strong>Decisions</strong> tab.</li>
-<li>New decisions go into the log by themselves when a meeting in a series is processed, and repeats
-are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
-<strong>Decisions</strong> tab. A new one waits too when it may be about a decision that the summary engine did not
-get, and the tab says so. That can happen in a series with more than 60 decisions, and with a service
-outside your PC. Such a service only gets decisions from meetings it has read itself, so never one
-that you added without a meeting.</li>
+<li>New decisions go into the log by themselves when a meeting in a series is processed. Lines
+that change or drop an earlier decision wait for you: confirm them on the <strong>Decisions</strong> tab. A new one
+waits too when it may be about a decision that the summary engine did not get, and the tab says so.
+That can happen in a series with more than 60 decisions, and with a service outside your PC. Such a
+service only gets decisions from meetings it has read itself, so never one that you added without a
+meeting. Repeats, and lines you marked as not a decision, stand at the bottom of the tab under
+<strong>Not added to the log</strong>, where <strong>Undo</strong> asks about them again.</li>
 <li><strong>Decision log</strong> in the side menu shows each decision of the series as it stands now. Open one to
 see its history: when it was agreed, changed or dropped, and in which meeting. <strong>By meeting</strong> shows
 the same log meeting by meeting, newest first.</li>
@@ -269,15 +317,13 @@ deleted with it, so export the log first if you want to keep it.</p>
 They go into the <strong>Standup log</strong> in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose <strong>Update the log</strong>. The log shows the series
 day by day, with the plans and blockers that keep coming back.</p>
-<h2 id="code-insights">Code insights</h2>
-<p>Under Settings &gt; Advanced &gt; Code you can link folders with code and turn on <strong>Show the Code tab on
-meetings</strong>, which is off at first. A meeting with a summary then gets a <strong>Code</strong> tab with the
-places in the code that match what was discussed. Nothing is sent anywhere until you press
-<strong>Write code insights</strong>, which sends those pieces of code and the summary to your engine. The same page has a
-switch that hides the tab.</p>
 <h2 id="search">Search</h2>
 <p>The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
-meetings. A hit opens the meeting at that place.</p>
+meetings. A hit opens the meeting at that place. It also finds meetings by their title, series and tags.</p>
+<p>With a tag chosen in the side menu, or the archive open, only those meetings are searched. The field says so,
+and <strong>Search all meetings</strong> under the results looks in the rest too, with the same words.</p>
+<p><strong>With the keyboard:</strong> F6 goes from the list of meetings to the open meeting, and back. The arrow keys move in
+the list, and Enter opens a meeting.</p>
 <h2 id="share-a-meeting">Share a meeting</h2>
 <p>The meeting&#x27;s … menu has:</p>
 <ul>
@@ -306,17 +352,52 @@ menu reminds you.</li>
 <li><strong>Restore</strong>, below it in the same place, goes back to a backup. Pick one from the list, or choose
 <strong>Look in another folder</strong> when it is somewhere else, then <strong>Restore</strong>. AfterWords checks the backup
 first and reloads when it is done. What you had is kept for 30 days: <strong>Undo the restore</strong> brings it
-back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
-hold your meetings but no audio, and they are on the same drive, so make backups too.</li>
+back. The list also has copies AfterWords makes by itself: once a day, before an upgrade and before
+your first test version. Those hold your meetings but no audio, and they are on the same drive, so make
+backups too.</li>
 <li><strong>Updates:</strong> AfterWords looks for a new version once a day. When one is ready, the side menu says
 <strong>Update ready</strong>; choose <strong>Restart and update</strong> when it suits you. Settings &gt; Updates can look now.
+You can go on working while the update is downloaded. AfterWords then closes, installs it and opens again.
 After an update, AfterWords shows what is new. <strong>Release notes</strong> in Settings &gt; Updates shows it again.</li>
+<li><strong>Test versions</strong> come earlier than a normal version and can have faults. To help to try them, turn on
+<strong>Get test versions</strong> in Settings &gt; Updates. They come through the same <strong>Restart and update</strong>. The
+first one starts by copying your meetings, without the sound, so back up before it if you want a copy of
+everything. When the normal version is out, you get that one too.</li>
+<li><strong>To stop with test versions,</strong> turn the choice off. You keep the version you have, with all your meetings,
+until the next normal one is out. If you can&#x27;t wait for that, see
+<a href="#go-back-from-a-test-version">Go back from a test version</a>.</li>
 </ul>
+<h2 id="go-back-from-a-test-version">Go back from a test version</h2>
+<p>What you recorded with the test version can be missing afterwards. If you can, turn <strong>Get test versions</strong>
+off and wait for the next normal version: then nothing is lost.</p>
+<ol>
+<li>Choose <strong>Quit</strong> in the tray menu.</li>
+<li>Install the normal version from the <a href="https://miapb.github.io/afterwords/">download page</a> and open it.</li>
+</ol>
+<p>If your meetings are there, you are done. If not, the test version changed how they are stored. From version
+0.5.0 on, AfterWords then lists the copies it can go back to: choose <strong>Restore</strong> beside <strong>Copy from before the
+first test version</strong>. An older AfterWords only says that a newer version wrote the database. Put the copy back
+by hand then:</p>
+<ol>
+<li>Choose <strong>Quit</strong> in the tray menu.</li>
+<li>Open the folder <code>%LOCALAPPDATA%\MeetingNotes</code> (on Linux <code>~/.local/share/MeetingNotes</code>). On Windows, turn on
+<strong>File name extensions</strong> under <strong>View</strong> (in Windows 11 under <strong>View</strong> &gt; <strong>Show</strong>), so that you see the whole
+names.</li>
+<li>Move <code>test-version.json</code>, and every file whose name begins with <code>meetingnotes.db</code>, to a new folder on your
+desktop. They hold what you did with the test version, so keep them until you are sure.</li>
+<li>In the folder <code>backups</code> there, find the file whose name begins with <code>meetingnotes.before-test</code>. Copy it to the
+folder from step 2, and call that copy <code>meetingnotes.db</code>.</li>
+<li>Open AfterWords.</li>
+</ol>
 <h2 id="if-your-meetings-cannot-be-opened">If your meetings cannot be opened</h2>
 <p>If the file that holds your meetings is damaged or gone, AfterWords opens a page that says so and lists
 the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
 backups are in another folder or on another drive, choose that folder. <strong>Start without meetings</strong> is for
 when there is no copy at all. The damaged file is kept for 30 days either way.</p>
+<p>The page also opens when you install an older version than the one you had, and that one cannot read your
+meetings. Install the newer version again to go on with everything, or restore a copy from before it. What you
+had in the newer version is then kept for 30 days: install that version again and choose <strong>Undo the restore</strong>
+in Settings &gt; Backup.</p>
 <p>If a restore does not work, AfterWords says why and leaves everything as it was.</p>
 <h2 id="good-to-know">Good to know</h2>
 <ul>
