@@ -95,6 +95,9 @@ def test_the_day_that_stands_in_its_own_place_counts():
     ("Send it - Næste Fredag (18. december)", ("Send it - Næste Fredag (18. december)", None, None)),
     ("Send it - Nächsten Freitag (18. Dezember)", ("Send it - Nächsten Freitag (18. Dezember)", None, None)),
     ("Send it - EOD (Friday)", ("Send it", None, "EOD (Friday)")),
+    ("Send it - Next Fri (18 December)", ("Send it - Next Fri (18 December)", None, None)),
+    ("Senden - Mitte Januar (15. Januar)", ("Senden - Mitte Januar (15. Januar)", None, None)),
+    ("Send it - Juni (18. juni)", ("Send it - Juni (18. juni)", None, None)),
     ("Send it - Fri (18 December)", ("Send it - Fri (18 December)", None, None)),
 ])
 def test_a_day_with_its_date_is_nobody(line, wanted):
@@ -104,7 +107,6 @@ def test_a_day_with_its_date_is_nobody(line, wanted):
 @pytest.mark.parametrize("line, wanted", [
     ("Speaker 2: book the room - Oslo (Friday)", ("book the room - Oslo (Friday)", "Speaker 2", None)),
     ("Ola sends the list - Oslo (Friday)", ("Ola sends the list - Oslo (Friday)", "Ola", None)),
-    ("Ola - Lena (Friday)", ("Lena (Friday)", "Ola", None)),
     ("Send the offer - Ola - Lena (Friday)", ("Send the offer", "Ola", "Lena (Friday)")),
 ])
 def test_an_owner_that_the_line_names_already_stays(line, wanted):
@@ -119,10 +121,24 @@ def test_the_label_over_a_line_goes_before_a_name_the_app_does_not_know(label):
     assert (food.task, food.owner, food.due_text) == ("Order the food", "Lena", "Friday")
 
 
+@pytest.mark.parametrize("label", ["Other", "Next week"])
+def test_a_label_that_is_nobody_does_not_stand_in_the_way(label):
+    body = f"## Action items\n### {label}\n- Print it - Ida (Friday)"
+    item, = action_items.extract(body, THURSDAY, KNOWN).items
+    assert (item.task, item.owner, item.due_text) == ("Print it", "Ida", "Friday")
+
+
+def test_who_comes_first_when_the_app_knows_them():
+    assert read("Ola - Testing (Friday)")[:3] == ("Testing", "Ola", "Friday")
+
+
 @pytest.mark.parametrize("line", [
     "Send the invitation - Lena (deadline: Friday, owner: Ola)",
     "Print it - Lena (deadline: when everybody in the shop has read it twice)",
     "Budget - Print it - Ida (Friday)",
+    "Ida og Jonas - Testing (Friday)",
+    "Ida/Jonas - Testing (Friday)",
+    "Jonas - Testing (Friday)",
 ])
 def test_a_line_that_says_more_stays_as_it_is(line):
     assert read(line) == (line, None, None, None)

@@ -348,7 +348,7 @@ def _section_items(
             text = raw.strip()
         if is_none_line(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
-        read = _read_line(text, people, version, bool(label))
+        read = _read_line(text, people, version, bool(label and _label_owner(label, people)))
         # A plain sentence such as "These were agreed:" is not an item.
         if read.task and (bullet or not read.sentence):
             due = parse_due(read.due, day)
@@ -670,19 +670,20 @@ def _day_apart(plain: str, people: frozenset[str], has_label: bool) -> str | Non
     task, who = said["task"], said["who"]
     if not _is_owner(who, people):
         # "Jonas - Testing (Friday)": Jonas may be who it is for.
-        is_one_word = " " not in task and _is_name(task)
-        if has_label or is_one_word or _SEPARATOR.search(task) or not _is_who(who, people):
+        is_names = not is_known(task, people) and all(" " not in n and _is_name(n) for n in _AND.split(task))
+        if has_label or is_names or _SEPARATOR.search(task) or not _is_who(who, people):
             return None
     return f"{task}{said['dash']}{who} - {said['due']}"
 
 
 def _is_who(value: str, people: frozenset[str]) -> bool:
-    """Whether it is someone and no day: "Tomorrow", "Next Friday", "Fri", "EOD"."""
-    if value in people:
+    """Whether it is someone and no day: "Tomorrow", "Next Fri", "Mitte Januar", "EOD"."""
+    if is_known(value, people):
         return True
-    if not sure_owner(value, people) or value.isupper():
+    if not sure_owner(value, people) or value.isupper() or _WEEKDAY_ONLY.match(_simple(value)):
         return False
-    if any(word.casefold() in _DAY_NAMES for word in value.split()):
+    days = _DAY_NAMES | _MONTHS.keys()
+    if any(word.casefold() in days and word not in _MONTHS_AND_NAMES for word in value.split()):
         return False
     return all(parse_due(part, _ANY_DAY).date is None for part in (value, *_AND.split(value)))
 
