@@ -5,7 +5,6 @@ import os
 import re
 import threading
 import time
-import zlib
 from collections.abc import Callable, Iterator, Sequence
 from itertools import groupby, pairwise, zip_longest
 from pathlib import Path
@@ -17,6 +16,7 @@ import numpy as np
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
+from meetingnotes.core.loops import FASTEST_TALK, can_be_said, is_repetitive, said_before_a_loop
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_bass import with_bass
 from meetingnotes.core.speech_level import quiet_gain
@@ -75,10 +75,13 @@ LIVE_NEW_S = 0.5
 HOTWORD_TOKENS = 150
 # So many windows in a row that fail only with word times mean that the model or device cannot give them.
 WORD_TIME_REFUSALS = 3
-# Whisper's own threshold for text that is one phrase repeated in a loop.
-MAX_COMPRESSION_RATIO = 2.4
 # The same line so many times in a row is hardly ever what somebody said.
 STUCK_LINES = 4
+# When it gets stuck in what it hears again, the next try begins at least this much later.
+LOOP_STEP_S = 1.0
+MAX_TRIES = 3
+# Talk is about this fast, where the times of the words are not known.
+LETTERS_PER_S = 15
 # When somebody did say it so often, the model can answer with a few other words the second time.
 NEW_WORDS = 5
 # An ordinary word that joins the word list to see whether listed words were really said.
@@ -409,6 +412,7 @@ class OpenVinoTranscriber:
                 lines = self._lines(audio, window, without_words(kwargs), at_position)
             elif "hotwords" in kwargs:
                 lines = self._without_invented(lines, audio, window, kwargs, at_position)
+            lines = self._without_loops(lines, audio, window, kwargs, at_position)
             lines = self._without_repeats(lines, audio, window, kwargs, at_position)
             yield from without_afterword(lines, window, len(audio) / SAMPLE_RATE)
 
@@ -471,6 +475,62 @@ class OpenVinoTranscriber:
                     self._warn_once("listed", "openvino wrote listed words that nobody said, written again")
                     run = self._lines(audio, (start, end), without_words(kwargs), at_position)
             kept += run
+        return kept
+
+    def _without_loops(
+        self,
+        lines: list[RawSegment],
+        audio: np.ndarray,
+        window: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """The lines, with the talk itself instead of the same words over and over within one of them.
+
+        A model that is stuck in a line writes until it may write no more, and what was said until the next
+        line is lost. So that is heard once more, from where the words come again. When somebody can have
+        said them that often, the line stays unless the model now hears something else."""
+        kept: list[RawSegment] = []
+        stuck = 0
+        for at, line in enumerate(lines):
+            before = said_before_a_loop(line.text)
+            if before is None:
+                kept.append(line)
+                continue
+            stuck += 1
+            after = lines[at + 1] if at + 1 < len(lines) else None
+            rest = time_after(line, before), after.start if after else window[1]
+            again = self._past_loops(audio, rest, kwargs, at_position) if stuck <= MAX_CHECKS else []
+            known = f"{line.text} {after.text}" if after else line.text
+            if can_be_said(line.text, line.end - line.start) and not says_more(again, known):
+                kept.append(line)
+                continue
+            self._warn_once("loop inside", "openvino got stuck in a line, the rest of it written again")
+            kept += [until(line, before), *again]
+        return kept
+
+    def _past_loops(
+        self,
+        audio: np.ndarray,
+        part: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """The lines of this part. Where the model gets stuck again, what comes after it is heard again."""
+        begin, end = part
+        kept: list[RawSegment] = []
+        for _ in range(MAX_TRIES):
+            if end - begin < SHORTEST_STRETCH_S:
+                break
+            for line in self._lines(audio, (begin, end), without_words(kwargs), at_position):
+                before = said_before_a_loop(line.text)
+                if before is not None:
+                    kept.append(until(line, before))
+                    begin = max(time_after(line, before), begin + LOOP_STEP_S)
+                    break
+                kept.append(line)
+            else:
+                break
         return kept
 
     def _without_repeats(
@@ -782,9 +842,30 @@ def token_count(tokenizer: Any, text: str) -> int:
     return int(tokenizer.encode(text, add_special_tokens=False).input_ids.data.shape[-1])
 
 
-def is_repetitive(text: str) -> bool:
-    data = text.encode("utf-8")
-    return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
+def until(line: RawSegment, text: str) -> RawSegment:
+    """The line with only this start of its text."""
+    return RawSegment(line.start, time_after(line, text), text, words_until(line, text))
+
+
+def words_until(line: RawSegment, text: str) -> list[SpokenWord]:
+    words, length = [], 0
+    for word in line.words:
+        length += len(word[0])
+        if length > len(text):
+            break
+        words.append(word)
+    return words
+
+
+def time_after(line: RawSegment, text: str) -> float:
+    """When the words after this start of the line begin. A line that the model got stuck in can have no word
+    times, or times that all stand still. Then it is a guess."""
+    said = words_until(line, text)
+    if len(said) < len(line.words):
+        begin = line.words[len(said)][1]
+        if len(text) <= (begin - line.start) * FASTEST_TALK:
+            return begin
+    return min(line.start + len(text) / LETTERS_PER_S, line.end)
 
 
 def says_more(lines: list[RawSegment], known: str) -> bool:
