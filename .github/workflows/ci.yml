@@ -27,7 +27,7 @@ jobs:
       # Each change has its own file, which the release gathers into CHANGELOG.md.
       - name: Check the changelog entries
         run: |
-          node --test packaging/changelog.test.mjs
+          node --test packaging/changelog.test.mjs packaging/test-version.test.mjs
           node packaging/changelog.mjs check
       # The release's sign job installs the Tauri CLI from packaging/signer; it must be the CLI that
       # ui/ builds with, down to the hash, and must install.

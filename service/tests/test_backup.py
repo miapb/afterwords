@@ -190,6 +190,26 @@ def test_a_newer_database_is_refused_and_left_alone(tmp_path):
     assert not (tmp_path / "backups").exists()
 
 
+@pytest.mark.parametrize("problem", ["newer", "damaged"])
+def test_a_database_that_cannot_be_opened_is_let_go_at_once(tmp_path, problem):
+    """Windows does not move an open file, and a restore moves this one away."""
+    path = tmp_path / "meetingnotes.db"
+    connect(path).close()
+    if problem == "newer":
+        raw = sqlite3.connect(path)
+        raw.execute(f"PRAGMA user_version = {LATEST + 1}")
+        raw.close()
+    else:
+        path.write_bytes(b"\x00" * 100 + path.read_bytes()[100:])
+
+    with pytest.raises((safety.DatabaseTooNewError, sqlite3.DatabaseError)) as caught:
+        connect(path)
+
+    [conn] = [e.frame.f_locals["conn"] for e in caught.traceback if e.name == "connect"]
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        conn.execute("SELECT 1")
+
+
 def test_the_cli_says_why_it_cannot_start_on_a_newer_database(tmp_path, monkeypatch, capsys):
     deps = make_deps(tmp_path, monkeypatch)
     connect(deps.db_path).close()

@@ -19,6 +19,7 @@ from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core import titles
 from meetingnotes.core.action_items import meeting_date
+from meetingnotes.core.code_match import plain_hyphens
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
@@ -36,6 +37,7 @@ from meetingnotes.core.speakers import (
 )
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
+from meetingnotes.core.word_times import without_words_heard_twice
 from meetingnotes.models import (
     ASK_STEP,
     CODE_INSIGHTS_STEP,
@@ -268,12 +270,13 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         result = ctx.transcriber.transcribe(
             path, track, language=language, hotwords=hotwords, on_progress=track_progress, **start
         )
-        store.replace_segments(ctx.conn, meeting_id, kept + result.segments, track=track)
+        rest = without_words_heard_twice(result.segments, kept[-1] if kept else None)
+        store.replace_segments(ctx.conn, meeting_id, kept + rest, track=track)
         log.info(
             "meeting %d track %s: %d segments, %d of them from while recording",
             meeting_id,
             track,
-            len(kept) + len(result.segments),
+            len(kept) + len(rest),
             len(kept),
         )
 
@@ -572,9 +575,17 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
                 system=titles.TITLE_SYSTEM,
                 user=titles.title_message(body, engine.input_limit(), meeting.language),
             )
-            title = titles.parse(answer)
-            named = title is not None and store.replace_title(ctx.conn, meeting_id, meeting.title, title)
-            log.info("meeting %d named from its summary: %s", meeting_id, named)
+            title, source = titles.parse(answer), "its summary"
+            if title is None and titles.finds_none(answer):
+                names, more = store.others_who_spoke(ctx.conn, meeting_id)
+                title, source = titles.conversation_with(names, meeting.language, more=more), "who took part"
+            if title is None:
+                # Not the answer itself: it can tell what the meeting was about.
+                why = "nothing to name it after" if titles.finds_none(answer) else "the answer is no title"
+                log.info("meeting %d not named: %s", meeting_id, why)
+            else:
+                named = store.replace_title(ctx.conn, meeting_id, meeting.title, title)
+                log.info("meeting %d named from %s: %s", meeting_id, source, named)
         except Exception as exc:
             # The summary stands; the meeting keeps the title it had.
             log.warning("meeting %d: no title: %s", meeting_id, type(exc).__name__)
@@ -732,11 +743,12 @@ ASK_SEARCH_HITS = 200
 def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
     """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
     one may be one that the person has taken away."""
+    summary = plain_hyphens(summary)
     called = " or ".join(
         f'"{name}"'
         for name in sorted(store.own_names(conn, meeting_id))
-        if name.casefold() in names.earlier
-        and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
+        if names.is_earlier(name)
+        and re.search(rf"(?<!\w){re.escape(plain_hyphens(name))}(?!\w)", summary, re.IGNORECASE)
     )
     return f"In this summary, {called} is the person who asks.\n\n" if called else ""
 

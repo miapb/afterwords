@@ -290,6 +290,7 @@ describe('ask about a meeting', () => {
     await user.click(retry)
     await user.click(within(screen.getByRole('dialog', { name: CLAUDE })).getByRole('button', { name: 'Continue' }))
     expect(await within(failed).findByText('Reading the meeting')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Ask about this meeting' })).toHaveFocus()
     expect(localStorage.getItem(CLOUD_HOSTS_KEY)).toBe(JSON.stringify(['api.anthropic.com']))
     expect(db.jobs.find((j) => j.meeting_id === 5 && j.kind === 'ask')).toMatchObject({ engine: 'claude_api', state: 'running' })
   })

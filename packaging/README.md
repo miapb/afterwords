@@ -94,14 +94,37 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    if it is still going, delete the draft if there is one, and start Actions > Release > Run workflow on
    `main`. Otherwise there can be two drafts with the same version.
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
-   release, not a pre-release: installed apps read `latest.json` from the latest release, and GitHub
-   leaves pre-releases out of that.
+   release, not a pre-release (that is for test versions, below): installed apps read `latest.json` from
+   the latest release, and GitHub leaves pre-releases out of that.
 7. Publishing also puts the download page online from `main` (`.github/workflows/pages.yml`). Check that
    the run went through and open <https://miapb.github.io/afterwords/>. To update the page between
    releases, start the Download page workflow by hand, on `main`.
 8. Publishing starts **After a release** too. It checks the published files, their attestation and the
    download page, and lets the version before update itself to this one. When it fails, installed apps may
    not be able to update.
+
+### Test versions
+
+A test version is for people who help to test: they get it before the release, and nobody else is offered it.
+The number is that of the release to come with `-beta.` and a count, such as `0.5.0-beta.1`, then
+`0.5.0-beta.2`. The updater puts those before `0.5.0`, so testers get the release as their next update.
+
+1. Start Actions > **Test version** > Run workflow on `dev`, with the next number. Nothing in `dev` changes: the
+   workflow writes the number, and what waits in `changelog.d/` as the notes, only into the copy it builds
+   (`packaging/test-version.mjs`). It then builds, tests and signs like a release and opens a draft.
+2. Read the draft and publish it. Leave **Set as a pre-release** on. To build the same number again, delete its
+   draft first, or there are two and the old one can be published by mistake.
+3. Publishing starts **After a release**, which checks the files, and that everyone else is still given the last
+   release.
+
+A test version reaches nobody by mistake: GitHub never takes a pre-release for the latest release, which is
+where installed apps look, and it has no `latest.json`, only a `latest-test.json`.
+
+- To take a test version back, delete its release. Nobody is offered it any more; who has it keeps it until the
+  next one, so make that soon, with a higher number.
+- A database migration that has been in a test version is as fixed as one in a release: never change it.
+- When a release comes out in between, such as 0.4.1 while testers have `0.5.0-beta.2`, testers are not offered
+  it, because its number is lower. Make a new test version with the same fixes on the same day.
 
 ### The installer test
 
