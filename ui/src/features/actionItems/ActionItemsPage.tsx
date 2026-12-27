@@ -14,6 +14,7 @@ import {
   isUnnamedVoice,
   meetingsOf,
   NO_OWNER,
+  ownerKey,
   ownerOf,
   ownersOf,
   ownerWithout,
@@ -39,7 +40,7 @@ const STATES: { value: StateFilter; label: string }[] = [
 ]
 
 const TITLE_ID = 'action-items-title'
-const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
+const sameName = (a: string, b: string) => ownerKey(a) === ownerKey(b)
 const selectId = (id: number) => `action-item-select-${id}`
 const focusTitle = () => document.getElementById(TITLE_ID)?.focus()
 
@@ -66,7 +67,9 @@ export function ActionItemsPage() {
   const inMeeting = filterItems(all, state, null, ticks.doneAs, shownMeeting)
   const menuOwners = ownersOf(inMeeting)
   const pickedPerson = shownOwner !== null && shownOwner !== NO_OWNER && shownOwner !== UNNAMED_VOICES ? shownOwner : null
-  if (pickedPerson && !menuOwners.some((o) => sameName(o, pickedPerson))) menuOwners.push(pickedPerson)
+  // The menu may spell the name in another way than when it was picked.
+  const pickedInMenu = pickedPerson === null ? undefined : menuOwners.find((o) => sameName(o, pickedPerson))
+  if (pickedPerson && !pickedInMenu) menuOwners.push(pickedPerson)
   const anyUnnamed = inMeeting.some((i) => i.owners.some(isUnnamedVoice)) || shownOwner === UNNAMED_VOICES
   const anyWithoutOwner = inMeeting.some((i) => !ownerOf(i)) || shownOwner === NO_OWNER
   const ofOwner = filterItems(all, state, shownOwner, ticks.doneAs)
@@ -126,7 +129,7 @@ export function ActionItemsPage() {
                   <select
                     id={ownerId}
                     className={cx(controls.select, styles.filterSelect)}
-                    value={shownOwner ?? '*'}
+                    value={pickedInMenu ?? shownOwner ?? '*'}
                     onChange={(e) => setOwner(e.target.value === '*' ? null : e.target.value)}
                   >
                     <option value="*">Everyone</option>
