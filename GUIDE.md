@@ -307,7 +307,10 @@ The meeting's ··· menu has:
 - **Export**: choose what the file contains (executive summary, full summary or combined summary)
   and where it goes: Markdown file, Word file, Print or PDF, Obsidian or Logseq. A file asks which
   folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
-  lists the steps. Exported files never hold the transcript.
+  lists the steps. Exported files never hold the transcript. As a Markdown
+  file, Word file or in Obsidian, the executive and the combined summary each get a file of their own beside
+  the full one.
+  Exporting the same contents again updates the file, unless you changed it.
 
 Once you have ticked, changed, added or deleted an action item, what you copy or export lists the
 action items as the meeting's **Action items** tab has them, with a box for each that says whether it is done.
@@ -321,7 +324,7 @@ Settings > Export has the usual folder and can export many meetings at once.
 - **Tags** group meetings, for example work and private. Pick a tag in the side menu to see only
   its meetings.
 - **Archive** in the ··· menu hides a meeting from the list without deleting it; choose
-  **Archived** in the **Recent** menu above the meeting list to see them. Settings > Old meetings
+  **Archived** in the **Recent meetings** menu above the list to see them. Settings > Old meetings
   can archive or delete old meetings by age; both rules are off until you turn them on.
 - **Backup** in Settings copies your meetings, settings and audio to a folder you choose. Once a
   folder is chosen, a backup is made by itself every week while the app is open (you can pick every

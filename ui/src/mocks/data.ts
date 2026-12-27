@@ -1200,6 +1200,7 @@ function createRestore(scenario: Scenario, now: Date): MockRestore {
       kind: 'full',
       created_at: iso(ago(26)),
       delete_rule_off: true,
+      now_sent_to: 'Example service (api.example.com)',
       undo_id: before.id,
     }
   }

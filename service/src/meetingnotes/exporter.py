@@ -204,10 +204,11 @@ def export_file(
     chosen: Path | None = None,
 ) -> FileResult:
     """Writes <folder>/<date title>.md, or into the space's own folder when it kept one. With a chosen
-    folder the file goes straight into that one."""
-    meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
+    folder the file goes straight into that one. The executive and the combined summary
+    each get a file of their own."""
+    meeting, parts, kind = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_markdown(meeting, parts)
-    return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text, chosen)
+    return _export_to_space(conn, meeting_id, meeting, folder, "file", ".md", text, kind, chosen)
 
 
 def export_word(
@@ -219,9 +220,9 @@ def export_word(
     chosen: Path | None = None,
 ) -> FileResult:
     """The same text as export_file, as a Word file in the same folder."""
-    meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
+    meeting, parts, kind = export.for_file(load_finished(conn, meeting_id), parts)
     data = docx.render_docx(export.render_markdown(meeting, parts))
-    return _export_to_space(conn, meeting_id, meeting, folder, "word", ".docx", data, chosen)
+    return _export_to_space(conn, meeting_id, meeting, folder, "word", ".docx", data, kind, chosen)
 
 
 def _export_to_space(
@@ -232,6 +233,7 @@ def _export_to_space(
     target: ExportTarget,
     suffix: str,
     content: str | bytes,
+    kind: export.FileKind,
     chosen: Path | None = None,
 ) -> FileResult:
     space = store.get_space(conn, store.get_meeting(conn, meeting_id).space)
@@ -245,7 +247,15 @@ def _export_to_space(
             into = _inside(root, space_folder(root, space))
             into.mkdir(exist_ok=True)
         path, replaced = _write_owned(
-            conn, meeting_id, target, root, into, export.file_stem(meeting), lambda _: content, suffix
+            conn,
+            meeting_id,
+            target,
+            root,
+            into,
+            export.file_stem(meeting, kind),
+            lambda _: content,
+            suffix,
+            kind,
         )
     log.info("meeting %d exported to a %s file (%s)", meeting_id, suffix, "replaced" if replaced else "new")
     return FileResult(path=path, folder=root, replaced=replaced)
@@ -254,15 +264,23 @@ def _export_to_space(
 def export_obsidian(
     conn: sqlite3.Connection, meeting_id: int, vault: Path, parts: Iterable[str] | None = None
 ) -> FileResult:
-    """Writes <vault>/Meetings/<date title>.md with the date and tags as properties."""
-    meeting, parts = export.for_file(load_finished(conn, meeting_id), parts)
+    """Writes <vault>/Meetings/<date title>.md with the date and tags as properties. The executive
+    and the combined summary each get a note of their own."""
+    meeting, parts, kind = export.for_file(load_finished(conn, meeting_id), parts)
     text = export.render_obsidian(meeting, parts)
     with _writing():
         root = _prepare(vault)
         into = _inside(root, root / OBSIDIAN_FOLDER)
         into.mkdir(exist_ok=True)
         path, replaced = _write_owned(
-            conn, meeting_id, "obsidian", root, into, export.file_stem(meeting), lambda _: text
+            conn,
+            meeting_id,
+            "obsidian",
+            root,
+            into,
+            export.file_stem(meeting, kind),
+            lambda _: text,
+            kind=kind,
         )
     log.info("meeting %d exported to Obsidian (%s)", meeting_id, "replaced" if replaced else "new")
     return FileResult(path=path, folder=root, replaced=replaced)
@@ -533,19 +551,20 @@ def _write_owned(
     stem: str,
     content: Callable[[str], str | bytes],
     suffix: str = ".md",
+    kind: export.FileKind = "full",
 ) -> tuple[Path, bool]:
-    """Writes the meeting's file in folder: over its earlier export when that is unchanged, else
+    """Writes the meeting's file of this kind in folder: over its earlier export when that is unchanged, else
     under the first free name of stem, stem (2), stem (3) and so on. Returns the path and whether it
     replaced the earlier export."""
     key = _folder_key(root)
-    record = store.get_export(conn, meeting_id, target, key)
+    record = store.get_export(conn, meeting_id, target, key, kind)
     first: list[Path] = []
     if record is not None:
         previous = _inside(root, root / record.rel_path)
         if previous.parent == folder and _is_ours(previous, record.sha256):
             data = _bytes(content(previous.stem))
             _atomic_write(previous, data)
-            store.save_export(conn, meeting_id, target, key, _relative(root, previous), _hash(data))
+            store.save_export(conn, meeting_id, target, key, _relative(root, previous), _hash(data), kind)
             return previous, True
         if previous.parent == folder and not previous.exists():
             # Deleted since: the export goes back to the name it had.
@@ -560,7 +579,7 @@ def _write_owned(
         except BaseException:
             path.unlink(missing_ok=True)
             raise
-        store.save_export(conn, meeting_id, target, key, _relative(root, path), _hash(data))
+        store.save_export(conn, meeting_id, target, key, _relative(root, path), _hash(data), kind)
         return path, False
     raise ExportWriteError("No free file name was left for the export.")
 

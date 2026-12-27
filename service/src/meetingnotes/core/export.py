@@ -15,6 +15,9 @@ from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 
 Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]
 PARTS: tuple[Part, ...] = ("summary", "combined", "notes", "other_notes", "transcript")
+# Each kind has a file of its own, so one does not replace the other.
+FileKind = Literal["full", "executive", "combined"]
+_KIND_IN_NAME = {"full": "", "executive": " (executive summary)", "combined": " (combined summary)"}
 PART_TITLES = {
     "summary": "Summary",
     "combined": "Combined summary",
@@ -183,10 +186,17 @@ def with_executive(
 
 def for_file(
     meeting: MeetingExport, parts: Iterable[str] | None
-) -> tuple[MeetingExport, Iterable[str]]:
-    """The meeting and parts a file, Word or Obsidian export writes."""
-    meeting, chosen = with_executive(meeting, parts)
-    return meeting, FILE_PARTS if chosen is None else chosen
+) -> tuple[MeetingExport, Iterable[str], FileKind]:
+    """The meeting and parts a file, Word or Obsidian export writes, and which of its files that is."""
+    named = None if parts is None else list(parts)
+    kind: FileKind = "full"
+    if named and EXECUTIVE in named:
+        kind = "executive"
+    # Without a summary the combined notes stand in for the full one, and keep its file.
+    elif named and set(named) == {"combined"} and (meeting.summary or "").strip():
+        kind = "combined"
+    meeting, chosen = with_executive(meeting, named)
+    return meeting, FILE_PARTS if chosen is None else chosen, kind
 
 
 def shared_parts(meeting: MeetingExport) -> tuple[Part, ...]:
@@ -514,8 +524,14 @@ def safe_stem(text: str, max_chars: int = MAX_STEM_CHARS) -> str:
     return name
 
 
-def file_stem(meeting: MeetingExport) -> str:
-    return safe_stem(f"{meeting.started_at:%Y-%m-%d} {one_line(meeting.title)}")
+def file_stem(meeting: MeetingExport, kind: FileKind = "full") -> str:
+    """The date and title, then the kind when it is not the full one. A long title gives way, so that the
+    kind stays whole also when the name gets a number."""
+    name = f"{meeting.started_at:%Y-%m-%d} {one_line(meeting.title)}"
+    ending = _KIND_IN_NAME[kind]
+    if not ending:
+        return safe_stem(name)
+    return safe_stem(name, MAX_STEM_CHARS - len(ending) - len(f" ({MAX_NUMBER})")) + ending
 
 
 def page_name(meeting: MeetingExport) -> str:

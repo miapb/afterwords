@@ -54,7 +54,8 @@ jobs:
   test:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 45
+    # The seven calls took 37 minutes on a slow machine, and 14 on a fast one.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

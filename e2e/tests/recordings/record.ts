@@ -80,7 +80,8 @@ export interface Meeting {
   timings: { step: string; seconds: number }[]
 }
 
-export async function finished(app: App, id: number, minutes = 5) {
+/** Now and then one of GitHub's Windows machines needs five times as long as the others. */
+export async function finished(app: App, id: number, minutes = 9) {
   const meeting = () => app.api<Meeting>('GET', `/meetings/${id}`)
   await expect.poll(async () => (await meeting()).meeting.status, { timeout: minutes * 60_000, intervals: [1000] }).toMatch(/done|failed/)
   const end = await meeting()

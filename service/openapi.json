@@ -8487,7 +8487,7 @@
           "export"
         ],
         "summary": "Export Meeting File",
-        "description": "Writes the meeting as a Markdown file in the export folder, without the\ntranscript unless parts names it. A re-export\nreplaces its own earlier file while that is unchanged; any other file with the name gets a\nnumbered name. 409 while the meeting is recording or being processed.",
+        "description": "Writes the meeting as a Markdown file in the export folder, without the\ntranscript unless parts names it. The executive summary has a file of its\nown, and so has the combined one in a meeting with a summary. A re-export\nreplaces its own earlier file while that is unchanged; any other file with the name gets a\nnumbered name. 409 while the meeting is recording or being processed.",
         "operationId": "exportMeetingFile",
         "parameters": [
           {
@@ -13087,6 +13087,18 @@
             "type": "boolean",
             "title": "Delete Rule Off",
             "description": "The rule that deletes old meetings was on and was turned off"
+          },
+          "now_sent_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now Sent To",
+            "description": "The service that new summaries go to, when the restored settings name another one than before and it is not on this PC"
           },
           "undo_id": {
             "anyOf": [

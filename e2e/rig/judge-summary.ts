@@ -33,8 +33,8 @@ export function languageOf(text: string) {
  */
 const TASKS = [
   { what: 'ask the football team to carry the tables', words: /fot(?:ball|boll)|fodbold|foot|fußball|voetbal|bord|table|tisch|tafel/i, person: 'kari' },
-  // The café that the cakes are for has the same word as the coffee in French.
-  { what: 'buy the coffee', words: /kaff[ea]|coffee|koffie|^(?!.*(?:gâteau|pâtiss)).*(?:ach[eè]t|achat|prévoi|apport|command|procur).*café/i, person: 'ola' },
+  // Not the cakes for the café: German and French have the same word for that as for the coffee, or nearly.
+  { what: 'buy the coffee', words: /^(?!.*(?:cake|kak(?:e|or|a)|\bbak|kage|\bbage|backen|kuchen|gebäck|torte|gâteau|pâtiss|gebak|taart)).*(?:kaff[ea]|coffee|koffie|(?:ach[eè]t|achat|prévoi|apport|command|procur).*café)/i, person: 'ola' },
   { what: 'make the poster and send it', words: /plakat|affis?ch|poster/i, person: 'me' },
   { what: 'book the school', words: /skol|school|schule|école/i, person: 'me' },
 ]

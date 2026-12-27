@@ -263,6 +263,9 @@ steps are those of `build.ps1`, with these differences:
 - Tauri makes an AppImage without the Python runtime. Its helper linuxdeploy changes every library it
   finds, which breaks the Python packages. `linux/pack.sh` then adds the runtime, leaves out a GPL
   library the app has no use for, lists the Ubuntu packages in the notices and makes the file again.
+- Tauri uses helpers that it downloads itself. `build.sh` puts them in Tauri's cache first,
+  with fixed versions and hashes, and stops when Tauri fetched another one. After an update of the Tauri
+  CLI, run "Linux app" under Actions by hand: it can mean new versions at the top of `build.sh`.
 - `linux/tauri.appimage.json` lists the few GStreamer parts needed to play a clip of a speaker. Without
   them WebKitGTK plays no sound.
 - The start script inside the image points the libraries, among others through `LD_LIBRARY_PATH`, to the

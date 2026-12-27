@@ -201,7 +201,7 @@ describe('save and send', () => {
     expect(db.exportedParts).toEqual(['summary'])
 
     await exportTo(user, 'Word file', 'Executive summary')
-    await screen.findByText(/Weekly sync- release planning\.docx$/)
+    await screen.findByText(/Weekly sync- release planning \(executive summary\)\.docx$/)
     expect(db.exportedParts).toEqual(['executive'])
     expect(localStorage.getItem('meetingnotes.exportContents')).toBe('executive')
     const again = await openExport(user)

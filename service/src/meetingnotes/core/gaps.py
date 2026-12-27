@@ -1,14 +1,21 @@
-"""Short moments of silence inside speech, as a headset, a busy PC or a program that removes noise
-can leave them. The voice model can take two people for one when there are many, so before it listens they are
-filled with the sound around them, as call apps fill what gets lost on the way. The files and the speech
-model keep them."""
+"""Silence that no microphone and no phone line gives, which confuses the voice model. Only that model
+hears the sound without it: the files and the speech model keep it.
+
+Short moments of silence inside speech come from a headset, a busy PC or a program that removes noise. The
+model can take two people for one when there are many, so they are filled with the sound around them, as call
+apps fill what gets lost on the way.
+
+Long ones come before a call begins, or between its first beep and the first word. After such a silence the
+model gives somebody who says little in the first half minute the name of whoever spoke before. The one at
+the start is left out, and the others are filled with the longest quiet moment of the recording itself.
+"""
 
 import numpy as np
 
 from meetingnotes.core.speech_level import loud_level
 
 SHORTEST = 160
-# A longer silence, half a second or more, ends what somebody says (core/voices.py), and stays.
+# A longer silence, half a second or more, is a pause between turns (core/voices.py): see drop_long_silences.
 LONGEST = 8000
 # Silence is the last step of 16 bits, or what is so many times quieter (57 dB) than the loud parts of the
 # recording, and also so many times quieter (12 dB) than its quiet moments: every microphone and every line
@@ -21,6 +28,23 @@ QUIET_PERCENTILE = 10
 BLOCK = SHORTEST // 2
 # So much of the sound on each side fills the gap.
 SIDE = 320
+
+# Long silences are looked for in blocks of 100 ms. One of half a second has four whole ones in it, wherever
+# it begins. At the very start one is enough: a silence of 0.2 seconds there already does the harm.
+LONG_BLOCK = 1600
+LONG_BLOCKS = LONGEST // LONG_BLOCK - 1
+# Here a block's level is that of all its samples together, not of its loudest one. A long silence is so many
+# times quieter than the loud parts (52 dB), and than the quiet moments (18 dB).
+LONG_QUIETER_THAN_LOUD = 400
+LONG_QUIETER_THAN_QUIET = 8
+# Quiet moments that are not so many times quieter than the loud parts (30 dB) are no noise, but sound that
+# somebody would hear. Silence is not filled with it.
+NOISE_QUIETER_THAN_LOUD = 32
+# The noise is the longest stretch no louder than this many times the quiet moments, 20 seconds at most. Below
+# half a second it can as well be the end of a word.
+AS_QUIET = 1.5
+FEWEST_NOISE_BLOCKS = 5
+NOISE_BLOCKS = 200
 
 
 def silent_gaps(audio: np.ndarray) -> list[tuple[int, int]]:
@@ -62,6 +86,52 @@ def fill_silent_gaps(audio: np.ndarray) -> int:
         fade = np.arange(length, dtype=np.float32) / length
         audio[start:end] = before * np.sqrt(1 - fade) + after * np.sqrt(fade)
     return len(gaps)
+
+
+def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
+    """Fills the long silences in place with the noise of the quiet moments, but for one at the very start.
+    Returns how many samples at the start to leave out, and how many silences were filled."""
+    blocks = audio[: len(audio) // LONG_BLOCK * LONG_BLOCK].reshape(-1, LONG_BLOCK)
+    # Without a copy of the sound: a long meeting is hundreds of MB.
+    levels = np.sqrt(np.einsum("ij,ij->i", blocks, blocks) / LONG_BLOCK)
+    loud = loud_level(audio)
+    limit = max(SILENT, loud / LONG_QUIETER_THAN_LOUD)
+    sound = levels[levels >= limit]
+    if not len(sound):
+        return 0, 0
+    quiet = float(np.percentile(sound, QUIET_PERCENTILE))
+    limit = max(SILENT, min(limit, quiet / LONG_QUIETER_THAN_QUIET))
+    silent = np.concatenate([[False], levels < limit, [False]])
+    edges = np.flatnonzero(silent[1:] != silent[:-1])
+    silences = [
+        (first * LONG_BLOCK, after * LONG_BLOCK)
+        for first, after in zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True)
+        if first == 0 or after - first >= LONG_BLOCKS
+    ]
+    start = 0
+    if silences and silences[0][0] == 0:
+        start = silences.pop(0)[1]
+    if not silences or quiet > loud / NOISE_QUIETER_THAN_LOUD:
+        return start, 0
+    noise = _longest_quiet(blocks, (levels >= limit) & (levels <= quiet * AS_QUIET))
+    if len(noise) < FEWEST_NOISE_BLOCKS * LONG_BLOCK:
+        return start, 0
+    noise = np.concatenate([noise, noise[::-1]])
+    for first, after in silences:
+        # Piece by piece, as a recording that was left running can have hours of silence.
+        for at in range(first, after, len(noise)):
+            end = min(at + len(noise), after)
+            audio[at:end] = noise[: end - at]
+    return start, len(silences)
+
+
+def _longest_quiet(blocks: np.ndarray, quiet: np.ndarray) -> np.ndarray:
+    """The longest stretch of quiet blocks. Noise that is only made to be like it does not help the model."""
+    edges = np.flatnonzero(np.diff(np.concatenate([[False], quiet, [False]])))
+    lengths = edges[1::2] - edges[::2]
+    longest = int(np.argmax(lengths))
+    first = int(edges[2 * longest])
+    return blocks[first : first + min(int(lengths[longest]), NOISE_BLOCKS)].reshape(-1).copy()
 
 
 def _on_and_on(sound: np.ndarray, length: int) -> np.ndarray:

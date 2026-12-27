@@ -1851,7 +1851,8 @@ export interface paths {
         /**
          * Export Meeting File
          * @description Writes the meeting as a Markdown file in the export folder, without the
-         *     transcript unless parts names it. A re-export
+         *     transcript unless parts names it. The executive summary has a file of its
+         *     own, and so has the combined one in a meeting with a summary. A re-export
          *     replaces its own earlier file while that is unchanged; any other file with the name gets a
          *     numbered name. 409 while the meeting is recording or being processed.
          */
@@ -3652,6 +3653,11 @@ export interface components {
              * @description The rule that deletes old meetings was on and was turned off
              */
             delete_rule_off: boolean;
+            /**
+             * Now Sent To
+             * @description The service that new summaries go to, when the restored settings name another one than before and it is not on this PC
+             */
+            now_sent_to?: string | null;
             /**
              * Undo Id
              * @description The item that undoes it, while that is still kept
