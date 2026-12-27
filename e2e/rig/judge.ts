@@ -161,20 +161,22 @@ function tagsOf(lines: Heard[]) {
 
 /**
  * Whether each person has a name tag of their own, and the person at the microphone the tag "me". `right` is the share
- * of lines that have their person's own tag. `wrongFirst` are the people whose first line does not, if anything of
- * it was written: the voice model knows nobody at the start of a call. `lost` is the share of each person's own words
- * that is missing: a weak voice can go missing while most of the meeting is written.
+ * of lines that have their person's own tag, of those of which anything was written. `wrongFirst` are the people whose
+ * first line does not have it: the voice model knows nobody at the start of a call. `lost` is the share of each
+ * person's own words that is missing: a weak voice can go missing while most of the meeting is written.
  */
 export function judgePeople(said: Said[], written: Written[]) {
   const heard = hear(said, written)
   const own = tagsOf(heard)
+  // A line that is lost has no name to be wrong. `lost` tells of it.
+  const there = heard.filter((line) => line.written > 0)
   const isRight = ({ tag, person }: Heard) => tag !== undefined && tag === own.get(person) && (tag === 'me') === (person === 'me')
   return {
     tags: new Set(written.map((line) => line.speaker).filter(Boolean)).size,
-    right: share(heard.filter(isRight).length, heard.length),
+    right: share(there.filter(isRight).length, there.length),
     wrongFirst: [...own.keys()].filter((person) => {
       const first = heard.find((line) => line.person === person)!
-      return first.written > 0 && !isRight(first)
+      return there.includes(first) && !isRight(first)
     }),
     own: Object.fromEntries(own),
     lost: Object.fromEntries([...own.keys()].map((person) => [person, lost(heard.filter((line) => line.person === person))])),

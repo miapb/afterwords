@@ -8,7 +8,7 @@ export interface Limits {
   person: Record<string, number>
   /** How many lines may be missing. */
   missing: number
-  /** How many of the lines have to carry the name of the one who said them. */
+  /** How many of the lines that were written, if only in part, have to carry the name of the one who said them. */
   people: number
 }
 /** The app does up to 4 % each, and now and then gives one line the wrong name. */
