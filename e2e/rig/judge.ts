@@ -105,8 +105,9 @@ export function judgeTrack(track: Track, said: Said[], written: Written[]) {
   const words = sum(heard.map((line) => line.words))
   return {
     said: words,
-    lost: lost(heard),
-    added: share(over.length, words),
+    // On a track where nobody speaks, nothing can be lost and every word is one too many.
+    lost: words === 0 ? 0 : lost(heard),
+    added: share(over.length, words || over.length),
     missing: heard.filter((line) => line.written < line.words / 2).map((line) => line.text),
     twice: heard.filter((line) => matching(wordsOf(line.text), over).length > line.words / 2).map((line) => line.text),
   }
@@ -123,16 +124,23 @@ export function judgeTimes(said: Said[], written: Written[], ahead: number) {
 
 /**
  * Whether each person has a name tag of their own, and the person at the microphone the tag "me". `right` is the share
- * of lines whose tag is the one its person mostly has, and that nobody else mostly has.
+ * of lines whose tag is the one its person mostly has, and that nobody else mostly has. `lost` is the share of each
+ * person's own words that is missing: a weak voice can go missing while most of the meeting is written.
  */
 export function judgePeople(said: Said[], written: Written[]) {
   const heard = hear(said, written)
-  const own = new Map([...new Set(said.map((line) => line.person))].map((person) => [person, mostly(count(heard.filter((line) => line.person === person).map((line) => line.tag)))]))
+  const each = [...new Set(said.map((line) => line.person))].map((person) => ({ person, lines: heard.filter((line) => line.person === person) }))
+  const own = new Map(each.map(({ person, lines }) => [person, mostly(count(lines.map((line) => line.tag)))]))
   const holders = count([...own.values()])
   const right = heard.filter(
     ({ tag, person }) => tag !== undefined && tag === own.get(person) && holders.get(tag) === 1 && (tag === 'me') === (person === 'me'),
   ).length
-  return { tags: new Set(written.map((line) => line.speaker)).size, right: share(right, heard.length), own: Object.fromEntries(own) }
+  return {
+    tags: new Set(written.map((line) => line.speaker)).size,
+    right: share(right, heard.length),
+    own: Object.fromEntries(own),
+    lost: Object.fromEntries(each.map(({ person, lines }) => [person, lost(lines)])),
+  }
 }
 
 /** What stood on the screen, seconds after the scene started. */

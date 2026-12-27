@@ -51,6 +51,17 @@ def test_load_takes_the_default_for_an_invalid_value_and_logs_only_the_key(tmp_p
     assert caplog.messages == [f"settings.json: invalid {key}, using the default"]
 
 
+def test_speaker_labels_are_on_until_someone_turns_them_off(tmp_path):
+    assert Settings.load(tmp_path).label_speakers_default is True
+    # Every version before 0.4.0 wrote "off" into the file, whether or not anyone had chosen it.
+    write(tmp_path, label_speakers_default=False, ollama_model="kept")
+    loaded = Settings.load(tmp_path)
+    assert (loaded.label_speakers_default, loaded.ollama_model) == (True, "kept")
+    loaded.label_speakers_default = False
+    loaded.save(tmp_path)
+    assert Settings.load(tmp_path).label_speakers_default is False
+
+
 def test_load_keeps_valid_numbers_and_ignores_unknown_keys(tmp_path):
     write(tmp_path, audio_retention_hours=48, ollama_timeout_s=30, unknown="x")
     loaded = Settings.load(tmp_path)

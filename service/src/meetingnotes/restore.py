@@ -122,11 +122,11 @@ def list_items(data_dir: Path, folder: Path | None) -> list[Item]:
     copies, and the data set aside by earlier restores."""
     found = [*_own_copies(data_dir), *_set_aside(data_dir)]
     if folder is not None:
-        found += _full_backups(folder)
+        found += full_backups(folder)
     return sorted(found, key=lambda item: item.created_at, reverse=True)
 
 
-def _full_backups(folder: Path) -> list[Item]:
+def full_backups(folder: Path) -> list[Item]:
     """The backups inside folder, or the folder itself when it is one."""
     itself = _full_backup(Path(extended(folder)), "full:.")
     if itself is not None:
@@ -141,7 +141,7 @@ def _full_backups(folder: Path) -> list[Item]:
 
 
 def _full_backup(path: Path, item_id: str) -> Item | None:
-    manifest = _manifest(path)
+    manifest = read_manifest(path)
     if manifest is None:
         return None
     created = backup.parse_time(manifest.get("created_at"))
@@ -155,7 +155,7 @@ def _full_backup(path: Path, item_id: str) -> Item | None:
     )
 
 
-def _manifest(path: Path) -> dict[str, Any] | None:
+def read_manifest(path: Path) -> dict[str, Any] | None:
     manifest = path / backup.MANIFEST_NAME
     data = None if is_link(manifest) else _read_json(manifest)
     return data if data is not None and data.get("app") == "meetingnotes" else None
@@ -363,7 +363,7 @@ class RestoreRun:
         if item.kind != "full":
             self._copy_file(item.path, DB_NAME, stop)
             return item.version
-        manifest = _manifest(item.path)
+        manifest = read_manifest(item.path)
         files = manifest.get("files") if manifest else None
         if manifest is None or not isinstance(files, list):
             raise _bad_backup("its backup.json cannot be read")
@@ -470,6 +470,8 @@ class RestoreRun:
             if current is not None and current.backup_dir:
                 restored.backup_dir = current.backup_dir
                 restored.backup_every_days = current.backup_every_days
+            if current is not None and _from_before_labels(self._incoming):
+                restored.label_speakers_default = current.label_speakers_default
         settings = restored or current
         if settings is None:
             return False
@@ -494,6 +496,12 @@ def _load_settings(folder: Path) -> Settings | None:
         return Settings.load(folder)
     except (OSError, ValueError, TypeError):
         return None
+
+
+def _from_before_labels(folder: Path) -> bool:
+    """Whether the settings are from before speaker labels were on from the start, so that they don't say
+    what the person chose."""
+    return "labels_from_start" not in json.loads((folder / backup.SETTINGS_NAME).read_text(encoding="utf-8"))
 
 
 def _link_on_the_way(folder: Path, rel: str) -> bool:

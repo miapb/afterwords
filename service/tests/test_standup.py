@@ -1,3 +1,5 @@
+import pytest
+
 from fakes import FakeEngine
 from meetingnotes import decisions, meeting_types, pipeline, standups, store
 from meetingnotes.core import standup
@@ -45,6 +47,47 @@ def test_related_needs_shared_words_not_just_one():
     assert not standup.related("Waiting for the test database", "Review the export dialog")
     assert not standup.related("the export", "the migration")
     assert not standup.related("", "anything")
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Go on with the error messages", "Go on with the contrast faults"),
+        ("Working on the login page", "Working on the price table"),
+        ("Jobber videre med innlogging", "Jobber videre med fakturaeksport"),
+        ("Fortsetter med testing av betaling", "Fortsetter med testing av eksport"),
+        ("Error messages in the checkout", "Error messages in the search"),
+        ("Go on with the keyboard order in the date picker", "Go on with the contrast in the date picker"),
+        ("Waiting for the test database", "Write the script that moves the test database to a new server"),
+        ("Still waiting", "Still working"),
+        ("Review pull request 412", "Review pull request 415"),
+        ("Need to fix the login page", "Need to fix the export page"),
+        ("Jeg må få fikset innlogging", "Jeg må få fikset eksport"),
+        ("Fix the start page", "Fix the price page"),
+    ],
+)
+def test_the_same_small_words_do_not_make_two_updates_one(one, other):
+    assert not standup.related(one, other)
+    assert not standup.related(other, one)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Go on with the error messages", "Going on with the error messages today"),
+        ("Keyboard order in the date picker", "Go on with the keyboard order in the date picker"),
+        ("Waiting for the test database", "Still waiting on the test database from Ops"),
+        ("Jobber videre med innlogging", "Fortsetter med innlogging i dag"),
+        ("Venter på tilgang til testdatabasen", "Venter fortsatt på tilgang til testdatabasen"),
+        ("Testing", "testing"),
+        ("Venter på testdatabasen", "Venter ennå på testdatabasen"),
+        ("Review pull request 412", "Still reviewing pull request 412"),
+        ("Still waiting", "still waiting."),
+    ],
+)
+def test_the_same_task_in_nearly_the_same_words_is_said_again(one, other):
+    assert standup.related(one, other)
+    assert standup.related(other, one)
 
 
 def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
