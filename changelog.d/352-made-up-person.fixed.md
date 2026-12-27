@@ -1,1 +1,1 @@
-A word that the speech model writes over and over in a quiet moment, where nobody talks, no longer shows up as an extra person, and is left out of the transcript.
+A word that the speech model writes over and over in a quiet moment, where nobody talks, no longer shows up as an extra person. When the sound there is very quiet, the word is left out of the transcript too.

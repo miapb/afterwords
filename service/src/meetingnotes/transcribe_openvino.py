@@ -97,7 +97,7 @@ LINE_TIME_OFF_S = 5.0
 # model makes up a line without the list too.
 SHORTEST_STRETCH_S = 0.5
 # Each check has the model hear lines that stand together once or twice more, or what comes after a stuck line
-# up to MAX_TRIES times, and Stop waits for one such pass. After so many in one window the lines stay as they
+# up to MAX_TRIES times, and Stop can wait for all of them. After so many in one window the lines stay as they
 # are, but for a line nobody can have said.
 MAX_CHECKS = 5
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
@@ -503,6 +503,8 @@ class OpenVinoTranscriber:
                 continue
             stuck += 1
             after = lines[at + 1] if at + 1 < len(lines) else None
+            # A line that the model never ended gets the end of the window, which can be minutes later.
+            end = min(line.end, after.start if after else line.end, line.start + MAX_WINDOW_S)
             rest = time_after(line, before), after.start if after else window[1]
             again, stuck_again = [], True
             if stuck <= MAX_CHECKS:
@@ -510,7 +512,7 @@ class OpenVinoTranscriber:
             known = f"{line.text} {after.text}" if after else line.text
             # What a stuck model writes is no reason to take words away that somebody can have said.
             other_words = not stuck_again and says_more(again, known)
-            if can_be_said(line.text, line.end - line.start) and not other_words:
+            if can_be_said(line.text, end - line.start) and not other_words:
                 kept.append(line)
                 continue
             self._warn_once("loop inside", "openvino got stuck in a line, the rest of it written again")
@@ -533,8 +535,6 @@ class OpenVinoTranscriber:
         stuck = False
         while tries < MAX_TRIES and end - begin >= SHORTEST_STRETCH_S:
             tries += 1
-            if at_position:
-                at_position(begin)
             for line in self._lines(audio, (begin, end), without_words(kwargs), at_position):
                 before = said_before_a_loop(line.text)
                 if before is None or is_short_and_can_be_said(line):
@@ -545,10 +545,11 @@ class OpenVinoTranscriber:
                 if words_in(before) != words_in(said):
                     kept.append(until(line, before))
                 said = before
-                if tries < MAX_TRIES:
-                    begin = max(time_after(line, before), begin + LOOP_STEP_S)
+                later = max(time_after(line, before), begin + LOOP_STEP_S)
+                if tries < MAX_TRIES and end - later >= SHORTEST_STRETCH_S:
+                    begin = later
                     break
-                # The last time, what the model wrote after it is all there is.
+                # Without another try, what the model wrote after it is all there is.
             else:
                 break
         return kept, stuck

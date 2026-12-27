@@ -1253,6 +1253,25 @@ def test_real_words_do_not_give_way_to_what_a_stuck_model_writes(wav):
     assert [s.text for s in result.segments] == [line]
 
 
+@pytest.mark.parametrize(
+    ("again", "written"), [([chunk(1, -1.0, IN_A_WORD)], ["Det var en"]), (lines("Fint."), ["Fint."])]
+)
+def test_a_long_line_goes_also_in_the_middle_of_a_long_talk(wav, again, written):
+    """A line without an end gets the end of the window, but nobody talks that long in one line."""
+    first = [chunk(0, -1.0, IN_WORDS), chunk(28, 30, "Takk for det.")]
+    pipeline = FakePipeline(chunks=[first, *[again] * 9])
+    result = make(Factory(pipeline), [(0.0, 100.0)]).transcribe(wav(100), "mic", language="no")
+    texts = [s.text for s in result.segments]
+    assert texts == ["Vi ser på fugler som fortsetter med", *written, "Takk for det."]
+
+
+def test_a_short_line_after_a_stuck_one_stays_when_there_is_no_time_for_another_try(wav):
+    again = [chunk(0, 0.5, IN_A_WORD), chunk(0.5, 1.2, "Nei.")]
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], again])
+    result = make(Factory(pipeline), [(0.0, 3.8)]).transcribe(wav(3.8), "mic", language="no")
+    assert [s.text for s in result.segments][-2:] == ["Det var en", "Nei."]
+
+
 def test_what_the_model_writes_after_the_last_stuck_line_stays(wav):
     again = [[chunk(1, 3, IN_A_WORD), chunk(3, 5, "Vi går videre.")]] * 9
     pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], *again])
