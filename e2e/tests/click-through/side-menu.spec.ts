@@ -70,6 +70,56 @@ test('long lists scroll by themselves, and the window never does', async ({ app 
   }
 })
 
+test('the meetings and the tags both have room in an ordinary window', async ({ app }) => {
+  const { page } = app
+  for (let i = 0; i < 30; i++) {
+    const tag = (await app.api('POST', '/tags', { name: `Topic ${i}` })) as { id: number }
+    await app.api('PUT', `/meetings/${(i % 5) + 1}/tags/${tag.id}`)
+  }
+  await app.go('/')
+  const menu = page.locator('#sidebar')
+  const reminder = menu.getByText('Back up your meetings')
+  await expect(reminder).toBeVisible()
+  const tags = menu.getByRole('region', { name: 'Tags' })
+  const tagRows = tags.locator('[aria-pressed]')
+  const meetings = menu.locator('[data-side-list] li')
+  // How many rows stand whole inside the part that scrolls.
+  const whole = (rows: typeof tagRows) =>
+    rows.evaluateAll((all) => {
+      const area = (row: Element) => {
+        let e = row.parentElement!
+        while (getComputedStyle(e).overflowY !== 'auto') e = e.parentElement!
+        return e.getBoundingClientRect()
+      }
+      return all.filter((row) => row.getBoundingClientRect().bottom <= area(row).bottom + 0.5).length
+    })
+  await expect.poll(() => whole(meetings)).toBeGreaterThanOrEqual(4)
+  await tags.getByRole('button', { name: /^Show all \d/ }).click()
+  await expect(tags.getByRole('button', { name: 'Show fewer' })).toBeVisible()
+  await expect.poll(() => whole(meetings), 'meetings beside all tags').toBeGreaterThanOrEqual(4)
+  const seen = await whole(tagRows)
+  expect(seen, 'tags').toBeGreaterThanOrEqual(4)
+  // Part of the next tag shows that there are more.
+  const next = (await tagRows.nth(seen).boundingBox())!
+  const rows = (await tagRows.first().locator('xpath=..').boundingBox())!
+  expect(rows.y + rows.height - next.y, 'the next tag').toBeGreaterThan(8)
+  expect(await menu.locator('> div').first().evaluate((e) => e.scrollHeight - e.clientHeight), 'the menu itself').toBe(0)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'the window').toBe(0)
+
+  // Without the reminder the tags get what it took.
+  await menu.getByRole('button', { name: 'Hide until tomorrow' }).click()
+  await expect(reminder).toBeHidden()
+  await expect.poll(() => whole(tagRows), 'tags without the reminder').toBeGreaterThanOrEqual(6)
+  expect(await whole(meetings), 'meetings without the reminder').toBeGreaterThanOrEqual(4)
+  // A chosen tag from further down stays in view after the four that are always shown.
+  const chosen = tags.getByRole('button', { name: /^Topic 9 / })
+  await chosen.click()
+  await tags.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(tagRows).toHaveCount(5)
+  await expect(chosen).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => whole(tagRows), 'the chosen tag').toBe(5)
+})
+
 test.describe('in a low window, or at a large size', () => {
   // The smallest window at normal size, and one of 1280 by 820 at 150 and at 175 %, and one a little lower than the first start.
   for (const [width, height] of [[720, 600], [853, 547], [731, 468], [1280, 770]] as const) {
