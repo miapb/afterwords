@@ -47,8 +47,11 @@ model is cached in `openvino-cache` in the data folder, which makes later starts
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
 which speaker labels and live text use, and the start of a line that the model puts too long before its first
-word; a model or device that cannot goes on without, and the log says so. For the last moment of such a talk
-the model can make up a line; one that begins after the last word is left out.
+word; a model or device that cannot goes on without, and the log says so. Without full stops the model can write
+what somebody says before and after another person's answer as one line. So a line is cut where 2 seconds or
+more pass between two of its words (`cut_at_pauses` in `core/word_times.py`), as far apart as lines have to be to
+get a time of their own in the transcript. For the last moment of a long talk the model
+can make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -424,6 +427,10 @@ change, whichever process writes: the worker as it transcribes or summarizes, th
 saved. Deleting a meeting removes its rows too. Earlier summary versions stay in the index but are
 never shown as hits. Renaming a speaker changes nothing in the index; hits show the current name.
 
+A meeting is also found by its title, the name of its series and its tags, when these have all the words
+together. They are read at each search, without an index. A word in a name and another in the text are not
+one match. A meeting found only by its names comes back without hits.
+
 How a query is read: it is cut into words (letters and digits); every word must be found, and each
 matches as the start of a word too (`møt` finds `møtet`), so results come while typing. Words in
 double quotes must stand together, and there only the last one matches as a start (`"nytt ta"` finds
@@ -734,7 +741,7 @@ earlier decision. A meeting put in a series after its summary gets the word matc
 redone.
 Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
-lists the newest meetings with lines nobody answered. `GET /meetings/{id}/earlier` lists the meetings held
+lists the meetings with lines nobody answered, newest first. `GET /meetings/{id}/earlier` lists the meetings held
 before one in its series, newest first, with how many such lines the newest 30 have. `POST /series/{id}/decisions` adds a decision by
 hand, with no meeting behind it. `POST /meetings/{id}/decisions` adds a version (a new decision, or
 the next version of one in the same series),

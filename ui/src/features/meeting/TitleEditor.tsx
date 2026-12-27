@@ -6,6 +6,8 @@ import styles from './MeetingPane.module.css'
 
 interface Props {
   title: string
+  /** The meeting's, so that a screen reader says the title in its own language. */
+  language: string | null
   onSave: (title: string) => Promise<unknown>
 }
 
@@ -14,7 +16,7 @@ interface Props {
  * typed is saved also when it says the same as before: a title of their own is never written again by the app. A field
  * that was only opened is not, as the app can have written a new title meanwhile.
  */
-export function TitleEditor({ title, onSave }: Props) {
+export function TitleEditor({ title, language, onSave }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
   const [typed, setTyped] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -71,7 +73,7 @@ export function TitleEditor({ title, onSave }: Props) {
     return (
       <h1 id="meeting-title" className={styles.title}>
         <button ref={button} type="button" className={styles.titleButton} onClick={() => setDraft(title)} title="Edit the title">
-          {title}
+          <span lang={language ?? undefined}>{title}</span>
         </button>
       </h1>
     )

@@ -247,6 +247,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   const isType = (id: number | null | undefined) => db.templates.some((t) => t.id === id && t.kind === 'summary')
+  const textLanguage = (m: MockMeeting) => (m.other_language ? null : m.language)
   const summaryTypeOf = (m: MockMeeting) =>
     db.summaries.filter((s) => s.meeting_id === m.id && isType(s.template_id)).at(-1)?.template_id ?? null
   /** As the service: the meeting's own type, else its summary's, its series' and the general one. */
@@ -260,6 +261,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     ended_at: m.ended_at,
     duration_ms: m.duration_ms,
     language: m.language,
+    text_language: textLanguage(m),
     space: m.space,
     status: m.status,
     recorded: m.recorded,
@@ -393,6 +395,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       meeting_title: m.title,
       meeting_started_at: m.started_at,
       meeting_space: m.space,
+      meeting_language: textLanguage(m),
     }
   }
 
@@ -590,6 +593,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const finishLanguage = (job: Job, language: string) => {
     const meeting = find(job.meeting_id)
     if (!meeting) return
+    // Until there is a new summary, the one that stands is not in the new language.
+    if (language !== meeting.language) meeting.other_language = true
     Object.assign(meeting, { language, status: 'done' })
     if (job.from_backup) {
       const until = new Date(Date.now() + db.settings.audio_retention_hours * HOUR_MS)
@@ -608,6 +613,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       job.state = 'failed'
       job.error = status.reason
     } else {
+      meeting.other_language = false
       const previous = db.summaries.filter((s) => s.meeting_id === meeting.id).at(-1)
       db.summaries.push({
         id: Math.max(0, ...db.summaries.map((s) => s.id)) + 1,
@@ -1398,7 +1404,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           const speaker = m.speakers.find((x) => x.label === segment.speaker)?.display_name ?? segment.speaker
           hits.push({ source: 'transcript', snippet: snippet(segment.text, phrases), segment_id: segment.id, start_ms: segment.start_ms, speaker })
         }
-        if (hits.length > 0) found.push({ meeting: meetingOut(m), hits: hits.slice(0, HITS_PER_MEETING), hit_count: hits.length })
+        const series = db.series.find((x) => x.id === m.series_id)
+        const names = [m.title, series?.name ?? '', ...db.tags.filter((t) => m.tagIds.includes(t.id)).map((t) => t.name)]
+        const named = phrases.every((phrase) => names.some((name) => matches(name, [phrase])))
+        if (hits.length > 0 || named) found.push({ meeting: meetingOut(m), hits: hits.slice(0, HITS_PER_MEETING), hit_count: hits.length })
       }
       const page = found.slice(offset, offset + limit)
       const end = offset + page.length
@@ -2372,6 +2381,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
             const entries = logged.map((e, i) => ({
               ...e,
               meeting_title: find(String(e.meeting_id))?.title ?? '',
+              title_language: ((m) => (m ? textLanguage(m) : null))(find(String(e.meeting_id))),
+              meeting_language: find(String(e.meeting_id))?.language ?? null,
               also_on:
                 e.part === 'done'
                   ? []
@@ -2407,6 +2418,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           .map((m) => ({
             meeting_id: m.id,
             title: m.title,
+            language: textLanguage(m),
             started_at: m.started_at,
             series_id: m.series_id ?? null,
             count: meetingDecisions(m).found.filter((line) => !line.outcome).length,
@@ -2483,6 +2495,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         decision_id: decision.id,
         meeting_id: m.id,
         meeting_title: m.title,
+        meeting_language: textLanguage(m),
         kind: body.kind,
         text: body.text,
         person: body.person ?? null,

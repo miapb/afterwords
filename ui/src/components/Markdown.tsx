@@ -63,12 +63,14 @@ function markSearchWords(phrases: readonly Phrase[]) {
 interface Props {
   text: string
   phrases?: readonly Phrase[]
+  /** The language it is written in, for screen readers; null while it is not known. */
+  language?: string | null
 }
 
-export function MarkdownView({ text, phrases = [] }: Props) {
+export function MarkdownView({ text, phrases = [], language }: Props) {
   const rehypePlugins: Options['rehypePlugins'] = phrases.length > 0 ? [markSearchWords(phrases)] : []
   return (
-    <div className={styles.prose}>
+    <div lang={language ?? undefined} className={styles.prose}>
       <Markdown remarkPlugins={[remarkGfm, remarkNumberInText]} rehypePlugins={rehypePlugins} components={components} skipHtml>
         {text}
       </Markdown>

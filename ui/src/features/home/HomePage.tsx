@@ -2,9 +2,10 @@ import { use, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useActionItemActions, useActionItems, useMeeting, useMeetings, usePendingDecisions, usePeople } from '../../api/queries'
 import type { ActionItem, Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
+import { Button } from '../../components/Button'
 import button from '../../components/Button.module.css'
 import { Icon } from '../../components/Icon'
-import { formatDay, groupItems, isMine, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
+import { dueHint, formatDay, groupItems, hintMeaning, isMine, isOverdue, listedDay, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { excerpt } from '../../lib/excerpt'
 import { formatDayOf, formatLength, formatTime, isOtherYear } from '../../lib/format'
@@ -37,6 +38,24 @@ function heroText(m: Meeting, today: Date, open: number, overdue: number, found:
 /** The owners of an item the user has with others; their own alone needs no name on this page. */
 const sharedWith = (item: ActionItem) => (item.owners.length > 1 ? ownerOf(item) : null)
 
+/** The item's day, or the words it is listed by, such as "Friday". Words whose day has passed say nothing here. */
+function Due({ item, today }: { item: ActionItem; today: Date }) {
+  const day = setDate(item)
+  if (day) return `${formatDay(day, today)} · `
+  const hint = dueHint(item)
+  const meaning = hintMeaning(item, today)
+  if (!hint || !meaning || !listedDay(item, today)) return null
+  return (
+    <>
+      <span aria-hidden="true" title={meaning}>
+        {hint}
+      </span>
+      <span className="visually-hidden">{meaning}</span>
+      {' · '}
+    </>
+  )
+}
+
 interface Props {
   /** The meeting list's own query, so the page follows its filters. */
   query: MeetingsQuery
@@ -66,6 +85,7 @@ export function HomePage({ query, recording }: Props) {
   const more = useRef<HTMLAnchorElement>(null)
   const ticked = useRef<number | null>(null)
   const [said, setSaid] = useState('')
+  const [allDecisions, setAllDecisions] = useState(false)
   // The ticked row leaves the list, so focus moves to the row that took its place.
   useEffect(() => {
     if (ticked.current == null) return
@@ -98,8 +118,8 @@ export function HomePage({ query, recording }: Props) {
                 ))}
               </span>
               <span className={styles.heroLabel}>{latest.status !== 'recording' ? 'Latest meeting' : stopped(latest.id) ? 'Recording stopped' : 'Recording now'}</span>
-              <span className={styles.heroTitle}>{latest.title}</span>
-              <span className={cx(styles.heroText, 'num')}>
+              <span lang={latest.text_language ?? undefined} className={styles.heroTitle}>{latest.title}</span>
+              <span lang={about ? (latest.text_language ?? undefined) : undefined} className={cx(styles.heroText, 'num')}>
                 {!detail.isPending && (about || heroText(latest, today, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id)))}
               </span>
               <span className={styles.heroButton}>Open meeting</span>
@@ -136,10 +156,12 @@ export function HomePage({ query, recording }: Props) {
                           }}
                         />
                         <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
-                          <span className={styles.task}>{item.task}</span>
+                          <span lang={item.meeting_language ?? undefined} className={styles.task}>{item.task}</span>
                           <span className={styles.meta}>
                             {isOverdue(item, today) && <span className={styles.overdue}>Overdue</span>}{' '}
-                            {[sharedWith(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null, item.meeting_title].filter(Boolean).join(' · ')}
+                            {sharedWith(item) && `${sharedWith(item) ?? ''} · `}
+                            <Due item={item} today={today} />
+                            {item.meeting_title}
                           </span>
                         </a>
                       </li>
@@ -177,7 +199,7 @@ export function HomePage({ query, recording }: Props) {
                           <span className={styles.month}>{started.toLocaleDateString(undefined, { month: 'short' })}</span>
                         </span>
                         <span className={styles.text}>
-                          <span className={styles.main}>{m.title}</span>
+                          <span lang={m.text_language ?? undefined} className={styles.main}>{m.title}</span>
                           <span className={cx(styles.meta, 'num')}>{[isOtherYear(started, today) ? String(started.getFullYear()) : null, formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
                         </span>
                         {m.status === 'recording' && (
@@ -204,11 +226,11 @@ export function HomePage({ query, recording }: Props) {
               Decisions to go through
             </h2>
             <ul className={styles.list}>
-              {decisions.slice(0, DECISIONS).map((d) => (
+              {decisions.slice(0, allDecisions ? undefined : DECISIONS).map((d) => (
                 <li key={d.meeting_id}>
                   <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
                     <span className={styles.text}>
-                      <span className={styles.main}>{d.title}</span>
+                      <span lang={d.language ?? undefined} className={styles.main}>{d.title}</span>
                       <span className={styles.meta}>
                         {d.count} found{d.series_id == null ? ' · no series yet' : ''}
                       </span>
@@ -218,6 +240,11 @@ export function HomePage({ query, recording }: Props) {
                 </li>
               ))}
             </ul>
+            {decisions.length > DECISIONS && (
+              <Button className={styles.more} aria-expanded={allDecisions} onClick={() => setAllDecisions(!allDecisions)}>
+                {allDecisions ? 'Show fewer' : `Show all ${String(decisions.length)} meetings`}
+              </Button>
+            )}
           </section>
         )}
       </div>

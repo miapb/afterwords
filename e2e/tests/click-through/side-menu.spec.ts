@@ -69,3 +69,91 @@ test('long lists scroll by themselves, and the window never does', async ({ app 
     expect(scrolled, place).toEqual([0, 0, 0, 0])
   }
 })
+
+test('the meetings and the tags both have room in an ordinary window', async ({ app }) => {
+  const { page } = app
+  for (let i = 0; i < 30; i++) {
+    const tag = (await app.api('POST', '/tags', { name: `Topic ${i}` })) as { id: number }
+    await app.api('PUT', `/meetings/${(i % 5) + 1}/tags/${tag.id}`)
+  }
+  await app.go('/')
+  const menu = page.locator('#sidebar')
+  const reminder = menu.getByText('Back up your meetings')
+  await expect(reminder).toBeVisible()
+  const tags = menu.getByRole('region', { name: 'Tags' })
+  const tagRows = tags.locator('[aria-pressed]')
+  const meetings = menu.locator('[data-side-list] li')
+  // How many rows stand whole inside the part that scrolls.
+  const whole = (rows: typeof tagRows) =>
+    rows.evaluateAll((all) => {
+      const area = (row: Element) => {
+        let e = row.parentElement!
+        while (getComputedStyle(e).overflowY !== 'auto') e = e.parentElement!
+        return e.getBoundingClientRect()
+      }
+      return all.filter((row) => row.getBoundingClientRect().bottom <= area(row).bottom + 0.5).length
+    })
+  await expect.poll(() => whole(meetings)).toBeGreaterThanOrEqual(4)
+  await tags.getByRole('button', { name: /^Show all \d/ }).click()
+  await expect(tags.getByRole('button', { name: 'Show fewer' })).toBeVisible()
+  await expect.poll(() => whole(meetings), 'meetings beside all tags').toBeGreaterThanOrEqual(4)
+  const seen = await whole(tagRows)
+  expect(seen, 'tags').toBeGreaterThanOrEqual(4)
+  // Part of the next tag shows that there are more.
+  const next = (await tagRows.nth(seen).boundingBox())!
+  const rows = (await tagRows.first().locator('xpath=..').boundingBox())!
+  expect(rows.y + rows.height - next.y, 'the next tag').toBeGreaterThan(8)
+  expect(await menu.locator('> div').first().evaluate((e) => e.scrollHeight - e.clientHeight), 'the menu itself').toBe(0)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'the window').toBe(0)
+
+  // Without the reminder the tags get what it took.
+  await menu.getByRole('button', { name: 'Hide until tomorrow' }).click()
+  await expect(reminder).toBeHidden()
+  await expect.poll(() => whole(tagRows), 'tags without the reminder').toBeGreaterThanOrEqual(6)
+  expect(await whole(meetings), 'meetings without the reminder').toBeGreaterThanOrEqual(4)
+  // A chosen tag from further down stays in view after the four that are always shown.
+  const chosen = tags.getByRole('button', { name: /^Topic 9 / })
+  await chosen.click()
+  await tags.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(tagRows).toHaveCount(5)
+  await expect(chosen).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => whole(tagRows), 'the chosen tag').toBe(5)
+})
+
+test.describe('in a low window, or at a large size', () => {
+  // The smallest window at normal size, and one of 1280 by 820 at 150 and at 175 %, and one a little lower than the first start.
+  for (const [width, height] of [[720, 600], [853, 547], [731, 468], [1280, 770]] as const) {
+    test(`everything in the side menu can be reached, ${width} by ${height}`, async ({ app }) => {
+      const { page } = app
+      const series = await app.newSeries('Shop standup', 'Standup')
+      await app.api('PUT', '/meetings/5/series', { series_id: series.id })
+      await page.setViewportSize({ width, height })
+      await app.go('/')
+      const menu = page.locator('#sidebar')
+      if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Show the side menu' }).first().click()
+      await expect(menu.getByText('Back up your meetings')).toBeVisible()
+      await expect(menu.getByRole('button', { name: 'Standup log' })).toBeVisible()
+      const field = page.getByPlaceholder('Search all meetings')
+      if (!(await field.isVisible())) await page.getByRole('button', { name: 'Search all meetings' }).click()
+      await field.fill('oven')
+      const results = page.getByRole('list', { name: 'Search results' })
+      await results.getByRole('button').last().click({ trial: true })
+      expect((await results.locator('xpath=..').boundingBox())!.height, 'room for the results').toBeGreaterThan(80)
+      await field.fill('')
+      const tag = menu.getByRole('region', { name: 'Tags' }).getByRole('button', { name: /^Weekly/ })
+      await expect(tag).toBeVisible()
+      await tag.click()
+      await expect(tag).toHaveAttribute('aria-pressed', 'true')
+      await tag.click()
+      const list = menu.locator('[data-side-list]')
+      expect((await list.boundingBox())!.height, 'room for the meetings').toBeGreaterThanOrEqual(120)
+      await list.getByText('Weekly sync').last().click({ trial: true })
+      const settings = menu.getByRole('button', { name: 'Settings', exact: true })
+      await menu.getByRole('button', { name: 'Meetings', exact: true }).hover()
+      await page.mouse.wheel(0, 1000)
+      await expect.poll(async () => Math.ceil((await settings.boundingBox())!.y + (await settings.boundingBox())!.height)).toBeLessThanOrEqual(height)
+      await settings.click()
+      await expect(page).toHaveURL(/#\/settings/)
+    })
+  }
+})

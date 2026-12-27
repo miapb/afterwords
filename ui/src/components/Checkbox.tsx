@@ -3,7 +3,7 @@ import controls from '../styles/controls.module.css'
 import styles from './Checkbox.module.css'
 
 interface Props {
-  label: string
+  label: ReactNode
   checked: boolean
   onChange: (checked: boolean) => void
   hint?: ReactNode

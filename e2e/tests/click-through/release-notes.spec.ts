@@ -29,4 +29,14 @@ test('what is new shows after an update until it is closed, and Settings has all
   await expect(all.getByRole('heading', { name: 'Version 0.1.0' })).toBeAttached()
   await all.getByRole('button', { name: 'Close' }).click()
   await expect(all).toBeHidden()
+  // Beside the box closes it too, but not when selected text ends there.
+  await app.page.getByRole('button', { name: 'Release notes' }).click()
+  const heading = (await all.getByRole('heading', { name: 'Release notes' }).boundingBox())!
+  await app.page.mouse.move(heading.x + 5, heading.y + 5)
+  await app.page.mouse.down()
+  await app.page.mouse.move(10, 300)
+  await app.page.mouse.up()
+  await expect(all).toBeVisible()
+  await app.page.mouse.click(10, 300)
+  await expect(all).toBeHidden()
 })

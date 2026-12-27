@@ -1,11 +1,11 @@
 .list {
   display: flex;
-  /* A share of its own, so tags dragged tall do not take all of a low window. */
-  flex: 1 1 120px;
+  /* A share of its own, about four meetings, so neither the tags nor a notice take all of a low window. */
+  flex: 1 1 var(--list-room, 272px);
   flex-direction: column;
-  /* The tags give way before the meetings do, down to LIST_MIN in tagsHeight.ts; in the lowest windows
-     the meetings give way too, so that Settings stays in sight. */
-  min-height: clamp(0px, 100vh - 530px, 120px);
+  /* The tags give way before the meetings do, down to LIST_MIN in tagsHeight.ts. With less room than that the
+     whole side menu scrolls. */
+  min-height: 120px;
   margin: 0 -16px 0 -14px;
 }
 
@@ -24,6 +24,13 @@
 
 .day + .day {
   margin-top: 18px;
+}
+
+/* As the side menu does at this height. */
+@media (max-height: 960px) {
+  .day + .day {
+    margin-top: 8px;
+  }
 }
 
 .dayHeading {

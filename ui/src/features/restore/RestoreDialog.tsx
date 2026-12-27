@@ -81,6 +81,8 @@ export function RestoreDialog({ choice, folder, broken, onClose }: Props) {
       open
       title={title}
       onClose={close}
+      // Closing cancels a restore that is on its way.
+      closeOutside={!preparing && !running}
       actions={
         ready ? (
           restartError && (

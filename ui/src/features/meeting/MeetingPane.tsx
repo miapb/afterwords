@@ -71,8 +71,6 @@ interface Props {
   /** Starts a recording from the first home page; null while one cannot start. */
   onRecord: (() => void) | null
   onImport: () => void
-  /** The list shows search results, which say for themselves what was found. */
-  searching: boolean
   /** A short message for the empty page, such as why the meeting closed. */
   notice: string | null
   /** Leaves the meeting, with the message to show. */
@@ -87,7 +85,7 @@ interface Props {
 }
 
 export function MeetingPane(props: Props) {
-  const { meetingId, firstRun, searching, notice, onGone } = props
+  const { meetingId, firstRun, notice, onGone } = props
   const detail = useMeeting(meetingId)
   const drafts = useNoteDrafts()
   const gone = detail.error instanceof ApiError && detail.error.status === 404
@@ -105,10 +103,10 @@ export function MeetingPane(props: Props) {
           <SidebarButton />
         </header>
         <div className={styles.scroll}>
-          <div className={notice || searching ? styles.reading : undefined}>
+          <div className={notice ? styles.reading : undefined}>
             {notice ? (
               <Notice text={notice} />
-            ) : searching ? null : firstRun ? (
+            ) : firstRun ? (
               <FirstHome
                 setupNote={props.setupNote}
                 takeFocus={props.setupFocus}
@@ -337,7 +335,7 @@ function MeetingView({
       </span>
       <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div>
-          <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
+          <TitleEditor title={meeting.title} language={meeting.text_language ?? null} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta} id={MEETING_STATE_ID} tabIndex={-1}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
             <StatusMeta state={state} recorder={liveRecording?.state} left={left} waitsForOther={waitsForOther} />
