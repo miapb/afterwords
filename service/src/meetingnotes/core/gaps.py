@@ -15,7 +15,7 @@ import numpy as np
 from meetingnotes.core.speech_level import loud_level
 
 SHORTEST = 160
-# A longer silence, half a second or more, ends what somebody says (core/voices.py). See drop_long_silences.
+# A longer silence, half a second or more, is a pause between turns (core/voices.py): see drop_long_silences.
 LONGEST = 8000
 # Silence is the last step of 16 bits, or what is so many times quieter (57 dB) than the loud parts of the
 # recording, and also so many times quieter (12 dB) than its quiet moments: every microphone and every line
