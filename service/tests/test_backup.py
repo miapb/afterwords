@@ -13,13 +13,13 @@ from fakes import SECRET_SPEECH, make_deps, write_wav
 from meetingnotes import backup, cli, store
 from meetingnotes.config import Settings
 from meetingnotes.db import safety
-from meetingnotes.db.connection import connect, migrate
+from meetingnotes.db.connection import connect, known_version, migrate
 
-LATEST = 37
+LATEST = known_version()
 
 
-def migrate_only_to(monkeypatch, version):
-    """The app then has the migrations up to this one."""
+def old_database(path, monkeypatch, version=3):
+    """A database at an earlier schema version, holding one meeting."""
     import meetingnotes.db.connection as connection
 
     files = connection.resources.files
@@ -32,14 +32,9 @@ def migrate_only_to(monkeypatch, version):
             files = self.root.iterdir()
             return [f for f in files if not f.name.endswith(".sql") or int(f.name[:3]) <= version]
 
-    monkeypatch.setattr(connection.resources, "files", lambda name: UpTo(files(name)))
-
-
-def old_database(path, monkeypatch, version=3):
-    """A database at an earlier schema version, holding one meeting."""
     old = sqlite3.connect(path, isolation_level=None)
     with monkeypatch.context() as patch:
-        migrate_only_to(patch, version)
+        patch.setattr(connection.resources, "files", lambda name: UpTo(files(name)))
         assert migrate(old) == version
     old.execute(
         "INSERT INTO meetings (id, title, started_at, space, status, engine)"

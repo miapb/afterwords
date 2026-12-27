@@ -12,7 +12,7 @@ from fakes import SECRET_SUMMARY, FakeEngine, make_deps
 from meetingnotes import cli, exporter, jobqueue, store
 from meetingnotes.core import compare, export
 from meetingnotes.core.prompts import DEFAULT_COMBINE_TEMPLATE
-from meetingnotes.db.connection import connect, migrate
+from meetingnotes.db.connection import connect, known_version, migrate
 from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
 from test_api import add_meeting, client_for, client_with_worker
 
@@ -162,7 +162,7 @@ def test_migration_6_keeps_every_row_of_a_version_5_database(tmp_path, monkeypat
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 37
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     first, second = store.get_meeting(conn, 1), store.get_meeting(conn, 2)
