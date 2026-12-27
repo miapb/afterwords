@@ -29,6 +29,9 @@ pub struct SilenceStop {
 pub struct Recording {
     pub active: bool,
     pub meeting_id: Option<i64>,
+    /// "stopped" while an ended recording waits to be saved.
+    #[serde(default)]
+    pub state: String,
     /// About how many minutes fit when the disk was low on space at the start.
     #[serde(default)]
     pub low_space_min: Option<i64>,
@@ -175,6 +178,7 @@ mod tests {
             "jobs": [{"id": 2, "meeting_id": 5, "step": "transcribe", "progress": 0.5}]}"#;
         let snap: Snapshot = serde_json::from_str(json).unwrap();
         assert!(snap.recording.active);
+        assert_eq!(snap.recording.state, "recording");
         assert_eq!(snap.silence_stop, None);
         // A service older than this shell says nothing of a backup.
         assert!(!snap.backup);

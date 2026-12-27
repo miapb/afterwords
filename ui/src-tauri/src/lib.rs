@@ -820,7 +820,13 @@ fn stop_recording(app: &AppHandle) -> bool {
         Err(e) => {
             log::warn!("the recording could not be finished before quitting");
             busy(app, None);
-            dialog::ask(app, &lifecycle::not_finished(&e))
+            let now = self::api(app, CHECK_TIMEOUT).and_then(|api| api.recording().ok());
+            // It can have ended by itself while the question was open, such as after a long silence.
+            if now.as_ref().is_some_and(|recording| !recording.active) {
+                return true;
+            }
+            let stopped = now.is_some_and(|recording| recording.state == "stopped");
+            dialog::ask(app, &lifecycle::not_finished(stopped, &e))
         }
     }
 }

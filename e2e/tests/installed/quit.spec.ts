@@ -137,13 +137,13 @@ test('Quit during a recording that cannot be finished says so, and the next star
   const id = await startRecording(app)
   await wait(5)
   // Someone else writes in the database, so the end of the recording can't be saved, as on a full disk.
-  const other = new DatabaseSync(join(app.data, 'meetingnotes.db'))
+  const other = new DatabaseSync(join(app.data, 'meetingnotes.db'), { timeout: 5000 })
   other.exec('BEGIN IMMEDIATE')
   try {
     installed.desktop('tray-quit')
     await openQuestion(installed, 'A recording is running.')
     installed.desktop('answer', YES)
-    await openQuestion(installed, 'The recording could not be finished.')
+    await openQuestion(installed, 'could not be finished.')
     installed.desktop('answer', YES)
     await installed.ended()
   } finally {

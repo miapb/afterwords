@@ -79,16 +79,20 @@ pub fn question(confirm: Confirm) -> &'static str {
 
 /// When "Yes" to stopping the recording did not work out, such as on a full disk. The next start finishes what a
 /// recording left behind, so there is a normal way to quit all the same.
-pub fn not_finished(why: &str) -> String {
-    let mut why = why.chars();
-    let why: String = why
-        .next()
-        .into_iter()
-        .flat_map(char::to_uppercase)
-        .chain(why)
-        .collect();
+pub fn not_finished(stopped: bool, why: &str) -> String {
+    let what = if stopped {
+        "The recording has stopped, but could not be finished."
+    } else {
+        "The recording could not be finished."
+    };
+    // Only what the service says in a sentence: a status number helps nobody.
+    let why = if why.ends_with('.') {
+        format!(" {why}")
+    } else {
+        String::new()
+    };
     format!(
-        "The recording could not be finished. {why}\n\nWhat was recorded is kept. If you quit now, AfterWords finishes the recording the next time you start it.\n\nQuit anyway?"
+        "{what}{why}\n\nWhat was recorded is kept, and AfterWords tries again the next time you start it.\n\nQuit anyway?"
     )
 }
 
@@ -190,11 +194,13 @@ mod tests {
     #[test]
     fn a_recording_that_cannot_be_finished_leaves_a_way_to_quit() {
         let full = "This could not be saved because the disk is full. Free up some space.";
-        let question = not_finished(full);
+        let question = not_finished(true, full);
+        assert!(question.starts_with("The recording has stopped, but could not be finished. This"));
         assert!(question.contains(full));
-        assert!(question.contains("What was recorded is kept."));
+        assert!(question.contains("What was recorded is kept"));
         assert!(question.ends_with("Quit anyway?"));
-        assert!(not_finished("the service answered 500").contains(". The service answered 500\n"));
+        let unknown = not_finished(false, "the service answered 500");
+        assert!(unknown.starts_with("The recording could not be finished.\n"));
     }
 
     #[test]
