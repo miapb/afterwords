@@ -64,10 +64,15 @@
     transition: none;
   }
 
-  /* The pill is drawn anew at its new width and fades in. */
+  /* The width does not animate: the pill fades in at its new one. */
   .pill {
     transition: none;
     animation: fade 160ms ease both;
+  }
+
+  /* The same under another name, which starts it again. A new pill would do so too, but drop the focus. */
+  .wide {
+    animation-name: fade-wide;
   }
 
   .content {
@@ -76,6 +81,12 @@
 }
 
 @keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-wide {
   from {
     opacity: 0;
   }
@@ -213,8 +224,8 @@
   font-weight: 600;
 }
 
-.round:disabled,
-.stop:disabled {
+.round:is(:disabled, [aria-disabled='true']),
+.stop:is(:disabled, [aria-disabled='true']) {
   opacity: 0.7;
 }
 

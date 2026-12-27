@@ -25,6 +25,28 @@
   background: var(--hover);
 }
 
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+.labels {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: none;
+  color: var(--accent-text);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+.labels:hover {
+  background: var(--hover);
+}
+
 .stack {
   display: inline-flex;
   flex: none;
@@ -185,4 +207,10 @@
   padding-top: 0;
   padding-bottom: 0;
   font-size: var(--fs-label);
+}
+
+.voices {
+  margin-top: 8px;
+  padding: 10px 4px 4px;
+  border-top: 1px solid var(--divider);
 }

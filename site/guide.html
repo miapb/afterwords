@@ -148,7 +148,7 @@ on Windows too.</li>
 <p>The first screen can also download the speech model (about 830 MB), so your first meeting does not have
 to wait for it. The first meeting also downloads the speaker model (about 120 MB), unless you turn off
 <strong>Label speakers</strong>. On a slow connection the summary comes without the names, and you can choose
-<strong>Add speaker labels</strong> on the meeting later.</p>
+<strong>Label speakers</strong> beside <strong>Participants</strong> on the meeting later, and then <strong>Add speaker labels</strong>.</p>
 <h2 id="record-a-meeting">Record a meeting</h2>
 <ol>
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
@@ -182,8 +182,18 @@ another program, a small recording window stays on top of the screen with the sa
 where you want it.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/recording-dark.webp"/><img src="images/guide/recording-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting being recorded, with the recording bar at the bottom"/></picture>
 <h2 id="read-a-meeting">Read a meeting</h2>
-<table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Code</td><td>Off until you turn it on, see &quot;Code insights&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
+<table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text. Shows once someone&#x27;s notes are added, see &quot;Compare notes with others&quot; below.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Code</td><td>Off until you turn it on, see &quot;Code insights&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
 <p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another type and engine.</p>
+<p>If a meeting was written in the wrong language, click the language beside the date, or choose <strong>Change
+language</strong> in the … menu, and pick the one that was spoken. The transcript and the summary are written
+again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
+same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
+the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
+separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
+sooner if you chose so in Settings &gt; Audio.</p>
+<p>If the recording is already deleted, AfterWords looks for it in your backups, and you can choose <strong>Look in
+another folder</strong> when the backup is somewhere else. Only that recording is copied back, so everything newer
+than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.</p>
 <p>Beside the date is what the summary cost, for example &quot;About $0.08&quot;. Click it to see the tokens and the
 model. Settings &gt; <strong>Usage and cost</strong> has the totals for this month, last month, this year and in all.
 &quot;About&quot; means an estimate from the service&#x27;s public prices, before tax; the service&#x27;s own bill is what
@@ -194,7 +204,8 @@ you record, and folded when you open a meeting that has a summary. Nothing is se
 <p><strong>Participants</strong> under the title shows who took part. Open it to give each speaker a name; a speaker
 still called &quot;Speaker 1&quot; shows as needing a name. The plus adds someone. The name then shows in the
 summary, action items and decisions too. Give two speakers the same name to make them one. If the
-summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was.
+summary still says &quot;Speaker 9&quot; for someone who is not in the list, the list asks who it was. This is also
+where you label the speakers again, or remove the labels.
 Type your own name in one meeting, and new summaries call you by it in every meeting; the summary engine
 gets it with the transcript. A meeting where you typed your name uses that one, and the others use the
 one from your latest meeting that has it. Without a name the summaries say &quot;I&quot;. To go back to that, clear
@@ -219,8 +230,9 @@ You can change the built-in types too, and set them back to the default.</li>
 <p>A meeting without a type is General.</p>
 <h2 id="compare-notes-with-others">Compare notes with others</h2>
 <ol>
-<li>Open the meeting&#x27;s <strong>Combined summary</strong> tab, choose <strong>Add notes</strong> and paste the notes someone else
-took, or open them from a Markdown or text file.</li>
+<li>Choose <strong>Add someone&#x27;s notes</strong> in the meeting&#x27;s … menu and paste the notes someone else took, or open
+them from a Markdown or text file. They get a tab of their own, <strong>Combined summary</strong>, where <strong>Add notes</strong>
+adds more.</li>
 <li>Choose <strong>Compare and combine</strong>. You get one combined summary and a list of differences.</li>
 <li>Under <strong>Differences</strong>, pick which version is right where the notes disagree. The recording&#x27;s own
 words are shown beside each one when there is a recording.</li>
@@ -309,6 +321,7 @@ back. The list also has copies AfterWords makes by itself, once a day and before
 hold your meetings but no audio, and they are on the same drive, so make backups too.</li>
 <li><strong>Updates:</strong> AfterWords looks for a new version once a day. When one is ready, the side menu says
 <strong>Update ready</strong>; choose <strong>Restart and update</strong> when it suits you. Settings &gt; Updates can look now.
+You can go on working while the update is downloaded. AfterWords then closes, installs it and opens again.
 After an update, AfterWords shows what is new. <strong>Release notes</strong> in Settings &gt; Updates shows it again.</li>
 </ul>
 <h2 id="if-your-meetings-cannot-be-opened">If your meetings cannot be opened</h2>

@@ -1,0 +1,1 @@
+When the recording of a meeting is already deleted, its language can still be changed if one of your backups has the recording. AfterWords copies only that recording back, so everything newer than the backup stays as it is.

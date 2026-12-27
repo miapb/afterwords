@@ -1,38 +1,45 @@
 import { useId, useState } from "react";
 import { Button } from "../../components/Button";
+import { installLabel, progressText } from "./progressText";
+import { UpdateProgress } from "./UpdateProgress";
 import styles from "./UpdateReady.module.css";
 import { useUpdate } from "./useUpdate";
 
 /** In the side menu when a newer release is ready. Later hides it for this version until the app starts again. */
 export function UpdateReady() {
-  const { info, install } = useUpdate();
+  const { info, install, progress } = useUpdate();
   const titleId = useId();
   const [later, setLater] = useState<string | null>(null);
-  if (info?.state !== "available" || later === info.version) return null;
+  if (info?.state !== "available" || (later === info.version && !progress))
+    return null;
   return (
     <section className={styles.card} aria-labelledby={titleId}>
       <p id={titleId} className={styles.title}>
-        Update ready
+        {progress ? "Updating AfterWords" : "Update ready"}
       </p>
-      <p className={styles.text}>
-        AfterWords {info.version} is ready to install. Your typed notes are
-        saved first, and AfterWords asks before it stops a recording.
+      <p className={styles.text} role="status">
+        {progress
+          ? progressText(progress, info.version)
+          : `AfterWords ${info.version} is ready to install. Your typed notes are saved first, and AfterWords asks before it stops a recording.`}
       </p>
+      {progress && <UpdateProgress progress={progress} />}
       <div className={styles.actions}>
         <Button
           size="sm"
-          aria-disabled={install.isPending}
-          onClick={() => !install.isPending && install.mutate()}
+          aria-disabled={progress !== null}
+          onClick={install}
         >
-          Restart and update
+          {installLabel(progress)}
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setLater(info.version)}
-        >
-          Later
-        </Button>
+        {!progress && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setLater(info.version)}
+          >
+            Later
+          </Button>
+        )}
       </div>
     </section>
   );
