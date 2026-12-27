@@ -56,8 +56,8 @@ const until = (text, { x, y, width }) => async (page) => {
 
 // A tall window with a clip leaves the floating recording button out of a detail picture.
 const SHOTS = [
-  { name: 'meeting', path: '/#/meetings/1', width: 1360, height: 800, act: hideMenu, clip: () => ({ x: 0, y: 0, width: 1350, height: 597 }) },
-  { name: 'meeting-phone', path: '/#/meetings/1', width: 740, height: 860, clip: () => ({ x: 0, y: 0, width: 740, height: 684 }) },
+  { name: 'meeting', path: '/#/meetings/1', width: 1360, height: 800, act: hideMenu, clip: until('Open questions', { x: 0, y: 0, width: 1350 }) },
+  { name: 'meeting-phone', path: '/#/meetings/1', width: 740, height: 860, clip: until('Open questions', { x: 0, y: 0, width: 740 }) },
   {
     name: 'action-items',
     path: '/#/action-items',
