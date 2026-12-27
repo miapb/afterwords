@@ -20,7 +20,7 @@ the model gets stuck often. Wrong words were never more than before:
 
 The calls are so poor that most words are lost either way (5,171 of 6,684 before, 5,129 now). In two better recordings
 that get stuck every time, 26 seconds of speech are back. In 24 recordings of invented voices who really say a word
-many times, only lines of more than 800 letters changed.
+many times, only lines of more than 800 letters changed. In the test rig's calls nothing changed (97 stretches).
 
 **Silent gaps (#461).** With complete silence inside speech now and then, the voice model takes two people for one, but
 only when the sound is as on a phone. The gaps, 10 ms to half a second, are now filled with the sound around them
@@ -36,12 +36,23 @@ hiss), with a gap about every 4 seconds, nobody saying how many people there wer
 | One person | 14 of 14 | 14 | 14 | 14 | 13 |
 
 - **With good sound** the same gaps of 50 ms do no harm: the number is right in 64 of 66, without them in 63.
-- **How often real recordings have such gaps.** None of the 263 recordings of `voices.py` (13 hours) has one, so their
-  numbers stay the same, and the 141 minutes of NB Samtale have a single one. The recordings that people made with
-  their own devices for Microsoft's echo challenge have many: a gap every 4 seconds or more often in 81 of 1,015 from
-  the microphone, from 47 of 259 devices, and in 59 of 770 of what came over the call.
+- **How often real recordings have such gaps.** None of the 263 recordings of `voices.py` (13 hours) is completely
+  silent for 10 ms to a second, and the 141 minutes of NB Samtale are once. The recordings that people made with their
+  own devices for Microsoft's echo challenge often are: every 4 seconds or more often in 81 of 1,015 from the
+  microphone, from 47 of 259 devices, and in 59 of 770 of what came over the call.
+- **A gap need not be quite silent.** A phone line leaves a few steps of 16 bits in it, so it counts as one when it is
+  57 dB below the loud parts and 12 dB below the quiet moments of the recording. That finds the gaps in the calls of
+  #461 too, and two people in all five languages, before one.
+- **The other recordings are no worse.** 89 of the 263, all Norwegian, have pauses so quiet that they are filled too.
+  All 89 have the right number of people, as before, and as many right persons.
 - **Tried and not used:** a faint hiss under everything the voice model hears. It mended all invented calls, but made
   real recordings worse: English with two people 32 of 42 right, before 37.
+
+**A word over and over where nobody talks (#352).** Such a row of lines gives no extra person any more, and is left out
+when it is far quieter than the rest (16 dB). In `one-room-far` and `one-room-far-cleaned` the person who sits far
+from the microphone is still found, with every line. The model writes such rows rarely: a voice far away after noise
+removal gave them in 3 of 43 made-up sounds, such as "I'm sorry." six times, but not as part of a whole recording. The
+tests hold the row itself.
 
 ## 2026-12-27, words that come twice where live text is cut
 
