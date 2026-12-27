@@ -55,6 +55,7 @@ from meetingnotes import (
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
+from meetingnotes.calls import Call, CallWatcher
 from meetingnotes.config import Settings
 from meetingnotes.core import action_items, code_insights, code_match, pictures
 from meetingnotes.core import compare as compare_text
@@ -176,6 +177,14 @@ class Worker(Protocol):
     def is_alive(self) -> bool: ...
 
 
+class Calls(Protocol):
+    def start(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+    def current(self) -> Call | None: ...
+
+
 class SpeechDownload(Protocol):
     def state(self) -> DownloadState: ...
 
@@ -192,6 +201,7 @@ class _State:
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
     speech_download: SpeechDownload | None = None
+    calls: Calls | None = None
     index_threads: dict[int, threading.Thread] = dataclasses.field(default_factory=dict)
     index_progress: dict[int, float] = dataclasses.field(default_factory=dict)
     stop_indexing: threading.Event = dataclasses.field(default_factory=threading.Event)
@@ -635,10 +645,11 @@ def create_app(
     backup_schedule: bool | None = None,
     daily_copies: bool | None = None,
     speech_download: SpeechDownload | None = None,
+    calls: Calls | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
-    The daily retention run, the scheduled backups and the daily database copies follow run_jobs unless
-    retention_schedule, backup_schedule and daily_copies say otherwise."""
+    The daily retention run, the scheduled backups, the daily database copies and the look for calls follow
+    run_jobs unless retention_schedule, backup_schedule, daily_copies and calls say otherwise."""
     if retention_schedule is None:
         retention_schedule = run_jobs
     if backup_schedule is None:
@@ -769,11 +780,19 @@ def create_app(
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
         state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
+        if calls is not None or run_jobs:
+            state.calls = calls or CallWatcher(
+                enabled=lambda: deps.settings.notice_calls,
+                left_alone=lambda: deps.settings.calls_left_alone,
+            )
+            state.calls.start()
         call_end = asyncio.create_task(_end_recordings())
         try:
             yield
         finally:
             call_end.cancel()
+            if state.calls is not None:
+                state.calls.stop()
             if state.session is not None:
                 try:
                     meeting, _ = state.session.stop()
@@ -953,6 +972,7 @@ def create_app(
         # Before the revision: a line that joins the transcript in between is then on the screen twice for
         # a moment, not missing.
         recording = recording_status()
+        call = state.calls.current() if state.calls is not None else None
         return m.StateSnapshot(
             revision=store.revision(conn()),
             recording=recording,
@@ -963,6 +983,7 @@ def create_app(
             ),
             jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
+            call=m.Call.model_validate(asdict(call)) if call is not None else None,
         )
 
     # Meetings
