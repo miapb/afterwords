@@ -1,6 +1,6 @@
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
@@ -27,7 +27,6 @@ import { SidebarButton } from '../sidebar/Sidebar'
 import { TellOthers } from '../recording/TellOthers'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
-import { CodeSection } from './CodeSection'
 import { ComparisonView } from './ComparisonView'
 import { MeetingActions, MeetingTopBar, type Flash } from './MeetingTopBar'
 import { MeetingDetails } from './MeetingDetails'
@@ -46,7 +45,7 @@ import { useWorkAnnouncement } from './useWorkAnnouncement'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
-type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
+type Part = 'summary' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
 // Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', others: 'others', combined: 'others', decisions: 'decisions' }
 
@@ -200,7 +199,6 @@ function MeetingView({
   // The meeting cannot be deleted while a question about it is being answered.
   const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
   const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
-  const queueBusy = queue?.some((j) => j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
@@ -209,20 +207,14 @@ function MeetingView({
   const [othersOpened, setOthersOpened] = useState(picked === 'others')
   const [addingOthers, setAddingOthers] = useState(0)
   const othersTab = !meeting.recorded || othersOpened || detail.comparison != null || (detail.other_notes ?? []).length > 0
-  const code = useCodeMatches(meeting.id, detail.summary != null).data
-  // Once turned on in Settings, the tab is there while a folder is linked, and says when nothing matched.
   const settings = useSettings().data
-  const showCodeTab = settings?.code_tab === true
-  const codeTab = showCodeTab && code != null && code.repo_count > 0
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
     picked === 'summary' && !meeting.recorded
       ? 'actions'
-      : picked === 'code' && !codeTab
-        ? 'summary'
-        : picked === 'standup' && !standupSeries
-          ? 'decisions'
-          : picked
+      : picked === 'standup' && !standupSeries
+        ? 'decisions'
+        : picked
   const panelId = useId()
   const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
   // Lists and cards use the width; running text keeps to the reading column, and in the
@@ -232,7 +224,7 @@ function MeetingView({
   // arrives later does not close the notes being written; without one yet they start open.
   const [notesBeside, setNotesBeside] = useState(() => readNotesBeside() || !detail.summary || focus?.tab === 'notes')
   const beside = notesBeside && shown != null && shown !== 'notes'
-  const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'standup' || shown === 'code'
+  const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'standup'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
   const toDecide = (useMeetingDecisions(meeting.id).data?.found ?? []).filter((line) => !line.outcome).length
   const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0
@@ -241,7 +233,7 @@ function MeetingView({
     key: 'actions',
     label: 'Action items',
     // With only the first tabs there is room for the whole name.
-    short: othersTab || standupSeries || codeTab ? 'Actions' : undefined,
+    short: othersTab || standupSeries ? 'Actions' : undefined,
     count: openItems,
     countLabel: `${String(openItems)} open`,
     id: tabId('actions'),
@@ -263,7 +255,6 @@ function MeetingView({
           ...(othersTab ? [combinedTab] : []),
           { key: 'decisions' as const, label: 'Decisions', count: toDecide, countLabel: `${String(toDecide)} to go through`, id: tabId('decisions') },
           ...(standupSeries ? [{ key: 'standup' as const, label: 'Standup', id: tabId('standup') }] : []),
-          ...(codeTab ? [{ key: 'code' as const, label: 'Code', id: tabId('code') }] : []),
           ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Differences', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
   const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : part
@@ -424,11 +415,6 @@ function MeetingView({
                     <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
                   </div>
                 )}
-                {codeTab && (
-                  <div className={styles.part} hidden={shown !== 'code'}>
-                    <CodeSection meetingId={meeting.id} queueBusy={queueBusy} onFlash={setFlash} onError={setActionError} />
-                  </div>
-                )}
                 <div className={styles.part} hidden={shown !== 'actions'}>
                   <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
                 </div>
@@ -551,10 +537,10 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
   )
 }
 
-/** One line under the title: what failed, why, and a retry. The transcript and notes stay usable. */
+/** A red box under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
   return (
-    <section className={styles.failure} aria-label="Status">
+    <section className={cx(styles.failure, styles.failed)} aria-label="Status">
       <p>{failureText(state, detail.meeting)}</p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
@@ -574,7 +560,7 @@ function Retry({ meetingId, engine, failedDestination }: { meetingId: number; en
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+        <Button size="sm" onClick={() => retry.mutate()} disabled={retry.isPending}>
           {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
       </div>
@@ -591,7 +577,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
+        <Button size="sm" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />
