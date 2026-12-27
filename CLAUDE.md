@@ -33,7 +33,8 @@ names still needs a yes. When you doubt whether a fix is clear, ask.
 
 ## How issues are divided
 
-Every issue has one of GitHub's types: `Feature`, `Bug` or `Task`. Set it when an issue from outside has none.
+Every issue has one of GitHub's types: `Feature`, `Bug` or `Task`. Set it on every issue you make, and when an issue
+from outside has none. The types replace the labels `feature` and `bug`, so don't add those.
 
 - **Feature:** a parent issue. It is something people would see as one thing, too big for one pull request. It says
   why, what is in it and what is not, without a "Done when" list. Don't build from it: take one of its issues, or
