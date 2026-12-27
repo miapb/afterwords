@@ -4,8 +4,8 @@ name: After a release
 # that an app of the version before finds the new one, takes its signature and updates itself with its meetings
 # kept, and that the download page gives the new version. Also by hand, for the newest release.
 #
-# After a test version (packaging/README.md) it looks at the files, and that everyone who did not choose test
-# versions is still given the last release.
+# After a test version (packaging/README.md) it does the same with the test version before it, if there is one, and
+# checks that everyone who did not choose test versions is still given the last release.
 on:
   release:
     types: [published]
@@ -56,7 +56,11 @@ jobs:
           MARKED: ${{ github.event.release.prerelease }}
         run: |
           if [ "$MARKED" = true ]; then
-            echo "version=${PUBLISHED#v}" >> "$GITHUB_OUTPUT"
+            before="$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[]
+              | select(.prerelease and (.draft | not) and .tag_name != \"$PUBLISHED\" and any(.assets[]; .name == \"$LATEST\"))]
+              | sort_by(.published_at) | last | .tag_name // \"\"")"
+            echo "$PUBLISHED, and before it: ${before:-no test version}"
+            { echo "version=${PUBLISHED#v}"; echo "before=$before"; } >> "$GITHUB_OUTPUT"
             gh release download "$PUBLISHED" --dir .
             exit
           fi

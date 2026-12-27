@@ -14,17 +14,23 @@ async function kept(app: App, id: number) {
   return { title: meeting.title, note, series: meeting.series_id, decision: decisions.includes(DECISION) }
 }
 
+/** What the app calls a version. */
+export const named = (version: string) => (version.includes('-') ? `Test version ${version}` : `AfterWords ${version}`)
+
+export const choice = (app: App) => app.page.getByRole('checkbox', { name: 'Also get test versions' })
+
 /** Looks for updates in the settings and takes the one that is `offered`. */
 export async function takeUpdate(app: App, offered: string) {
   await app.go('/settings/updates')
   await app.page.getByRole('button', { name: 'Check for updates' }).click()
-  await expect(app.page.getByText(`AfterWords ${offered} is ready to install.`)).toBeVisible({ timeout: 40_000 })
+  await expect(app.page.getByText(`${named(offered)} is ready to install.`)).toBeVisible({ timeout: 40_000 })
   await app.page.locator('#updates').getByRole('button', { name: 'Restart and update' }).click()
 }
 
 /**
  * Makes a meeting in an app that was just installed, updates the app as a person does, and looks for the meeting in
- * the new one. `offered` is the version the app is offered, `installed` the one Windows shows after it.
+ * the new one. `offered` is the version the app is offered, `installed` the one Windows shows after it. For a test
+ * version it turns on the choice to get those.
  */
 export async function updateFromInside(app: InstalledApp, offered: string, installed: string) {
   await app.api('PATCH', '/engines/openai', { base_url: app.summaries.url, model: 'invented' })
@@ -40,6 +46,11 @@ export async function updateFromInside(app: InstalledApp, offered: string, insta
   await app.page.reload()
   const old = appStarts()
   const seen = await app.page.evaluate((key) => localStorage.getItem(key), NOTES_SEEN)
+  if (offered.includes('-')) {
+    await app.go('/settings/updates')
+    if (!(await choice(app).isChecked())) await choice(app).click()
+    await expect(choice(app)).toBeChecked()
+  }
   await takeUpdate(app, offered)
   await expect
     .poll(() => appStarts().filter((start) => !old.includes(start)).length, { timeout: 7 * 60_000, intervals: [1000] })
