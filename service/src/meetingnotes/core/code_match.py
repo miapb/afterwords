@@ -62,7 +62,8 @@ def _sections(version: int) -> dict[str, TopicKind | None]:
     return names
 
 
-_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+_HEADING = re.compile(r"(#{1,6})\s+")
+_INDENT = re.compile(r"\s{0,3}(?=#)")
 _BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*:?\s*$")
 _PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&-]{1,40}?)\s*:\s*$")
 PSEUDO_LEVEL = 7
@@ -230,18 +231,28 @@ def without_note(text: str) -> str:
     return text if start == -1 else end[:start].rstrip()
 
 
+def heading(line: str) -> tuple[int, str] | None:
+    """The level and the text of "## Decisions ##". The end is not in the pattern, where a long row of spaces
+    or # inside the heading would be tried in every way."""
+    start = _HEADING.match(line)
+    return (len(start[1]), line[start.end() :].rstrip().rstrip("#").rstrip()) if start else None
+
+
 def _section_name(line: str, version: int) -> tuple[str, int] | None:
-    for pattern in (_HEADING, _BOLD_LINE, _PLAIN_HEADING):
-        match = pattern.match(line)
-        if match:
-            name = re.sub(r"[*_:#`]", "", match.group(1))
-            name = re.sub(r"^\d+[.)]\s*", "", name).strip().lower()
-            if pattern is _PLAIN_HEADING and not is_known_section(name, version):
-                return None
-            text = line.lstrip()
-            level = len(text) - len(text.lstrip("#")) if pattern is _HEADING else PSEUDO_LEVEL
-            return name, level
+    indent = _INDENT.match(line)
+    if indent and (found := heading(line[indent.end() :])):
+        level, name = found
+        return _bare_name(name), level
+    for pattern in (_BOLD_LINE, _PLAIN_HEADING):
+        if match := pattern.match(line):
+            name = _bare_name(match[1])
+            is_section = pattern is _BOLD_LINE or is_known_section(name, version)
+            return (name, PSEUDO_LEVEL) if is_section else None
     return None
+
+
+def _bare_name(name: str) -> str:
+    return re.sub(r"^\d+[.)]\s*", "", re.sub(r"[*_:#`]", "", name)).strip().lower()
 
 
 def _paragraph_lead(line: str) -> str:
