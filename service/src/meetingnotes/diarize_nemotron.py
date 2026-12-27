@@ -144,9 +144,6 @@ class NemotronDiarizer:
         if is_silent(audio):
             return []
         self._get_files(report)
-        filled = fill_silent_gaps(audio)
-        if filled:
-            log.info("filled %d short silent gaps for the speaker model", filled)
         voices = self._voices(audio, lambda p: report(p * share))
         turns = voice_turns(voices if speakers is None else join_voices(voices, speakers))
         seconds, found = len(audio) / SAMPLE_RATE, len({t.label for t in turns})
@@ -178,6 +175,9 @@ class NemotronDiarizer:
         except Exception as exc:
             # The library's own text can hold paths; the class name says enough.
             raise SpeakersUnavailableError(LOAD_FAILED.format(type(exc).__name__)) from None
+        filled = fill_silent_gaps(audio)
+        if filled:
+            log.info("filled %d short silent gaps for the speaker model", filled)
         return voice_probabilities(model, audio, report)
 
 
