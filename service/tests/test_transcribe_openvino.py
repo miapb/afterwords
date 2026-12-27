@@ -12,7 +12,7 @@ import pytest
 import soundfile as sf
 
 from fakes import make_ctx
-from meetingnotes import app, silero, store, transcribe_openvino
+from meetingnotes import app, pipeline, silero, store, transcribe_openvino
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.word_times import Word, words_of
 from meetingnotes.jobqueue import PROGRESS_WRITE_DELTA
@@ -24,7 +24,7 @@ from meetingnotes.transcribe_openvino import (
     MODEL_FILES,
     OpenVinoTranscriber,
     _default_pipeline_factory,
-    is_repetitive,
+    detection_samples,
     is_repo_id,
     language_code,
     missing_model_files,
@@ -287,6 +287,8 @@ def test_detection_reads_at_most_three_windows_per_track_with_one_token(wav):
 
     assert len(pipeline.detect_calls) == 3
     assert all(kwargs["max_new_tokens"] == 1 for _, kwargs in pipeline.detect_calls)
+    # One token with word times can end the process inside the engine.
+    assert not any(kwargs["word_timestamps"] for _, kwargs in pipeline.detect_calls)
 
 
 def test_detection_ends_once_two_long_windows_agree(wav):
@@ -299,6 +301,53 @@ def test_detection_ends_once_two_long_windows_agree(wav):
     assert len(agreeing.detect_calls) == 2
     assert make(Factory(split), regions).detect_meeting_language(paths) == "no"
     assert len(split.detect_calls) == 6
+
+
+def test_the_halves_of_a_stretch_tell_whether_a_new_language_was_a_guess(wav):
+    path, regions = wav(20), [(0.0, 20.0)]
+    usual, sure, guess = (FakePipeline(languages=heard) for heard in (["no"], ["sv"], ["sv", "no", "en"]))
+
+    assert make(Factory(usual), regions).detect_meeting_language([path], ["no"]) == "no"
+    assert len(usual.detect_calls) == 1
+    assert make(Factory(sure), regions).detect_meeting_language([path], ["no"]) == "sv"
+    assert make(Factory(guess), regions).detect_meeting_language([path], ["no"]) == "no"
+    assert [n for n, _ in guess.detect_calls] == [20 * RATE, 10 * RATE, 10 * RATE]
+
+
+def test_the_language_takes_few_passes_of_the_model():
+    def passes(heard, seconds, *args, **kwargs):
+        pipeline = FakePipeline(languages=heard)
+        apart = [(i * 40.0, i * 40.0 + 20) for i in range(round(seconds / 40))]
+        transcriber = make(Factory(pipeline), apart)
+        transcriber.live_language([(sound(seconds), 1.0)] * 2, 0, *args, **kwargs)
+        return len(pipeline.detect_calls)
+
+    # An expected language, another one that is sure, and one that is different each time.
+    assert passes(["no"], 120, ["no"]) == 2
+    assert passes(["en"], 120, ["no"]) == 3
+    assert passes(["no", "sv", "da", "en", "is", "ko"], 120, ["de"]) == 6
+    # A slow PC that is recording has no time for more than it takes for two to agree.
+    assert passes(["en"], 120, ["no"], slow_pass_s=0.0) == 2
+    assert passes(["en"], 120, ["no"], slow_pass_s=60.0) == 3
+    # Nor for the halves of the only stretch.
+    assert passes(["sv", "no", "en"], 40, ["no"], slow_pass_s=0.0) == 2
+
+
+def test_a_first_guess_in_a_new_language_is_not_taken_for_granted():
+    apart = [(0.0, 20.0), (30.0, 50.0), (60.0, 80.0)]
+    for known, passes in (["no"], 3), (["sv"], 2), ([], 2):
+        pipeline = FakePipeline(languages=["sv"])
+        transcriber = make(Factory(pipeline), apart)
+        assert transcriber.live_language([(sound(90), 1.0)], 0, known, "sv") == "sv"
+        assert len(pipeline.detect_calls) == passes
+
+
+def test_the_language_is_heard_in_all_parts_of_a_track():
+    audio = np.concatenate([np.full(RATE, i / 100, dtype=np.float32) for i in range(100)])
+    windows = [(0.0, 3.0), (10.0, 14.0), (20.0, 22.0), (40.0, 49.0), (60.0, 62.0), (70.0, 95.0)]
+    heard = detection_samples(audio, windows)
+    assert [(round(float(a[0]) * 100), seconds) for a, seconds in heard] == [(10, 4.0), (40, 9.0), (70, 25.0)]
+    assert detection_samples(audio, []) == []
 
 
 def test_speech_found_while_detecting_is_used_again_for_the_same_file_only(wav):
@@ -321,7 +370,8 @@ def test_detection_hears_at_most_30_s_of_a_long_stretch_of_speech(wav):
 
     result = transcriber.transcribe(wav(80), "mic")
 
-    assert [n for n, _ in pipeline.detect_calls] == [30 * RATE]
+    # The whole of it, and each half.
+    assert [n for n, _ in pipeline.detect_calls] == [30 * RATE, 15 * RATE, 15 * RATE]
     assert [n for n, _ in pipeline.calls] == [75 * RATE]
     assert result.language == "en"
 
@@ -565,14 +615,15 @@ def test_an_incomplete_cached_snapshot_is_downloaded_again(tmp_path, monkeypatch
     assert [local for _, _, local in calls] == [True, False]
 
 
-def test_a_failed_download_names_the_repo_and_hides_the_hub_error(tmp_path, monkeypatch):
+def test_a_failed_download_names_the_repo_and_hides_the_hub_error(tmp_path, monkeypatch, caplog):
     fake_hub(monkeypatch, tmp_path, cached=False, download_error=OSError("C:/Users/someone/.cache"))
     with pytest.raises(TranscriberUnavailableError) as error:
         resolve_model_path("org/model", "abc")
     message = str(error.value)
     assert "org/model at abc" in message
-    assert "OSError" in message
-    assert "someone" not in message
+    # The kind of error is for the log only.
+    assert "OSError" not in message and "OSError" in caplog.text
+    assert "someone" not in message and "someone" not in caplog.text
 
 
 def test_a_download_that_is_not_an_openvino_model_is_an_error(tmp_path, monkeypatch):
@@ -1008,6 +1059,13 @@ def test_only_so_many_lines_of_a_window_are_checked(wav):
     assert len(pipeline.calls) == 1 + 2 * 5
 
 
+def test_live_text_with_a_line_over_and_over_is_heard_again():
+    pipeline = FakePipeline(chunks=[lines(*["Umbrella"] * 6), lines("The numbers are in now.")])
+    transcriber = make(Factory(pipeline), [(2.0, 8.0), (15.0, 16.0)])
+    piece = transcriber.transcribe_next(sound(20), "mic", language="en")
+    assert [s.text for s in piece.segments] == ["Umbrella", "The numbers are in now."]
+
+
 def test_live_text_of_only_listed_words_is_checked_too():
     answers = ("API, KPI", "The", "Okay, ready?")
     pipeline = FakePipeline(chunks=[[chunk(0, 1, answer)] for answer in answers])
@@ -1022,28 +1080,219 @@ def test_accents_written_in_two_ways_are_the_same_word():
     assert only_listed_words("Årsm\u00f8te", "A\u030arsm\u00f8te, KPI")
 
 
-def test_a_loop_without_hotwords_is_kept_and_runs_to_the_window_end(wav):
-    loop = ", ".join(["Term1"] * 60)
-    pipeline = FakePipeline(chunks=[[chunk(0.5, -1.0, loop)]])
-    result = make(Factory(pipeline), [(3.0, 5.0)]).transcribe(wav(10), "mic", language="en")
+def lines(*texts, start=0.0):
+    """One second for each line."""
+    return [chunk(start + i, start + i + 1, text) for i, text in enumerate(texts)]
 
-    assert [(s.start_ms, s.end_ms) for s in result.segments] == [(3_500, 5_000)]
-    assert len(pipeline.calls) == 1
+
+@pytest.mark.parametrize("words", [[], ["KPI"]])
+def test_a_line_over_and_over_is_heard_again_from_its_first_repeat(wav, words):
+    stuck = lines("So.", "Umbrella!", *[" umbrella"] * 5, "The KPI is late.", "Bye.")
+    pipeline = FakePipeline(chunks=[stuck, lines("The numbers are in.", "Good for us.")])
+    transcriber = make(Factory(pipeline), [(20.0, 30.0)])
+    result = transcriber.transcribe(wav(40), "mic", language="en", hotwords=words)
+    assert [(s.start_ms, s.text) for s in result.segments] == [
+        (20_000, "So."),
+        (21_000, "Umbrella!"),
+        (22_000, "The numbers are in."),
+        (23_000, "Good for us."),
+        # What came after the repeats was right.
+        (27_000, "The KPI is late."),
+        (28_000, "Bye."),
+    ]
+    assert [n for n, _ in pipeline.calls] == [10 * RATE, 5 * RATE]
+    assert "hotwords" not in pipeline.calls[1][1]
+
+
+def test_a_model_that_is_stuck_to_the_end_is_heard_to_the_end(wav):
+    stuck = [*lines(*["Umbrella"] * 6), chunk(5.8, 6.0, "Thank you.")]
+    pipeline = FakePipeline(chunks=[stuck, lines("The numbers are in now.")])
+    result = make(Factory(pipeline), [(0.0, 6.0)]).transcribe(wav(6), "mic", language="en")
+    assert [s.text for s in result.segments] == ["Umbrella", "The numbers are in now."]
+    assert [n for n, _ in pipeline.calls] == [6 * RATE, 5 * RATE]
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
+    "again",
     [
-        (", ".join(["Term1"] * 60), True),
-        ("thank you " * 30, True),
-        ("We want it to be original, something that people haven't thought of.", False),
-        ("Okay.", False),
-        ("", False),
-        ("Hvis du allerede kan et romansk språk, vil det være lettere for deg å lære portugisisk.", False),
+        [],
+        ["No."],
+        ["No."] * 5,
+        ["Now it is."],
+        ["He said no to all of us."] * 4,
+        ["It is a part of" + " the one that is a part of" * 12],
+        # The next line, a little before its time.
+        ["No.", "Okay, then we go on."],
+        ["Undertekster av Amara.org-samfunnet"],
     ],
+    ids=str,
 )
-def test_repeated_text_is_recognised(text, expected):
-    assert is_repetitive(text) is expected
+def test_a_line_that_somebody_says_many_times_stays(wav, again):
+    pipeline = FakePipeline(chunks=[lines("Why?", *["No."] * 6, "Okay, then we go on."), lines(*again)])
+    result = make(Factory(pipeline), [(0.0, 10.0)]).transcribe(wav(10), "mic", language="en")
+    assert [s.text for s in result.segments] == ["Why?", *["No."] * 6, "Okay, then we go on."]
+    assert len(pipeline.calls) == 2
+
+
+def test_only_a_line_that_comes_too_often_is_heard_again(wav):
+    three = lines("No.", "No.", "No.", "Why?")
+    at_the_end = [chunk(0, 5.8, "Thank you."), *[chunk(5.8, 6.0, "Thank you.")] * 5]
+    pipeline = FakePipeline(chunks=[three, at_the_end])
+    result = make(Factory(pipeline), [(0.0, 6.0), (20.0, 26.0)]).transcribe(wav(40), "mic", language="en")
+    assert len(result.segments) == 10 and len(pipeline.calls) == 2
+
+
+def test_repeats_that_begin_with_the_line_before_them_are_of_the_same_sound(wav):
+    pipeline = FakePipeline(chunks=[[chunk(1, 1, "Umbrella")] * 5, lines("The numbers are in now.")])
+    result = make(Factory(pipeline), [(0.0, 6.0)]).transcribe(wav(6), "mic", language="en")
+    assert [(s.start_ms, s.text) for s in result.segments] == [(1000, "The numbers are in now.")]
+
+
+def test_a_long_talk_is_not_heard_again_for_ever(wav):
+    said = [text for part in "abcdefgh" for text in [part] * 4]
+    pipeline = FakePipeline(chunks=[lines(*said), *[lines("Well, so it is then.")] * 8])
+    make(Factory(pipeline), [(0.0, 32.0)]).transcribe(wav(32), "mic", language="en")
+    assert len(pipeline.calls) == 1 + transcribe_openvino.MAX_CHECKS
+
+
+def test_a_line_without_an_end_runs_to_the_window_end(wav):
+    pipeline = FakePipeline(chunks=[[chunk(0.5, -1.0, "We start on")]])
+    result = make(Factory(pipeline), [(3.0, 5.0)]).transcribe(wav(10), "mic", language="en")
+    assert [(s.start_ms, s.end_ms) for s in result.segments] == [(3_500, 5_000)]
+
+
+# As the model writes it when it gets stuck: until it may write no more, and without an end.
+IN_A_WORD = " Det var en for" + "på" * 300
+IN_WORDS = " Vi ser på fugler som fortsetter" + " med fugler som fortsetter" * 70 + " med fu"
+
+
+@pytest.mark.parametrize("words", [[], ["KPI"]])
+@pytest.mark.parametrize(
+    ("stuck", "kept"), [(IN_A_WORD, "Det var en"), (IN_WORDS, "Vi ser på fugler som fortsetter med")]
+)
+def test_what_was_said_while_the_model_was_stuck_in_a_line_is_heard_again(wav, words, stuck, kept):
+    window = [*lines("Hei.", "Ja?"), chunk(2, -1.0, stuck)]
+    # With a word list, the window is first written again without it.
+    pipeline = FakePipeline(chunks=[window] * (2 if words else 1) + [lines("De er her nå.", "Fint.")])
+    transcriber = make(Factory(pipeline), [(10.0, 36.0)])
+    result = transcriber.transcribe(wav(40), "mic", language="no", hotwords=words)
+
+    # Nobody knows when the words were said, so it is a guess where they came again.
+    from_s = 12 + len(f" {kept}") / transcribe_openvino.LETTERS_PER_S
+    assert [(s.start_ms, s.text) for s in result.segments[-3:]] == [
+        (12_000, kept),
+        (round(from_s * 1000), "De er her nå."),
+        (round(from_s * 1000) + 1000, "Fint."),
+    ]
+    assert len(result.segments) == 5
+    samples, kwargs = pipeline.calls[-1]
+    assert samples / RATE == pytest.approx(36 - from_s, abs=0.03) and "hotwords" not in kwargs
+
+
+@pytest.mark.parametrize("stand_still", [False, True])
+def test_the_times_of_the_words_tell_where_they_come_again(wav, stand_still):
+    class Timed(FakePipeline):
+        def generate(self, audio, **kwargs):
+            answer = super().generate(audio, **kwargs)
+            answer.words = [
+                said(f" {word}", *((0, 0) if stand_still else (i, i + 1)))
+                for line in answer.chunks
+                for i, word in enumerate(line.text.split())
+            ]
+            return answer
+
+    stuck = [chunk(0, 12, " So we go" + " to the bank" * 80), chunk(12, 13, " Good.")]
+    pipeline = Timed(chunks=[stuck, [chunk(0, 5, " to the shop, then home and to bed.")]])
+    segments = make(Factory(pipeline), [(0.0, 20.0)]).transcribe(wav(20), "mic", language="en").segments
+
+    texts = ["So we go to the bank", "to the shop, then home and to bed.", "Good."]
+    assert [s.text for s in segments] == texts
+    begin = len(" So we go to the bank") / transcribe_openvino.LETTERS_PER_S if stand_still else 6
+    assert [n for n, _ in pipeline.calls] == [20 * RATE, pytest.approx((12 - begin) * RATE, abs=320)]
+    assert all(words_of(s) for s in segments)
+
+
+def test_a_model_that_gets_stuck_again_and_again_leaves_no_long_line(wav):
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], *[[chunk(1, -1.0, IN_A_WORD)]] * 9])
+    result = make(Factory(pipeline), [(0.0, 29.0)]).transcribe(wav(29), "mic", language="no")
+
+    assert [s.text for s in result.segments] == ["Vi ser på fugler som fortsetter med", "Det var en"]
+    heard = [n for n, _ in pipeline.calls]
+    assert len(heard) == 1 + transcribe_openvino.MAX_TRIES
+    # Each try begins later than the one before it.
+    assert heard == sorted(set(heard), reverse=True)
+
+
+def test_what_comes_after_the_second_place_is_heard_too(wav):
+    again = [chunk(0, 2, "De er her nå."), chunk(2, -1.0, IN_A_WORD)]
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], again, lines("Fint.")])
+    result = make(Factory(pipeline), [(0.0, 29.0)]).transcribe(wav(29), "mic", language="no")
+    assert [s.text for s in result.segments][1:] == ["De er her nå.", "Det var en", "Fint."]
+
+
+@pytest.mark.parametrize(
+    "line", ["Ja, " * 30, "Nei, vent, " + "vent, " * 25, "Ha " * 40 + "og så gikk vi.", "Ha" * 12 + "."]
+)
+def test_words_that_somebody_says_many_times_in_a_line_stay(wav, line):
+    line = line.strip()
+    pipeline = FakePipeline(chunks=[[chunk(0, 9, line), chunk(9, 10, "Bra.")], [chunk(0, 9, line)]])
+    result = make(Factory(pipeline), [(0.0, 10.0)]).transcribe(wav(10), "mic", language="no")
+    assert [s.text for s in result.segments] == [line, "Bra."]
+
+
+def test_a_stuck_line_somebody_could_have_said_gives_way_to_other_words(wav):
+    pipeline = FakePipeline(chunks=[[chunk(0, 25, "Ja, " * 30)], lines("Vi begynner på nytt etter helgen.")])
+    result = make(Factory(pipeline), [(0.0, 25.0)]).transcribe(wav(25), "mic", language="no")
+    assert [s.text for s in result.segments] == ["Ja, Ja,", "Vi begynner på nytt etter helgen."]
+
+
+def test_real_words_do_not_give_way_to_what_a_stuck_model_writes(wav):
+    line = ("Ja, " * 30).strip()
+    pipeline = FakePipeline(chunks=[[chunk(0, 25, line)], *[[chunk(0, -1.0, IN_WORDS)]] * 9])
+    result = make(Factory(pipeline), [(0.0, 25.0)]).transcribe(wav(25), "mic", language="no")
+    assert [s.text for s in result.segments] == [line]
+
+
+@pytest.mark.parametrize(
+    ("again", "written"), [([chunk(1, -1.0, IN_A_WORD)], ["Det var en"]), (lines("Fint."), ["Fint."])]
+)
+def test_a_long_line_goes_also_in_the_middle_of_a_long_talk(wav, again, written):
+    """A line without an end gets the end of the window, but nobody talks that long in one line."""
+    first = [chunk(0, -1.0, IN_WORDS), chunk(28, 30, "Takk for det.")]
+    pipeline = FakePipeline(chunks=[first, *[again] * 9])
+    result = make(Factory(pipeline), [(0.0, 100.0)]).transcribe(wav(100), "mic", language="no")
+    texts = [s.text for s in result.segments]
+    assert texts == ["Vi ser på fugler som fortsetter med", *written, "Takk for det."]
+
+
+def test_a_short_line_after_a_stuck_one_stays_when_there_is_no_time_for_another_try(wav):
+    again = [chunk(0, 0.5, IN_A_WORD), chunk(0.5, 1.2, "Nei.")]
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], again])
+    result = make(Factory(pipeline), [(0.0, 3.8)]).transcribe(wav(3.8), "mic", language="no")
+    assert [s.text for s in result.segments][-2:] == ["Det var en", "Nei."]
+
+
+def test_what_the_model_writes_after_the_last_stuck_line_stays(wav):
+    again = [[chunk(1, 3, IN_A_WORD), chunk(3, 5, "Vi går videre.")]] * 9
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], *again])
+    result = make(Factory(pipeline), [(0.0, 29.0)]).transcribe(wav(29), "mic", language="no")
+    assert [s.text for s in result.segments][1:] == ["Det var en", "Vi går videre."]
+
+
+def test_words_said_many_times_after_a_stuck_line_stay_too(wav):
+    said = ("Nei, " * 20).strip()
+    again = [chunk(0, 9, said), chunk(9, 11, "Vi går videre.")]
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], again])
+    result = make(Factory(pipeline), [(0.0, 29.0)]).transcribe(wav(29), "mic", language="no")
+    assert [s.text for s in result.segments][1:] == [said, "Vi går videre."]
+    assert len(pipeline.calls) == 2
+
+
+def test_live_text_goes_on_after_a_stuck_line():
+    pipeline = FakePipeline(chunks=[[chunk(0, -1.0, IN_WORDS)], lines("De er her nå.", "Fint.")])
+    transcriber = make(Factory(pipeline), [(2.0, 8.0), (15.0, 16.0)])
+    piece = transcriber.transcribe_next(sound(20), "mic", language="no")
+    assert [s.text for s in piece.segments][1:] == ["De er her nå.", "Fint."]
 
 
 def test_generate_calls_do_not_overlap_between_threads(wav):
@@ -1340,7 +1589,7 @@ def test_a_dropped_connection_says_what_to_do_and_a_retry_keeps_the_finished_fil
     message = str(error.value)
     assert "Check the internet connection, then retry." in message
     assert "an unfinished file starts again from the beginning" in message
-    assert "ConnectError" in message and str(hub.cache) not in message
+    assert "Error" not in message and str(hub.cache) not in message
     folder = hub.folder
     finished = {p.name for p in folder.iterdir()} if folder.exists() else set()
     assert finished and "openvino_encoder_model.bin" not in finished
@@ -1354,7 +1603,7 @@ def test_a_dropped_connection_says_what_to_do_and_a_retry_keeps_the_finished_fil
     assert reports[-2:] == [1.0, 0.0]
 
 
-def test_a_hub_that_cannot_be_reached_says_what_to_do(monkeypatch, hub_cache):
+def test_a_hub_that_cannot_be_reached_says_what_to_do(monkeypatch, hub_cache, caplog):
     import httpx2
 
     def unreachable(*args, **kwargs):
@@ -1362,8 +1611,16 @@ def test_a_hub_that_cannot_be_reached_says_what_to_do(monkeypatch, hub_cache):
 
     hub = Hub(monkeypatch, hub_cache)
     monkeypatch.setattr(hub, "list_repo_tree", unreachable)
-    with pytest.raises(TranscriberUnavailableError, match="Check the internet connection, then retry"):
+    with pytest.raises(TranscriberUnavailableError) as error:
         resolve_model_path(REPO, REVISION, lambda p: None)
+    message = str(error.value)
+    assert message.startswith(
+        "The speech model could not be downloaded: the connection to Hugging Face failed. "
+        "Check the internet connection, then retry."
+    )
+    # The kind of error is for the log only.
+    assert "Error" not in message
+    assert "ConnectError" in caplog.text and "no route" not in caplog.text
 
 
 def test_a_failure_to_store_download_progress_is_raised_after_the_download(monkeypatch, hub_cache):
@@ -1715,6 +1972,31 @@ def test_live_silence_is_passed_over_but_for_its_end():
     for audio in (silent, sound(20)):
         piece = transcriber.transcribe_next(audio, "mic", language="en")
         assert (piece.segments, piece.seconds, piece.transcribed) == ([], 18.0, False)
+
+
+def test_live_language_stays_unless_the_meeting_sounds_like_another():
+    for heard, language in (["sv", "no", "en"], "no"), (["sv"], "sv"), (["no"], "no"):
+        transcriber = make(Factory(FakePipeline(languages=heard)), [(0.0, 20.0)])
+        assert transcriber.live_language([(sound(20), 1.0)], 0, ["no"], "no") == language
+
+
+@pytest.mark.parametrize("first_guess", ["no", None])
+def test_the_finished_transcript_has_the_same_language_with_and_without_live_text(
+    conn, tmp_path, wav, monkeypatch, first_guess
+):
+    """A Swedish meeting with poor sound, of somebody with Norwegian meetings, began as a Norwegian one."""
+    monkeypatch.setattr(store, "known_languages", lambda conn, meeting_id: ["no"])
+    wav(100, name="mic.wav")
+    meeting = store.create_meeting(
+        conn, title="Sync", space="work", engine="ollama", audio_dir=str(tmp_path), label_speakers=False
+    )
+    store.update_meeting(conn, meeting.id, language=first_guess)
+    # Three stretches of 20 seconds, then the halves of two: three fifths of the sound is in Swedish.
+    heard = FakePipeline(languages=["sv", "is", "sv", "no", "sv", "no", "sv"])
+    transcriber = make(Factory(heard), [(0.0, 20.0), (30.0, 50.0), (60.0, 80.0)])
+    pipeline.transcribe(make_ctx(conn, transcriber=transcriber), meeting.id, lambda progress: None)
+    assert store.get_meeting(conn, meeting.id).language == "sv"
+    assert len(heard.detect_calls) == 7
 
 
 def test_live_language_needs_the_speech_asked_for():

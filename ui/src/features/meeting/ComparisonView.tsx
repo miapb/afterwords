@@ -408,7 +408,7 @@ function ChoicesBar({ comparison, onAccept, onClear }: { comparison: Comparison;
                   </Button>
                   <Button
                     size="sm"
-                    variant="primary"
+                    variant="danger"
                     onClick={() => {
                       close()
                       onClear()

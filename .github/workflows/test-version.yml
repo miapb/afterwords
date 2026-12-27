@@ -1,0 +1,32 @@
+name: Test version
+
+# A version for people who help to test, started only by the maintainer: Actions > Test version > Run workflow, on
+# dev, with the next number, such as 0.5.0-beta.1. It is built, tested and signed the way a release is
+# (release.yml), and ends as a draft that is marked as a pre-release. People who did not ask for test versions are
+# never offered it. See "Test versions" in packaging/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The number, such as 0.5.0-beta.1
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-version:
+    # Without a number, release.yml makes a normal release.
+    if: ${{ inputs.version != '' }}
+    uses: ./.github/workflows/release.yml
+    with:
+      test_version: ${{ inputs.version }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    # What its last job needs to make the draft.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write

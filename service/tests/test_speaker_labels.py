@@ -11,7 +11,7 @@ import soundfile as sf
 from fakes import SECRET_SPEECH, FakeDiarizer, FakeEngine, FakeTranscriber, make_ctx, summary_count, write_wav
 from meetingnotes import jobqueue, pipeline, store
 from meetingnotes.core.word_times import packed
-from meetingnotes.db.connection import connect, migrate
+from meetingnotes.db.connection import connect, known_version, migrate
 from meetingnotes.jobqueue import JobRunner
 from meetingnotes.models import Segment, job_steps
 from meetingnotes.pipeline import PipelineError
@@ -450,7 +450,7 @@ def test_migration_4_keeps_jobs_and_their_links(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     job = store.get_job(conn, 5)
     assert (job.kind, job.engine, job.with_summary, job.state) == ("redo", "claude_api", False, "done")
@@ -563,10 +563,10 @@ def test_two_processes_opening_an_old_database_at_once_both_succeed(tmp_path, mo
         c.execute("PRAGMA foreign_keys = ON")
 
     # The second has read version 3 and is about to migrate when the first finishes migrating.
-    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == 35
+    assert migrate(OtherProcessFirst(second, lambda: migrate(first))) == known_version()
 
     for c in (first, second):
-        assert c.execute("PRAGMA user_version").fetchone()[0] == 35
+        assert c.execute("PRAGMA user_version").fetchone()[0] == known_version()
         assert c.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert second.execute("SELECT labels_state FROM meetings WHERE id = 1").fetchone()[0] is None
     first.close()
@@ -653,6 +653,55 @@ def test_one_voice_at_the_microphone_stays_the_user(conn, tmp_path):
     assert mic_speakers(conn, meeting) == ["me"] * 3
 
 
+TALK = [Segment(i * 5000, i * 5000 + 4000, f"we talk about point {i}", "mic") for i in range(5)]
+
+
+def with_a_quiet_stretch(conn, tmp_path, quiet, level):
+    """A short recording whose end is quiet, and in which the voice model hears a second voice there. The
+    speech model writes one word over and over where nobody talks."""
+    lines = [Segment(55_000 + i * 1000, 56_000 + i * 1000, word, "mic") for i, word in enumerate(quiet)]
+    diarizer = TrackDiarizer(
+        mic=[SpeakerTurn(0, 24_000, "SPEAKER_00"), SpeakerTurn(57_000, 60_000, "SPEAKER_01")]
+    )
+    speech = FakeTranscriber({"mic": TALK + lines, "system": []})
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=True)
+    levels = [(s.start_ms, s.end_ms, 0.1) for s in TALK] + [(s.start_ms, s.end_ms, level) for s in lines]
+    write_levels(tmp_path / "a" / "mic.wav", levels)
+    assert runner(make_ctx(conn, transcriber=speech, diarizer=diarizer)).run_next()
+    return meeting
+
+
+@pytest.mark.parametrize(
+    ("quiet", "level", "speakers"),
+    [
+        (["Takk."] * 6, 0.025, {"me"}),
+        (["Takk."] * 6, 0.08, {"me", "Speaker 1"}),
+        (["Hei.", "Ja.", "Ja.", "Takk.", "Ja.", "Ha det."], 0.025, {"me", "Speaker 1"}),
+    ],
+)
+def test_one_quiet_word_over_and_over_is_nobody_but_somebody_who_talks_is(
+    conn, tmp_path, quiet, level, speakers
+):
+    meeting = with_a_quiet_stretch(conn, tmp_path, quiet, level)
+    assert set(mic_speakers(conn, meeting)) == speakers
+    assert len(store.get_segments(conn, meeting.id)) == len(TALK) + 6
+
+
+@pytest.mark.parametrize(
+    ("quiet", "level", "left"),
+    [
+        (["Takk."] * 6, 0.005, 0),
+        (["Takk."] * 6, 0.0, 0),
+        (["Takk."] * 6, 0.025, 6),
+        (["Hei.", "Ja.", "Ja.", "Ja.", "Ha det."], 0.005, 5),
+    ],
+)
+def test_one_word_over_and_over_where_nobody_talks_is_left_out(conn, tmp_path, quiet, level, left):
+    meeting = with_a_quiet_stretch(conn, tmp_path, quiet, level)
+    texts = [s.text for s in store.get_segments(conn, meeting.id)]
+    assert texts == [s.text for s in TALK] + quiet[:left]
+
+
 def test_a_silent_microphone_run_keeps_the_user(conn, tmp_path):
     assert mic_speakers(conn, room_meeting(conn, tmp_path, TrackDiarizer(mic=[]))) == ["me"] * 3
 
@@ -694,6 +743,47 @@ def heard_as_two(conn, tmp_path):
     call = [Segment(8000, 9500, "hi from the call", "system")]
     diarizer = TrackDiarizer(mic=ROOM_TURNS, system=[SpeakerTurn(8000, 9500, "SPEAKER_00")])
     return room_meeting(conn, tmp_path, diarizer, call=call), diarizer
+
+
+def transcribe_again(conn, meeting, diarizer, **speech):
+    jobqueue.transcribe_again(conn, meeting.id, "no")
+    assert runner(make_ctx(conn, FakeTranscriber(speech), diarizer=diarizer)).run_next()
+
+
+def test_who_is_not_the_user_does_not_become_them_when_the_meeting_is_transcribed_again(conn, tmp_path):
+    diarizer = TrackDiarizer(mic=ROOM_TURNS)
+    meeting = room_meeting(conn, tmp_path, diarizer)
+    store.clear_own_speaker(conn, meeting.id)
+    store.rename_speaker(conn, meeting.id, "Speaker 2", "Ola")
+    before = mic_speakers(conn, meeting)
+    assert before == ["Ola", "Speaker 1", "Ola"]
+    # The new transcript has a line where the old one had none.
+    diarizer.turns["mic"] = [*ROOM_TURNS, SpeakerTurn(8900, 10_600, "SPEAKER_00")]
+    transcribe_again(conn, meeting, diarizer, mic=[*ROOM, Segment(9000, 10_500, "and one more", "mic")])
+    assert mic_speakers(conn, meeting) == [*before, "Ola"]
+
+
+def test_the_call_from_the_loudspeakers_makes_nobody_the_user_when_transcribed_again(conn, tmp_path):
+    call = [Segment(8000, 10_000, "hi from the call", "system")]
+    echo = Segment(8000, 10_000, "hi from the call", "mic")
+    turns = [*ROOM_TURNS, SpeakerTurn(7900, 10_100, "SPEAKER_02")]
+    diarizer = TrackDiarizer(mic=turns, system=[SpeakerTurn(8000, 10_000, "SPEAKER_00")])
+    ctx = make_ctx(conn, FakeTranscriber({"mic": [*ROOM, echo], "system": call}), diarizer=diarizer)
+    meeting = meeting_with_audio(conn, tmp_path / "a", label_speakers=True)
+    write_levels(tmp_path / "a" / "mic.wav", [(0, 10_000, 0.1)])
+    assert runner(ctx).run_next()
+    store.clear_own_speaker(conn, meeting.id)
+    relabel(conn, meeting, diarizer)
+    *room, heard = mic_speakers(conn, meeting)
+    assert heard == "me" and "me" not in room
+
+    # Somebody in the room has a line now that was mostly the call before.
+    diarizer.turns["mic"] = [
+        *ROOM_TURNS, SpeakerTurn(7900, 9300, "SPEAKER_02"), SpeakerTurn(9400, 11_100, "SPEAKER_00")
+    ]
+    late = Segment(8900, 11_000, "that is right", "mic")
+    transcribe_again(conn, meeting, diarizer, mic=[*ROOM, late], system=call)
+    assert mic_speakers(conn, meeting)[:3] == room
 
 
 def test_a_second_voice_of_the_user_is_added_to_theirs(conn, tmp_path):

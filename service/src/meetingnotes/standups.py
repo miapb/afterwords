@@ -11,6 +11,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.core.standup import Part, Update
 from meetingnotes.core.summarize import summarize_text
+from meetingnotes.db.connection import rollback
 from meetingnotes.models import Meeting
 from meetingnotes.ports import SummaryEngine
 
@@ -26,7 +27,7 @@ def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
         yield
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        rollback(conn)
         raise
 
 
@@ -41,6 +42,9 @@ class Entry:
     id: int
     meeting_id: int
     meeting_title: str
+    # The title comes from the summary, the updates from the transcript.
+    title_language: str | None
+    meeting_language: str | None
     said_on: str
     person: str
     part: Part
@@ -157,7 +161,8 @@ def standup_log(conn: sqlite3.Connection) -> list[SeriesLog]:
         " FROM series s WHERE s.kind = 'standup' ORDER BY s.name"
     ).fetchall():
         rows = conn.execute(
-            "SELECT e.id, e.meeting_id, m.title, e.said_on, e.person, e.part, e.text"
+            "SELECT e.id, e.meeting_id, m.title, m.text_language, m.language,"
+            " e.said_on, e.person, e.part, e.text"
             " FROM standup_entries e JOIN meetings m ON m.id = e.meeting_id"
             " WHERE m.series_id = ? ORDER BY e.said_on, e.id",
             (series_id,),

@@ -1,11 +1,14 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { MOCK_CONNECTION } from '../api/connection'
 import { resetClient } from '../api/client'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { openTab } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
+import { SIDEBAR_OVERLAY_QUERY } from '../features/sidebar/sidebarToggle'
 
 let stop: (() => void) | null = null
 
@@ -33,7 +36,7 @@ function renderApp(hash: string, prepare?: (db: ReturnType<typeof createMockServ
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 const block = () => screen.getByRole('region', { name: 'Decisions' })
@@ -61,12 +64,29 @@ describe('the decision log on a meeting', () => {
     await within(block()).findByRole('button', { name: `Ask again about: ${MIGRATION_LINE}` })
     await within(block()).findByRole('button', { name: `Ask again about: ${EXPORT_LINE}` })
     window.location.hash = '#/'
-    await screen.findByRole('heading', { name: 'Earlier meetings' })
+    await screen.findByRole('heading', { name: 'Your action items' })
     const links = () => screen.queryAllByRole('link').map((a) => a.getAttribute('href'))
     await waitFor(() => {
       expect(links()).toContain('#/meetings/1')
       expect(links()).not.toContain('#/meetings/1?tab=decisions')
     })
+  })
+
+  it('says how many meetings have unanswered decisions, and shows them all when asked', async () => {
+    const { user, db, server } = renderApp('#/')
+    const waiting = db.meetings
+      .filter((m) => !m.archived_at)
+      .slice(0, 6)
+      .map((m) => ({ meeting_id: m.id, title: m.title, started_at: m.started_at, series_id: null, count: 1 }))
+    server.use(http.get(`${MOCK_CONNECTION.baseUrl}/decisions/pending`, () => HttpResponse.json(waiting)))
+    const section = await screen.findByRole('region', { name: 'Decisions to go through' })
+    const button = await within(section).findByRole('button', { name: 'Show all 6 meetings' })
+    expect(within(section).getAllByRole('link')).toHaveLength(4)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await user.click(button)
+    expect(within(section).getAllByRole('link')).toHaveLength(6)
+    await user.click(within(section).getByRole('button', { name: 'Show fewer' }))
+    expect(within(section).getAllByRole('link')).toHaveLength(4)
   })
 
   it('asks for a series first, then logs the lines the person confirms', async () => {
@@ -88,12 +108,14 @@ describe('the decision log on a meeting', () => {
     expect(within(first).getByRole('combobox', { name: 'About' })).toHaveValue('')
     await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
     await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
+    await waitFor(() => expect(within(block()).getByRole('group', { name: MIGRATION_LINE })).toHaveFocus())
+    expect(within(block()).getByRole('status')).toHaveTextContent(`Added to the log: ${EXPORT_LINE}`)
     expect(db.decisions.map((d) => [d.number, d.status, d.title])).toEqual([[1, 'agreed', EXPORT_LINE]])
 
     await user.click(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE}` }))
     await user.type(within(block()).getByRole('textbox', { name: 'Decision' }), ' Again.')
     await user.click(within(block()).getByRole('button', { name: 'Save' }))
-    await within(block()).findByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` })
+    await waitFor(() => expect(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` })).toHaveFocus())
     expect(db.decisions[0]?.title).toBe(`${EXPORT_LINE} Again.`)
     await user.click(within(block()).getByRole('button', { name: `Edit: ${EXPORT_LINE} Again.` }))
     await user.clear(within(block()).getByRole('textbox', { name: 'Decision' }))
@@ -107,7 +129,8 @@ describe('the decision log on a meeting', () => {
     await within(block()).findByRole('group', { name: MIGRATION_LINE })
 
     await user.click(within(block()).getByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` }))
-    await within(block()).findByRole('group', { name: EXPORT_LINE })
+    await waitFor(() => expect(within(block()).queryByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })).not.toBeInTheDocument())
+    expect(within(within(block()).getByRole('group', { name: EXPORT_LINE })).getByRole('button', { name: 'Add to the log' })).toBeInTheDocument()
     expect(db.decisions).toHaveLength(0)
   })
 
@@ -146,6 +169,87 @@ describe('the decision log on a meeting', () => {
     await waitFor(() => expect(db.decisions[0]?.status).toBe('dropped'))
     expect(db.decisions[0]?.versions[0]).toMatchObject({ kind: 'dropped', person: 'Kari', meeting_id: 1 })
     expect(within(block()).queryByRole('form')).not.toBeInTheDocument()
+  })
+})
+
+describe('a found line with an answer', () => {
+  const inSeries = (db: ReturnType<typeof createMockServer>['db']) => {
+    db.series.push({ id: 900, name: 'Release', kind: 'other' })
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (meeting) meeting.series_id = 900
+  }
+
+  it('goes on to the next line after an answer, and says what happened', async () => {
+    const { user } = renderApp('#/meetings/1?tab=decisions')
+    const first = await screen.findByRole('group', { name: EXPORT_LINE })
+    within(first).getByRole('button', { name: 'Not a decision' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByRole('group', { name: MIGRATION_LINE })).toHaveFocus())
+    expect(within(block()).getByRole('status')).toHaveTextContent(`Not a decision: ${EXPORT_LINE}`)
+
+    within(screen.getByRole('group', { name: MIGRATION_LINE })).getByRole('button', { name: 'Not a decision' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(within(block()).getByRole('heading', { name: 'Decisions' })).toHaveFocus())
+
+    within(block()).getByRole('button', { name: `Ask again about: ${EXPORT_LINE}` }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByRole('group', { name: EXPORT_LINE })).toHaveFocus())
+    expect(within(block()).getByRole('status')).toHaveTextContent(`To go through again: ${EXPORT_LINE}`)
+  })
+
+  it('is shown once: in the log, or as not added to it', async () => {
+    const { user } = renderApp('#/meetings/1', inSeries)
+    await openTab(user, 'Decisions')
+    const first = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    expect(within(block()).queryByRole('heading', { name: 'Not added to the log' })).not.toBeInTheDocument()
+    await user.click(within(first).getByRole('button', { name: 'Add to the log' }))
+    await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
+    expect(within(block()).getAllByText(EXPORT_LINE)).toHaveLength(1)
+    // The other line still waits.
+    expect(within(block()).getByRole('heading', { name: 'Found in the summary' })).toBeInTheDocument()
+
+    await user.click(within(block()).getByRole('button', { name: 'Same as before' }))
+    const undo = await within(block()).findByRole('button', { name: `Ask again about: ${MIGRATION_LINE}` })
+    expect(within(block()).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'In the log from this meeting',
+      'Not added to the log',
+    ])
+    expect(within(block()).getAllByText(MIGRATION_LINE)).toHaveLength(1)
+    expect(undo.closest('li')).toHaveTextContent('Same as before')
+
+    await user.click(undo)
+    await within(block()).findByRole('group', { name: MIGRATION_LINE })
+    expect(within(block()).queryByRole('heading', { name: 'Not added to the log' })).not.toBeInTheDocument()
+  })
+
+  it('waits again, in the words of the summary, when its edited decision leaves the log', async () => {
+    const { user } = renderApp('#/meetings/1', inSeries)
+    await openTab(user, 'Decisions')
+    const line = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    await user.click(within(line).getByRole('button', { name: 'Add to the log' }))
+    await user.click(await within(block()).findByRole('button', { name: `Edit: ${EXPORT_LINE}` }))
+    await user.clear(within(block()).getByRole('textbox', { name: 'Decision' }))
+    await user.type(within(block()).getByRole('textbox', { name: 'Decision' }), 'Export waits.')
+    await user.click(within(block()).getByRole('button', { name: 'Save' }))
+    const remove = await within(block()).findByRole('button', { name: 'Remove from the log: Export waits.' })
+    expect(within(block()).queryByText(EXPORT_LINE)).not.toBeInTheDocument()
+    await user.click(remove)
+    await within(block()).findByRole('group', { name: EXPORT_LINE })
+    expect(within(block()).queryByText('Export waits.')).not.toBeInTheDocument()
+  })
+
+  it('stays in sight in a meeting taken out of its series', async () => {
+    const { user, db } = renderApp('#/meetings/1', inSeries)
+    await openTab(user, 'Decisions')
+    const line = await within(block()).findByRole('group', { name: EXPORT_LINE })
+    await user.click(within(line).getByRole('button', { name: 'Add to the log' }))
+    await within(block()).findByRole('button', { name: `Remove from the log: ${EXPORT_LINE}` })
+    await user.click(screen.getByRole('button', { name: 'Series: Release' }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'No series' }))
+    await within(block()).findByText(/^Choose a series/)
+    expect(db.meetings.find((m) => m.id === 1)?.series_id).toBeNull()
+    expect(within(block()).getAllByText(EXPORT_LINE)).toHaveLength(1)
+    expect(within(block()).getByText('In the log of the series the meeting was in before.')).toBeInTheDocument()
   })
 })
 
@@ -245,6 +349,38 @@ describe('the decision log page', () => {
     expect(await screen.findByText('1 decision · 0 changed · 0 dropped · 1 meeting')).toBeInTheDocument()
   })
 
+  it('keeps the place of the keyboard, and reads a decision before its buttons', async () => {
+    const { user } = renderApp('#/decisions/900', withLog)
+    const card = async (number: number) => screen.findByRole('button', { name: new RegExp(`^D-${String(number)}`) })
+    const edit = () => screen.getByRole('button', { name: 'Edit D-1' })
+    expect((await card(1)).compareDocumentPosition(edit())).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const said = () => screen.getAllByRole('status').map((s) => s.textContent).join('')
+
+    edit().focus()
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(edit()).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.type(screen.getByRole('textbox', { name: 'Decision' }), ' At noon.')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(edit()).toHaveFocus())
+    expect(said()).toContain('Saved: Delivery by 15 January. At noon.')
+
+    await user.click(screen.getByRole('button', { name: 'Add decision' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Add decision' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.keyboard('Reports are sent as PDF only.')
+    await user.click(screen.getByRole('button', { name: 'Add to the log' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add decision' })).toHaveFocus())
+    expect(said()).toContain('Added to the log: Reports are sent as PDF only.')
+
+    await user.click(screen.getByRole('button', { name: 'Delete D-2' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete D-2?' })).getByRole('button', { name: 'Delete' }))
+    await waitFor(async () => expect(await card(3)).toHaveFocus())
+    expect(said()).toContain('Deleted D-2')
+  })
+
   it('shows the decisions as a timeline, newest meeting first', async () => {
     const { user } = renderApp('#/decisions/900', withLog)
     await user.click(await screen.findByRole('button', { name: 'By meeting' }))
@@ -340,19 +476,92 @@ describe('the decision log page', () => {
 })
 
 describe('the front page', () => {
-  it('lists the latest meetings and the open action items of the chosen space', async () => {
+  const mine = () => screen.findByRole('region', { name: 'Your action items' })
+  const tasks = (region: HTMLElement) => within(region).getAllByRole('checkbox').map((box) => box.getAttribute('aria-label')?.replace('Done: ', ''))
+
+  it('says what the latest meeting was about, and when it was while it has no summary', async () => {
+    const { db } = renderApp('#/')
+    const link = await screen.findByRole('link', { name: /^Latest meeting/ })
+    const id = Number(link.getAttribute('href')?.split('/').at(-1))
+    expect(db.summaries.some((x) => x.meeting_id === id)).toBe(false)
+    await waitFor(() => expect(link).toHaveAccessibleName(/\d{1,2}:\d{2}/))
+    stop?.()
+
+    const next = renderApp('#/', (d) => (d.meetings = d.meetings.filter((m) => m.started_at <= (d.meetings.find((x) => x.id === 1)?.started_at ?? ''))))
+    expect(await screen.findByText(/^The team went through what is left before the March release\./)).toBeInTheDocument()
+    expect(next.db.meetings.length).toBeGreaterThan(1)
+  })
+
+  it('lists the open action items that are yours, by date, with a late one marked in words', async () => {
     renderApp('#/')
-    expect(await screen.findByRole('link', { name: /^Latest meeting/ })).toHaveAttribute('href', expect.stringMatching(/^#\/meetings\/\d+$/))
+    const items = await mine()
+    expect(tasks(items)).toContain('Write the migration checklist')
+    expect(tasks(items)).toContain('Skrive migreringen')
+    expect(tasks(items)).not.toContain('Ask the support team which exports customers use most')
+    expect(tasks(items)[0]).toBe('Send the pilot plan to the steering group')
+    expect(within(items).getAllByText('Overdue')).toHaveLength(1)
+    // The word stands apart from the date for those who hear the link's name.
+    expect(within(items).getByRole('link', { name: /Overdue (?=\S)/ })).toBeInTheDocument()
+    expect(within(items).getByRole('link', { name: /^All \d+ open action items$/ })).toHaveAttribute('href', '#/action-items')
+  })
+
+  it('finds yours under the name you gave yourself, and those you share', async () => {
+    renderApp('#/', (db) => {
+      const me = db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.is_me)
+      if (me) me.display_name = 'Kari'
+      for (const item of db.actionItems) if (/^(Ask the support|Update the release)/.test(item.task)) item.owner = item.task.startsWith('Ask') ? 'kari' : 'Ola, Kari'
+    })
+    const items = await mine()
+    expect(tasks(items)).toEqual(expect.arrayContaining(['Ask the support team which exports customers use most', 'Update the release page with the new scope']))
+    expect(within(items).getByText(/Ola, Kari/)).toBeInTheDocument()
+  })
+
+  it('says so when none are yours', async () => {
+    renderApp('#/', (db) => {
+      for (const item of db.actionItems) item.owner = 'Ola'
+    })
+    const items = await mine()
+    expect(within(items).getByText(/^None of the \d+ open action items are yours\./)).toBeInTheDocument()
+    expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(within(items).getByRole('link', { name: /^All \d+ open action items$/ })).toBeInTheDocument()
+  })
+
+  it('lists earlier meetings only while the side menu is away', async () => {
+    const { user } = renderApp('#/')
+    await mine()
+    expect(screen.queryByRole('region', { name: 'Earlier meetings' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Hide the side menu' }))
     const meetings = await screen.findByRole('region', { name: 'Earlier meetings' })
-    expect(within(meetings).getAllByRole('link').length).toBeGreaterThan(0)
-    expect(within(meetings).getAllByRole('link').length).toBeLessThanOrEqual(4)
-    const items = await screen.findByRole('region', { name: 'Action items' })
-    expect(within(items).getAllByRole('link')[0]).toHaveAttribute('href', expect.stringMatching(/^#\/(meetings\/\d+|action-items)$/))
+    const links = within(meetings).getAllByRole('link')
+    expect(links.length).toBeGreaterThan(0)
+    expect(links.length).toBeLessThanOrEqual(4)
+  })
+
+  it('has the earlier meetings in a narrow window, where the side menu is behind its button', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) => ({ matches: query === SIDEBAR_OVERLAY_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    try {
+      renderApp('#/')
+      expect(await screen.findByRole('region', { name: 'Earlier meetings' })).toBeInTheDocument()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
+  it('goes on to the link to all of them after the last one of yours', async () => {
+    const { user } = renderApp('#/', (db) => {
+      db.actionItems.forEach((item, i) => (item.owner = i === 0 ? 'me' : 'Ola'))
+    })
+    const items = await mine()
+    await user.click(within(items).getByRole('checkbox'))
+    await waitFor(() => expect(within(items).queryByRole('checkbox')).not.toBeInTheDocument())
+    expect(within(items).getByRole('link', { name: /^All \d+ open action items$/ })).toHaveFocus()
   })
 
   it('ticks an action item off and moves focus to the next one', async () => {
     const { user } = renderApp('#/')
-    const items = await screen.findByRole('region', { name: 'Action items' })
+    const items = await mine()
     const boxes = within(items).getAllByRole('checkbox')
     const [first, second] = boxes
     if (!first || !second) throw new Error('needs two open items')

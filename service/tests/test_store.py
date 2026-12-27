@@ -1,12 +1,13 @@
 import hashlib
 import sqlite3
+import threading
 from importlib import resources
 
 import pytest
 
 from meetingnotes import store
 from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, EARLIER_SUMMARY_DEFAULTS
-from meetingnotes.db.connection import _split, connect, migrate
+from meetingnotes.db.connection import _split, connect, known_version, migrate
 from meetingnotes.models import Segment
 
 
@@ -19,6 +20,15 @@ def test_migrate_is_idempotent(conn):
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     assert version >= 1
     assert migrate(conn) == version
+
+
+def test_a_transaction_that_a_full_disk_ended_says_that_the_disk_is_full(conn):
+    with pytest.raises(sqlite3.OperationalError, match="disk is full"), store.transaction(conn):
+        with store.transaction(conn):
+            # What SQLite does by itself when a large change does not fit.
+            conn.execute("ROLLBACK")
+            raise sqlite3.OperationalError("database or disk is full")
+    assert not conn.in_transaction
 
 
 def test_reopening_a_database_keeps_data(tmp_path):
@@ -133,11 +143,39 @@ def test_others_and_a_busy_meeting_are_never_made_one_with_someone(conn):
     assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["me", "Kari", "others"]
 
 
+def test_a_line_that_nobody_was_put_to_yet_says_which_track_it_is(conn):
+    meeting = new_meeting(conn)
+    lines = [Segment(0, 900, "hi", "mic"), Segment(1000, 1900, "hello", "system")]
+    store.replace_segments(conn, meeting.id, lines)
+    # Also what a summary and an export are made from.
+    assert [s.speaker for s in store.get_segments(conn, meeting.id)] == ["me", "others"]
+    assert [s.speaker for s in store.segments_by_name(conn, meeting.id)[0]] == ["me", "others"]
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == [None, None]
+
+
 def test_replace_segments_for_one_track_leaves_the_other(conn):
     meeting = new_meeting(conn)
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "mic"), Segment(0, 1, "b", "system")])
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "c", "mic")], track="mic")
     assert sorted(s.text for s in store.get_segments(conn, meeting.id)) == ["b", "c"]
+
+
+def test_speaker_labels_wait_while_something_else_is_saved(conn, tmp_path):
+    meeting = new_meeting(conn)
+    store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "system")])
+    line = store.get_segments(conn, meeting.id)[0].id
+    other = connect(tmp_path / "test.db")
+    other.execute("BEGIN IMMEDIATE")
+    other.execute("UPDATE meetings SET title = 'New title' WHERE id = ?", (meeting.id,))
+    done = threading.Timer(0.2, other.execute, ["COMMIT"])
+    done.start()
+    try:
+        store.set_segment_speakers(conn, meeting.id, {line: "S1"})
+    finally:
+        done.join()
+        other.close()
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == ["S1"]
+    assert store.get_meeting(conn, meeting.id).title == "New title"
 
 
 def test_renamed_speaker_shows_display_name(conn):
@@ -342,7 +380,7 @@ def test_templates_are_seeded_editable_and_have_defaults(conn):
     store.seed_templates(conn)
     templates = store.list_templates(conn)
     assert [t.kind for t in templates] == [
-        "summary", "code_insights", "combine", "ask", "resolve", *["summary"] * 5
+        "summary", "combine", "ask", "resolve", *["summary"] * 5
     ]
     summary = templates[0]
     assert store.default_prompt(summary.name) == summary.prompt
@@ -395,8 +433,26 @@ INSERT INTO a VALUES (';')"""
     assert parts[2] == "INSERT INTO a VALUES (';');"
 
 
-def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+def test_the_migrations_are_numbered_from_one_without_a_gap_or_a_double():
+    names = [f.name for f in resources.files("meetingnotes.db.migrations").iterdir()]
+    numbers = sorted(int(name.split("_")[0]) for name in names if name.endswith(".sql"))
+    assert numbers == list(range(1, len(numbers) + 1))
+    assert known_version() == numbers[-1]
+
+
+def test_an_old_database_ends_at_the_latest_migration(tmp_path):
+    old = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
+    first = resources.files("meetingnotes.db.migrations").joinpath("001_initial.sql")
+    old.executescript(first.read_text(encoding="utf-8"))
+    old.execute("PRAGMA user_version = 1")
+    old.close()
+    conn = connect(tmp_path / "a.db")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
+    conn.close()
+
+
+def test_a_new_database_is_at_the_latest_migration(conn):
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 
@@ -530,3 +586,52 @@ def test_a_failed_word_list_save_keeps_the_old_list(conn):
     with pytest.raises(AttributeError):
         store.set_words(conn, ["Ola", None])
     assert store.get_words(conn) == ["Kari"]
+
+
+def test_the_languages_a_person_uses_are_those_of_their_last_meetings(conn):
+    def add(language, status="done", day=1, speech=True):
+        meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
+        if speech:
+            store.replace_segments(conn, meeting.id, [Segment(0, 900, "Hello", "mic")])
+        started = f"2026-03-{day:02}T09:00:00+00:00"
+        return store.update_meeting(conn, meeting.id, language=language, status=status, started_at=started)
+
+    now = add("no", status="recording", day=28)
+    assert store.known_languages(conn, now.id) == []
+    for _ in range(store.LAST_MEETINGS):
+        add("de", day=1)
+    # Heard wrong once, still to be written, and no language at all.
+    add("is", day=3)
+    add("sv", status="failed", day=3)
+    add(None, day=3)
+    for _ in range(12):
+        add("no", day=4)
+    for _ in range(7):
+        add("en", day=5)
+    for _ in range(8):
+        add("fr", day=6, speech=False)
+    assert store.known_languages(conn, now.id) == ["no", "en"]
+
+
+def test_one_meeting_in_a_language_may_have_been_heard_wrong(conn):
+    for language in ("no", "is", "no", "sv"):
+        meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
+        store.replace_segments(conn, meeting.id, [Segment(0, 900, "Hello", "mic")])
+        store.update_meeting(conn, meeting.id, language=language, status="done")
+    assert store.known_languages(conn, 0) == ["no"]
+
+
+def test_a_meeting_in_another_language_is_written_from_the_start(conn):
+    meeting = store.create_meeting(conn, title="Sync", space="work", engine="ollama")
+    other = store.create_meeting(conn, title="Other", space="work", engine="ollama")
+    for m in (meeting, other):
+        store.update_meeting(conn, m.id, language="sv")
+        store.add_live_segments(conn, m.id, "mic", [Segment(0, 900, "Hej", "mic")], 5000)
+    before = store.revision(conn)
+    store.write_again_in(conn, meeting.id, "no")
+    assert store.get_meeting(conn, meeting.id).language == "no"
+    assert store.get_segments(conn, meeting.id) == []
+    assert store.live_transcript(conn, meeting.id).mic_ms == 0
+    assert store.revision(conn) > before
+    assert len(store.get_segments(conn, other.id)) == 1
+    assert store.live_transcript(conn, other.id).mic_ms == 5000

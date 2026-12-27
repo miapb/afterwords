@@ -1,4 +1,5 @@
 import type { MeetingDetail } from '../../api/types'
+import type { MeetingState } from '../../lib/status'
 import { SERIES_ROW_ID, SeriesPicker } from '../decisions/SeriesPicker'
 import { TypePicker } from '../meetingTypes/TypePicker'
 import styles from './MeetingDetails.module.css'
@@ -6,7 +7,7 @@ import { Participants } from './Participants'
 import { TagPicker } from './TagPicker'
 
 /** What is set on the meeting itself, as labelled rows under its title. */
-export function MeetingDetails({ detail }: { detail: MeetingDetail }) {
+export function MeetingDetails({ detail, state }: { detail: MeetingDetail; state: MeetingState }) {
   const { meeting, speakers } = detail
   return (
     <dl className={styles.rows}>
@@ -34,7 +35,7 @@ export function MeetingDetails({ detail }: { detail: MeetingDetail }) {
       <div className={styles.row}>
         <dt className={styles.label}>Participants</dt>
         <dd className={styles.value}>
-          <Participants meetingId={meeting.id} speakers={speakers} mentioned={detail.mentioned_labels} />
+          <Participants meeting={meeting} state={state} speakers={speakers} mentioned={detail.mentioned_labels} />
         </dd>
       </div>
     </dl>

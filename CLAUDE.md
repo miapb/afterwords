@@ -125,7 +125,7 @@ our own version goes in instead of one that came first, say so in the answer and
 - **API:** after a change, run `uv run meetingnotes openapi --out openapi.json` in `service/`, then
   `npm run api:types` in `ui/`. When `dev` brings conflicts in those files, generate them again.
 - **Database:** migrations are numbered files in `service/src/meetingnotes/db/migrations/`. Take the next free
-  number again when it is your turn for `dev`, and never change one that has been released.
+  number again when it is your turn for `dev`, and never change one that has been in a release or a test version.
 - **Guide:** after a change to `GUIDE.md` or `site/index.html`, run `npm run site:guide` in `ui/`.
 - **Two systems:** the app runs on Windows and Linux. Paths, sound and the password store differ.
 - **Words in the app** are plain and short, and say what the person can do next.

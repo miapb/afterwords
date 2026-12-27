@@ -70,6 +70,11 @@ export function whereText(status: EngineStatus): string {
   return status.is_local ? 'Stays on this PC' : `Sent to ${status.host ?? status.destination ?? 'the cloud'}`
 }
 
+/** While recording: nothing is sent before Stop, and then only text. */
+export function whereTextAfterStop(status: EngineStatus): string {
+  return `After Stop, the text goes to ${status.host ?? status.destination ?? 'the cloud'}`
+}
+
 export function destinationName(status: EngineStatus): string {
   return status.destination ?? status.host ?? 'the cloud'
 }

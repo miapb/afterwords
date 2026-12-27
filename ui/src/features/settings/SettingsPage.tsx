@@ -13,7 +13,7 @@ import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { UpdateSettings } from '../updates/UpdateSettings'
 import { BackupSettings } from './BackupSettings'
-import { CodeSettings } from './CodeSettings'
+import { CallsSettings } from './CallsSettings'
 import { EnginesSettings } from './EnginesSettings'
 import { ExportSettings } from './ExportSettings'
 import { NumberField, SelectField, TextField, type Option } from './fields'
@@ -44,6 +44,8 @@ const LANGUAGES: Option[] = [
   { value: 'sv', label: 'Swedish' },
   { value: 'da', label: 'Danish' },
   { value: 'de', label: 'German' },
+  { value: 'fr', label: 'French' },
+  { value: 'nl', label: 'Dutch' },
 ]
 
 interface Props {
@@ -119,7 +121,6 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   if (id === 'words') return <WordsSettings />
   if (id === 'tags') return <TagsSettings />
   if (id === 'series') return <SeriesSettings />
-  if (id === 'code') return <CodeSettings settings={settings} />
   // Without rules for old meetings that section does not exist; its address shows the one beside it.
   if (id === 'old-meetings' && hasRetention(settings)) return <RetentionSettings settings={settings} />
   if (id === 'old-meetings') return <Section id="retention" settings={settings} theme={theme} />
@@ -132,7 +133,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         id="recording"
         title="Recording"
         settings={settings}
-        keys={['mic_device', 'system_device', 'stop_after_silence_min']}
+        keys={['mic_device', 'system_device', 'stop_after_silence_min', 'remind_to_tell_others', 'notice_calls', 'calls_left_alone']}
         extra={
           <>
             <RecordingNotice />
@@ -164,6 +165,17 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
               onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
               options={silenceStops(d.get('stop_after_silence_min'))}
             />
+            <div className={styles.wide}>
+              <Checkbox
+                label="Remind me to tell the others"
+                hint="One line on the page of a running recording, with the notice to copy."
+                checked={d.get('remind_to_tell_others')}
+                onChange={(v) => d.choose('remind_to_tell_others', v)}
+              />
+            </div>
+            <div className={styles.wide}>
+              <CallsSettings draft={d} />
+            </div>
           </div>
         )}
       </SettingsSection>

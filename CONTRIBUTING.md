@@ -55,7 +55,7 @@ cargo test --locked
 # service/
 uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
 uv run --frozen ruff check src tests
-uv run --frozen pytest -q
+uv run --frozen pytest -q -n 4 --dist loadgroup
 uv run --frozen pytest -q ../quality/summaries
 
 # e2e/, for any change of ui/ or service/, after "npm run build" in ui/

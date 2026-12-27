@@ -154,11 +154,11 @@
         <h2>Also in the app</h2>
         <ul>
           <li><b>Ask about a meeting</b> The answer points to the lines in the transcript it builds on.</li>
+          <li><b>Meeting types</b> A 1-1, a retro and a customer meeting each get a summary with their own sections. Make your own types too.</li>
           <li><b>Standup log</b> Each person’s done, next and blockers, day by day, with the ones that keep coming back.</li>
-          <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings.</li>
+          <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings, and their titles, series and tags.</li>
           <li><b>Take it with you</b> Word, PDF, Markdown, Obsidian and Logseq.</li>
           <li><b>Notes without a recording</b> Write your own, with screenshots in them.</li>
-          <li><b>Find it in the code</b> Link a folder with code under Settings, and see the places a meeting talked about.</li>
         </ul>
       </section>
 
@@ -197,7 +197,6 @@
                 </thead>
                 <tbody>
                   <tr><th scope="row">Transcript with the names you typed, your own too, and notes, as text, with the meeting’s title, date, length and language</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
-                  <tr><th scope="row">Pieces of code from folders you linked, with the summary</th><td>The engine you chose</td><td>Only when you press “Write code insights”</td></tr>
                   <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export, and on the backup schedule</td></tr>
                   <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
                   <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
@@ -212,7 +211,8 @@
               <p>
                 The audio is deleted 24 hours after it is transcribed, unless you change that. Meetings stay
                 until you delete them. Deleting one removes its recording, transcript, notes and summaries from
-                the app, but not from backups and exports you made. The app’s own copies, without audio, can
+                the app, but not from backups and exports you made. Its decisions stay in the decision log of its
+                series until you delete them there. The app’s own copies, without audio, can
                 hold it until newer ones replace them, and what a restore set aside is kept for 30 days.
               </p>
             </details>
@@ -331,7 +331,7 @@
           </details>
           <details>
             <summary>Which languages does it understand?</summary>
-            <p>English, Norwegian, Swedish, Danish and German. Danish gets more words wrong than the others.</p>
+            <p>English, Norwegian, Swedish, Danish, German, French and Dutch. Danish gets more words wrong than the others.</p>
           </details>
           <details>
             <summary>How good are the transcripts?</summary>

@@ -2,8 +2,8 @@ name: Test summaries
 
 # Writes summaries of invented and public meetings with a model on GitHub's own machines, and counts what is right
 # (quality/summaries/README.md). It takes hours and says how good the summaries are, not whether something broke, so
-# it is started by hand, for a branch that changes the instructions or the model, and before a release: Actions >
-# Test summaries > Run workflow. The table is on the run's page.
+# it is started by hand, for a branch that changes the instructions or the model: Actions > Test summaries > Run
+# workflow. Release check starts it for the meetings kept apart. The table is on the run's page.
 on:
   workflow_dispatch:
     inputs:
@@ -14,12 +14,24 @@ on:
         description: Only the meetings kept apart, before a release
         type: boolean
         default: false
+      meetings:
+        description: Only these meetings, by name, such as "fr-boulangerie nl-bakkerij"
+        default: ""
+  # From Release check.
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: qwen3:14b
+      apart:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: summaries-${{ github.ref }}-${{ inputs.model }}-${{ inputs.apart }}
+  group: ${{ github.workflow }}-summaries-${{ github.ref }}-${{ inputs.model }}-${{ inputs.apart }}-${{ inputs.meetings }}
   cancel-in-progress: true
 
 env:
@@ -35,13 +47,16 @@ jobs:
       matrix:
         # "redo": the same meetings a second time, as after Redo summary.
         include: >-
-          ${{ fromJSON(inputs.apart && '[
+          ${{ fromJSON(inputs.meetings && format('[
+            {{"name": "chosen", "meetings": {0}, "redo": true}}
+          ]', toJSON(inputs.meetings)) || inputs.apart && '[
             {"name": "apart", "meetings": "no-idrettslag en-museum mix-nettbutikk"}
           ]' || '[
             {"name": "norwegian-1", "meetings": "no-booking no-innkjop", "redo": true},
             {"name": "norwegian-2", "meetings": "nn-kulturhus mix-support", "redo": true},
             {"name": "english", "meetings": "en-release en-office", "redo": true},
             {"name": "others", "meetings": "de-baeckerei sv-bageri da-bageri", "redo": true},
+            {"name": "french-dutch", "meetings": "fr-boulangerie nl-bakkerij", "redo": true},
             {"name": "long-norwegian", "meetings": "no-borettslag no-lager", "redo": true},
             {"name": "long-english", "meetings": "en-course en-run", "redo": true},
             {"name": "ami-1", "meetings": "ES2008a"},

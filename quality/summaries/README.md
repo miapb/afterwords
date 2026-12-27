@@ -12,8 +12,8 @@ so a difference of two or three means nothing.
 
 | Group | Where | What |
 | --- | --- | --- |
-| Invented | `meetings/` | Nine: Norwegian (one in Nynorsk), English, one that mixes both, and a short one in German, Swedish and Danish |
-| Long | `meetings/long/` | Two in Norwegian and two in English, three times as long. People change their minds, give a task to somebody else, joke and talk past each other, the speech model got a word wrong here and there, and some deadlines have to be worked out, such as "four weeks before". For models that find nearly everything in the nine |
+| Invented | `meetings/` | Eleven: Norwegian (one in Nynorsk), English, one that mixes both, and a short one in German, Swedish, Danish, French and Dutch |
+| Long | `meetings/long/` | Two in Norwegian and two in English, three times as long. People change their minds, give a task to somebody else, joke and talk past each other, the speech model got a word wrong here and there, and some deadlines have to be worked out, such as "four weeks before". For models that find nearly everything in the eleven |
 | Kept apart | `meetings/apart/` | Three more, for just before a release. Don't look at how they go while you change something: they show whether a change helps in meetings it was not made for |
 | AMI | `data/`, fetched | Eight public English meetings of 13 to 37 minutes, with the decisions and tasks people noted down. [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0. They are played. Deadlines are not counted, and owners neither: the notes only give roles |
 
@@ -38,7 +38,8 @@ Write numbers the way the speech model does, "42 000" and not "førtito tusen".
 
 On GitHub: **Actions > Test summaries > Run workflow**, and choose the branch. It takes a few hours and costs
 nothing. The table is on the run's page, and the answers are in its files. A red job did not measure
-all its meetings, mostly because Ollama stopped. They are left out of the numbers, and the log says which.
+all its meetings, mostly because Ollama stopped. They are left out of the numbers, and the log says which. To
+read only some meetings again, write their names in the field "meetings".
 
 On your own PC, with [Ollama](https://ollama.com) running, in `quality/`:
 
@@ -117,7 +118,7 @@ GitHub app for iPhone does not show the button. Afterwards, delete the key at Op
 A small local model makes other mistakes than Claude, which the app recommends. The numbers of one say little about
 the other.
 
-The decision log, Compare, Ask and the Code tab are not measured here.
+The decision log, Compare and Ask are not measured here.
 
 ## Saved answers
 

@@ -1,19 +1,28 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { cx } from '../../lib/cx'
+import { useFocusBack } from '../../lib/useFocusBack'
 import styles from './MeetingPane.module.css'
 
 interface Props {
   title: string
+  /** The meeting's, so that a screen reader says the title in its own language. */
+  language: string | null
   onSave: (title: string) => Promise<unknown>
 }
 
-/** The title is plain text until clicked; Enter saves, Escape goes back. A failed save keeps the text. */
-export function TitleEditor({ title, onSave }: Props) {
+/**
+ * The title is plain text until clicked; Enter saves, Escape goes back. A failed save keeps the text. What the person
+ * typed is saved also when it says the same as before: a title of their own is never written again by the app. A field
+ * that was only opened is not, as the app can have written a new title meanwhile.
+ */
+export function TitleEditor({ title, language, onSave }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
+  const [typed, setTyped] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const { button, closing } = useFocusBack(draft != null, ref)
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -23,17 +32,20 @@ export function TitleEditor({ title, onSave }: Props) {
   }, [draft])
 
   const cancel = () => {
+    closing()
     setDraft(null)
+    setTyped(false)
     setError(null)
   }
 
   const commit = () => {
     if (draft == null || saving) return
     const next = draft.replace(/\s+/g, ' ').trim()
-    if (!next || next === title) {
+    if (!next) {
       cancel()
       return
     }
+    setTyped(true)
     setSaving(true)
     onSave(next).then(
       () => {
@@ -60,8 +72,8 @@ export function TitleEditor({ title, onSave }: Props) {
   if (draft == null) {
     return (
       <h1 id="meeting-title" className={styles.title}>
-        <button type="button" className={styles.titleButton} onClick={() => setDraft(title)} title="Edit the title">
-          {title}
+        <button ref={button} type="button" className={styles.titleButton} onClick={() => setDraft(title)} title="Edit the title">
+          <span lang={language ?? undefined}>{title}</span>
         </button>
       </h1>
     )
@@ -83,10 +95,11 @@ export function TitleEditor({ title, onSave }: Props) {
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => {
           setDraft(e.target.value)
+          setTyped(true)
           setError(null)
         }}
         onKeyDown={onKeyDown}
-        onBlur={commit}
+        onBlur={() => (typed ? commit() : cancel())}
       />
       {error != null && (
         <p id="meeting-title-error" className={styles.error} role="alert">

@@ -3,10 +3,10 @@ import sqlite3
 import pytest
 
 from fakes import make_deps
-from meetingnotes import backup, coderepos, exporter, store
+from meetingnotes import backup, exporter, store
 from meetingnotes.config import Settings
 from meetingnotes.db import safety
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from test_api import client_for
 from test_compare import database_at
 
@@ -37,30 +37,25 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     )
     before = {
         table: [tuple(r) for r in old.execute(f"SELECT * FROM {table} ORDER BY 1")]
-        for table in ("meetings", "repos", "code_match_runs", "notes", "meeting_tags")
+        for table in ("meetings", "notes", "meeting_tags")
     }
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     for table, rows in before.items():
         now = [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")]
         if table == "meeting_tags":
             # Migration 25 adds a tag per space.
-            assert set(rows) <= set(now)
+            assert set(rows) <= {n[: len(rows[0])] for n in now}
             continue
         # Later migrations add columns after these, and migration 25 moves everything to Personal.
         rows = [tuple("personal" if v == "work" else v for v in r) for r in rows]
-        if table == "repos":
-            # The moved repo is marked changed, so the matches made without it go stale.
-            changed = [r["changed_at"] for r in conn.execute("SELECT changed_at FROM repos ORDER BY 1")]
-            assert all(changed)
-            now = [tuple(None if v in changed else v for v in n) for n in now]
         assert [n[: len(o)] for n, o in zip(now, rows, strict=True)] == rows
-    assert [(s.key, s.name, s.meeting_count, s.repo_count) for s in store.list_spaces(conn)] == [
-        ("work", "Work", 0, 0),
-        ("personal", "Personal", 2, 1),
+    assert [(s.key, s.name, s.meeting_count) for s in store.list_spaces(conn)] == [
+        ("work", "Work", 0),
+        ("personal", "Personal", 2),
     ]
     # The rebuilt tables still count changes and still refuse an unknown engine.
     revision = store.revision(conn)
@@ -73,7 +68,6 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     # Deleting a meeting still takes what hangs on it.
     store.delete_meeting(conn, 1)
     assert conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0] == 0
-    assert conn.execute("SELECT COUNT(*) FROM code_match_runs").fetchone()[0] == 0
     conn.close()
 
 
@@ -105,9 +99,6 @@ def test_migration_25_turns_spaces_into_tags_and_moves_everything_to_personal(tm
     }
     assert tagged == {(1, "work"), (2, "Side"), (3, "Personal")}
     assert {r[0] for r in conn.execute("SELECT space FROM meetings")} == {"personal"}
-    repos = conn.execute("SELECT id, space, changed_at FROM repos ORDER BY id").fetchall()
-    moved = [(r["space"], r["changed_at"] is not None) for r in repos]
-    assert moved == [("personal", True), ("personal", False)]
     assert conn.execute("SELECT COUNT(*) FROM spaces WHERE export_dir IS NOT NULL").fetchone()[0] == 0
     conn.close()
 
@@ -141,36 +132,25 @@ def test_a_space_name_is_taken_in_any_letter_case(conn):
     assert conn.in_transaction is False
 
 
-def test_a_meeting_or_repo_needs_a_space_that_exists(conn):
+def test_a_meeting_needs_a_space_that_exists(conn):
     with pytest.raises(store.UnknownSpaceError):
         meeting(conn, space="gone")
     with pytest.raises(store.UnknownSpaceError):
         store.create_meeting(conn, title="T", space="gone", engine="claude_api")
     with pytest.raises(store.UnknownSpaceError):
         store.update_meeting(conn, meeting(conn).id, space="gone")
-    with pytest.raises(store.UnknownSpaceError):
-        store.add_repo(conn, path="C:/x", name="x", space="gone")
     assert store.space_or_first(conn, "gone") == "work"
     assert store.space_or_first(conn, "personal") == "personal"
 
 
-def test_removing_a_space_moves_its_meetings_and_repos(conn):
+def test_removing_a_space_moves_its_meetings(conn):
     side = store.create_space(conn, "Side").key
     moved = meeting(conn, space=side)
-    stays = meeting(conn, space="work")
-    repo = store.add_repo(conn, path="C:/code/side", name="side", space=side)
-    store.save_code_matches(conn, moved.id, summary_id=None, space=side, topic_count=0, matches=[])
-    store.save_code_matches(conn, stays.id, summary_id=None, space="work", topic_count=0, matches=[])
-    conn.execute("UPDATE code_match_runs SET computed_at = '2026-01-01T00:00:00+00:00'")
+    meeting(conn, space="work")
 
     assert store.delete_space(conn, side, "work") == 1
     assert store.get_meeting(conn, moved.id).space == "work"
-    assert store.get_repo(conn, repo.id).space == "work"
     assert [s.key for s in store.list_spaces(conn)] == ["work", "personal"]
-    # Matches from the removed space are made again; work's own are out of date, as a repo joined it.
-    assert store.get_code_match_run(conn, moved.id) is None
-    run = store.get_code_match_run(conn, stays.id)
-    assert run is not None and store.code_matches_stale(conn, stays.id, run)
 
 
 def test_a_space_is_not_removed_without_another_one_to_move_to(conn):
@@ -202,7 +182,6 @@ def test_every_space_exports_into_the_export_folder_unless_it_kept_its_own(conn,
 
     settings = Settings(export_dir=str(root))
     assert exporter.space_folders(conn, settings) == [root, own]
-    assert own in coderepos.app_folders(conn, None, settings)
 
 
 def test_a_backup_folder_stays_out_of_every_export_folder(conn, tmp_path):
@@ -274,24 +253,13 @@ def test_a_space_that_does_not_exist_is_refused_with_a_sentence(deps):
         client.post("/recording/stop")
 
 
-def test_a_space_gets_its_own_export_folder_but_not_inside_a_linked_repo(tmp_path, monkeypatch):
-    # Beside the repo, not around it: a repo inside the data folder is refused.
+def test_a_space_gets_its_own_export_folder(tmp_path, monkeypatch):
     deps = make_deps(tmp_path / "data", monkeypatch)
-    repo = tmp_path / "repo"
-    repo.mkdir()
     own = tmp_path / "side notes"
     with client_for(deps) as client:
-        linked = client.post("/code/repos", json={"path": str(repo), "space": "work", "index": False})
-        assert linked.status_code == 201
-        assert client.patch("/spaces/work", json={"export_dir": str(repo / "notes")}).status_code == 409
         assert client.patch("/spaces/work", json={"export_dir": "relative"}).status_code == 422
         chosen = client.patch("/spaces/work", json={"export_dir": str(own)}).json()
         assert chosen["export_dir"] == str(own) and chosen["folder"] == str(own)
-        # A repo may not be linked inside it either.
-        inside = own / "code"
-        inside.mkdir(parents=True)
-        clash = client.post("/code/repos", json={"path": str(inside), "space": "work", "index": False})
-        assert clash.status_code == 409
         cleared = client.patch("/spaces/work", json={"export_dir": ""}).json()
         assert cleared["export_dir"] == "" and cleared["folder"] == str(exporter.export_dir(deps.settings))
 
