@@ -61,6 +61,8 @@ class Words:
     # Who a transcript line starts with: the person who recorded, "others" or "Speaker 1". What is a first
     # name too, such as "Jag", only means the person who recorded in small letters.
     me_pattern: str = ""
+    # That word with its capital, which is the person who recorded where a line starts with it: "Jag bokar".
+    first_me_pattern: str = ""
     speaker_pattern: str = ""
     # January to December, and Monday to Sunday, with the short forms of each after a space.
     months: str = ""
@@ -318,6 +320,7 @@ SWEDISH = Words(
     # "Till" is a first name too, so it only counts before a word in small letters or a number.
     not_owner_pattern=r"före|efter|innan|inom|från|för|när|under|denna|detta|nästa|till(?=(?-i:\s+[a-zåäö\d]))",
     me_pattern="(?-i:mig|jag)",
+    first_me_pattern="(?-i:Jag)",
     speaker_pattern=r"andra|övriga|talare \d+",
     months="""januari | februari | mars | april | maj | juni | juli | augusti | september | oktober okt |
         november | december""",
