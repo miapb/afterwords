@@ -70,6 +70,10 @@ class Meeting:
     unarchived_at: str | None = None
     # Never archived or deleted by the retention rules.
     keep: bool = False
+    # The latest summary was asked for in another language than the meeting's; None while nobody looked.
+    other_language: int | None = None
+    # Of the title, the summary and what is taken from it; None while it is not known.
+    text_language: str | None = None
     # When the row was made (null only before schema 12 filled it in).
     created_at: str | None = None
     # The meeting series whose decision log this meeting adds to.

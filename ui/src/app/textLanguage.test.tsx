@@ -78,6 +78,32 @@ describe('the language of a meeting for screen readers', () => {
     expect(languageOf(within(line).getByRole('button', { name: 'Not a decision' }))).toBeUndefined()
   })
 
+  it('leaves what was written in another language unmarked, but not the transcript', async () => {
+    const { user, db } = renderApp('#/meetings/1?tab=transcript', (d) => {
+      speak(1, 'no')(d)
+      for (const m of d.meetings) if (m.id === 1) m.other_language = true
+    })
+    const heading = await screen.findByRole('button', { name: TITLE })
+    expect(languageOf(within(heading).getByText(TITLE))).toBeUndefined()
+    const summary = await screen.findByRole('region', { name: 'Summary' })
+    expect(languageOf(summary.querySelector('li, p'))).toBeUndefined()
+    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
+    await within(drawer).findAllByRole('listitem')
+    expect(languageOf(drawer.querySelector('[data-segment]'))).toBe('no')
+    await user.click(screen.getByRole('tab', { name: /^Action items/ }))
+    const task = db.actionItems.find((i) => i.meeting_id === 1 && !i.done)?.task ?? ''
+    expect(languageOf(await screen.findByText(task))).toBeUndefined()
+    await user.click(screen.getByRole('tab', { name: /^Decisions/ }))
+    expect(languageOf(within(await screen.findByRole('group', { name: DECISION })).getByText(DECISION))).toBeUndefined()
+
+    // In search, what was said is still in the meeting's language.
+    await user.type(screen.getByRole('searchbox'), 'checklist')
+    const hits = within(await screen.findByRole('region', { name: TITLE })).getAllByRole('button').slice(1)
+    const languages = hits.map((hit) => [hit.textContent.startsWith('Transcript') ? 'said' : 'written', languageOf(hit.querySelector('mark'))])
+    expect(languages).toContainEqual(['said', 'no'])
+    expect(languages).not.toContainEqual(['written', 'no'])
+  })
+
   it('does not guess while the language is not known', async () => {
     renderApp('#/meetings/1?tab=transcript', (db) => {
       for (const m of db.meetings) m.language = null
@@ -143,5 +169,16 @@ describe('the language of a meeting for screen readers', () => {
     await waitFor(() => expect(latest.querySelectorAll('[lang="no"]')).toHaveLength(2))
     expect(languageOf(within(latest).getByText(TITLE))).toBe('no')
     expect(languageOf(within(latest).getByText('Latest meeting'))).toBeUndefined()
+  })
+
+  it('leaves them unmarked when the summary was asked for in another language', async () => {
+    renderApp('#/', (d) => {
+      speak(1, 'no')(d)
+      d.meetings = d.meetings.filter((m) => m.id === 1)
+      for (const m of d.meetings) m.other_language = true
+    })
+    const latest = await screen.findByRole('link', { name: /Open meeting$/ })
+    await waitFor(() => expect(latest).toHaveTextContent(/planning.{40,}Open meeting$/))
+    expect(latest.querySelectorAll('[lang]')).toHaveLength(0)
   })
 })

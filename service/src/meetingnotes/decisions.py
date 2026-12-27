@@ -118,7 +118,7 @@ _SERIES = (
 )
 _VERSION = (
     "SELECT v.id, v.decision_id, v.meeting_id, v.kind, v.text, v.person, v.decided_on, d.number, d.series_id,"
-    " m.title AS meeting_title, m.language AS meeting_language"
+    " m.title AS meeting_title, m.text_language AS meeting_language"
     " FROM decision_versions v JOIN decisions d ON d.id = v.decision_id"
     " LEFT JOIN meetings m ON m.id = v.meeting_id"
 )
@@ -418,7 +418,7 @@ def pending(conn: sqlite3.Connection) -> list[Pending]:
     """The meetings that still have found decisions to say something about, newest first. Every meeting is
     looked through: until someone answers, the log says that an older decision still stands."""
     rows = conn.execute(
-        "SELECT id, title, language, started_at, series_id FROM meetings WHERE archived_at IS NULL"
+        "SELECT id, title, text_language, started_at, series_id FROM meetings WHERE archived_at IS NULL"
         " ORDER BY started_at DESC, id DESC"
     ).fetchall()
     found: list[Pending] = []

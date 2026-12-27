@@ -102,7 +102,7 @@ function Day({ day, entries }: { day: string; entries: StandupEntry[] }) {
         {dayText(day)}
         {meetings.length === 1 && (
           <a className={decisions.logLink} href={`#/meetings/${String(meetings[0])}`}>
-            {entries[0]?.meeting_title ? <span lang={entries[0].meeting_language ?? undefined}>{entries[0].meeting_title}</span> : 'Open meeting'}
+            {entries[0]?.meeting_title ? <span lang={entries[0].title_language ?? undefined}>{entries[0].meeting_title}</span> : 'Open meeting'}
           </a>
         )}
       </h2>

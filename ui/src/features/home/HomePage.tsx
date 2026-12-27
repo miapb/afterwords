@@ -118,8 +118,8 @@ export function HomePage({ query, recording }: Props) {
                 ))}
               </span>
               <span className={styles.heroLabel}>{latest.status !== 'recording' ? 'Latest meeting' : stopped(latest.id) ? 'Recording stopped' : 'Recording now'}</span>
-              <span lang={latest.language ?? undefined} className={styles.heroTitle}>{latest.title}</span>
-              <span lang={about ? (latest.language ?? undefined) : undefined} className={cx(styles.heroText, 'num')}>
+              <span lang={latest.text_language ?? undefined} className={styles.heroTitle}>{latest.title}</span>
+              <span lang={about ? (latest.text_language ?? undefined) : undefined} className={cx(styles.heroText, 'num')}>
                 {!detail.isPending && (about || heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id)))}
               </span>
               <span className={styles.heroButton}>Open meeting</span>
@@ -199,7 +199,7 @@ export function HomePage({ query, recording }: Props) {
                           <span className={styles.month}>{started.toLocaleDateString(undefined, { month: 'short' })}</span>
                         </span>
                         <span className={styles.text}>
-                          <span lang={m.language ?? undefined} className={styles.main}>{m.title}</span>
+                          <span lang={m.text_language ?? undefined} className={styles.main}>{m.title}</span>
                           <span className={cx(styles.meta, 'num')}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
                         </span>
                         {m.status === 'recording' && (

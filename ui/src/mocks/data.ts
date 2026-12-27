@@ -88,6 +88,8 @@ export interface MockMeeting {
   ended_at: string | null
   duration_ms: number | null
   language: string | null
+  /** Its summary was asked for in another language. */
+  other_language?: boolean
   space: Space
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
   /** False for a meeting made without a recording, for notes only. */

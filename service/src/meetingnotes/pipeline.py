@@ -18,7 +18,7 @@ from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core import titles
 from meetingnotes.core.action_items import meeting_date
-from meetingnotes.core.language import normalize_language
+from meetingnotes.core.language import names_another_language, normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
 from meetingnotes.core.speaker_names import SpeakerNames
@@ -323,7 +323,9 @@ def _transcribe_again(
             store.replace_segments(ctx.conn, meeting.id, lines, track=track.track)
         store.forget_live_transcript(ctx.conn, meeting.id)
         # The sound goes when it was to go before: the person was told until when it is kept.
-        store.update_meeting(ctx.conn, meeting.id, language=language)
+        # Until there is a new summary, the one that stands is not in the new language.
+        other = {} if language == meeting.language else {"other_language": 1}
+        store.update_meeting(ctx.conn, meeting.id, language=language, **other)
         # Together with the lines: from here on a stop would leave an old summary with a new transcript.
         store.update_job(ctx.conn, job.id, step="label", progress=0.0)
     count = sum(len(track.segments) for track in written)
@@ -588,6 +590,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
     if own_name is not None:
         store.remember_own_name(ctx.conn, meeting_id, own_name)
+    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -596,6 +599,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         template_id=meeting_type.id,
         body_markdown=body,
         job_id=job.id if job else None,
+        other_language=other,
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))

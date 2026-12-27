@@ -55,7 +55,7 @@ export function CompareResult({ detail, liveJob, version, paused, ref }: Props) 
         <>
           <CombinedNotes
             meetingId={meetingId}
-            language={detail.meeting.language}
+            language={detail.meeting.text_language ?? null}
             comparison={shown}
             older={older}
             paused={paused}
