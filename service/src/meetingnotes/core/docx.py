@@ -11,7 +11,8 @@ import re
 import zipfile
 from xml.sax.saxutils import escape
 
-_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+from meetingnotes.core.code_match import heading
+
 _ITEM = re.compile(r"^([ \t]*)(?:[-*+]|(\d+)[.)])\s+(.*)$")
 _TASK = re.compile(r"^\[([ xX])\]\s+")
 _TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
@@ -211,10 +212,11 @@ def _body(markdown: str) -> tuple[str, int]:
             flush()
             index += 1
             continue
-        if heading := _HEADING.match(line):
+        if found := heading(line):
             flush()
             open_lists.clear()
-            out.append(_paragraph(heading[2], f'<w:pStyle w:val="Heading{len(heading[1])}"/>'))
+            level, name = found
+            out.append(_paragraph(name, f'<w:pStyle w:val="Heading{level}"/>'))
         elif (
             _TABLE_ROW.match(line) and index + 1 < len(lines) and _TABLE_RULE.match(lines[index + 1])
         ):

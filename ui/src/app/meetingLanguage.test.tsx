@@ -79,8 +79,8 @@ describe("changing a meeting's language", () => {
     const { user } = renderMeeting()
     await user.click(await languageButton())
     const dialog = screen.getByRole('dialog', { name: 'Change the language' })
-    expect(within(dialog).getByText('Written again').nextSibling).toHaveTextContent(/transcript, the summary/)
-    expect(within(dialog).getByText('Stays').nextSibling).toHaveTextContent(/Your notes, the title and tags/)
+    expect(within(dialog).getByText('Written again').nextSibling).toHaveTextContent(/transcript, the summary, .* a title that the app wrote/)
+    expect(within(dialog).getByText('Stays').nextSibling).toHaveTextContent(/Your notes, the tags, a title you typed/)
     expect(await within(dialog).findByText(/The transcript and your notes are sent to .* to write the summary/)).toBeInTheDocument()
   })
 
