@@ -1,7 +1,9 @@
 """Noticing calls: what counts as one, what is left out. With a real sound server: test_pulse.py."""
+import ctypes
 import logging
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -317,6 +319,38 @@ def test_a_web_view_counts_as_the_program_around_it():
     assert [look._name(pid) for pid in (10, 21, 30, 40)] == ["Microsoft Teams", "Microsoft Teams", None, None]
 
 
+def test_a_paused_stream_and_a_part_of_the_sound_server_use_no_microphone():
+    from meetingnotes.calls_linux import LinuxLook, _SourceOutputInfo
+    from meetingnotes.recorder import pulse
+
+    look = object.__new__(LinuxLook)
+    look._property = lambda stream, key: "zoom" if key == b"application.process.binary" else "1"
+
+    def found(**fields):
+        look._found = []
+        look._output_info(None, ctypes.pointer(_SourceOutputInfo(source=7, **fields)), 0, None)
+        return look._found
+
+    assert found(client=3) == [(7, "Zoom")]
+    assert found(client=3, corked=1) == []
+    assert found(client=pulse._UNSET) == []
+
+
+def test_a_sound_server_that_cannot_answer_is_a_failure_not_an_empty_list():
+    from meetingnotes.calls_linux import LinuxLook
+    from meetingnotes.recorder.core import DeviceLost
+
+    look = object.__new__(LinuxLook)
+    look._on_output, look._context, look._changed = None, None, True
+    look.pump, look.sources = lambda: None, list
+    look._lib = SimpleNamespace(pa_context_get_source_output_info_list=lambda *_: None)
+    look._start = lambda _operation: look._output_info(None, None, -1, None)
+    look.wait = lambda _done: None
+    for _ in range(2):
+        with pytest.raises(DeviceLost):
+            look.on_microphone()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_windows_answers_who_uses_the_microphone_and_who_plays():
     from meetingnotes.calls_windows import WindowsLook
@@ -391,11 +425,19 @@ def test_the_question_to_stop_goes_away_when_the_program_takes_the_microphone_ag
     desk.passes(30)
     assert desk.stop_question == (1, TEAMS)
     desk.microphone = {TEAMS}
+    desk.watcher.step()
+    assert desk.stop_question is None and desk.call is None
+    # Too short for a call, such as a test of the microphone.
+    desk.microphone = set()
     desk.passes(3)
-    assert desk.stop_question is None and desk.call == (1, TEAMS)
+    assert desk.stop_question == (1, TEAMS)
+    # The next meeting in the same program gets a question of its own.
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    assert desk.stop_question is None and desk.call == (2, TEAMS)
     desk.microphone = set()
     desk.passes(30)
-    assert desk.stop_question == (1, TEAMS)
+    assert desk.stop_question == (2, TEAMS)
 
 
 def test_keep_recording_holds_for_that_call_only(desk):
@@ -403,9 +445,8 @@ def test_keep_recording_holds_for_that_call_only(desk):
     desk.microphone = set()
     desk.passes(30)
     assert desk.watcher.keep_recording(1).program == TEAMS
+    desk.passes(AWAY_S)
     assert desk.stop_question is None
-    desk.microphone = {TEAMS}
-    desk.passes(30)
     desk.microphone = {CHROME}
     desk.passes(30)
     assert desk.stop_question is None
@@ -428,7 +469,9 @@ def test_nobody_is_asked_to_stop_while_another_recorded_call_goes_on(desk):
     assert desk.stop_question is None
     desk.microphone = set()
     desk.passes(30)
-    assert desk.stop_question is not None
+    # One answer is enough for all that are over.
+    assert desk.watcher.keep_recording(desk.stop_question[0])
+    assert desk.stop_question is None
 
 
 def test_a_recording_in_a_room_is_never_asked_about(desk):
@@ -446,6 +489,39 @@ def test_a_recording_in_a_room_is_never_asked_about(desk):
     desk.passes(300)
     assert desk.stop_question is None
     assert desk.watcher.keep_recording(1) is None
+
+
+def test_a_film_in_another_tab_does_not_put_an_old_call_in_a_room_recording(desk):
+    desk.microphone, desk.speakers = {CHROME}, {CHROME}
+    desk.passes(30)
+    desk.microphone = set()
+    desk.passes(6)
+    desk.recording = Recording(1)
+    desk.passes(AWAY_S + 30)
+    desk.speakers = set()
+    desk.passes(300)
+    assert desk.stop_question is None
+
+
+def test_a_long_mute_with_people_talking_is_asked_about_once_they_stop(desk):
+    recorded(desk, CHROME)
+    desk.microphone, desk.speakers = set(), {CHROME}
+    desk.passes(AWAY_S + 30)
+    assert desk.stop_question is None
+    desk.speakers = set()
+    desk.passes(SILENT_S + 3)
+    assert desk.stop_question == (1, CHROME)
+
+
+def test_a_meeting_joined_just_before_stop_is_asked_about(desk):
+    recorded(desk, TEAMS)
+    desk.microphone = set()
+    desk.passes(30)
+    desk.microphone = {TEAMS}
+    desk.watcher.step()
+    desk.recording = None
+    desk.passes(30)
+    assert desk.question == (2, TEAMS)
 
 
 def test_a_call_that_starts_during_the_recording_counts(desk):

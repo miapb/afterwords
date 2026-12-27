@@ -804,8 +804,6 @@ def create_app(
             yield
         finally:
             call_end.cancel()
-            if state.calls is not None:
-                state.calls.stop()
             if state.session is not None:
                 try:
                     meeting, _ = state.session.stop()
@@ -813,6 +811,9 @@ def create_app(
                 except Exception as exc:
                     log.error("recording not stopped at shutdown: %s", type(exc).__name__)
                 state.session = None
+            # After the recording, which must not wait for a sound server that does not answer.
+            if state.calls is not None:
+                state.calls.stop()
             state.stop_indexing.set()
             state.stop_backfill.set()
             state.stop_retention.set()

@@ -36,7 +36,7 @@ function renderQuestion(callId = 1, kind: 'record' | 'stop' = 'record') {
   return { db, server, user }
 }
 
-const EXPLANATION = /only sees which program does, and hears nothing until you record/
+const EXPLANATION = /AfterWords sees which program does, and hears nothing until you record/
 
 describe('the question about a call', () => {
   it('says which program it is about, and records on yes', async () => {

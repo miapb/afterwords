@@ -125,7 +125,7 @@ function Record({ callId, program }: { callId: number; program: string }) {
   return (
     <Ask
       title="Record this meeting?"
-      text={`${program} is using the microphone.${explain ? ' AfterWords only sees which program does, and hears nothing until you record.' : ''}`}
+      text={`${program} is using the microphone.${explain ? ' AfterWords sees which program does, and hears nothing until you record.' : ''}`}
       error={error}
       onEscape={notNow}
     >

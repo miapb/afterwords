@@ -448,10 +448,10 @@ never a call.
 
 - `record`: a call goes on, nothing records, and nobody has answered yet (`not_now`, or `never`, which also puts the
   program on the list `calls_left_alone`). A call that was recorded for a part counts as answered.
-- `stop`: every call in this recording has ended. A call is in the recording when its program used the microphone, or
-  was heard, while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
+- `stop`: every call in this recording has ended. A call is in the recording when its program used the microphone while
+  it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
   seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
-  microphone again, the question goes away. After `keep_recording` it is not asked about that call again.
+  microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
 
 No microphone is opened, nothing is saved, and the name of a program is never logged. On Linux the name of a stream is
 never read: Firefox puts the title of the page in it. When looking fails, `call` is null, and it is tried again every

@@ -145,6 +145,14 @@ export function useLiveState(): Live {
     seen.current = revision
   }, [revision, queryClient])
 
+  // The question is in a window of its own, and "Never ask for" there changes the settings.
+  const asked = query.data?.call_question?.call_id
+  const wasAsked = useRef(asked)
+  useEffect(() => {
+    if (wasAsked.current !== undefined && wasAsked.current !== asked) void queryClient.invalidateQueries({ queryKey: keys.settings })
+    wasAsked.current = asked
+  }, [asked, queryClient])
+
   const failing = query.isError
   const answered = query.isSuccess
   const wasFailing = useRef(false)

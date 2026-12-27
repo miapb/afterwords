@@ -9,6 +9,7 @@ from typing import Any
 
 from meetingnotes.calls import program_name
 from meetingnotes.recorder import pulse
+from meetingnotes.recorder.core import DeviceLost
 
 _WATCH_RECORDING = 0x0008  # PA_SUBSCRIPTION_MASK_SOURCE_OUTPUT
 
@@ -77,7 +78,7 @@ class LinuxLook(pulse.Connection):
             function = getattr(lib, name)
             function.restype, function.argtypes = result, arguments
         self._found: list[tuple[int, str]] = []
-        self._complete = False
+        self._complete = self._failed = False
         self._changed = True
         self._on_microphone: set[str] = set()
         # Kept as long as the connection: libpulse calls them later.
@@ -98,7 +99,11 @@ class LinuxLook(pulse.Connection):
             # Before asking: what changes while the answer is on its way is asked about at the next look.
             self._changed = False
             computer_sound = {s.index for s in self.sources() if s.monitor_of is not None}
-            streams = self._ask("source_output", self._on_output)
+            try:
+                streams = self._ask("source_output", self._on_output)
+            except BaseException:
+                self._changed = True
+                raise
             self._on_microphone = {name for source, name in streams if source not in computer_sound}
         return self._on_microphone
 
@@ -106,10 +111,12 @@ class LinuxLook(pulse.Connection):
         return {name for _, name in self._ask("sink_input", self._on_input)}
 
     def _ask(self, kind: str, callback: Any) -> list[tuple[int, str]]:
-        self._found, self._complete = [], False
+        self._found, self._complete, self._failed = [], False, False
         ask = getattr(self._lib, f"pa_context_get_{kind}_info_list")
         self._start(ask(self._context, callback, None))
         self.wait(lambda: self._complete)
+        if self._failed:
+            raise DeviceLost("the sound server did not say who uses it")
         return self._found
 
     def _output_info(self, _context: int, info: Any, end: int, _data: Any) -> None:
@@ -120,7 +127,8 @@ class LinuxLook(pulse.Connection):
 
     def _add(self, info: Any, end: int, device: str) -> None:
         if end or not info:
-            self._complete = True
+            # Below zero it could not answer.
+            self._complete, self._failed = True, end < 0
             return
         stream = info.contents
         # Without a client it is a part of the sound server, such as echo removal.
