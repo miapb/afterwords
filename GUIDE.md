@@ -82,7 +82,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 2. Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
    to keep a picture with them.
 3. Read along in the transcript panel if you want. The words show up a few seconds after they are said,
-   written on your PC. The newest ones are grey, as they can still change. On a PC without fast graphics
+   written on your PC. The newest ones are grey, as they can still change. When the app finds that it took
+   the language for another one, it writes all of the text again. On a PC without fast graphics
    the text comes about half a minute behind instead, and a PC that cannot keep up stops trying and writes
    the rest after the meeting. To save power, or if your calls stutter, turn off **Transcribe while
    recording** in Settings > Transcription. Until the speech model is on your PC there is no live text, so
@@ -124,6 +125,18 @@ where you want it.
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
 **Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
+
+If a meeting was written in the wrong language, click the language beside the date, or choose **Change
+language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
+again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
+same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
+the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
+separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
+sooner if you chose so in Settings > Audio.
+
+If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
+another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
+than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
@@ -277,6 +290,7 @@ Settings > Export has the usual folder and can export many meetings at once.
   hold your meetings but no audio, and they are on the same drive, so make backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
+  You can go on working while the update is downloaded. AfterWords then closes, installs it and opens again.
   After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows it again.
 
 ## If your meetings cannot be opened
