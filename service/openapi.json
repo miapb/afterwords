@@ -3013,7 +3013,7 @@
           "action items"
         ],
         "summary": "Delete Action Item",
-        "description": "Deletes the item. A new summary that has it again brings it back, not ticked.",
+        "description": "Deletes the item. It stays away while other lines of the summary are edited. A new summary\nthat has it again brings it back, not ticked.",
         "operationId": "deleteActionItem",
         "parameters": [
           {
@@ -3364,7 +3364,7 @@
           "summaries"
         ],
         "summary": "Edit Summary",
-        "description": "Save the summary as edited by hand (for autosave). The first edit of a version an engine\nwrote makes a new version, so that one is kept; further edits change the edited version. Its\naction items are taken as for any new version. 409 when a newer version came since the edit\nbegan.",
+        "description": "Save the summary as edited by hand (for autosave). The first edit of a version an engine\nwrote makes a new version, so that one is kept; further edits change the edited version. Its\naction items are taken as for any new version, but a deleted one stays away while its line is\nnot changed. 409 when a newer version came since the edit began.",
         "operationId": "editSummary",
         "parameters": [
           {
@@ -14360,6 +14360,7 @@
                   "daily",
                   "upgrade",
                   "retention",
+                  "before_test",
                   "set_aside"
                 ]
               },
@@ -16495,10 +16496,11 @@
               "daily",
               "upgrade",
               "retention",
+              "before_test",
               "set_aside"
             ],
             "title": "Kind",
-            "description": "full: a backup in the folder; daily, upgrade, retention: the app's own copies of the database, made once a day, before an upgrade or before old meetings were deleted; set_aside: the data from before an earlier restore, which undoes it"
+            "description": "full: a backup in the folder; daily, upgrade, retention, before_test: the app's own copies of the database, made once a day, before an upgrade, before old meetings were deleted or before the first test version; set_aside: the data from before an earlier restore, which undoes it"
           },
           "created_at": {
             "type": "string",
@@ -16539,7 +16541,7 @@
               }
             ],
             "title": "Expires At",
-            "description": "When the app deletes it by itself, for set_aside"
+            "description": "When the app deletes it by itself: for set_aside, and for before_test once a normal version is in use again"
           },
           "path": {
             "type": "string",
@@ -16604,7 +16606,8 @@
                 "type": "string",
                 "enum": [
                   "damaged",
-                  "missing"
+                  "missing",
+                  "newer"
                 ]
               },
               {
@@ -16612,7 +16615,7 @@
               }
             ],
             "title": "Reason",
-            "description": "Why the database could not be opened; null in a service that works"
+            "description": "Why the database could not be opened, newer when a newer version of the app changed it; null in a service that works"
           },
           "folder": {
             "type": "string",
@@ -17469,6 +17472,11 @@
             "title": "Stop After Silence Min",
             "description": "Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off, otherwise 5 to 120"
           },
+          "remind_to_tell_others": {
+            "type": "boolean",
+            "title": "Remind To Tell Others",
+            "description": "Ask on the page of a running recording to tell the others about it"
+          },
           "archive_after_days": {
             "anyOf": [
               {
@@ -17565,6 +17573,7 @@
           "code_tab",
           "audio_retention_hours",
           "stop_after_silence_min",
+          "remind_to_tell_others",
           "default_language",
           "live_transcript",
           "openvino_model",
@@ -17620,6 +17629,10 @@
           "stop_after_silence_min": {
             "type": "integer",
             "title": "Stop After Silence Min"
+          },
+          "remind_to_tell_others": {
+            "type": "boolean",
+            "title": "Remind To Tell Others"
           },
           "archive_after_days": {
             "anyOf": [

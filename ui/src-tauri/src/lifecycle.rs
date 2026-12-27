@@ -98,6 +98,9 @@ pub fn on_close(already_told: bool) -> CloseAction {
 pub struct ShellState {
     #[serde(default)]
     pub told_about_tray: bool,
+    /// "Get test versions" in Settings > Updates.
+    #[serde(default)]
+    pub test_versions: bool,
 }
 
 pub fn load_state(path: &Path) -> ShellState {
@@ -183,10 +186,16 @@ mod tests {
             &path,
             &ShellState {
                 told_about_tray: true,
+                test_versions: true,
             },
         )
         .unwrap();
-        assert!(load_state(&path).told_about_tray);
+        let state = load_state(&path);
+        assert!(state.told_about_tray && state.test_versions);
+        // As written by a version that did not have the choice.
+        std::fs::write(&path, r#"{"toldAboutTray": true}"#).unwrap();
+        let state = load_state(&path);
+        assert!(state.told_about_tray && !state.test_versions);
         std::fs::write(&path, "garbage").unwrap();
         assert!(!load_state(&path).told_about_tray);
         let _ = std::fs::remove_dir_all(dir);
