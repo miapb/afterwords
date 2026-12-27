@@ -340,7 +340,7 @@ def test_a_copy_is_made_before_deleting_and_kept_from_pruning(deps):
     assert run(deps, conn, delete=365).deleted == 1
     copies = safety.list_auto_backups(deps.data_dir, safety.RETENTION_PREFIX)
     mine = [b for b in copies if b.version == 37]
-    assert len(mine) == 1 and mine[0].path.name.startswith("meetingnotes.retention.v36.")
+    assert len(mine) == 1 and mine[0].path.name.startswith("meetingnotes.retention.v37.")
     copy = sqlite3.connect(mine[0].path)
     assert copy.execute("SELECT COUNT(*) FROM meetings").fetchone()[0] == 1
     copy.close()
