@@ -1,1 +1,0 @@
-The first summary no longer waits long for the voice model. If its download takes more than about 3 minutes, the summary comes without speakers, the download goes on, and the meeting says that you can add the labels later.
