@@ -130,11 +130,13 @@ runs every Monday, before a release, and for your branch with **Run workflow**. 
 | `calls`, `loudspeakers`, `phone`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone. The summaries come from the stand-in |
 | `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved and while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. After it, your branch refuses an update that is not signed with the right key |
+| `test versions` (`tests/update/`) | Your branch is offered a test version only after **Get test versions** is chosen, and then updates itself to it and keeps its meetings |
 
 After a release is published, **Actions > After a release** does the update once more with the real files: the release
 before it has to find the new one, accept its signature, update itself and keep its meetings. It also checks the
 checksums, where the files were built and what the download page gives. When it fails, installed apps may not be able to
-update, so look at it at once. To start it by hand, choose the release's tag, so that its own tests are used.
+update, so look at it at once. After a test version it does this with the test version before it. To start it by hand,
+choose the release's tag, so that its own tests are used.
 
 These tests add drivers, fill the disk, switch off the network and change settings of the whole machine, so they
 refuse to run anywhere but on GitHub. Don't get around that on a PC that is in use.

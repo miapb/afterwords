@@ -123,6 +123,8 @@ The number is that of the release to come with `-beta.` and a count, such as `0.
 A test version reaches nobody by mistake: GitHub never takes a pre-release for the latest release, which is
 where installed apps look, and it has no `latest.json`, only a `latest-test.json`.
 
+- To take a test version back, delete its release. Nobody is offered it any more; who has it keeps it until the
+  next one, so make that soon, with a higher number.
 - A database migration that has been in a test version is as fixed as one in a release: never change it.
 - When a release comes out in between, such as 0.4.1 while testers have `0.5.0-beta.2`, testers are not offered
   it, because its number is lower. Make a new test version with the same fixes on the same day.

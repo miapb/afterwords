@@ -46,9 +46,9 @@ speech model never hears that copy. The first load compiles the model for the de
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
-which speaker labels use, and the start of a line that the model puts too long before its first word; a model
-or device that cannot goes on without, and the log says so. For the last moment of such a talk the model can
-make up a line; one that begins after the last word is left out.
+which speaker labels and live text use, and the start of a line that the model puts too long before its first
+word; a model or device that cannot goes on without, and the log says so. For the last moment of such a talk
+the model can make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -108,12 +108,14 @@ While a meeting records, the worker transcribes it between its jobs (`live.py`, 
 OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
 at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
-fall inside it. A quiet track waits for 2 minutes of recording first: only then is it clear that it is
-quiet, and not just a microphone nobody has spoken into. The lines go into `segments`, and how far each track is done into `live_transcripts`; the
-transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
-while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
-times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
-says which of these it is.
+fall inside it. That line can begin a little before its time, so words that the times of the words show to be
+the end of the line before it, heard twice, are left out of it. A quiet track waits for 2 minutes of
+recording first: only then is it clear that it is quiet, and not just a microphone nobody has spoken into.
+The lines go into `segments`, and how far each track is done into `live_transcripts`; the transcribe step
+goes on from there, a `retry` starts from the beginning. The worker runs at low priority while recording.
+When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3 times or ended the
+worker, live work ends for that recording. `live_transcript` in `GET /recording/status` says which of these
+it is.
 
 The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
 recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
@@ -353,7 +355,7 @@ The running service does not serve the schema.
 | --- | --- |
 | Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC, OGG, M4A or MP4 file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
-| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again. A title that the app took from the earlier summary (`meetings.title_from_app`) is replaced, one that a person wrote is not) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
@@ -740,9 +742,13 @@ y)`, `task - deadline`, and these, which need someone the app knows: a participa
 list`, the last only with a word from `does_pattern` after the name; these two may end with ` -
 Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`, `week 2 - week 4`, `50 -
 100 people`) splits nothing, unless the second day comes before the first (`28 December - 3 January`
-does not). A line of any other shape is all task: nothing is guessed. An owner is a name, several
-(`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one
-(`Kari?`, `Ola or Kari`) or anything else is left out.
+does not). The deadline can also stand in brackets after who it is for (`Send the list - Kari
+(Friday)`, `Kari (deadline: Friday)`), and in a table's owner column when the row has no other. Someone the app does not know is only taken
+from `task - owner (deadline)`, not under a label that says who it is for.
+Anything else in those brackets, as in `Kari (unclear)`, leaves the line as it is. A line of any
+other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`,
+each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or
+anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
@@ -798,6 +804,12 @@ read now. A line that is there again, after a redo or an edit, keeps what its it
 also an owner from the label over a group that another line has made a topic since. The item only
 takes what the app reads better now, such as the owner once the person has a name.
 
+The line of an item that the person deleted is remembered too (`deleted_action_items`), so that the item
+stays away while they edit other lines of the summary. It comes back when they change that line, or put
+it under someone else's name, and when the summary is made again. In the comparison it counts as one of
+the items, or its task could take the tick of someone else with the same words, but the items that are
+left get their tasks first.
+
 The run also says which version of the words it went by. When the app reads more than that, the
 summary is read once more at the next start, both as that version did and as the app does now. An
 item that the earlier reading did not have is matched to the stored ones as after a redo, and added
@@ -815,15 +827,15 @@ place of that section. The rule is one: every word, number and sign on a section
 item of that line as the page shows it, and the label over a group is the owner of each of them.
 Otherwise the section is shown, since a task that is there twice is better than one that is lost. An
 unsure owner, a note in the heading, `before 15 January` (the page shows the day alone), a table
-column the app does not know, a link's address and an item that the person has changed or deleted
-all make it shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
+column the app does not know, a link's address and an item that the person has changed all make it
+shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
 stands for a missing owner or deadline count for nothing. The lines are decided when the items are
 taken and stored with the run (`listed_lines`), so naming someone or changing or deleting an item
 afterwards does not bring the section back. They are decided anew when a summary is edited, redone
-or, after an update, read once more; then a section with an item that the person changed or deleted
-is shown. Until that is done there are none. Action items are not searched or exported on their own;
-the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
-and counts only.
+or, after an update, read once more; then a section with an item that the person changed is shown,
+but the line of one that they deleted still counts as on the page. Until that is done there are
+none. Action items are not searched or exported on their own; the summary text they come from is.
+They are in the database, so backups hold them. Logs hold ids and counts only.
 
 ## Where in the code
 
@@ -923,8 +935,8 @@ meeting deletes its versions. Not part of export.
 
 Everything is in one folder: the database `meetingnotes.db`, `settings.json`, audio under
 `audio/<meeting id>/` until it is deleted after transcription, `backups/` with the database copies
-made once a day, before upgrades and before old meetings are deleted, `before-restore/` with what
-restores set aside, `last-restore.json` with the result of the last one (and `restore-incoming/` and
+made once a day, before upgrades, before old meetings are deleted and before a first test version (noted in
+`test-version.json`), `before-restore/` with what restores set aside, `last-restore.json` with the result of the last one (and `restore-incoming/` and
 `restore-pending.json` while one is under way), `last-backup.json` with the result of the last backup, and the lock files `worker.lock`, `recorder.lock`, `backup.lock` and `retention.lock` that keep
 two processes from running jobs, recording, backing up or running the rules for old meetings at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
@@ -936,7 +948,7 @@ and set `MEETINGNOTES_DATA_DIR` to the new path.
 ## Backup and restore
 
 Everything a person has is in the data folder on their own PC, so losing that folder loses
-everything. Three kinds of copies protect it.
+everything. These copies protect it.
 
 **Before an upgrade.** When this version opens a database at an older schema version, it first
 copies it with SQLite's online backup API to `backups/meetingnotes.v<old version>.<UTC time>.db` in
@@ -944,9 +956,9 @@ the data folder, opens the copy and runs SQLite's quick check on it, and only th
 copy cannot be made or does not check out (for example the disk is full), the app does not start and
 says why in one sentence; the database is left as it was. The newest 5 copies are kept and older ones
 of this name are deleted. A new database and one that is up to date get no copy, so a normal start
-does no extra work. A database written by a newer version than this one is refused with a sentence
-("This database was written by a newer version of the app ..."), never opened or downgraded; the
-desktop app shows that sentence on its error screen. `meetingnotes backup --list` lists the copies.
+does no extra work. A database written by a newer version than this one is never opened or downgraded:
+`serve` then only offers a restore (see below), and other commands refuse it with a sentence ("This database
+was written by a newer version of the app ..."). `meetingnotes backup --list` lists the copies.
 A run of the rules for old meetings that will delete meetings makes the same kind of copy first, in
 the same folder but with its own name and limit of 3 (see Old meetings); `backup --list` lists those
 apart, and `GET /backup` counts them apart (`retention_count`).
@@ -958,6 +970,13 @@ their own limit, so they never push out the copies made before upgrades. "Change
 with the newest one, page by page. It waits while a meeting records or a restore runs. A copy that fails
 its check is thrown away, so a damaged database never replaces good copies; Settings then says that the
 database is damaged. The copies hold no audio and are on the same drive.
+
+**Before a test version.** The desktop app gives the service its version in `MEETINGNOTES_APP_VERSION`. The
+first time that is a test version, such as `0.5.0-beta.1`, the service makes the same kind of checked copy as
+`backups/meetingnotes.before-test.v<version>.<UTC time>.db` before it opens the database (`trial_copy.py`),
+also when nothing in it has to be upgraded. When that fails the app does not start, as for an upgrade.
+`test-version.json` in the data folder notes that a test version is in use, so the next ones keep that copy, and
+when a normal version has opened the database again. The copy is deleted 30 days after that.
 
 **Back up everything** (Settings > Backup, `POST /backup` or `meetingnotes backup`) writes a new
 folder `AfterWords backup <local date> <time>` inside the chosen folder:
@@ -1017,8 +1036,8 @@ What was set aside is kept for 30 days and can be restored in the same way, whic
 - A restore needs free space for the whole backup plus 64 MB, and does not start during a recording or a
   backup.
 
-**When the database cannot be opened.** If it is damaged, or gone or empty while there are copies of it or
-it was backed up before, `meetingnotes serve` starts with only `GET /health` (`status: "recovery"`),
+**When the database cannot be opened.** If it is damaged, written by a newer version of the app, or gone or
+empty while there are copies of it or it was backed up before, `meetingnotes serve` starts with only `GET /health` (`status: "recovery"`),
 `GET /events/state` and the restore routes, and the app shows what can be restored. Nothing writes to the
 damaged data. `POST /restore/empty` starts without meetings. Other commands refuse to make an empty
 database in place of a lost one. Any other error, such as a full disk, is reported as before.
@@ -1048,6 +1067,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
+| `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |

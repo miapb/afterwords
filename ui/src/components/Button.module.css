@@ -86,3 +86,11 @@
 .danger:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--hover);
 }
+
+/* Links that look like buttons: global.css gives real buttons their edge in a contrast theme. */
+@media (forced-colors: active) {
+  a.button:not(:focus-visible) {
+    outline: 1px solid LinkText;
+    outline-offset: -1px;
+  }
+}
