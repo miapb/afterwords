@@ -16,6 +16,17 @@ import re
 from dataclasses import dataclass
 from functools import cached_property
 
+# Who can stand between "vil ha" and "til å": "Lena Berg og Ola Hansen", "Speaker 1", "Lena fra salg", "hele
+# teamet", but not "VPN-tilgang".
+_NAME = r"(?-i:[A-ZÀ-ÖØ-Þ](?!\S*-[a-zß-ÿ]))\S*"
+_NAMES = rf"{_NAME}(?:\s+(?:{_NAME}|\d+|og|och|eller|van|von|der|de)){{0,8}}"
+_OTHERS = (
+    rf"{_NAMES}(?:\s+(?:fra|frå|från|i|på)\s+\S+)?|alle(?:\s+(?:sammen|saman))?|alla|"
+    r"(?:noen|nokon|nogen|någon|några|en|ein|ei)(?:\s+(?:andre|andra|annan|annen|anna|anden|a[vf]\s+\S+))?|"
+    r"(?:hele\s+|heile\s+|hela\s+)?(?:\w+\s+)?"
+    r"\w*(?:team|teamet|teama|gruppen|gruppa|avdelingen|avdelinga|avdelningen|afdelingen)"
+)
+
 
 @dataclass(frozen=True)
 class Words:
@@ -55,6 +66,8 @@ class Words:
     not_team_pattern: str = ""
     # After a name, "me" or "Speaker 1" it says that they do what follows: "Kari will send it".
     does_pattern: str = ""
+    # The beginnings of does_pattern that say what somebody else is to do: "Jeg vil at Lena booker skolen".
+    wants_pattern: str = ""
     # Group labels that are nobody: "Other", and the first word of a time or a reason.
     group: str = ""
     not_owner_pattern: str = ""
@@ -201,6 +214,13 @@ NORWEGIAN = Words(
         "avklarer|undersøker|oppdaterer|setter|finner|deler|forbereder|snakker|ser|spør|legger|gjør|henter|"
         "booker|kaller|ordner|organiserer|koordinerer|presenterer|tester|retter|leverer|utarbeider|innkaller"
     ),
+    # With Nynorsk. "Jeg vil ha Lena til å booke skolen", but "Jeg vil ha tid til å lese" is for me.
+    wants_pattern=(
+        r"(?:vil|skulle|ser)"
+        r"(?:\s+(?:veldig|svært|gjerne|helst|heller|også|òg|nå|no|jo|bare|berre|fortsatt|framleis|absolutt))*"
+        r"\s+(?:(?:(?:ønske|ønskje|ynskje|sett)\s+)?at|"
+        rf"ha(?:tt)?\s+(?:deg|dykk|dere|ham|han|henne|ho|dem|dei|{_OTHERS})\s+til\s+å)"
+    ),
     group="annet | andre | generelt | diverse | øvrig | øvrige | resten | alle | felles | teamet",
     not_owner_pattern="før|etter|innen|til|fra|når|under|denne|neste",
     me_pattern="meg|jeg",
@@ -327,10 +347,14 @@ SWEDISH = Words(
     team_pattern=r"alla|(?:hela )?(?:\w+ )?\w*(?:team|teamet|gruppen|avdelningen)",
     not_team_pattern=r"för|per|i|på|till|med|av|från|(?:mål|ålders|kund|användar)grupp\w+",
     does_pattern=(
-        # "Jag vill att Lena bokar skolan" is Lena's.
-        r"ska|skall|måste|bör|vill(?!\s+att\b)|kan|får|tar|skickar|följer|kollar|kontrollerar|bokar|beställer|kontaktar|"
+        "ska|skall|måste|bör|vill|kan|får|tar|skickar|följer|kollar|kontrollerar|bokar|beställer|kontaktar|"
         "ringer|gör|skriver|undersöker|uppdaterar|hittar|delar|förbereder|pratar|tittar|frågar|lägger|hämtar|"
         "ordnar|organiserar|samordnar|presenterar|testar|rättar|levererar|skapar|sätter"
+    ),
+    wants_pattern=(
+        r"(?:vill|skulle|ser)"
+        r"(?:\s+(?:väldigt|mycket|gärna|helst|hellre|också|även|nu|ju|bara|fortfarande|absolut|vilja))*"
+        rf"\s+(?:(?:(?<=gärna )se\s+)?att|ha\s+(?:dig|er|honom|henne|dem|{_OTHERS})\s+till\s+att)"
     ),
     group="""övrigt | övriga | annat | andra | allmänt | diverse | blandat | alla | resten | gemensamt |
         teamet | gruppen""",
@@ -411,6 +435,13 @@ DANISH = Words(
         "skal|må|bør|vil|kan|skulle|får|tager|sender|følger|tjekker|bestiller|kontakter|ringer|laver|skriver|"
         "afklarer|undersøger|opdaterer|sætter|finder|deler|forbereder|taler|ser|spørger|lægger|gør|henter|"
         "booker|ordner|organiserer|koordinerer|præsenterer|tester|retter|leverer|udarbejder|indkalder"
+    ),
+    # Also "Jeg vil gerne have, at Lena booker skolen".
+    wants_pattern=(
+        r"(?:vil|skulle|ser)"
+        r"(?:\s+(?:meget|rigtig|gerne|godt|helst|hellere|også|nu|jo|bare|stadig|absolut))*"
+        r"(?:(?:\s+(?:have|ønske|(?<=gerne )se))?,?\s+at|"
+        rf"\s+(?:have|haft)\s+(?:dig|jer|ham|hende|dem|{_OTHERS})\s+til\s+at)"
     ),
     group="""andet | andre | øvrigt | øvrige | generelt | diverse | alle | resten | fælles | teamet |
         gruppen""",
@@ -496,6 +527,10 @@ GERMAN = Words(
         "kontaktier(?:t|e)|erstell(?:t|e)|schreib(?:t|e)|ruft|rufe|aktualisier(?:t|e)|bereitet|bereite|spricht|"
         "spreche|fragt|frage|holt|hole|legt|lege|organisier(?:t|e)|koordinier(?:t|e)|präsentier(?:t|e)|"
         "teste(?:t)?|liefer(?:t|e)|findet|finde|teilt|teile|vereinbart|vereinbare|informier(?:t|e)|gibt|gebe"
+    ),
+    wants_pattern=(
+        r"will(?:\s+(?:auch|sehr|gern|gerne|lieber|unbedingt|wirklich|nur|noch|immer|weiterhin|jetzt|ja|einfach))*"
+        r",?\s+da(?:ss|ß)"
     ),
     group="""andere | anderes | sonstige | sonstiges | weitere | weiteres | allgemein | allgemeines |
         verschiedenes | übrige | übriges | rest | alle | gemeinsam | team | das team""",

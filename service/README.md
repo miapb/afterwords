@@ -749,7 +749,8 @@ Anything else in those brackets, as in `Kari (unclear)`, leaves the line as it i
 other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`,
 each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or
 anything else is left out. `me (the one who recorded)` and `Jeg («me»)` are only `me` and `Jeg` where
-they say who it is for; what a summary can say of that person is in `recorded_pattern`.
+they say who it is for; what a summary can say of that person is in `recorded_pattern`. `Jeg vil at
+Lena booker skolen` is not for the one who wants it (`wants_pattern`).
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
@@ -817,10 +818,10 @@ item that the earlier reading did not have is matched to the stored ones as afte
 if it is none of them. One that it had gets the task, owner and deadline that the app reads now,
 unless the person changed it or it would then say less than before; when it is gone, the person
 deleted it, and it stays away. An owner it had is replaced only by one that the line itself or the
-label over it names. An item that was made of a sentence that says there are none is removed when it
-is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same task and
-it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
-showing its own lines.
+label over it names, and taken away only from a wish (`Jeg vil at Lena booker skolen`). An item that
+was made of a sentence that says there are none is removed when it is not ticked or changed. Nothing
+else is, and ticks stay. When several lines gave the same task and it can't be told which of them
+was deleted, the meeting is left as it is, and its summary goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in
