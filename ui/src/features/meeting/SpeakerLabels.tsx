@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useAddSpeakerLabels, useRemoveSpeakerLabels, useSpeakersStatus, useUpdateMeeting } from '../../api/queries'
 import type { Meeting } from '../../api/types'
@@ -56,10 +56,15 @@ function VoicesField({ label, min, value, unsaved, onChange, onBlur }: VoicesFie
 const ROOM_LABEL = 'People in the room besides you'
 
 /** Asked before labelling, as the voices at one microphone are hard to count without help. */
-function RoomVoices({ meeting, onSave }: { meeting: Meeting; onSave: (count: number | null) => void }) {
+function RoomVoices({ meeting, onSave, onSaved }: { meeting: Meeting; onSave: (count: number | null) => void; onSaved: () => void }) {
   const [text, setText] = useState(asText(meeting.room_voices))
   const count = asCount(text)
   const unsaved = count !== (meeting.room_voices ?? null)
+  const wasUnsaved = useRef(false)
+  useEffect(() => {
+    if (wasUnsaved.current && !unsaved) onSaved()
+    wasUnsaved.current = unsaved
+  }, [unsaved, onSaved])
   return (
     <VoicesField
       label={ROOM_LABEL}
@@ -76,9 +81,10 @@ function RoomVoices({ meeting, onSave }: { meeting: Meeting; onSave: (count: num
 
 /**
  * The meeting's speaker-label switch. Before processing labels it is a checkbox; after, labels are
- * added (while the audio is kept) or removed as their own actions.
+ * added (while the audio is kept) or removed as their own actions. `onSaved` is called when the number
+ * of people in the room is saved.
  */
-export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: MeetingState }) {
+export function SpeakerLabels({ meeting, state, onSaved }: { meeting: Meeting; state: MeetingState; onSaved: () => void }) {
   const update = useUpdateMeeting(meeting.id)
   const status = useSpeakersStatus()
   const setupNote =
@@ -97,7 +103,7 @@ export function SpeakerLabels({ meeting, state }: { meeting: Meeting; state: Mee
           hint={meeting.label_speakers ? setupNote : null}
         />
         {meeting.label_speakers && (
-          <RoomVoices meeting={meeting} onSave={(room_voices) => update.mutate({ room_voices })} />
+          <RoomVoices meeting={meeting} onSave={(room_voices) => update.mutate({ room_voices })} onSaved={onSaved} />
         )}
         {update.error && (
           <p className={styles.error} role="alert">

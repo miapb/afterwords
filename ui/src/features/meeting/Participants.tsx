@@ -31,6 +31,11 @@ export function Participants({ meeting, state, speakers: unsorted, mentioned = [
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  // The list waited for its number to be saved while the keyboard went on to the page: now it can close.
+  const closeWhenLeft = () => {
+    const box = anchor.current
+    if (!box?.contains(document.activeElement) && !box?.querySelector('[data-unsaved]')) setOpen(false)
+  }
   const unnamed = speakers.filter(needsName).length
   const names = speakers.map(nameOf).join(', ')
   const unnamedText = unnamed === 1 ? '1 needs a name' : `${String(unnamed)} need names`
@@ -81,7 +86,7 @@ export function Participants({ meeting, state, speakers: unsorted, mentioned = [
           <MentionedLabels meetingId={meeting.id} speakers={speakers} mentioned={mentioned} />
           {meeting.recorded && (
             <div className={styles.voices}>
-              <SpeakerLabels meeting={meeting} state={state} />
+              <SpeakerLabels meeting={meeting} state={state} onSaved={closeWhenLeft} />
             </div>
           )}
         </Popover>

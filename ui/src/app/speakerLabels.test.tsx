@@ -1,6 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
+import { MOCK_CONNECTION } from '../api/connection'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -34,7 +36,7 @@ function renderApp(scenario: Scenario = 'default', hash = '#/') {
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 describe('speaker labels', () => {
@@ -76,9 +78,28 @@ describe('speaker labels', () => {
     await user.tab()
     const meeting = () => db.meetings.find((m) => m.id === 7)
     await waitFor(() => expect(meeting()?.room_voices).toBe(1))
-    await user.clear(room)
-    await user.tab()
+    // The keyboard is on the page now, which the list would cover.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Participants' })).not.toBeInTheDocument())
+    await openParticipants(user)
+    const again = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    expect(again).toHaveValue(1)
+    await user.clear(again)
+    // Saved with the keyboard still in the list, so it stays.
+    await user.tab({ shift: true })
     await waitFor(() => expect(meeting()?.room_voices).toBeNull())
+    await waitFor(() => expect(again).not.toHaveAttribute('data-unsaved'))
+    expect(screen.getByRole('dialog', { name: 'Participants' })).toBeInTheDocument()
+  })
+
+  it('says that the number of people was not saved, also when the keyboard went on', async () => {
+    const { user, server } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
+    await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
+    const room = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    server.use(http.patch(`${MOCK_CONNECTION.baseUrl}/meetings/7`, () => HttpResponse.json({ detail: 'The disk is full.' }, { status: 507 })))
+    await user.type(room, '2')
+    await user.tab()
+    expect(await screen.findByText(/^Not saved: /)).toBeInTheDocument()
   })
 
   it('keeps a number of people that cannot be used in sight when the keyboard goes on', async () => {
