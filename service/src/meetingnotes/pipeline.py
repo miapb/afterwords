@@ -1,12 +1,16 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
+import contextlib
 import json
 import logging
+import re
 import sqlite3
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+import soundfile as sf
 
 from meetingnotes import coderepos, decisions, meeting_types, runtime, standups, store, usage
 from meetingnotes.config import Settings
@@ -18,6 +22,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
     cut_at_voices,
@@ -27,6 +32,7 @@ from meetingnotes.core.speakers import (
     final_labels,
     labelled,
     own_voice,
+    without_echo,
 )
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
@@ -43,8 +49,10 @@ from meetingnotes.models import (
 )
 from meetingnotes.ports import (
     Diarizer,
+    FetchedDiarizer,
     LiveTranscriber,
     Progress,
+    SpeakerTurn,
     SummaryEngine,
     TrackTranscript,
     Transcriber,
@@ -55,6 +63,8 @@ log = logging.getLogger(__name__)
 TRACK_FILES: dict[Track, str] = {"mic": "mic.wav", "system": "system.wav"}
 # A track that could not be repaired after a crash, set aside so the other one is still processed.
 DAMAGED_SUFFIX = ".damaged"
+# A track on its way back from a backup.
+PART_SUFFIX = ".part"
 
 
 def utc_now() -> datetime:
@@ -91,6 +101,11 @@ NO_ENGINE = (
     "press Retry. The transcript is kept."
 )
 
+KEY_NOT_CHOSEN = (
+    "The Claude key in ANTHROPIC_API_KEY is not used until you choose Claude in the app. In Settings > "
+    "Engines, choose Use as default, then press Retry here. The transcript is kept."
+)
+
 
 def destination_now(settings: Settings, engine: str) -> str:
     from meetingnotes.engines.status import destination_key
@@ -122,6 +137,12 @@ def engine_for_job(
 
         if not included(name):
             raise PipelineError(NO_ENGINE)
+    # A job that names its engine is one the person started: a redo, a question, a comparison.
+    if job is None or job.engine is None:
+        from meetingnotes.engines.status import needs_choice
+
+        if needs_choice(ctx.settings, name):
+            raise PipelineError(KEY_NOT_CHOSEN)
     fixed = job.destination if job is not None else None
     if fixed is not None and destination_now(ctx.settings, name) != fixed:
         log.warning("job %d not sent: the engine's address changed after it was queued", job.id)
@@ -153,6 +174,14 @@ class LabelsSkipped(PipelineError):
     """Labelling was not run for a reason that is not a fault, such as a very long meeting."""
 
 
+# How long a meeting's first summary waits for the speaker model's one-time download.
+MODEL_WAIT_S = 180
+MODEL_ON_THE_WAY = (
+    "The speaker model was still being downloaded, so the summary did not wait for it. The download goes on "
+    "while AfterWords is open. You can add the labels here as long as the audio is kept."
+)
+
+
 def track_paths(audio_dir: str | None) -> dict[Track, Path]:
     if not audio_dir:
         return {}
@@ -160,21 +189,62 @@ def track_paths(audio_dir: str | None) -> dict[Track, Path]:
     return {track: folder / name for track, name in TRACK_FILES.items()}
 
 
+def has_sound(meeting: Meeting) -> bool:
+    return not meeting.audio_deleted_at and any(p.is_file() for p in track_paths(meeting.audio_dir).values())
+
+
+def sound_kept_until(ctx: PipelineContext) -> str:
+    """When sound that has become text now, or came back from a backup now, is deleted."""
+    return iso(ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours))
+
+
 def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     meeting = store.get_meeting(ctx.conn, meeting_id)
+    job = store.latest_job(ctx.conn, meeting_id, with_side_jobs=False)
+    if job is not None and job.sound_from and not (job.sound_copied and has_sound(meeting)):
+        # Imported here: sound_back imports this module.
+        from meetingnotes.sound_back import bring_back
+
+        bring_back(ctx, meeting, job, Path(job.sound_from), on_progress)
     existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
     ctx.transcriber.prepare(on_progress)
+    if job is not None and job.language:
+        _transcribe_again(ctx, meeting, existing, job, job.language, on_progress)
+        return
 
-    language = meeting.language
-    if not language:
-        language = normalize_language(ctx.transcriber.detect_meeting_language(list(existing.values())))
-        store.update_meeting(ctx.conn, meeting_id, language=language)
-
-    hotwords = store.get_words(ctx.conn)
     # Only a transcriber that can follow a recording can also start inside a track.
     follows = isinstance(ctx.transcriber, LiveTranscriber)
+    known = store.known_languages(ctx.conn, meeting_id)
+    language = meeting.language
+    if not language:
+        language = normalize_language(
+            ctx.transcriber.detect_meeting_language(list(existing.values()), known)
+        )
+        store.update_meeting(ctx.conn, meeting_id, language=language)
+    elif follows and all(sf.info(str(path)).subtype == "PCM_16" for path in existing.values()):
+        # Found from the first words, while recording or before the transcription was stopped. A file that
+        # was brought in with another kind of samples was heard as a whole.
+        # Imported here: live imports this module.
+        from meetingnotes.live import heard_language
+
+        # The first words have no say in it: the same rule as without live text.
+        heard = heard_language(ctx.transcriber, existing, known) or language
+        # It may have been stopped meanwhile.
+        on_progress(0.0)
+        if heard != language:
+            log.info("meeting %d is in another language than its first words, written again", meeting_id)
+            # The lines from while recording stay until all of a track is written in its place.
+            store.forget_live_transcript(ctx.conn, meeting_id)
+            store.update_meeting(ctx.conn, meeting_id, language=heard)
+            language = heard
+
+    if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
+        # Now, so that the label step need not wait for it. By now the speech model is mostly here.
+        ctx.diarizer.fetch_ahead()
+
+    hotwords = store.get_words(ctx.conn)
     live = store.live_transcript(ctx.conn, meeting_id) if follows else None
     done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
     count = len(existing)
@@ -186,7 +256,11 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # What was written while recording is kept. Lines from after it are of a run that was cut off.
         until = done_ms.get(track, 0)
         kept = (
-            [s for s in store.get_segments(ctx.conn, meeting_id, track=track) if s.start_ms < until]
+            [
+                s
+                for s in store.get_segments(ctx.conn, meeting_id, track=track, raw_labels=True)
+                if s.start_ms < until
+            ]
             if until
             else []
         )
@@ -203,10 +277,64 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
             len(kept),
         )
 
-    delete_after = ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours)
-    store.update_meeting(ctx.conn, meeting_id, audio_delete_after=iso(delete_after))
+    store.update_meeting(ctx.conn, meeting_id, audio_delete_after=sound_kept_until(ctx))
     store.forget_live_transcript(ctx.conn, meeting_id)
     on_progress(1.0)
+
+
+def _transcribe_again(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    tracks: dict[Track, Path],
+    job: Job,
+    language: str,
+    on_progress: Progress,
+) -> None:
+    """The whole recording in the language the person chose. Nothing of the meeting changes until all of it
+    is written, so a stop or a failure leaves it as it was."""
+    if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
+        ctx.diarizer.fetch_ahead()
+    hotwords = store.get_words(ctx.conn)
+    written: list[TrackTranscript] = []
+    for i, (track, path) in enumerate(tracks.items()):
+
+        def track_progress(p: float, i: int = i) -> None:
+            on_progress((i + min(max(p, 0.0), 1.0)) / len(tracks))
+
+        written.append(
+            ctx.transcriber.transcribe(
+                path, track, language=language, hotwords=hotwords, on_progress=track_progress
+            )
+        )
+    with store.transaction(ctx.conn):
+        # It may have been stopped since the last word.
+        on_progress(1.0)
+        for track in written:
+            # A track whose sound is gone keeps its lines.
+            lines = _labelled_as_before(ctx.conn, meeting.id, track)
+            store.replace_segments(ctx.conn, meeting.id, lines, track=track.track)
+        store.forget_live_transcript(ctx.conn, meeting.id)
+        # The sound goes when it was to go before: the person was told until when it is kept.
+        store.update_meeting(ctx.conn, meeting.id, language=language)
+        # Together with the lines: from here on a stop would leave an old summary with a new transcript.
+        store.update_job(ctx.conn, job.id, step="label", progress=0.0)
+    count = sum(len(track.segments) for track in written)
+    log.info("meeting %d transcribed again in %s: %d segments", meeting.id, language, count)
+
+
+def _labelled_as_before(
+    conn: sqlite3.Connection, meeting_id: int, track: TrackTranscript
+) -> list[Segment]:
+    """The lines with the speakers of those that stood at the same time before. Labelling keeps a name with
+    the voice whose lines have it, so a line where nobody is known to have talked has none until the merge:
+    "me" there would make someone else's voice the person's."""
+    before = store.get_segments(conn, meeting_id, track=track.track, raw_labels=True)
+    if track.track == "mic":
+        before = without_echo(before, store.get_segments(conn, meeting_id, track="system"))
+    # A line that stood without a speaker keeps its place, so that the new one gets no neighbour's.
+    turns = [SpeakerTurn(s.start_ms, s.end_ms, s.speaker or "") for s in before]
+    speakers = assign_speakers(track.segments, turns)
+    return [replace(s, speaker=speaker or None) for s, speaker in zip(track.segments, speakers, strict=True)]
 
 
 def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
@@ -219,7 +347,7 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
         on_progress(1.0)
         return
     try:
-        count = label_speakers(ctx, meeting, on_progress)
+        count = label_speakers(ctx, meeting, on_progress, None if asked else MODEL_WAIT_S)
     except Exception as exc:
         if asked:
             raise
@@ -238,9 +366,12 @@ def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     on_progress(1.0)
 
 
-def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress) -> int:
+def label_speakers(
+    ctx: PipelineContext, meeting: Meeting, on_progress: Progress, model_wait_s: float | None = None
+) -> int:
     """Label the voices of the call, and those sharing the person's microphone, in place. Returns the
-    number of speakers found besides the person."""
+    number of speakers found besides the person. With model_wait_s, a download of the model that takes
+    longer goes on without this meeting."""
     if meeting.audio_deleted_at:
         raise NoAudioError("the audio was deleted, so speaker labels can no longer be added")
     paths = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
@@ -266,6 +397,9 @@ def label_speakers(ctx: PipelineContext, meeting: Meeting, on_progress: Progress
         return 0
     if ctx.diarizer is None:
         raise PipelineError("speaker labelling is not set up in this service")
+    if model_wait_s is not None and isinstance(ctx.diarizer, FetchedDiarizer):
+        if not ctx.diarizer.wait_for_model(on_progress, model_wait_s):
+            raise LabelsSkipped(MODEL_ON_THE_WAY)
     parts = int(bool(call)) + int(room)
 
     def part(i: int) -> Progress:
@@ -322,13 +456,19 @@ def _room_voices(
     if echoes and count is not None:
         # The call took the place of someone in the room; look for that many more.
         more = count + len(echoes)
-        pieces, found = _found_voices(diarizer, path, mic, more, lambda p: on_progress(1.0))
-        echoes = echoed_voices(pieces, found, call)
+        try:
+            pieces, found = _found_voices(diarizer, path, mic, more, lambda p: on_progress(1.0))
+        except PipelineError as exc:
+            # That can need another model, and its download can fail: the first answer is still right.
+            log.warning("no second look at the microphone: %s", type(exc).__name__)
+        else:
+            echoes = echoed_voices(pieces, found, call)
     # A line of the call stays the person's own, as it is without labels.
     heard = [None if voice in echoes else voice for voice in found]
     in_room = fill_gaps(heard)
     loudness = voice_loudness(path, pieces, heard)
-    me = own_voice([s.speaker for s in pieces], in_room, _weights(pieces), loudness)
+    # Not from the filled lines: a line of the call is "me" too, and says nothing about the voice beside it.
+    me = own_voice([s.speaker for s in pieces], heard, _weights(pieces), loudness)
     return pieces, [
         None if voice in echoes or room_voice == me else room_voice
         for voice, room_voice in zip(found, in_room, strict=True)
@@ -410,8 +550,10 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting_date(meeting.started_at),
         meeting.duration_ms,
     )
-    segments = store.get_segments(ctx.conn, meeting_id)
+    segments, own_name = store.segments_by_name(ctx.conn, meeting_id)
     body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
+    if own_name is not None:
+        store.remember_own_name(ctx.conn, meeting_id, own_name)
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -587,6 +729,18 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
 ASK_SEARCH_HITS = 200
 
 
+def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
+    """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
+    one may be one that the person has taken away."""
+    called = " or ".join(
+        f'"{name}"'
+        for name in sorted(store.own_names(conn, meeting_id))
+        if name.casefold() in names.earlier
+        and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
+    )
+    return f"In this summary, {called} is the person who asks.\n\n" if called else ""
+
+
 def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     """Answer the question the running job was queued for, from this meeting only."""
     job = store.latest_job(ctx.conn, meeting_id)
@@ -608,12 +762,13 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
     ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
     engine = engine_for_job(ctx, job, meeting, "ask")
+    written = summary.body_markdown if summary else ""
     request = ask_notes.build_request(
         template,
         question.question,
         store.get_segments(ctx.conn, meeting_id),
         notes=store.get_note(ctx.conn, meeting_id),
-        summary=names.in_text(summary.body_markdown) if summary else "",
+        summary=_who_asks(ctx.conn, meeting_id, names, written) + names.in_text(written),
         history=earlier,
         max_input_chars=engine.input_limit(ask_notes.ANSWER_ROOM),
         ranked=ranked,
@@ -757,11 +912,13 @@ def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) 
 
 
 def delete_audio(audio_dir: str | None) -> int:
-    """Delete only the two track files, also those set aside as damaged, then the folder if it is empty.
-    Returns files deleted."""
+    """Delete only the two track files, also those set aside as damaged or half copied, then the
+    folder if it is empty. Returns files deleted."""
     deleted = 0
     for track in track_paths(audio_dir).values():
-        for path in (track, track.with_name(track.name + DAMAGED_SUFFIX)):
+        # The half copied one first: it can get the name of the whole one meanwhile, not the other way.
+        for suffix in (PART_SUFFIX, DAMAGED_SUFFIX, ""):
+            path = track.with_name(track.name + suffix)
             if path.is_file():
                 path.unlink(missing_ok=True)
                 deleted += 1
@@ -770,6 +927,24 @@ def delete_audio(audio_dir: str | None) -> int:
             Path(audio_dir).rmdir()
         except OSError:
             pass  # gone already, or holds files that are not ours
+    return deleted
+
+
+def delete_parts(data_dir: Path | None) -> int:
+    """Delete sound that was left half copied from a backup, by a process that ended or because the file
+    was held. Call it only in the worker, between its jobs. Returns files deleted."""
+    if data_dir is None:
+        return 0
+    deleted = 0
+    for part in (data_dir / "audio").glob(f"*/*{PART_SUFFIX}"):
+        try:
+            part.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("half copied sound not deleted yet: %s", type(exc).__name__)
+            continue
+        deleted += 1
+        with contextlib.suppress(OSError):
+            part.parent.rmdir()  # stays when it holds other files
     return deleted
 
 

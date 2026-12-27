@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from meetingnotes import diarize_sherpa
+from meetingnotes import diarize_nemotron, diarize_sherpa
 from meetingnotes.core.echo import SAMPLE_RATE, find_delay, find_steps, last_delay, own_moments, without_echo
 from meetingnotes.core.speech_level import quiet_gain
 from meetingnotes.live import read_own
@@ -432,4 +432,17 @@ def test_a_voice_from_the_loudspeakers_is_not_looked_for_in_the_room(meeting, mo
     )
     monkeypatch.setattr(diarizer, "_load", lambda report: diarizer._make_engine())
     diarizer.diarize(meeting / "mic.wav")
+    assert np.array_equal(heard[0], load_track(meeting / "mic.wav"))
+
+
+def test_the_voice_model_does_not_hear_the_loudspeakers_either(meeting, monkeypatch):
+    heard = []
+
+    def voices(self, audio, report):
+        heard.append(audio)
+        return np.zeros((0, 1), np.float32)
+
+    monkeypatch.setattr(diarize_nemotron.NemotronDiarizer, "_get_files", lambda self, report: None)
+    monkeypatch.setattr(diarize_nemotron.NemotronDiarizer, "_voices", voices)
+    diarize_nemotron.NemotronDiarizer(meeting, told_count=None).diarize(meeting / "mic.wav")
     assert np.array_equal(heard[0], load_track(meeting / "mic.wav"))

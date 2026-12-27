@@ -13,7 +13,7 @@ from fakes import FakeEngine, make_deps, queue_wav_meeting
 from meetingnotes import cli, coderepos, store
 from meetingnotes.config import Settings
 from meetingnotes.core import code_index, code_match
-from meetingnotes.db.connection import connect, migrate
+from meetingnotes.db.connection import connect, known_version, migrate
 
 # An invented shop repo. Filler topics must find nothing in it, real ones the right symbol.
 SHOP = {
@@ -626,7 +626,7 @@ def test_migration_7_keeps_a_version_6_database(tmp_path, monkeypatch):
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.get_meeting(conn, 1).title == "Kept"

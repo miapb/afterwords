@@ -8,6 +8,7 @@ dependencies = [
   "rapidfuzz",
   "soundfile",
   "numpy",
+  "pyarrow",
 ]
 
 [dependency-groups]

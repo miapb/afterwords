@@ -104,7 +104,8 @@
   color: var(--text);
 }
 
-.own {
+.own,
+.notOwn {
   height: 28px;
   padding: 0 8px;
   border: 0;
@@ -115,7 +116,12 @@
   white-space: nowrap;
 }
 
-.own:hover {
+.notOwn {
+  color: var(--muted);
+}
+
+.own:hover,
+.notOwn:hover {
   background: var(--hover);
 }
 

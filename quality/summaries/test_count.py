@@ -18,7 +18,7 @@ from count import (
     ticks_kept,
     totals,
 )
-from meetings import INVENTED, read
+from meetings import INVENTED, LONG, read
 
 BOOKING = read(INVENTED / "no-booking.json")
 GOOD = """\
@@ -78,6 +78,8 @@ def test_wrong_owner_and_deadline():
             ELSEWHERE,
         ),
         ("Lars skal fornye sertifikatet neste uke", ELSEWHERE, ELSEWHERE),
+        ("Fornye sertifikatet - Lars - neste uke, fire uker før 2027-02-20", IN_PLACE, IN_PLACE),
+        ("Fornye sertifikatet - Lars - neste uke, fire uker før det går ut (2027-02-20)", IN_PLACE, WRONG),
         ("Fornye sertifikatet - ikke oppgitt - ikke oppgitt", MISSING, MISSING),
         ("Tor - Fornye sertifikatet på testserveren, før det går ut - ikke oppgitt", WRONG, MISSING),
         ("Fornye sertifikatet neste uke - Lars - 2025-12-22", IN_PLACE, WRONG),
@@ -112,6 +114,16 @@ def test_a_trap_can_be_who_does_it():
     office = read(INVENTED / "en-office.json")
     counted = count(office, "# Action items\n- Measure the rooms - Aisha - Wednesday")
     assert counted.traps == ["Aisha measures the rooms"]
+
+
+def test_no_to_something_is_not_a_trap():
+    support = read(INVENTED / "mix-support.json")
+    right = (
+        "# Beslutninger\n- me avslo lørdagsåpent; fredager til kl. 20.\n- Ta opp spørsmålet om en student."
+    )
+    assert count(support, right).traps == []
+    wrong = "# Beslutninger\n- Oslo holder åpent på lørdager.\n- Ansette en student til sommeren."
+    assert count(support, wrong).traps == ["Oslo works on Saturdays", "A student for the summer"]
 
 
 def test_missed_or_only_in_the_text():
@@ -157,6 +169,34 @@ def test_language(code, text):
 def test_shared_owners_are_the_same_in_any_order():
     assert people("Tor og Amina") == people("Amina, Tor") == {"amina", "tor"}
     assert people("Jeg") == people("me")
+
+
+def test_people_who_share_a_task_can_get_one_each():
+    shared = "- Rette de to alvorlige feilene - Amina og Tor - uke 3"
+    amina, tor = (
+        f"- Rette de to alvorlige feilene sammen med {other} - {who} - uke 3"
+        for who, other in (("Amina", "Tor"), ("Tor", "Amina"))
+    )
+    both = by_name(count(BOOKING, GOOD.replace(shared, f"{amina}\n{tor}")), "Amina and Tor")
+    assert (both.owner, both.owner_by_model) == (RIGHT, IN_PLACE)
+    for task in ("Rette de to alvorlige feilene", "Amina og Tor retter de to alvorlige feilene"):
+        same = f"- {task} - Amina - uke 3\n- {task} - Tor - uke 3"
+        alike = by_name(count(BOOKING, GOOD.replace(shared, same)), "Amina and Tor")
+        assert (alike.owner, alike.owner_by_model) == (RIGHT, IN_PLACE)
+    one = by_name(count(BOOKING, GOOD.replace(shared, amina)), "Amina and Tor")
+    assert (one.owner, one.owner_by_model) == (WRONG, WRONG)
+    other = by_name(
+        count(BOOKING, GOOD.replace(shared, f"{amina}\n{tor.replace('- Tor', '- Lars')}")), "Amina and Tor"
+    )
+    assert (other.owner, other.owner_by_model) == (WRONG, WRONG)
+
+
+def test_the_one_who_recorded_can_share_a_task_too():
+    run = read(LONG / "en-run.json")
+    for raj, me in (("Walk the route with me", "Walk the route with Raj"), ("Walk the route",) * 2):
+        body = f"# Action items\n- {raj} - Raj - 2027-04-10\n- {me} - I - 2027-04-10"
+        walk = by_name(count(run, body), "Raj and me walk")
+        assert (walk.owner, walk.owner_by_model) == (RIGHT, IN_PLACE)
 
 
 def test_ticks_are_kept_only_for_the_same_words():

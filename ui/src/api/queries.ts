@@ -123,8 +123,8 @@ export interface Live {
 }
 
 /**
- * Polls the state snapshot, refetches content when its revision moves or the service comes back,
- * and says how much the last answer can be trusted.
+ * Polls the state snapshot, refetches content when its revision moves or the service comes back (then also
+ * what failed meanwhile), and says how much the last answer can be trusted.
  */
 export function useLiveState(): Live {
   const queryClient = useQueryClient()
@@ -145,14 +145,22 @@ export function useLiveState(): Live {
   }, [revision, queryClient])
 
   const failing = query.isError
+  const answered = query.isSuccess
   const wasFailing = useRef(false)
   useEffect(() => {
-    if (wasFailing.current && !failing) {
-      invalidateContent(queryClient)
-      void queryClient.invalidateQueries({ queryKey: keys.settings })
-    }
-    wasFailing.current = failing
-  }, [failing, queryClient])
+    if (failing) wasFailing.current = true
+    // A new try before the first answer has neither failed nor been answered.
+    if (!answered || !wasFailing.current) return
+    wasFailing.current = false
+    invalidateContent(queryClient)
+    void queryClient.invalidateQueries({ queryKey: keys.settings })
+    // What was asked meanwhile has given up, and nothing else asks for it again. Not the models of an engine:
+    // that sends the stored key, which only a person's action does.
+    void queryClient.refetchQueries(
+      { type: 'active', predicate: ({ queryKey, state }) => state.status === 'error' && queryKey[0] !== 'engineModels' },
+      { cancelRefetch: false },
+    )
+  }, [failing, answered, queryClient])
 
   // A hung poll changes nothing, so a clock keeps the age of the last answer current.
   const [startedAt] = useState(() => Date.now())
@@ -642,6 +650,44 @@ export function useAddSpeakerLabels(id: number) {
   })
 }
 
+export function useTranscriptLanguages(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['transcript-languages', id],
+    queryFn: () =>
+      api((c) => c.GET('/meetings/{meeting_id}/transcript-languages', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+/** Whether a backup still has the sound of a meeting that has none any more; '' is the backup folder. */
+export function useSoundInBackups(id: number, folder: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['sound-in-backups', id, folder],
+    queryFn: () =>
+      api((c) =>
+        c.GET('/meetings/{meeting_id}/sound-in-backups', { params: { path: { meeting_id: id }, query: { folder } } }),
+      ),
+    enabled,
+    // A drive can have been connected, or a backup deleted, since the last look.
+    gcTime: 0,
+  })
+}
+
+export function useTranscribeAgain(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    /** `backupFolder`: where a backup with the sound is, when the meeting has none itself any more. */
+    mutationFn: ({ language, backupFolder }: { language: string; backupFolder: string | null }) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/transcribe-again', {
+          params: { path: { meeting_id: id } },
+          body: { language, backup_folder: backupFolder },
+        }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
 export function useRemoveSpeakerLabels(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -1007,6 +1053,14 @@ export function useSetOwnSpeaker(id: number) {
   return useMutation({
     mutationFn: (label: string) =>
       api((c) => c.POST('/meetings/{meeting_id}/speakers/{label}/own', { params: { path: { meeting_id: id, label } } })),
+    onSuccess: () => invalidateContent(queryClient),
+  })
+}
+
+export function useClearOwnSpeaker(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.DELETE('/meetings/{meeting_id}/own-speaker', { params: { path: { meeting_id: id } } })),
     onSuccess: () => invalidateContent(queryClient),
   })
 }

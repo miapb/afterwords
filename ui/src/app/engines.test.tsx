@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import type { QueryClient } from '@tanstack/react-query'
 import { delay, http, HttpResponse } from 'msw'
@@ -160,6 +160,32 @@ describe('the key field', () => {
     expect(within(section).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
     await user.click(within(section).getByRole('button', { name: 'Save a key' }))
     expect(within(section).getByLabelText('New API key')).toHaveFocus()
+  })
+
+  it('does not call Claude the default until it is chosen, when the key comes from the environment', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.setupDone = false
+    db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
+    db.settings = { ...db.settings, default_engine: 'claude_api' }
+    const section = await card('Claude (API key)')
+    expect(within(section).getByText('Found a key in ANTHROPIC_API_KEY. New meetings use it once you choose this engine.')).toBeInTheDocument()
+    expect(within(section).queryByText('Default')).not.toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Use Claude (API key) as default' }))
+    expect(await within(section).findByText('Default')).toBeInTheDocument()
+    expect(await within(section).findByText('Uses the key in ANTHROPIC_API_KEY.')).toBeInTheDocument()
+  })
+
+  it('does not say that a recording is sent to Claude before it is chosen', async () => {
+    const { db } = renderApp('default', '#/settings')
+    db.engines.setupDone = false
+    db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
+    // The engines are known from here on, so the meeting's first picture is its last.
+    expect(await within(await card('Claude (API key)')).findByText(/^Found a key in ANTHROPIC_API_KEY/)).toBeInTheDocument()
+    act(() => {
+      window.location.hash = '#/meetings/1'
+    })
+    expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
+    expect(screen.queryByText('Sent to api.anthropic.com')).not.toBeInTheDocument()
   })
 
   it('removes the key only after the confirmation, and gives focus back on Cancel', async () => {
@@ -445,6 +471,45 @@ describe('the steps and the models of a service', () => {
     await user.click(screen.getByRole('button', { name: 'Save key' }))
     expect(await screen.findByText(/^Key saved, but the check failed: Claude: the key was refused/)).toBeInTheDocument()
     expect(screen.getAllByText(/the key was refused/)).toHaveLength(1)
+
+    // It is not ready, and stays so until a check works.
+    expect(await screen.findByText(/^The key was refused\. Check it and save a new one/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Ready\./)).toBeNull()
+    expect(screen.queryByText(/listed no models/)).toBeNull()
+    const finish = screen.getByRole('button', { name: 'Finish' })
+    expect(finish).toHaveAttribute('aria-disabled', 'true')
+    db.engines.tests.claude_api = { ok: true, reason: null, elapsedMs: 900 }
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(finish).not.toHaveAttribute('aria-disabled'))
+    expect(screen.getByText(/^Ready\./)).toBeInTheDocument()
+  })
+
+  it('waits with Finish until a new key is checked', async () => {
+    let answer: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    // Falls through to the mock service once let go.
+    const { user } = renderApp('firstrun', '#/', http.get(url('/engines/claude_api/models'), async () => {
+      await held
+    }))
+    await user.click(await screen.findByRole('radio', { name: 'Claude (API key)' }))
+    await user.type(screen.getByLabelText('API key'), FAKE_KEY)
+    await user.click(screen.getByRole('button', { name: 'Save key' }))
+    expect(await screen.findByText('Finish is possible once the key is checked.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Finish' })).toHaveAttribute('aria-disabled', 'true')
+    answer?.()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Finish' })).not.toHaveAttribute('aria-disabled'))
+  })
+
+  it('says that a key is refused also when the list of models finds it out', async () => {
+    const { db, user } = renderApp('default', '#/settings')
+    db.engines.claudeApi.keySet = true
+    const section = await card('Claude (API key)')
+    expect(within(section).getByText(/^Ready\./)).toBeInTheDocument()
+    db.engines.noModels.claude_api = 'Claude: the key was refused (HTTP 401). Check the API key in settings.'
+    await user.click(within(section).getByRole('combobox', { name: 'Model' }))
+    expect(await within(section).findByText(/^The key was refused\. Check it/)).toBeInTheDocument()
   })
 
   it('shows the service clicked at once, while the answer is still on its way', async () => {
@@ -734,6 +799,40 @@ describe('the steps and the models of a service', () => {
     await waitFor(() => expect(db.engines.openai.baseUrl).toBe('http://localhost:8080/v1'))
     await screen.findByRole('region', { name: /localhost/ })
     expect(asked).toEqual(['https://llm.example.test/v1'])
+  })
+
+  it('does not ask for a failed list by itself when the app reaches its service again', async () => {
+    let away = false
+    let refused = 0
+    const asked = { models: 0, setup: 0 }
+    const { user } = renderApp(
+      'default',
+      '#/settings',
+      http.get(url('/events/state'), () => {
+        if (!away) return
+        refused++
+        return HttpResponse.error()
+      }),
+      http.get(url('/setup'), () => {
+        asked.setup++
+        return HttpResponse.error()
+      }),
+      http.get(url('/engines/openai/models'), () => {
+        asked.models++
+        return HttpResponse.error()
+      }),
+    )
+    await card('llm.example.test')
+    await user.click(modelField())
+    await screen.findByText(/^No list of models: /)
+    const before = { ...asked }
+    away = true
+    await waitFor(() => expect(refused).toBeGreaterThan(0), { timeout: 5000 })
+    away = false
+    // What the page asks for by itself is asked again.
+    await waitFor(() => expect(asked.setup).toBeGreaterThan(before.setup))
+    await delay(200)
+    expect(asked.models).toBe(before.models)
   })
 
   it('lists the models when the field is opened, and saves the one picked', async () => {

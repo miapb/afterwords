@@ -60,6 +60,7 @@ describe('the speech model download', () => {
     renderApp('firstrun')
     await screen.findByRole('heading', { name: 'Choose a summary engine' })
     expect(screen.getByText(NOTE)).toBeInTheDocument()
+    expect(await screen.findByText(/^To show who says what, a speaker model \(about 120 MB, .* with your first meeting/)).toBeInTheDocument()
   })
 
   it('downloads it from the setup page, with progress from the start, until it is there', async () => {

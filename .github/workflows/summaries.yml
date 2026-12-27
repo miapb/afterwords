@@ -42,6 +42,8 @@ jobs:
             {"name": "norwegian-2", "meetings": "nn-kulturhus mix-support", "redo": true},
             {"name": "english", "meetings": "en-release en-office", "redo": true},
             {"name": "others", "meetings": "de-baeckerei sv-bageri da-bageri", "redo": true},
+            {"name": "long-norwegian", "meetings": "no-borettslag no-lager", "redo": true},
+            {"name": "long-english", "meetings": "en-course en-run", "redo": true},
             {"name": "ami-1", "meetings": "ES2008a"},
             {"name": "ami-2", "meetings": "TS3008a"},
             {"name": "ami-3", "meetings": "IS1009a"},

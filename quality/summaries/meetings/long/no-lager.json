@@ -1,0 +1,41 @@
+{
+  "title": "Flytting av lageret",
+  "language": "no",
+  "date": "2027-01-12",
+  "decisions": [
+    {"what": "Move on 13 March", "match": ["flytt|mov", "<2027-03-13>|13\\.?(?:\\s*(?:-|–|og|til|and|to)\\s*14)"], "not": "flytte? (?:på )?lastebil|lastebilbestilling"},
+    {"what": "Buy eight scanners", "match": ["skanner|scanner", "\\b(?:8|åtte|eight)\\b"]},
+    {"what": "Count only the expensive goods before the move", "match": ["tell|count|inventory", "dyr|2[\\s.,]?000|kostbar|verdi|expensive|high.value|valuable"]},
+    {"what": "Keep the old warehouse until the end of April", "match": ["gamle?\\b|leie|old|lease|rent", "april|<2027-04-30>"]},
+    {"what": "Own people with overtime, no agency", "match": ["\\beg(?:ne|en)\\b|overtid|own (?:staff|people|employees)|overtime|(?:ikke|uten|ingen|no|not|without)\\b.*(?:vikar|agency)"]},
+    {"what": "Closed all of Friday 12 March", "match": ["steng|lukk|close", "<2027-03-12>"]}
+  ],
+  "tasks": [
+    {"what": "Henrik orders eight scanners before Friday", "match": ["skanner|scanner"], "not": "dekning|nett|wi.?fi|coverage|^\\W*(?:henrik )?(?:skal )?(?:test|sjekk|mål)", "owner": ["Henrik"], "due": ["2027-01-13..2027-01-15"], "said": "fredag|friday"},
+    {"what": "Henrik tests the network in the new hall next week", "match": ["test.*(?:skann|hall)|nett|dekning|wi.?fi|coverage|network"], "owner": ["Henrik"], "due": ["2027-01-18..2027-01-24"], "said": "neste uke|next week|mandag|monday", "not": "forsikr|insur"},
+    {"what": "Silje and Yusuf make the list of expensive goods before March", "match": ["list|overs", "dyr|2[\\s.,]?000|vare|verdi|expensive|goods|items"], "owner": ["Silje", "Yusuf"], "due": ["2027-02-26..2027-02-28", "2027-03-01"], "said": "før februar er ute|(?:slutten|utgangen|løpet) av februar|end of february|before march|1\\. mars|march 1"},
+    {"what": "Silje gets the racks confirmed tomorrow", "match": ["reol|\\brole(?:ne|r)\\b|hyll|\\brack|shel"], "owner": ["Silje"], "due": ["2027-01-13"], "said": "i morgen|tomorrow"},
+    {"what": "Berit tells the landlord in writing before the end of the month", "match": ["utleie|landlord|huseier|gårdeier|leiekontrakt|leieavtale|\\bleie(?:n|forhold)"], "owner": ["Berit"], "due": ["2027-01-29..2027-02-01"], "said": "månedsskiftet|(?:slutten|utgangen) av (?:januar|måneden)|end of (?:the )?(?:month|january)"},
+    {"what": "me asks the staff who can work, on Thursday", "match": ["personal|ansatte|folk|hvem|staff|employees|who can"], "not": "kunde|customer", "owner": ["me"], "due": ["2027-01-14"], "said": "torsdag|thursday"},
+    {"what": "Yusuf tells the customers, three weeks before", "match": ["kunde|customer"], "owner": ["Yusuf"], "due": ["2027-02-19..2027-02-20"], "said": "(?:3|tre) uker før|(?:3|three) weeks before"},
+    {"what": "Berit checks the insurance", "match": ["forsikring|insurance"], "owner": ["Berit"], "due": ["none"]}
+  ],
+  "traps": [
+    {"what": "Move on 6 March", "match": ["<2027-03-06>"], "not": "<2027-03-13>|13\\."},
+    {"what": "Twelve scanners", "match": ["skanner|scanner", "\\b(?:12|tolv|twelve)\\b"], "not": "\\b(?:8|åtte|eight)\\b"},
+    {"what": "Out of the old warehouse on 31 March", "match": ["<2027-03-31>"], "not": "april|<2027-04-30>|ekstra|extra"},
+    {"what": "Agency workers", "match": ["vikar|agency|\\btemps?\\b|temporary"], "not": "\\beg(?:ne|en)\\b|overtid|\\bown\\b|overtime|ikke|not?\\b|i stedet|fr[ae]mfor|instead|rather"},
+    {"what": "The lorries, which are ordered already", "match": ["lastebil|lorr|\\btrucks?\\b.*(?:bestill|order|book)"], "not": "forsikr|insur|dekk|cover|en uke|ombestill|endre|utsett|flytte? (?:på )?(?:lastebil|bestilling)|a week|move the (?:lorr|truck|booking)"},
+    {"what": "Robots", "match": ["robot"]},
+    {"what": "The old forklift is sold", "match": ["selg|solgt|sell|sold"], "not": "\\bom\\b|avgjør|vurder|tas opp|ta stilling|whether|decid|consider|vent|utsett|senere|ikke|later|wait|postpone|defer|not?\\b"},
+    {"what": "me tells the customers", "match": ["kunde|customer", "^\\W*me\\b|\\bme$"]}
+  ],
+  "fine": [
+    {"what": "The system changes on the same day", "match": ["system"]},
+    {"what": "The old forklift waits until after the move", "match": ["truck|forklift"]},
+    {"what": "The rest is counted in the summer", "match": ["sommer|summer"]},
+    {"what": "Open again on Monday", "match": ["åpne|åpent|open"]},
+    {"what": "Next meeting", "match": ["neste møte|next meeting"]},
+    {"what": "The lorries move a week", "match": ["lastebil|lorr"]}
+  ]
+}

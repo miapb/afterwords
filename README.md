@@ -20,8 +20,9 @@ to use it is in [GUIDE.md](GUIDE.md).
 
 - Windows 10 or 11, 64-bit. Or, to try the test version, Linux on a 64-bit Intel or AMD processor, at
   least as new as Ubuntu 24.04, Fedora 40 or Debian 13, with PipeWire or PulseAudio (they all have one).
-- About 450 MB for the app and about 830 MB for the speech model, which is downloaded the first time
-  you record or transcribe.
+- About 450 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
+  record or transcribe, and about 120 MB for the speaker model, downloaded with the first meeting that
+  gets speaker labels.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot
   joins the call.
 - One summary engine, see below.
@@ -63,14 +64,14 @@ Each release lists the SHA-256 of its files in `SHA256SUMS.txt`. On Linux, with 
 folder, run `sha256sum --ignore-missing -c SHA256SUMS.txt`. In PowerShell, in the folder you downloaded to:
 
 ```
-Get-FileHash .\AfterWords_0.3.1_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\AfterWords_0.4.0_x64-setup.exe -Algorithm SHA256
 ```
 
 The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
 Or let PowerShell compare them, with both files in the same folder:
 
 ```
-(Get-FileHash .\AfterWords_0.3.1_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+(Get-FileHash .\AfterWords_0.4.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
 ```
 
 It prints `True` when they match. The installer is built by GitHub Actions
@@ -78,7 +79,7 @@ from the tagged code, and the build is attested, so with the [GitHub CLI](https:
 `gh auth login`, you can also check where it came from:
 
 ```
-gh attestation verify .\AfterWords_0.3.1_x64-setup.exe --repo miapb/afterwords
+gh attestation verify .\AfterWords_0.4.0_x64-setup.exe --repo miapb/afterwords
 ```
 
 ## Summary engines
@@ -94,7 +95,8 @@ your notes, and the app shows where that text goes before it is sent.
 
 Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
 the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
-app). Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
+app). It writes no summary with that key by itself until you have chosen Claude, in the setup or in Settings >
+Engines. Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
 leaked key costs no more than that. Delete it there when you stop using the app.
 
 ## Before you record
@@ -133,8 +135,8 @@ the same drive.
   chip; without one it can take as long as the meeting or longer.
 - A transcript has mistakes, more so with poor sound, several people talking at once, and names. Read
   a summary before you rely on it.
-- Telling the other participants apart ("Label speakers") is optional, takes extra time and can mix
-  people up.
+- Telling the other participants apart ("Label speakers") takes a little extra time and can mix people
+  up. It is on from the start; turn it off in Settings > Speaker labels.
 - The speech model has to be downloaded once, during the setup or at the first transcription, which needs
   an internet connection.
 - Some company PCs block installers that are not code signed.

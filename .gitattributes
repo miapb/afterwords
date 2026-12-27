@@ -4,6 +4,7 @@
 *.flac binary
 *.mp3 binary
 *.m4a binary
+*.mp4 binary
 *.ogg binary
 *.zip binary
 *.png binary
