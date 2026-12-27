@@ -809,6 +809,7 @@ fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
     true
 }
 
+/// False when it could not be finished and the person wants to stay.
 fn stop_recording(app: &AppHandle) -> bool {
     let Some(api) = api(app, STOP_RECORDING_TIMEOUT) else {
         return true;
@@ -817,12 +818,9 @@ fn stop_recording(app: &AppHandle) -> bool {
     match api.stop_recording() {
         Ok(()) => true,
         Err(e) => {
+            log::warn!("the recording could not be finished before quitting");
             busy(app, None);
-            dialog::error(
-                app,
-                &format!("The recording could not be stopped: {e}\n\nThe app keeps running."),
-            );
-            false
+            dialog::ask(app, &lifecycle::not_finished(&e))
         }
     }
 }

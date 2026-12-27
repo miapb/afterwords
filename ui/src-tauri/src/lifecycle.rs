@@ -77,6 +77,21 @@ pub fn question(confirm: Confirm) -> &'static str {
     }
 }
 
+/// When "Yes" to stopping the recording did not work out, such as on a full disk. The next start finishes what a
+/// recording left behind, so there is a normal way to quit all the same.
+pub fn not_finished(why: &str) -> String {
+    let mut why = why.chars();
+    let why: String = why
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(why)
+        .collect();
+    format!(
+        "The recording could not be finished. {why}\n\nWhat was recorded is kept. If you quit now, AfterWords finishes the recording the next time you start it.\n\nQuit anyway?"
+    )
+}
+
 /// `state` is (recording active, number of queued or running jobs), or None when the service did not answer.
 pub fn service_check(state: Option<(bool, usize)>) -> ServiceCheck {
     match state {
@@ -170,6 +185,16 @@ mod tests {
             ]
         );
         assert!(question(Confirm::StopBackup).contains("nothing of this backup is kept"));
+    }
+
+    #[test]
+    fn a_recording_that_cannot_be_finished_leaves_a_way_to_quit() {
+        let full = "This could not be saved because the disk is full. Free up some space.";
+        let question = not_finished(full);
+        assert!(question.contains(full));
+        assert!(question.contains("What was recorded is kept."));
+        assert!(question.ends_with("Quit anyway?"));
+        assert!(not_finished("the service answered 500").contains(". The service answered 500\n"));
     }
 
     #[test]
