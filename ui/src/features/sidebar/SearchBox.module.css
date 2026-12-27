@@ -28,6 +28,8 @@
 .searchInput {
   flex: 1;
   min-width: 0;
+  /* For the name of a long tag. */
+  text-overflow: ellipsis;
   border: 0;
   background: transparent;
   color: var(--text);

@@ -19,8 +19,10 @@ const MAX_TAGS = 2
 interface Props {
   q: string
   query: MeetingsQuery
-  /** A tag or the archive filter narrows the search. */
-  filtered: boolean
+  /** What narrows the search: a tag or the archive. Null when nothing does. */
+  filter: string | null
+  /** Takes the filter away and keeps the words. */
+  onSearchAll: () => void
   /** Archived meetings are left out, and can be added. */
   archiving?: boolean
   selectedId: number | null
@@ -29,7 +31,7 @@ interface Props {
   onClear: () => void
 }
 
-export function SearchResults({ q, query, filtered, archiving = false, selectedId, selectedFocus, onOpen, onClear }: Props) {
+export function SearchResults({ q, query, filter, onSearchAll, archiving = false, selectedId, selectedFocus, onOpen, onClear }: Props) {
   const ready = canSearch(q)
   const [withArchived, setWithArchived] = useState(false)
   const including = archiving && withArchived
@@ -43,6 +45,13 @@ export function SearchResults({ q, query, filtered, archiving = false, selectedI
   const found = (pages?.flatMap((page) => page.meetings) ?? []).filter((r) => !pending.some((p) => p.id === r.meeting.id))
   const total = pages?.[0]?.total
   const updating = ready && results.isPlaceholderData
+
+  const searchAll = () => {
+    // The button goes; the keyboard waits where Down leads to the results.
+    document.getElementById(SEARCH_INPUT_ID)?.focus()
+    setWithArchived(true)
+    onSearchAll()
+  }
 
   // Up and Down move through meetings and hits; Up from the first goes back to the search box.
   const onKeyDown = (event: KeyboardEvent) => {
@@ -66,7 +75,7 @@ export function SearchResults({ q, query, filtered, archiving = false, selectedI
           : total != null && total > 0 && (
               <span className="num">
                 {total} {total === 1 ? 'meeting' : 'meetings'}
-                {filtered ? ' in this filter' : ''}
+                {filter ? ` ${filter}` : ''}
               </span>
             )}
       </p>
@@ -76,10 +85,16 @@ export function SearchResults({ q, query, filtered, archiving = false, selectedI
         {ready && results.isError && !results.data && (
           <ErrorState title="The search failed" error={results.error} onRetry={() => void results.refetch()} />
         )}
-        {total === 0 && (
+        {total === 0 && !updating && (
           <div className={styles.none}>
-            <p>No meetings match “{q.trim()}”.</p>
-            {filtered && <p className={styles.note}>Only this filter was searched.</p>}
+            <p>
+              No meetings {filter ? `${filter} ` : ''}match “{q.trim()}”.
+            </p>
+            {filter && (
+              <Button size="sm" onClick={searchAll}>
+                Search all meetings
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={onClear} className={styles.clear}>
               Clear search
             </Button>
@@ -109,9 +124,26 @@ export function SearchResults({ q, query, filtered, archiving = false, selectedI
             </Button>
           </div>
         )}
-        {ready && archiving && total != null && (
+        {ready && filter && total != null && total > 0 && !updating && (
           <div className={styles.more}>
-            <Button size="sm" variant="ghost" aria-pressed={withArchived} onClick={() => setWithArchived(!withArchived)}>
+            <Button size="sm" variant="ghost" onClick={searchAll}>
+              Search all meetings
+            </Button>
+          </div>
+        )}
+        {/* Beside a filter one way out is enough: all meetings has the archived ones too. */}
+        {ready && archiving && total != null && (!filter || withArchived) && (
+          <div className={styles.more}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={withArchived}
+              onClick={() => {
+                // Beside a filter this button goes.
+                if (filter) document.getElementById(SEARCH_INPUT_ID)?.focus()
+                setWithArchived(!withArchived)
+              }}
+            >
               {withArchived ? 'Leave out archived meetings' : 'Also search archived meetings'}
             </Button>
           </div>

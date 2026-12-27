@@ -14,6 +14,8 @@ interface Props {
   onSearch: (query: string) => void
   tags: readonly Tag[]
   activeTagId: number | null
+  /** What narrows the search, such as a tag; null when all meetings are searched. */
+  filter: string | null
   onPickTag: (tagId: number) => void
   /** In the side menu, or at the top right of the page: above the transcript when that is beside it. */
   place: 'side' | 'top'
@@ -34,7 +36,7 @@ function cancel(timer: RefObject<number | undefined>) {
 }
 
 /** Sends the query a moment after typing stops; Enter sends it at once. Tags that match are offered as a filter. */
-export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag, place, aboveDrawer, overMeeting, onShow = null }: Props) {
+export function SearchBox({ query, onSearch, tags, activeTagId, filter, onPickTag, place, aboveDrawer, overMeeting, onShow = null }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const suggestionsRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -162,7 +164,7 @@ export function SearchBox({ query, onSearch, tags, activeTagId, onPickTag, place
           id={SEARCH_INPUT_ID}
           type="search"
           className={styles.searchInput}
-          placeholder="Search all meetings"
+          placeholder={filter ? `Search ${filter}` : 'Search all meetings'}
           autoComplete="off"
           spellCheck={false}
           maxLength={MAX_QUERY_CHARS}
