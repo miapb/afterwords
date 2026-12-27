@@ -80,7 +80,8 @@ def test_what_i_do_is_mine(language):
 
 
 @pytest.mark.parametrize("line", [
-    "J'envoie peut-être la liste", "J'ai envoyé la liste", "J'espère que Lena vient", "JE bookt de school", "Je stuurt de lijst",
+    "J'envoie peut-être la liste", "J'ai envoyé la liste", "J'espère que Lena vient", "JE bookt de school",
+    "Je stuurt de lijst",
 ])
 def test_what_is_no_task_of_mine_in_french_and_dutch(line):
     assert read(line, version=5).owner is None
