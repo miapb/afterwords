@@ -47,7 +47,7 @@ def room(rng: np.random.Generator, metres: float, direct: float) -> np.ndarray:
 def over_phone(sound: np.ndarray) -> np.ndarray:
     """What is left on a phone line: 300 to 3,400 Hz, 8,000 steps a second with 256 levels, and a hiss. Now and
     then a twentieth of a second never arrives, and the phone fills it with the sound before it, softer and
-    softer."""
+    softer. With silence there instead, the voice model takes two people for one (#461)."""
     rng = np.random.default_rng(5)
     slower = RATE // 8000
     sound = sound[: len(sound) // slower * slower]

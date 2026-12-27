@@ -8,9 +8,9 @@ export interface Task {
 /** Words that one of the languages has and the others write in another way or seldom. */
 const WORDS: Record<string, string> = {
   en: 'the and of to was will is with for',
-  no: 'og ikke av ble er på å at som skal en til',
-  da: 'og ikke af blev er på at som skal en til bliver',
-  sv: 'och inte av blev är på att som ska en till',
+  no: 'og ikke av ble er på å at som skal en til hva meg dere etter uke noen igjen inn uten',
+  da: 'og ikke af blev er på at som skal en til hvad mig jer efter uge nogen bliver igen ind uden',
+  sv: 'och inte av blev är på att som ska en till vad mig er efter vecka någon igen in utan',
   de: 'und nicht von wurde ist auf zu der die das für',
 }
 
@@ -24,22 +24,26 @@ export function languageOf(text: string) {
   return Object.keys(WORDS).reduce((best, language) => (count(language) > count(best) ? language : best))
 }
 
-/** Who took on what in the call. The words are in all the languages, so that a task in a wrong one is found too. */
+/**
+ * Who took on what in the call. The words are in all the languages, so that a task in a wrong one is found too. An
+ * action item counts for the first that fits: the team is asked to carry tables to the school. That Kari can bake cakes
+ * is an offer that nobody answers, so it may be there or not.
+ */
 const TASKS = [
-  { what: 'book the school', words: /sk[oou]+l|school|schule/i, person: 'me' },
+  { what: 'ask the football team to carry the tables', words: /fot(?:ball|boll)|fodbold|football|fußball|bord|table|tisch/i, person: 'kari' },
+  { what: 'buy the coffee', words: /kaff[ea]|coffee/i, person: 'ola' },
   { what: 'make the poster and send it', words: /plakat|affisch|poster/i, person: 'me' },
-  { what: 'buy the coffee', words: /kaff|coffee/i, person: 'ola' },
-  { what: 'bake cakes', words: /kak|kage|cake|kuchen/i, person: 'kari' },
-  { what: 'ask the football team', words: /fot(?:ball|boll)|fodbold|football|fußball/i, person: 'kari' },
+  { what: 'book the school', words: /skol|school|schule/i, person: 'me' },
 ]
+/** What was agreed, and the words that say which way. */
 const DECISIONS = [
-  { what: 'the first Saturday in March', words: /mars|marts|march|märz/i },
-  { what: 'free for children', words: /barn|børn|child|kids|kinder/i },
-  { what: 'no music', words: /musi[ck]/i },
+  { what: 'the first Saturday in March', words: [/mars|marts|march|märz/i, /lørdag|lördag|saturday|samstag|sonnabend/i] },
+  { what: 'free for children', words: [/barn|børn|child|kids|kinder/i, /gratis|free|frei|kostenlos|kein|nichts|ingenting|ikke|\binte\b|\bnot\b|\bno\b|uten|utan|uden/i] },
+  { what: 'no music', words: [/musi[ck]/i, /ingen|ikke|\binte\b|\bno\b|\bnot\b|without|drop|skip|kein|ohne|verzicht|weg|uten|utan|uden|dropp|hopp/i] },
 ]
 /** What a title about this call has in it. */
 const TITLES: Record<string, RegExp> = { no: /marked/i, en: /market/i, sv: /marknad|loppis/i, da: /marked/i, de: /markt/i }
-const ME = ['me', 'i', 'meg', 'jeg', 'mig', 'jag', 'ich', 'mich']
+const ME = ['me', 'i', 'meg', 'jeg', 'mig', 'jag', 'ich', 'mich', 'mir']
 
 /** A title in this language that says what the call was about, and not the day and the time that a recording starts with. */
 export const isTitle = (title: string, language: string) => TITLES[language]!.test(title)
@@ -47,13 +51,13 @@ export const isTitle = (title: string, language: string) => TITLES[language]!.te
 /** `tags` are the names of the people in the transcript. Somebody can also be named as they were in the call. */
 export function judgeSummary(tasks: Task[], decisions: string[], tags: Record<string, string | undefined>) {
   const isPerson = (owner: string, person: string) => (person === 'me' ? ME.includes(owner) : owner === person || owner === tags[person]?.toLowerCase())
-  const found = TASKS.map(({ what, words, person }) => {
-    const item = tasks.find(({ task }) => words.test(task))
-    return { what, person, found: item !== undefined, owner: item?.owner ?? null, right: isPerson(item?.owner?.toLowerCase() ?? '', person) }
-  })
+  const left = [...tasks]
   return {
-    tasks: found,
-    more: tasks.filter(({ task }) => !TASKS.some(({ words }) => words.test(task))).map(({ task }) => task),
-    decisions: DECISIONS.map(({ what, words }) => ({ what, found: decisions.some((text) => words.test(text)) })),
+    tasks: TASKS.map(({ what, words, person }) => {
+      const at = left.findIndex(({ task }) => words.test(task))
+      const item = at < 0 ? undefined : left.splice(at, 1)[0]
+      return { what, found: item !== undefined, owner: item?.owner ?? null, right: isPerson(item?.owner?.toLowerCase() ?? '', person) }
+    }),
+    decisions: DECISIONS.map(({ what, words }) => ({ what, found: decisions.some((text) => words.every((word) => word.test(text))) })),
   }
 }

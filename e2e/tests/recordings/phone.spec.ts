@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs'
 import { isTitle, judgeSummary, languageOf, type Task } from '../../rig/judge-summary.ts'
 import { BOTH, expectWritten } from './limits.ts'
 import { expect, recordScene, test, type Meeting } from './record.ts'
@@ -12,8 +13,21 @@ const LANGUAGES = ['no', 'en', 'sv', 'da', 'de']
 const MODEL = process.env.SUMMARY_MODEL
 const OLLAMA = { default_engine: 'ollama', ollama_url: 'http://127.0.0.1:11434', ollama_model: MODEL }
 const MINUTES = 25
-/** How many may be missing or wrong: the model is a free one on a small computer, and never writes the same twice. */
-const MISSED = { tasks: 1, owners: 1, decisions: 1 }
+/**
+ * How many of the four action items and the three decisions may be missing, and how many items may have the wrong person.
+ * This asks whether the whole way works, not how good the model is: that is measured in quality/summaries/.
+ */
+const MISSED = { tasks: 2, owners: 1, decisions: 1 }
+
+/** Adds what the model wrote to the page of the run on GitHub. */
+function tabulate(language: string, title: string, { tasks, decisions }: ReturnType<typeof judgeSummary>) {
+  const file = process.env.GITHUB_STEP_SUMMARY
+  if (!file) return
+  const share = (things: { found: boolean }[]) => `${things.filter(({ found }) => found).length} of ${things.length}`
+  const row = [language, title.replaceAll('|', ' '), share(decisions), share(tasks), String(tasks.filter(({ right }) => right).length)]
+  const head = ['Summary in', 'Title', 'Decisions', 'Action items', 'With the right person']
+  appendFileSync(file, `\n| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n| ${row.join(' | ')} |\n`)
+}
 
 for (const language of LANGUAGES)
   test(`phone-${language}`, async ({ app, sound }) => {
@@ -29,6 +43,7 @@ for (const language of LANGUAGES)
     console.log(`Title: ${meeting.title}\n\n${text}`)
     const judged = judgeSummary(tasks, found.map((decision) => decision.text), result.people.own)
     console.log(JSON.stringify(judged))
+    tabulate(languageOf(text), meeting.title, judged)
     expect.soft(languageOf(text), 'the language of the summary').toBe(language)
     expect.soft(isTitle(meeting.title, language) ? '' : meeting.title, 'a title that does not fit').toBe('')
     const missing = judged.tasks.filter((task) => !task.found)

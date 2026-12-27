@@ -71,7 +71,7 @@ jobs:
             model: qwen3:14b
           # All that the others don't have, so a new test is never left out.
           - name: interrupted
-            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-
+            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-(no|en|sv|da|de)
     name: recordings (${{ matrix.name }})
     services:
       ollama:
@@ -80,7 +80,6 @@ jobs:
         ports: ["11434:11434"]
     env:
       UV_PYTHON: "3.13"
-      SUMMARY_MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,15 +112,21 @@ jobs:
             ~/.cache/huggingface/hub
             e2e/out/models
           key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      # With a fixed seed, so that two nights differ as little as they can.
       - name: Download the model that writes the summary
         if: matrix.model
         run: |
-          jq -n --arg model "$SUMMARY_MODEL" '{model: $model, stream: false}' > model.json
-          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d @model.json
+          jq -n --arg model "$MODEL" '{model: $model, stream: false}' > pull.json
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d @pull.json
+          jq -n --arg model "$MODEL" '{model: "with-a-seed", from: $model, parameters: {seed: 1}, stream: false}' > create.json
+          curl -sS --fail-with-body http://127.0.0.1:11434/api/create -d @create.json
+        env:
+          MODEL: ${{ matrix.model }}
       - run: npm run test:recordings -- "${TESTS}"
         working-directory: e2e
         env:
           TESTS: ${{ matrix.tests }}
+          SUMMARY_MODEL: ${{ matrix.model && 'with-a-seed' }}
       - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:

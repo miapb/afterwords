@@ -54,7 +54,7 @@ not part of a pull request. GitHub runs them at night when dev has changed. For 
 transcription, the live transcript or the names of the voices, run them for your branch from **Actions > Test
 recordings > Run workflow**. The table on the run's page shows for every meeting how many words were lost or added, which
 person lost the most, how many lines have the right name, how long the live text took and how long the rest took after
-Stop. In every one of them the meeting's language and the number of people have to be right too.
+Stop. The language and the number of people have to be right in every meeting of the list below.
 GitHub's computers are too slow to show the newest words with the app's own speech model, so one test checks that part
 with a small, quick and less exact model (`rig/small-model.ts`).
 
@@ -99,7 +99,7 @@ model and set `SUMMARY_MODEL=qwen3:14b`. Without that, only the transcript is ch
 
 What is said in these calls is in `scenes/phone.json`. When the app gets another language, add the call there, have
 `scenes/make_phone.py` speak it, and name the language in `scenes/scene.py`, `phone.spec.ts`, `rig/judge-summary.ts` and
-the workflow.
+`.github/workflows/recordings.yml`.
 
 ### The voices and the noise
 
