@@ -6,33 +6,34 @@ built-in graphics. Each sample is one five-minute recording, so a difference of 
 ## 2026-12-27, silence before a call
 
 **An early short line with the wrong name (#524).** Before a call begins there is often complete silence in the
-recording, far quieter than the hiss of the call itself. After it the voice model gives somebody who says little in
-the first half minute the name of whoever spoke before. Now it begins to listen where the sound begins, and a later
-silence of about half a second or more is filled with the longest quiet moment of the recording itself
-(`core/gaps.py`). A recording without such a moment, where the pauses are all silent, keeps its later silences, and
-there the wrong name can still come.
+recording, far quieter than the hiss of the call itself. After it, also when it lasts only 0.2 seconds, the voice
+model gives somebody who says little in the first half minute the name of whoever spoke before. Now it begins to
+listen where the sound begins, and a later silence of about half a second or more is filled with the longest quiet
+moment of the recording itself (`core/gaps.py`). A recording without such a moment, where the pauses are all silent,
+keeps its later silences, and there the wrong name can still come.
 
-The invented call of the test rig in 24 versions: with 0 to 60 seconds of silence before it (14), with a beep and 0.6
-to 8 seconds of silence before it (8), and with 1 or 3 seconds of silence after its first line (2). Right means that
+The invented call of the test rig in 35 versions: with 0 to 60 seconds of silence before it (23), with a beep and 0.6
+to 8 seconds of silence before it (8), and with 0.4 to 3 seconds of silence after its first line (4). Right means that
 every line has the name of the person who said it:
 
 | Call | Silence, before | now | Beep and silence, before | now | Silence later, before | now |
 | --- | --- | --- | --- | --- | --- | --- |
-| Norwegian | 4 of 14 | 14 | 1 of 8 | 8 | 0 of 2 | 2 |
-| English | 5 of 14 | 14 | 2 of 8 | 8 | 0 of 2 | 2 |
-| Swedish | 5 of 14 | 14 | 1 of 8 | 8 | 0 of 2 | 2 |
-| Danish | 7 of 14 | 14 | 1 of 8 | 8 | 0 of 2 | 2 |
-| German | 5 of 14 | 14 | 3 of 8 | 8 | 0 of 2 | 2 |
-| French | 4 of 14 | 14 | 2 of 8 | 8 | 0 of 2 | 2 |
-| Dutch | 6 of 14 | 14 | 2 of 8 | 8 | 0 of 2 | 2 |
+| Norwegian | 7 of 23 | 23 | 1 of 8 | 8 | 1 of 4 | 4 |
+| English | 9 of 23 | 23 | 2 of 8 | 8 | 1 of 4 | 4 |
+| Swedish | 8 of 23 | 23 | 1 of 8 | 8 | 1 of 4 | 4 |
+| Danish | 12 of 23 | 23 | 1 of 8 | 8 | 1 of 4 | 4 |
+| German | 8 of 23 | 23 | 3 of 8 | 8 | 1 of 4 | 4 |
+| French | 6 of 23 | 23 | 2 of 8 | 8 | 1 of 4 | 4 |
+| Dutch | 9 of 23 | 23 | 2 of 8 | 8 | 1 of 4 | 4 |
 
 - **Real recordings with 3 seconds of silence before them.** Every fourth recording of `voices.py` (66), made to sound
   as on a phone. The number of people is the same in all of them. Speech with the right name, before and now: English
   with two people 97.4 and 97.2 %, English groups 80.8 and 81.6 %, Norwegian with two people 98.5 and 99.2 %, Norwegian
   groups 95.0 and 99.9 %. They now get exactly what they get without that silence, so a single recording can also be a
   little worse than before: three English ones and one Norwegian one are, by 1 to 3 %.
-- **The 263 recordings as they are:** 30 of them, all Norwegian, have such silences. All have the right number of people
-  and the right names, as before. The others are not touched.
+- **The 263 recordings as they are:** 114 of them, all Norwegian, have such silences, most only at the start. All
+  have the right number of people, and as many right names as before. The others are not touched.
+- **Gaps of half a second inside speech (#461)** in the five invented calls: two people in all five, before in two.
 - **Time:** nothing is heard twice, so it takes as long as before.
 - **Tried and not used:** letting the model hear further ahead in the first piece, up to a minute, which changed
   nothing, and noise that is only made to be like the recording's own, which did not help after the first line.
