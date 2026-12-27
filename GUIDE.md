@@ -94,10 +94,13 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 
 ### When a call starts
 
-When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window in the
-corner asks **Record this meeting?** Choose **Record** or **Not now**. It asks once for each call, and goes away
-when the call ends. AfterWords never starts a recording by itself. **Copy recording notice** copies a sentence for the
-call chat, so the others know. **Never ask for ...** leaves that program alone from then on. The window does not take the keyboard from your call: Alt+Tab reaches it.
+When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small bar comes up
+in the corner with **Start recording**. The cross means not now. It asks once for each call, and goes away when the call
+ends. AfterWords never starts a recording by itself. The bar does not take the keyboard from your call: Alt+Tab reaches
+it.
+
+Behind the three dots, **Copy recording notice** copies a sentence for the call chat, so the others know, and **Never
+ask for ...** leaves that program alone from then on.
 
 To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
 does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
@@ -109,10 +112,10 @@ it never asks for are listed there too, and you can take them off the list.
 
 ### When the call ends
 
-When the call that you record is over, the same window asks **Stop recording?** Choose **Stop** or **Keep recording**.
+When the call that you record is over, the bar asks **Call over?** Choose **Stop recording**, or the cross to go on.
 It comes about 15 seconds after the program lets go of the microphone and goes silent, or when nothing has been heard
 from the computer for a minute. It does not come when you only mute yourself while others talk, and it goes away when the
-program uses the microphone again. After Keep recording, it does not ask about that call again. AfterWords never
+program uses the microphone again. After the cross, it does not ask about that call again. AfterWords never
 stops the recording because a call ended without asking you, and does not ask this when you record a meeting in a room
 and no program uses the microphone.
 To stop a forgotten recording by itself, use **Stop when the computer has been silent** in Settings > Recording.

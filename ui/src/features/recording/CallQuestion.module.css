@@ -1,4 +1,4 @@
-/* The window is see-through around the card. */
+/* The window is see-through; the bar in it is as wide as what it holds. */
 :global(:root[data-window='question']),
 :global(:root[data-window='question']) body {
   overflow: hidden;
@@ -6,66 +6,114 @@
   user-select: none;
 }
 
-.card {
-  padding: var(--space-4) var(--space-4) var(--space-3);
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-drawer);
-  background: var(--bg);
-  color: var(--text);
+.question {
   cursor: default;
 }
 
-.title {
-  margin: 0;
-  font-size: var(--fs-section);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
+.ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
-.text,
-.error {
-  margin: var(--space-1) 0 0;
+/* The recorder's own bar, so that it seems to turn into it. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  height: 46px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--dock);
+  color: var(--on-accent);
+}
+
+/* One colour, as in the recorder: the logo's blue would vanish on the blue bar. */
+.logo {
+  --accent: currentColor;
+
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.name {
+  min-width: 0;
+  margin-right: 4px;
+  overflow: hidden;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--live);
+}
+
+.small {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--on-accent);
+}
+
+.small:focus-visible {
+  outline-color: var(--on-accent);
+}
+
+.small[aria-disabled='true'] {
+  opacity: 0.7;
+}
+
+.above {
+  max-width: 100%;
+  margin: 0 0 8px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-menu);
+  background: var(--bg);
+  color: var(--text);
   font-size: var(--fs-ui);
   overflow-wrap: anywhere;
 }
 
-.text {
-  color: var(--muted);
-}
-
 .error {
+  padding: 6px 12px;
   color: var(--danger-text);
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  font-size: var(--fs-label);
 }
 
 .more {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
-  margin-top: var(--space-2);
+  flex-direction: column;
+  padding: 4px;
 }
 
-.link {
-  min-height: var(--target);
-  padding: 4px 0;
+.choice {
+  min-height: 32px;
+  padding: 4px 10px;
   border: 0;
+  border-radius: var(--radius-label);
   background: transparent;
-  color: var(--accent-text);
+  color: inherit;
   font: inherit;
-  font-size: var(--fs-label);
   text-align: left;
-  overflow-wrap: anywhere;
 }
 
-.link:hover {
-  text-decoration: underline;
+.choice:hover {
+  background: var(--field);
 }
 
 .status {
@@ -75,5 +123,5 @@
 }
 
 .status:not(:empty) {
-  margin-top: var(--space-1);
+  padding: 4px 10px;
 }

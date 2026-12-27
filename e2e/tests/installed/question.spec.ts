@@ -22,8 +22,8 @@ test('a call is asked about when it starts and when it is over, in a small windo
   try {
     await call.do('join')
     let page = await asked(app)
-    await expect(page.getByRole('heading', { name: 'Record this meeting?' })).toBeVisible()
-    await expect(page.getByText('Microsoft Edge is using the microphone.')).toBeVisible()
+    await expect(page.getByRole('alertdialog', { name: 'Start recording with AfterWords?' })).toBeVisible()
+    await expect(page.getByText('Microsoft Edge is using the microphone.')).toBeAttached()
     expect(await page.evaluate(() => document.hasFocus())).toBe(false)
     // The window is as high as the question: nothing is cut off, and nothing empty is left below it.
     await expect.poll(() => page.evaluate(() => Math.abs(window.innerHeight - document.querySelector('[role=alertdialog]')!.parentElement!.offsetHeight))).toBeLessThan(2)
@@ -40,15 +40,15 @@ test('a call is asked about when it starts and when it is over, in a small windo
     await expect.poll(async () => (await app.api<{ call: unknown }>('GET', '/events/state')).call, soon).toBeNull()
     await call.do('join')
     page = await asked(app)
-    await page.getByRole('button', { name: 'Record', exact: true }).click()
+    await page.getByRole('button', { name: 'Start recording' }).click()
     await expect.poll(async () => (await app.api<{ active: boolean }>('GET', '/recording/status')).active, soon).toBe(true)
     await gone(app)
 
     await call.do('leave')
     page = await asked(app)
-    await expect(page.getByRole('heading', { name: 'Stop recording?' })).toBeVisible()
-    await expect(page.getByText('The call in Microsoft Edge seems to be over.')).toBeVisible()
-    await page.getByRole('button', { name: 'Stop' }).click()
+    await expect(page.getByRole('alertdialog', { name: 'Stop recording?' })).toBeVisible()
+    await expect(page.getByText('The call in Microsoft Edge seems to be over.')).toBeAttached()
+    await page.getByRole('button', { name: 'Stop recording' }).click()
     await expect.poll(async () => (await app.api<{ active: boolean }>('GET', '/recording/status')).active, soon).toBe(false)
     await gone(app)
   } finally {
