@@ -934,7 +934,7 @@ first time that is a test version, such as `0.5.0-beta.1`, the service makes the
 `backups/meetingnotes.before-test.v<version>.<UTC time>.db` before it opens the database (`trial_copy.py`),
 also when nothing in it has to be upgraded. When that fails the app does not start, as for an upgrade.
 `test-version.json` in the data folder notes that a test version is in use, so the next ones keep that copy, and
-when a normal version was started again. The copy is deleted 30 days after that.
+when a normal version has opened the database again. The copy is deleted 30 days after that.
 
 **Back up everything** (Settings > Backup, `POST /backup` or `meetingnotes backup`) writes a new
 folder `AfterWords backup <local date> <time>` inside the chosen folder:

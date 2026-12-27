@@ -58,7 +58,11 @@ def before_opening(db_path: Path, version: str | None) -> None:
 def opened(data_dir: Path, version: str | None, now: datetime | None = None) -> None:
     """Call when this version has opened the database. For a normal version after test versions, the days of
     the copy begin. Not before: a version that cannot read the database needs the copy to go back."""
-    if not version or "-" in version or not _in_use(data_dir):
+    if not version or "-" in version:
+        return
+    noted = _read(data_dir).get("in_use")
+    # Without a note a copy counts too: who goes back by hand, as in GUIDE.md, moves the note away.
+    if noted is False or (noted is not True and not _copies(data_dir)):
         return
     left_at = (now or datetime.now(UTC)).isoformat(timespec="seconds")
     try:
@@ -74,7 +78,11 @@ def _in_use(data_dir: Path) -> bool:
     if isinstance(noted, bool):
         return noted
     # A note that cannot be read any more: the copy that is there is still the one from before.
-    return (data_dir / STATE_NAME).exists() and bool(safety.list_auto_backups(data_dir, safety.TRIAL_PREFIX))
+    return (data_dir / STATE_NAME).exists() and bool(_copies(data_dir))
+
+
+def _copies(data_dir: Path) -> list[safety.AutoBackup]:
+    return safety.list_auto_backups(data_dir, safety.TRIAL_PREFIX)
 
 
 def expires_at(data_dir: Path) -> datetime | None:
@@ -89,7 +97,7 @@ def prune(data_dir: Path, now: datetime | None = None) -> int:
     if due is None or due > (now or datetime.now(UTC)):
         return 0
     deleted = safety.prune(safety.auto_folder(data_dir), keep=0, prefix=safety.TRIAL_PREFIX)
-    if not safety.list_auto_backups(data_dir, safety.TRIAL_PREFIX):
+    if not _copies(data_dir):
         (data_dir / STATE_NAME).unlink(missing_ok=True)
     return deleted
 

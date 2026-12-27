@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { isTestVersion, RELEASES, versionName } from "../../lib/releaseNotes";
 import type { TestVersions, UpdateInfo } from "../../shell/shell";
+import { PageLink } from "../engines/ServiceGuide";
 import styles from "../settings/SettingsPage.module.css";
 import { ReleaseNotesDialog } from "./ReleaseNotes";
 import { useTestVersions, useUpdate } from "./useUpdate";
@@ -12,6 +13,10 @@ import { useTestVersions, useUpdate } from "./useUpdate";
 /** The shell answers a failed look with a plain sentence, not an Error. */
 const shellErrorText = (error: unknown) =>
   typeof error === "string" ? error : errorText(error);
+
+/** The guide of this version. The one on the download page is that of the last normal version. */
+const goBackUrl = (version: string) =>
+  `https://github.com/miapb/afterwords/blob/v${version}/GUIDE.md#go-back-from-a-test-version`;
 
 /** What the person has, and what is ready. */
 function stateText(info: UpdateInfo | null, choice: TestVersions | null) {
@@ -119,11 +124,16 @@ export function UpdateSettings() {
                 </div>
               )}
               {!choice.on && isTestVersion(choice.current) && (
-                <p className={styles.hint}>
-                  To go back to a normal version now, follow “Go back from a
-                  test version” in the guide on the download page. What you
-                  recorded with the test version can be missing then.
-                </p>
+                <>
+                  <p className={styles.hint}>
+                    You can also go back to a normal version now. What you
+                    recorded with the test version can be missing then, so read
+                    how first.
+                  </p>
+                  <PageLink
+                    page={{ label: "How to go back", url: goBackUrl(choice.current) }}
+                  />
+                </>
               )}
             </div>
           )}

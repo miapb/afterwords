@@ -65,7 +65,8 @@ removes its recording, transcript, notes and summaries from the app. Some copies
   kept, so a deleted meeting stays in them until five newer ones have replaced them. A few more are made
   before an upgrade and before the rules for old meetings delete something; those stay until newer ones
   replace them. If you try test versions, there is also one from before the first of them. It stays while you
-  use test versions, and is deleted 30 days after you are back on a normal version.
+  use test versions, and is deleted 30 days after you are back on a normal version. Versions before 0.5.0 don't
+  delete it; the next one does.
 - **What a restore set aside**, recordings included. It is deleted after 30 days, while the app is open.
 - **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, marked
   "added by hand" because the meeting they came from is gone. Remove them with the bin on each decision, or

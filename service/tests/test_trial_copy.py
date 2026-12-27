@@ -223,12 +223,19 @@ def test_going_back_by_hand_as_the_guide_says(deps, monkeypatch, tmp_path):
     as_newer(deps)
     aside = tmp_path / "aside"
     aside.mkdir()
-    for file in deps.data_dir.glob("meetingnotes.db*"):
+    for file in [deps.data_dir / "test-version.json", *deps.data_dir.glob("meetingnotes.db*")]:
         file.rename(aside / file.name)
     [copy] = (deps.data_dir / "backups").glob("meetingnotes.before-test*")
     shutil.copy(copy, deps.data_dir / "meetingnotes.db")
     assert start(deps, monkeypatch, RELEASE) is None
     assert titles(deps) == ["Before"]
+    assert trial_copy.expires_at(deps.data_dir) is not None
+
+    # The next round of test versions copies again.
+    add_meeting(deps, "Back again")
+    assert start(deps, monkeypatch, NEXT_TEST) is None
+    [copy] = copies(deps)
+    assert titles_in(copy.path) == ["Before", "Back again"]
 
 
 def test_an_older_version_offers_the_copy_when_the_test_version_changed_the_database(deps, monkeypatch):

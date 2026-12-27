@@ -234,9 +234,10 @@ describe("test versions", () => {
         "You have test version 0.2.0-beta.1. The next normal version comes here when it is out.",
       ),
     ).toBeInTheDocument();
-    expect(
-      within(s).getByText(/follow “Go back from a test version” in the guide/),
-    ).toBeInTheDocument();
+    expect(within(s).getByRole("link", { name: /How to go back/ })).toHaveAttribute(
+      "href",
+      "https://github.com/miapb/afterwords/blob/v0.2.0-beta.1/GUIDE.md#go-back-from-a-test-version",
+    );
   });
 
   it("says when the choice cannot be read", async () => {

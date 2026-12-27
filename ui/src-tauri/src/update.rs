@@ -116,7 +116,7 @@ async fn look(app: &AppHandle, endpoint: Option<Url>, test: bool) -> Result<Opti
     builder.build()?.check().await
 }
 
-/// The newest test version, when it is higher than this app and there is one for this system.
+/// The newest test version that is higher than this app and that this system can install.
 async fn look_for_test(app: &AppHandle) -> Result<Option<Update>, Error> {
     let client = reqwest::Client::builder()
         .timeout(CHECK_TIMEOUT)
@@ -133,27 +133,30 @@ async fn look_for_test(app: &AppHandle) -> Result<Option<Update>, Error> {
     if !feed.contains(FEED_ENTRY) {
         return Err(Error::ReleaseNotFound);
     }
-    let Some(version) =
-        newest_test(&feed).filter(|version| offered(&app.package_info().version, version, true))
-    else {
-        return Ok(None);
-    };
-    let url = format!("https://github.com/{REPOSITORY}/releases/download/v{version}/{TEST_FILE}");
-    match look(app, Some(url.parse()?), true).await {
-        // A test version can come without the Linux app, and one that was taken back leaves its number.
-        Err(
-            e @ (Error::TargetNotFound(_) | Error::TargetsNotFound(_) | Error::ReleaseNotFound),
-        ) => {
-            log::warn!("test version {version} cannot be installed here: {e}");
-            Ok(None)
+    let current = &app.package_info().version;
+    for version in test_versions(&feed)
+        .iter()
+        .filter(|v| offered(current, v, true))
+    {
+        let url =
+            format!("https://github.com/{REPOSITORY}/releases/download/v{version}/{TEST_FILE}");
+        match look(app, Some(url.parse()?), true).await {
+            // One can come without the Linux app, or have been taken back. The one before it is then the newest.
+            Err(
+                e @ (Error::TargetNotFound(_) | Error::TargetsNotFound(_) | Error::ReleaseNotFound),
+            ) => {
+                log::warn!("test version {version} cannot be installed here: {e}");
+            }
+            found => return found,
         }
-        found => found,
     }
+    Ok(None)
 }
 
-/// The highest test version in GitHub's feed.
-fn newest_test(feed: &str) -> Option<Version> {
-    feed.split(FEED_ENTRY)
+/// The test versions in GitHub's feed, the highest first.
+fn test_versions(feed: &str) -> Vec<Version> {
+    let mut found: Vec<_> = feed
+        .split(FEED_ENTRY)
         .skip(1)
         .filter_map(|entry| {
             let (id, _) = entry.split_once("</id>")?;
@@ -161,7 +164,9 @@ fn newest_test(feed: &str) -> Option<Version> {
             Version::parse(tag.strip_prefix('v')?).ok()
         })
         .filter(|version| !version.pre.is_empty())
-        .max()
+        .collect();
+    found.sort_by(|a, b| b.cmp(a));
+    found
 }
 
 /// Whether a look for a test version, or for a release, may offer this one to an app of version `current`.
@@ -320,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_newest_test_version_that_is_out() {
+    fn finds_the_test_versions_that_are_out() {
         let feed = |tags: &[&str]| {
             let entries = tags.iter().map(|tag| {
                 format!(
@@ -334,7 +339,7 @@ mod tests {
             )
         };
         assert_eq!(
-            newest_test(&feed(&[
+            test_versions(&feed(&[
                 "v0.6.0-beta.9",
                 "v0.6.0-beta.10",
                 "nightly",
@@ -342,10 +347,9 @@ mod tests {
                 "0.8.0-beta.1",
                 "v0.5.0"
             ])),
-            Some(version("0.6.0-beta.10"))
+            [version("0.6.0-beta.10"), version("0.6.0-beta.9")]
         );
-        assert_eq!(newest_test(&feed(&["v0.5.0"])), None);
-        assert_eq!(newest_test(&feed(&[])), None);
+        assert!(test_versions(&feed(&["v0.5.0"])).is_empty());
         assert!(!feed(&[]).contains(FEED_ENTRY));
     }
 

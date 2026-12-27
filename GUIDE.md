@@ -301,9 +301,10 @@ first test version**. An older AfterWords only says that a newer version wrote t
 by hand then:
 
 1. Choose **Quit** in the tray menu.
-2. Open the folder `%LOCALAPPDATA%\MeetingNotes` (on Linux `~/.local/share/MeetingNotes`).
-3. Move every file whose name begins with `meetingnotes.db` to a new folder on your desktop. They hold what you
-   did with the test version, so keep them until you are sure.
+2. Open the folder `%LOCALAPPDATA%\MeetingNotes` (on Linux `~/.local/share/MeetingNotes`). On Windows, turn on
+   **File name extensions** under **View**, so that you see the whole names.
+3. Move `test-version.json`, and every file whose name begins with `meetingnotes.db`, to a new folder on your
+   desktop. They hold what you did with the test version, so keep them until you are sure.
 4. In the folder `backups` there, find the file whose name begins with `meetingnotes.before-test`. Copy it to the
    folder from step 2, and call that copy `meetingnotes.db`.
 5. Open AfterWords.
