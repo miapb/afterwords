@@ -13,6 +13,7 @@ from functools import lru_cache
 
 from meetingnotes.core.code_match import (
     BULLET,
+    PSEUDO_LEVEL,
     SummaryLine,
     as_read,
     is_known_section,
@@ -112,6 +113,8 @@ _NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,
 _NONE_SENTENCE = re.compile("|".join(words.pattern for words in NONE_SENTENCES))
 # The first version of the words that knows whole sentences that say so.
 _WHOLE_SENTENCES = 4
+# The first version from which "### Follow-up" under the action items is a part of them.
+_INNER_HEADINGS = 4
 _TABLE_HEADERS = {
     name: column
     for column in ("task", "owner", "due")
@@ -243,11 +246,16 @@ def _ends_section(line, level: int, version: int) -> bool:
     # Sub-headings group the items (often by owner); a heading as high, or a known section, ends it.
     if line.heading is None or line.level is None:
         return False
-    return (
-        line.level <= level
-        or is_known_section(line.heading, version)
-        or is_action_heading(line.heading, version)
-    )
+    if is_action_heading(line.heading, version):
+        # "# Follow-up" can be the title of the whole summary, with "## Action items" as one part of it.
+        return line.level <= level or level == 1 or version < _INNER_HEADINGS
+    return line.level <= level or is_known_section(line.heading, version)
+
+
+def _is_about_the_group(line: SummaryLine, level: int, has_text: bool) -> bool:
+    """Whether "To-dos" under the label "Kari" is still about Kari. A bold line or "To-dos:" has no level of
+    its own, so after a task of Kari's, or "None", it can just as well be about everyone."""
+    return line.level > level and not (has_text and line.level == PSEUDO_LEVEL)
 
 
 def _section_items(
@@ -259,9 +267,14 @@ def _section_items(
     head = ""
     in_table = False
     indent: int | None = None
-    # The group label above the items since it, and where they start in items.
+    # The group label above the items since it with its level, and where they start in items.
     label: str | None = None
+    level = 0
     group_start = 0
+    # The first item since the last heading: under "Kari" and then "To-dos", it is not the group's first.
+    part_start = 0
+    # Whether anything but headings stands under the label yet.
+    has_text = False
     # The lines whose owner is only the first word of their sentence.
     said: set[int] = set()
 
@@ -278,18 +291,31 @@ def _section_items(
         if others - said and not known:
             return
         kept = others - said if known else others
-        items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
+        items[part_start:] = [
+            item if item.line in kept else replace(item, owner=owner) for item in items[part_start:]
+        ]
 
     for line in lines:
         raw = as_read(line.text, version)
         if line.heading is not None and not line.fenced:
             close_group()
-            label = _label_text(raw)
-            group_start = len(items)
             in_table = False
+            part_start = len(items)
+            if is_action_heading(line.heading, version):
+                indent = None
+                if label and _is_about_the_group(line, level, has_text):
+                    continue
+                # "Follow-up" is no one's name.
+                label = None
+            else:
+                label = _label_text(raw)
+            level = line.level
+            group_start = part_start
+            has_text = False
             continue
         row = _TABLE_ROW.match(raw)
         was_table, in_table = in_table, bool(row)
+        has_text = has_text or bool(raw.strip())
         if not raw.strip() or line.fenced:
             continue
         if row:
@@ -385,6 +411,8 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
         return False
     # The words of the group label above, until an item under it has them.
     waiting = label = Counter()
+    level = 0
+    has_text = False
     columns: list[str] | None = None
     # The number that the last label, line and table row had.
     last_label = last_line = last_row = 0
@@ -393,12 +421,23 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     for line in lines:
         text = _LIST_MARK.sub("", plain_hyphens(line.text))
         if line.heading is not None and not line.fenced:
+            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
+            columns = None
+            is_inner = is_action_heading(line.heading) and _is_bare_heading(line)
+            if is_inner and label:
+                if _is_about_the_group(line, level, has_text):
+                    continue
+                if line.level > level:
+                    # The list does not say that these stand under someone.
+                    return False
             if waiting:
                 return False
-            text, last_label = _without_place(_LIST_NUMBER, text, last_label)
-            waiting = label = _words_said(text)
-            columns = None
+            level = line.level
+            label = Counter() if is_inner else _words_said(text)
+            waiting = label
+            has_text = False
             continue
+        has_text = has_text or bool(line.text.strip())
         text, last_line = _without_place(_LIST_NUMBER, text, last_line)
         row = _TABLE_ROW.match(text)
         if not row:
