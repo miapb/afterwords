@@ -162,8 +162,8 @@ function tagsOf(lines: Heard[]) {
 /**
  * Whether each person has a name tag of their own, and the person at the microphone the tag "me". `right` is the share
  * of lines that have their person's own tag, of those of which anything was written. `wrongFirst` are the people whose
- * first line does not have it: the voice model knows nobody at the start of a call. `lost` is the share of each
- * person's own words that is missing: a weak voice can go missing while most of the meeting is written.
+ * first line does not have it, unless that is lost: the voice model knows nobody at the start of a call. `lost` is the
+ * share of each person's own words that is missing: a weak voice can go missing while most of the meeting is written.
  */
 export function judgePeople(said: Said[], written: Written[]) {
   const heard = hear(said, written)
