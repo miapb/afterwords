@@ -198,7 +198,8 @@ pasted notes.
 
 Action items from a summary are listed on the meeting's own tab and on the **Action items** page in
 the side menu, grouped as overdue, this week, later and no date. When a deadline was said in words, such as
-"Friday" or "next week", the item stands under the week it means and shows the words; point at them to see the day.
+"Friday" or "next week", the item stands under this week or later by the day it means, and shows the words; point at
+them to see the day.
 Once that day has passed, it stands under no date, and is never called overdue. Tick an item when it is done. Owner,
 deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
 make the column wider or narrower.

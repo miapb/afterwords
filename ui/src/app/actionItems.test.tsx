@@ -323,7 +323,7 @@ describe('action items page', () => {
     await screen.findByRole('checkbox', { name: NO_DATE })
     // "Friday" was said: the item is listed by that day, but no day is set and the words show in its place.
     expect(within(group(/^This week/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
-    const meaning = `Said in the meeting: Friday. Counted as ${formatDay(dayKey(today), today)}`
+    const meaning = `Said in the meeting: Friday. Taken to mean ${formatDay(dayKey(today), today)}`
     const day = screen.getByLabelText(`Due date for: ${said}. ${meaning}`)
     expect(day).toHaveValue('')
     expect(day.previousSibling).toHaveTextContent(/^Friday$/)
@@ -359,7 +359,7 @@ describe('action items page', () => {
     // After the one that is overdue, before those without a day.
     expect(boxes.map((b) => b.getAttribute('aria-label')).slice(0, 2)).toEqual([`Done: ${OVERDUE}`, `Done: ${SAID_FRIDAY}`])
     const words = within(items).getByText('Friday')
-    expect(words).toHaveAttribute('title', `Said in the meeting: Friday. Counted as ${formatDay(dayKey(today), today)}`)
+    expect(words).toHaveAttribute('title', `Said in the meeting: Friday. Taken to mean ${formatDay(dayKey(today), today)}`)
   })
 
   it('keeps keys on the hidden date field from changing the day', async () => {

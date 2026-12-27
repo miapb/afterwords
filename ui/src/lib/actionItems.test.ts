@@ -52,7 +52,7 @@ describe('action item groups', () => {
     expect(dueGroup(friday, new Date(2026, 11, 5))).toBe('none')
     expect(isOverdue(friday, new Date(2026, 11, 5))).toBe(false)
     expect(dueGroup(nextWeek, new Date(2026, 11, 7))).toBe('week')
-    expect(hintMeaning(friday, TODAY, 'en-US')).toBe('Said in the meeting: Friday. Counted as Fri, Dec 4')
+    expect(hintMeaning(friday, TODAY, 'en-US')).toBe('Said in the meeting: Friday. Taken to mean Fri, Dec 4')
     expect(hintMeaning(soon, TODAY)).toBe('Said in the meeting: soon')
     expect(hintMeaning(thursday, TODAY)).toBeNull()
   })

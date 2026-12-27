@@ -50,7 +50,7 @@ export function guessedDay(item: ActionItem): string | null {
 export function hintMeaning(item: ActionItem, today: Date, locale?: string): string | null {
   const hint = dueHint(item)
   const day = guessedDay(item)
-  return hint && `Said in the meeting: ${hint}${day ? `. Counted as ${formatDay(day, today, locale)}` : ''}`
+  return hint && `Said in the meeting: ${hint}${day ? `. Taken to mean ${formatDay(day, today, locale)}` : ''}`
 }
 
 /** The day the item is listed by. A guess counts until it has passed, so it never makes an item overdue. */
