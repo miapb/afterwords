@@ -129,9 +129,14 @@ def test_an_ordinary_pause_cuts_nothing(begins_ms, lines):
 def test_a_line_stays_whole_when_nobody_knows_where_to_cut_it():
     old = replace(ASKED_AND_ANSWERED, words=None)
     # It ended before the word after the pause was said.
-    short = replace(ASKED_AND_ANSWERED, end_ms=4000)
+    short = replace(ASKED_AND_ANSWERED, end_ms=6900)
     assert cut_at_pauses(old) == [old]
     assert cut_at_pauses(short) == [short]
+
+
+def test_a_word_after_the_end_of_the_line_stands_in_the_way_of_no_other_cut():
+    said = timed(1000, ("free", 1900), ("good", 7000), ("then", 12_000))
+    assert [p.text for p in cut_at_pauses(replace(said, end_ms=9000))] == ["free", "good then"]
 
 
 # The next part of the recording began at 10 s, before the end of this line.

@@ -71,8 +71,11 @@ const count = (things: (string | undefined)[]) => {
 
 /** So many words of a line that was said are more than chance. */
 const SOME_WORDS = 3
-/** After so many seconds without a word on its track, a new line has to begin: somebody else could have answered. */
-const PAUSE_S = 2
+/**
+ * After so many seconds without a word on its track, a new line has to begin: somebody else could have answered. The app
+ * cuts at 2, but by the times that the speech model gives the words, and those can be half a second off.
+ */
+const PAUSE_S = 3
 
 /** Finds the lines of one track in what was written there. All at once, so no word is counted for two lines. */
 function find(track: Track, said: Said[], written: Written[]) {
@@ -96,8 +99,9 @@ function find(track: Track, said: Said[], written: Written[]) {
   })
   const joined = rows.filter((row) => {
     const own = pairs.filter(([, b]) => got[b]!.row === row).map(([a]) => spoken[a]!.index)
-    const parts = lines.filter((_, index) => own.filter((other) => other === index).length >= SOME_WORDS)
-    return parts.some((line, i) => i > 0 && line.start - parts[i - 1]!.end >= PAUSE_S)
+    const parts = lines.flatMap((_, index) => (own.filter((other) => other === index).length >= SOME_WORDS ? [index] : []))
+    // From its first part to its last, with the lines between them of which hardly a word is right.
+    return lines.slice(parts[0], (parts.at(-1) ?? -1) + 1).some((line, i, all) => i > 0 && line.start - all[i - 1]!.end >= PAUSE_S)
   })
   return { heard, later, joined: joined.map((row) => row.text), over: got.filter((_, b) => !used.has(b)).map((w) => w.word) }
 }

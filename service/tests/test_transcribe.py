@@ -57,10 +57,17 @@ def test_a_line_with_a_long_pause_in_it_becomes_two():
     ]
 
 
-def test_a_sign_after_a_long_pause_is_no_line():
-    raw = seg(0.0, 9.0, " yes ...")
-    raw.words = [(" yes", 0, 0.2), (" ...", 6, 6.4)]
+@pytest.mark.parametrize("rest", ["...", "Teksting av Nicolai Winther"])
+def test_what_nobody_said_after_a_long_pause_is_no_line(rest):
+    raw = seg(0.0, 9.0, f" yes {rest}")
+    raw.words = [(" yes", 0, 0.2), (f" {rest}", 6, 6.4)]
     assert [s.text for s in collect_segments([raw], "mic", 9.0, None)] == ["yes"]
+
+
+def test_an_invented_credit_with_a_pause_in_it_is_no_line():
+    raw = seg(0.0, 9.0, " Teksting av Nicolai Winther")
+    raw.words = [(" Teksting av", 0, 0.2), (" Nicolai Winther", 6, 6.4)]
+    assert collect_segments([raw], "mic", 9.0, None) == []
 
 
 def test_progress_is_monotonic_and_ends_at_one():

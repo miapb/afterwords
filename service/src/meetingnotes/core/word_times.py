@@ -146,11 +146,10 @@ def cut_at_pauses(segment: Segment) -> list[Segment]:
     pauses = [
         at
         for at, (before, word) in enumerate(pairwise(words), 1)
-        if word.start_ms - before.end_ms >= JOIN_GAP_MS
+        # A line that begins at the end of its part would be a later one for the transcribe step.
+        if word.start_ms - before.end_ms >= JOIN_GAP_MS and word.start_ms < segment.end_ms
     ]
-    pieces = cut(segment, pauses) if pauses else [segment]
-    # A line has to begin before the end of its part, or the transcribe step takes it for a later one.
-    return pieces if all(piece.start_ms < piece.end_ms for piece in pieces) else [segment]
+    return cut(segment, pauses) if pauses else [segment]
 
 
 def without_words_heard_twice(lines: Sequence[Segment], before: Segment | None) -> list[Segment]:

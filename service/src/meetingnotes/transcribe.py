@@ -116,16 +116,16 @@ def collect_segments(
     done = 0.0
     for item in raw:
         text = item.text.strip()
+        said = getattr(item, "words", ())
         start_ms = round(item.start * 1000)
-        if is_invented_credit(text):
-            log.info("left out a subtitle credit the speech model invented")
-        elif _has_words(text):
-            said = getattr(item, "words", ())
-            end_ms = max(start_ms, round(item.end * 1000))
-            start_ms = said_from(said, text, start_ms, end_ms)
-            words = packed(said, text, start_ms)
-            pieces = cut_at_pauses(Segment(start_ms, end_ms, text, track, words=words))
-            segments += [piece for piece in pieces if _has_words(piece.text)]
+        end_ms = max(start_ms, round(item.end * 1000))
+        start_ms = said_from(said, text, start_ms, end_ms)
+        line = Segment(start_ms, end_ms, text, track, words=packed(said, text, start_ms))
+        for piece in [line] if is_invented_credit(text) else cut_at_pauses(line):
+            if is_invented_credit(piece.text):
+                log.info("left out a subtitle credit the speech model invented")
+            elif any(ch.isalnum() for ch in piece.text):
+                segments.append(piece)
         if on_progress and duration_s > 0:
             fraction = min(1.0, item.end / duration_s)
             if fraction > done:
@@ -134,10 +134,6 @@ def collect_segments(
     if on_progress and done < 1.0:
         on_progress(1.0)
     return segments
-
-
-def _has_words(text: str) -> bool:
-    return any(ch.isalnum() for ch in text)
 
 
 def is_silent(audio: np.ndarray) -> bool:
