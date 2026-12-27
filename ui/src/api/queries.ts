@@ -15,10 +15,7 @@ import type {
   BackupStatus,
   RestoreStatus,
   BatchExportRequest,
-  CodeInsights,
   DecisionKind,
-  CodeRepo,
-  CodeRepoCreate,
   Comparison,
   Disagreement,
   EngineName,
@@ -86,10 +83,7 @@ export const keys = {
   compareInfo: (id: number) => ['compareInfo', id] as const,
   comparisons: (id: number) => ['comparisons', id] as const,
   comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
-  codeRepos: ['codeRepos'] as const,
-  codeMatches: (id: number) => ['codeMatches', id] as const,
   questions: (id: number) => ['questions', id] as const,
-  codeInsights: (id: number) => ['codeInsights', id] as const,
   backup: ['backup'] as const,
   restores: ['restore'] as const,
   restore: (folder: string) => ['restore', folder] as const,
@@ -108,7 +102,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'usage', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'questions', 'actionItems', 'people', 'usage', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -390,70 +384,6 @@ export function useComparison(id: number, comparisonId: number | null) {
       ),
     enabled: comparisonId != null,
   })
-}
-
-/** Linked repo folders; polled while one is being indexed, since the revision only moves at the end. */
-export function useCodeRepos() {
-  return useQuery({
-    queryKey: keys.codeRepos,
-    queryFn: () => api((c) => c.GET('/code/repos')),
-    refetchInterval: (query) => (query.state.data?.some((r) => r.index_state === 'indexing') ? POLL_MS : false),
-  })
-}
-
-export function useCodeMatches(id: number, enabled = true) {
-  return useQuery({
-    queryKey: keys.codeMatches(id),
-    enabled,
-    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
-  })
-}
-
-/** An older service has no such route: then the query fails at once and nothing is shown. */
-export function useCodeInsights(id: number) {
-  return useQuery({
-    queryKey: keys.codeInsights(id),
-    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-insights', { params: { path: { meeting_id: id } } })),
-    retry: false,
-  })
-}
-
-/** Write, retry or delete a version; the list shows the change before the next refetch. */
-export function useCodeInsightActions(id: number) {
-  const queryClient = useQueryClient()
-  const path = (insightId: number) => ({ params: { path: { meeting_id: id, insight_id: insightId } } })
-  const update = (change: (data: CodeInsights) => CodeInsights) =>
-    queryClient.setQueryData<CodeInsights>(keys.codeInsights(id), (data) => (data ? change(data) : data))
-  const settle = () => {
-    invalidateAfterJob(queryClient, id)
-    void queryClient.invalidateQueries({ queryKey: keys.codeInsights(id) })
-  }
-  const write = useMutation({
-    // The engine the cloud notice was shown for, so a meeting switched meanwhile is not sent elsewhere.
-    mutationFn: (engine: EngineName) =>
-      api((c) => c.POST('/meetings/{meeting_id}/code-insights', { params: { path: { meeting_id: id } }, body: { engine } })),
-    onSuccess: ({ insight }) => {
-      update((d) => ({ ...d, can_write: false, versions: [insight, ...d.versions] }))
-      settle()
-    },
-  })
-  const retry = useMutation({
-    mutationFn: (insightId: number) =>
-      api((c) => c.POST('/meetings/{meeting_id}/code-insights/{insight_id}/retry', path(insightId))),
-    onSuccess: ({ insight }) => {
-      update((d) => ({ ...d, can_write: false, versions: d.versions.map((v) => (v.id === insight.id ? insight : v)) }))
-      settle()
-    },
-  })
-  const remove = useMutation({
-    mutationFn: (insightId: number) =>
-      api((c) => c.DELETE('/meetings/{meeting_id}/code-insights/{insight_id}', path(insightId))),
-    onSuccess: (_, insightId) => {
-      update((d) => ({ ...d, versions: d.versions.filter((v) => v.id !== insightId) }))
-      settle()
-    },
-  })
-  return { write, retry, remove }
 }
 
 export function useActionItems(query: ActionItemsQuery, enabled = true) {
@@ -1219,50 +1149,6 @@ export function useDeleteMeetingType() {
       void queryClient.invalidateQueries({ queryKey: ['meeting'] })
       return queryClient.invalidateQueries({ queryKey: keys.templates })
     },
-  })
-}
-
-function invalidateCode(queryClient: QueryClient) {
-  void queryClient.invalidateQueries({ queryKey: keys.codeRepos })
-  void queryClient.invalidateQueries({ queryKey: ['codeMatches'] })
-}
-
-export function useAddCodeRepo() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: CodeRepoCreate) => api((c) => c.POST('/code/repos', { body })),
-    onSuccess: () => invalidateCode(queryClient),
-  })
-}
-
-/** Unlinks the folder and drops its index and matches; the folder itself is not touched. */
-export function useRemoveCodeRepo() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api((c) => c.DELETE('/code/repos/{repo_id}', { params: { path: { repo_id: id } } })),
-    onSuccess: (_, id) => {
-      queryClient.setQueryData<CodeRepo[]>(keys.codeRepos, (old) => old?.filter((r) => r.id !== id))
-      invalidateCode(queryClient)
-    },
-  })
-}
-
-export function useIndexCodeRepo() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api((c) => c.POST('/code/repos/{repo_id}/index', { params: { path: { repo_id: id } } })),
-    // The answer already says indexing, which starts the polling.
-    onSuccess: (repo) =>
-      queryClient.setQueryData<CodeRepo[]>(keys.codeRepos, (old) => old?.map((r) => (r.id === repo.id ? repo : r))),
-  })
-}
-
-export function useFindCodeMatches(id: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api((c) => c.POST('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
-    onSuccess: (matches) => queryClient.setQueryData(keys.codeMatches(id), matches),
   })
 }
 

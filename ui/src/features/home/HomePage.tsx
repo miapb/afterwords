@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { use, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useActionItemActions, useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
-import type { Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
+import { useActionItemActions, useActionItems, useMeeting, useMeetings, usePendingDecisions, usePeople } from '../../api/queries'
+import type { ActionItem, Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
 import button from '../../components/Button.module.css'
 import { Icon } from '../../components/Icon'
-import { formatDay, groupItems, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
+import { formatDay, groupItems, isMine, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
+import { excerpt } from '../../lib/excerpt'
 import { formatLength, formatTime } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
+import { SidebarToggleContext } from '../sidebar/sidebarToggle'
 import styles from './Home.module.css'
 import { WAVE } from './wave'
 
@@ -32,13 +34,16 @@ function heroText(m: Meeting, open: number, overdue: number, found: number): str
   return parts.length > 0 ? `${when}. ${parts.join(' and ')}.` : `${when}.`
 }
 
+/** The owners of an item the user has with others; their own alone needs no name on this page. */
+const sharedWith = (item: ActionItem) => (item.owners.length > 1 ? ownerOf(item) : null)
+
 interface Props {
   /** The meeting list's own query, so the page follows its filters. */
   query: MeetingsQuery
   recording: RecordingStatus | undefined
 }
 
-/** What shows before a meeting is picked: the latest meetings and the action items that wait. */
+/** What shows before a meeting is picked: what the latest one was about, and what waits for the user. */
 export function HomePage({ query, recording }: Props) {
   // Stop was pressed, but a full disk holds it up.
   const stopped = (meetingId: number) => recording?.meeting_id === meetingId && recording.state === 'stopped'
@@ -48,9 +53,11 @@ export function HomePage({ query, recording }: Props) {
   const pendingIds = new Set(pending.map((p) => p.id))
   const meetings = (useMeetings(query).data ?? []).filter((m) => !pendingIds.has(m.id))
   const items = useActionItems({}).data ?? []
+  const people = usePeople()
   const open = groupItems(items, today)
     .filter((g) => g.key !== 'done')
     .flatMap((g) => g.items)
+  const mine = open.filter((i) => isMine(i, people.data ?? []))
   // Only for meetings in the list, so the section follows its filters.
   const meetingIds = new Set(meetings.map((m) => m.id))
   const decisions = (usePendingDecisions().data ?? []).filter((d) => meetingIds.has(d.meeting_id))
@@ -65,12 +72,15 @@ export function HomePage({ query, recording }: Props) {
     const next = list.current?.querySelectorAll('input')[ticked.current] ?? more.current
     ticked.current = null
     next?.focus()
-  }, [open.length])
+  }, [mine.length])
   const openIn = (meetingId: number) => open.filter((i) => i.meeting_id === meetingId).length
   const overdueIn = (meetingId: number) => open.filter((i) => i.meeting_id === meetingId && isOverdue(i, today)).length
   const foundIn = (meetingId: number) => decisions.find((d) => d.meeting_id === meetingId)?.count ?? 0
   const [latest, ...rest] = meetings
-  const earlier = rest.slice(0, MEETINGS - 1)
+  // The side menu lists the same meetings, so they are here only while it is away.
+  const earlier = use(SidebarToggleContext).away ? rest.slice(0, MEETINGS - 1) : []
+  const detail = useMeeting(latest?.id ?? null)
+  const about = excerpt(detail.data?.summary?.body_markdown ?? '')
 
   return (
     <section className={styles.home} aria-label="Start">
@@ -89,9 +99,66 @@ export function HomePage({ query, recording }: Props) {
               </span>
               <span className={styles.heroLabel}>{latest.status !== 'recording' ? 'Latest meeting' : stopped(latest.id) ? 'Recording stopped' : 'Recording now'}</span>
               <span className={styles.heroTitle}>{latest.title}</span>
-              <span className={cx(styles.heroText, 'num')}>{heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id))}</span>
+              <span className={cx(styles.heroText, 'num')}>
+                {!detail.isPending && (about || heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id)))}
+              </span>
               <span className={styles.heroButton}>Open meeting</span>
             </a>
+          )}
+          {open.length > 0 && !people.isPending && (
+            <section className={styles.group} aria-labelledby="home-items">
+              <div className={styles.headingRow}>
+                <h2 id="home-items" className={styles.heading}>
+                  Your action items
+                </h2>
+                {mine.length > 0 && <span className={styles.pill}>{mine.length} open</span>}
+              </div>
+              <div className={styles.box}>
+                {mine.length === 0 && people.isSuccess && (
+                  <p className={styles.none}>
+                    None of the {open.length === 1 ? 'open action items is' : `${String(open.length)} open action items are`} yours. Yours
+                    are found by the name you give yourself under Participants in a meeting.
+                  </p>
+                )}
+                {mine.length > 0 && (
+                  <ul ref={list} className={styles.items}>
+                    {mine.slice(0, ITEMS).map((item, index) => (
+                      <li key={item.id} className={styles.item}>
+                        <input
+                          type="checkbox"
+                          className={controls.check}
+                          checked={item.done}
+                          aria-label={`Done: ${item.task}`}
+                          onChange={() => {
+                            ticked.current = index
+                            setSaid(`Marked done: ${item.task}`)
+                            tick.mutate({ item, done: true })
+                          }}
+                        />
+                        <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
+                          <span className={styles.task}>{item.task}</span>
+                          <span className={styles.meta}>
+                            {isOverdue(item, today) && <span className={styles.overdue}>Overdue</span>}{' '}
+                            {[sharedWith(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null, item.meeting_title].filter(Boolean).join(' · ')}
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {tick.error && (
+                  <p className={styles.error} role="alert">
+                    Not marked done: {errorText(tick.error)}
+                  </p>
+                )}
+                <a ref={more} className={cx(button.button, button.secondary, styles.more)} href="#/action-items">
+                  {open.length === 1 ? 'See the open action item' : `All ${String(open.length)} open action items`}
+                </a>
+                <div className="visually-hidden" role="status">
+                  {said}
+                </div>
+              </div>
+            </section>
           )}
           {earlier.length > 0 && (
             <section className={styles.group} aria-labelledby="home-meetings">
@@ -130,71 +197,27 @@ export function HomePage({ query, recording }: Props) {
               </ul>
             </section>
           )}
-          {decisions.length > 0 && (
-            <section className={styles.group} aria-labelledby="home-decisions">
-              <h2 id="home-decisions" className={styles.heading}>
-                Decisions to go through
-              </h2>
-              <ul className={styles.list}>
-                {decisions.slice(0, DECISIONS).map((d) => (
-                  <li key={d.meeting_id}>
-                    <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
-                      <span className={styles.text}>
-                        <span className={styles.main}>{d.title}</span>
-                        <span className={styles.meta}>
-                          {d.count} found{d.series_id == null ? ' · no series yet' : ''}
-                        </span>
-                      </span>
-                      <span className={styles.review}>Review {d.count === 1 ? 'decision' : `${String(d.count)} decisions`}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </div>
-        {open.length > 0 && (
-          <section className={cx(styles.group, styles.side)} aria-labelledby="home-items">
-            <div className={styles.headingRow}>
-              <h2 id="home-items" className={styles.heading}>
-                Action items
-              </h2>
-              <span className={styles.pill}>{open.length} open</span>
-            </div>
-            <div className={styles.box}>
-              <ul ref={list} className={styles.items}>
-                {open.slice(0, ITEMS).map((item, index) => (
-                  <li key={item.id} className={styles.item}>
-                    <input
-                      type="checkbox"
-                      className={controls.check}
-                      checked={item.done}
-                      aria-label={`Done: ${item.task}`}
-                      onChange={() => {
-                        ticked.current = index
-                        setSaid(`Marked done: ${item.task}`)
-                        tick.mutate({ item, done: true })
-                      }}
-                    />
-                    <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
-                      <span className={styles.task}>{item.task}</span>
-                      <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              {tick.error && (
-                <p className={styles.error} role="alert">
-                  Not marked done: {errorText(tick.error)}
-                </p>
-              )}
-              <a ref={more} className={cx(button.button, button.secondary, styles.more)} href="#/action-items">
-                All action items
-              </a>
-              <div className="visually-hidden" role="status">
-                {said}
-              </div>
-            </div>
+        {decisions.length > 0 && (
+          <section className={cx(styles.group, styles.side)} aria-labelledby="home-decisions">
+            <h2 id="home-decisions" className={styles.heading}>
+              Decisions to go through
+            </h2>
+            <ul className={styles.list}>
+              {decisions.slice(0, DECISIONS).map((d) => (
+                <li key={d.meeting_id}>
+                  <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
+                    <span className={styles.text}>
+                      <span className={styles.main}>{d.title}</span>
+                      <span className={styles.meta}>
+                        {d.count} found{d.series_id == null ? ' · no series yet' : ''}
+                      </span>
+                    </span>
+                    <span className={styles.review}>Review {d.count === 1 ? 'decision' : `${String(d.count)} decisions`}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
       </div>
