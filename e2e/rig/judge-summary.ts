@@ -43,7 +43,7 @@ const PEOPLE = ['me', 'kari', 'ola']
 const DECISIONS = [
   { what: 'the first Saturday in March', words: [/mars|marts|march(?!é)|märz|maart/i, /lørdag|lördag|saturday|samstag|sonnabend|samedi|zaterdag/i] },
   { what: 'free for children', words: [/barn|børn|child|kids|kinder|enfant/i, /gratis|gratuit|libre|\bvrije?\b|free|frei|\bfri(?:tt?)?\b|kostenlos|^(?=.*(?:betal|pa[iy]|zahl|eintritt|inngang|indgang|inträde|entr[éey]|adgang|toegang))(?=.*(?:slipp|kein|nicht|nothing|ing[ae]n|inget|intet|ikke|\binte\b|\bnot\b|\bno\b|n['’]t\b|without|\buten|\butan|\buden|\brien\b|\bpas\b|sans|niets?\b|geen))/i] },
-  { what: 'no music', words: [/musi[ckq]|muziek/i, /ingen|ikke|\binte\b|\bno\b|\bnot\b|without|drop|skip|kein|nicht|ohne|verzicht|\bweg|\buten|\butan|\buden|dropp|hopp|\bpas\b|sans|aucune|abandon|renonc|laiss.*(?:tomber|côté)|annul|supprim|geen|niet|zonder|over(?:ge)?sla|over te slaan|\bsla.* over\b|schrap|verval|achterwege/i] },
+  { what: 'no music', words: [/musi[ckq]|muziek/i, /ingen|ikke|\binte\b|\bno\b|\bnot\b|without|drop|skip|kein|nicht|ohne|verzicht|\bweg|\buten|\butan|\buden|dropp|hopp|\bpas\b|sans|aucune|abandon|renonc|laiss.*(?:tomber|côté)|annul|supprim|omis|omett|geen|niet|zonder|over(?:ge)?sla|over te slaan|\bsla.* over\b|schrap|verval|achterwege/i] },
 ]
 /** What a title about this call has in it. */
 const TITLES: Record<string, RegExp> = { no: /marked/i, en: /market/i, sv: /marknad|loppis/i, da: /marked/i, de: /markt/i, fr: /brocante|marché/i, nl: /markt/i }
