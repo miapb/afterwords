@@ -172,8 +172,63 @@ def test_silence_is_passed_over(conn, recording):
     recording.add(60)
     while live.step():
         pass
-    assert recording.done.system_ms == 58_000
+    assert recording.done.system_ms == 55_000
     assert {track for track, _, _ in live.ctx.transcriber.pieces} == {"mic", "system"}
+
+
+def hold_back(writer, seconds):
+    """A device gives nothing for so long, and the recorder puts in silence."""
+    writer.pad_to(writer.frames + round(seconds * TARGET_RATE))
+
+
+def deliver_late(writer, seconds):
+    block = np.full(round(seconds * TARGET_RATE), 0.2, dtype=np.float32)
+    writer.write(block, TARGET_RATE, end_at=writer.frames)
+
+
+def test_silence_is_not_passed_over_where_late_sound_can_still_come(conn, recording):
+    live = LiveTranscript(make_ctx(conn, FakeLive()))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    hold_back(recording.writers["system"], 30)
+    live.step()
+    deliver_late(recording.writers["system"], 3.5)
+    assert recording.done.system_ms == 25_000
+    late = read_track(recording.writers["system"].path, 25.0, 5.0)
+    assert np.flatnonzero(late)[0] == 1.5 * TARGET_RATE
+
+
+def test_a_stretch_does_not_end_after_a_silence_where_late_sound_can_still_come(conn, recording):
+    transcriber = FakeLive()
+    # The cut is where the first part of the late sound begins, or a little after it.
+    transcriber.held_back = 0.4
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    recording.add(6)
+    hold_back(recording.writers["mic"], 3.5)
+    recording.add(0.5)
+    assert live.step() is True
+    deliver_late(recording.writers["mic"], 3.5)
+    assert recording.done.mic_ms == 6_000
+    assert read_track(recording.writers["mic"].path, 6.0, 4.0).all()
+
+
+@pytest.mark.parametrize(
+    "parts, held_back",
+    [
+        ([(3, 0.2), (2, 0.0), (5, 0.2)], 5),  # too long ago for late sound
+        ([(6, 0.2), (0.4, 0.0), (3.6, 0.2)], 3.6),  # a pause between words
+        ([(6, 0.2), (3.5, 0.0005), (0.5, 0.2)], 0.5),  # a quiet room, which the device did deliver
+    ],
+)
+def test_a_stretch_ends_after_a_silence_where_no_late_sound_can_come(conn, recording, parts, held_back):
+    transcriber = FakeLive()
+    transcriber.held_back = held_back
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    for seconds, value in parts:
+        recording.add(seconds, mic=value)
+    assert live.step() is True
+    assert recording.done.mic_ms == round((10 - held_back) * 1000)
 
 
 def test_a_quiet_track_waits_until_it_is_clear_that_it_is_quiet(conn, recording):
@@ -634,7 +689,7 @@ def test_nor_twice_where_the_transcribe_step_goes_on(conn, recording):
 def test_the_transcribe_step_goes_on_where_the_recording_ended(conn, recording):
     transcriber = FakeLive()
     live = LiveTranscript(make_ctx(conn, transcriber))
-    recording.add(25)
+    recording.add(24)
     while live.step():
         pass
     # A run that was cut off after writing its lines: they are not written twice.

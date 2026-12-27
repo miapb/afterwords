@@ -12,6 +12,7 @@ import math
 import struct
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +25,7 @@ from meetingnotes.core.word_times import without_words_heard_twice
 from meetingnotes.models import Meeting, Segment, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
 from meetingnotes.ports import LivePiece, LiveTranscriber
-from meetingnotes.recorder.core import SIGNAL_PEAK, TARGET_RATE
+from meetingnotes.recorder.core import LATE_S, SIGNAL_PEAK, TARGET_RATE
 from meetingnotes.transcribe import take_call_out
 
 log = logging.getLogger(__name__)
@@ -42,6 +43,9 @@ LANGUAGE_PIECES = 3
 LANGUAGE_PIECE_S = 60.0
 # Silence is passed over in steps of this, to not write to the database at every look.
 SKIP_S = 10.0
+# A silence that sound can still move into. Shorter ones are pauses between words. The first line after one
+# begins there, give or take as much.
+GAP_S = 0.5
 # Behind by this much, and no closer for GIVE_UP_AFTER_S: this PC cannot keep up.
 MAX_LAG_S = 180.0
 GIVE_UP_AFTER_S = 120.0
@@ -211,6 +215,8 @@ class LiveTranscript:
         words = store.get_words(conn)
         newest = self._pace.look(self._clock())
         began = self._clock()
+        # Before the sound itself: the recorder writes on.
+        gaps = {track: open_gaps(paths[track]) for track in recorded}
         audio = {track: self._read(paths, track, position[track]) for track in recorded}
         if newest:
             self._pace.cleaned(self._clock() - began)
@@ -243,6 +249,7 @@ class LiveTranscript:
                 self._heard[track] = start + piece.heard
             elif piece.transcribed:
                 self._pace.look_again()
+            piece = replace(piece, seconds=before_gap(gaps[track], start, start + piece.seconds) - start)
             self._save(meeting, track, start, piece, draft=draft)
             if piece.transcribed:
                 self._failures = 0
@@ -408,6 +415,25 @@ def read_track(path: Path, start_s: float, most_s: float) -> np.ndarray:
         return np.zeros(0, dtype=np.float32)
     whole = len(data) - len(data) % SAMPLE_BYTES
     return np.frombuffer(data[:whole], dtype="<i2").astype(np.float32) / 32768.0
+
+
+def open_gaps(path: Path) -> list[tuple[float, float]]:
+    """Where sound can still come in a track that is being written: a device that held it back delivers it
+    late, and it takes the place of the silence that the recorder put in for it. That is exactly zero."""
+    start_s = max(0.0, recorded_s(path) - 2 * LATE_S)
+    silent = read_track(path, start_s, 2 * LATE_S) == 0
+    edges = np.flatnonzero(np.diff(silent, prepend=False, append=False)) / TARGET_RATE
+    return [
+        (start_s + max(first, last - LATE_S), start_s + last)
+        for first, last in zip(edges[::2], edges[1::2], strict=True)
+        if last - first >= GAP_S and len(silent) / TARGET_RATE - last < LATE_S
+    ]
+
+
+def before_gap(gaps: list[tuple[float, float]], start_s: float, end_s: float) -> float:
+    """How far a track is done after a piece from start_s to end_s: not past a gap that it ends in or right
+    after."""
+    return next((first for first, last in gaps if start_s < first < end_s < last + GAP_S), end_s)
 
 
 def read_own(
