@@ -27,8 +27,9 @@ MS_PER_CHAR = 65
 PAUSE_MS = 500
 
 _MONTHS = (
-    r"jan\w*", r"feb\w*", r"mar\w*|märz", r"apr\w*", r"ma[iyj]\w*", r"jun\w*", r"jul\w*", r"aug\w*",
-    r"sep\w*", r"o[ck]t\w*", r"nov\w*", r"de[csz]\w*",
+    r"jan\w*", r"f[eé][bv]\w*", r"mar\w*|märz|maart", r"apr\w*|avr\w*", r"ma[iyj]\w*|mei",
+    r"jun\w*|juin", r"jul\w*|juil\w*", r"aug\w*|août",
+    r"sep\w*", r"o[ck]t\w*", r"nov\w*", r"d[eé][csz]\w*",
 )  # fmt: skip
 _DAY_IN_PATTERN = re.compile(r"<(\d{4}-\d{2}-\d{2})>")
 
@@ -38,7 +39,7 @@ def day_pattern(day: date) -> str:
     15.02."""
     d, m = day.day, _MONTHS[day.month - 1]
     return (
-        rf"(?:{day.isoformat()}|(?:\b{d}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(?:{m})\b"
+        rf"(?:{day.isoformat()}|(?:\b{d}(?:st|nd|rd|th|er|\.)?\s+(?:of\s+)?(?:{m})\b"
         rf"|\b(?:{m})\s+(?:the\s+)?{d}(?:st|nd|rd|th|\b)|\b0?{d}\.0?{day.month}\b)"
         rf"(?![,.]?\s*(?!{day.year})20\d\d\b|\.(?!{day:%y}\b)\d\d\b))"
     )

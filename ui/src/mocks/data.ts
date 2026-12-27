@@ -5,9 +5,6 @@ import type {
   AudioDevices,
   BackupFailure,
   CallQuestion,
-  CodeInsight,
-  CodeRepo,
-  CodeTopic,
   Comparison,
   Decision,
   Disagreement,
@@ -122,25 +119,6 @@ export interface MockMeeting {
   keep?: boolean
 }
 
-export interface MockRepo extends CodeRepo {
-  /** When a running mock index finishes, in ms since the epoch. */
-  indexDoneAt: number | null
-  /** The folder is gone from disk: the next run ends as missing. */
-  gone: boolean
-}
-
-/** Stored matches of one meeting, as the service keeps them after a run. */
-export interface MockCodeMatches {
-  computed_at: string
-  summary_id: number | null
-  stale: boolean
-  topic_count: number
-  topics: CodeTopic[]
-}
-
-/** Code insights as stored: with the summary they were written from, for summary_changed. */
-export type MockCodeInsight = CodeInsight & { summary_id: number | null }
-
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
 export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
 
@@ -243,14 +221,6 @@ export interface MockDb {
   retentionRuns: RetentionRun[]
   /** Per comparison, the choices its combined summary was written with (as the service keeps them). */
   appliedChoices: Map<number, string>
-  repos: MockRepo[]
-  codeMatches: Map<number, MockCodeMatches>
-  /** Every version of code insights, newest last. */
-  codeInsights: MockCodeInsight[]
-  /** For trying the interface against a service from before code insights. */
-  noCodeInsights: boolean
-  /** How long a mock index run takes. */
-  indexMs: number
   backup: MockBackup
   restore: MockRestore
   actionItems: MockActionItem[]
@@ -735,29 +705,6 @@ function speakers(labels: string[]): Speaker[] {
   return labels.map((label) => ({ label, display_name: null, is_me: label === 'me', added: false, on_mic: label === 'me' }))
 }
 
-type RepoBase = Pick<MockRepo, 'id' | 'name' | 'path' | 'space' | 'index_state' | 'last_indexed_at' | 'file_count' | 'symbol_count'>
-
-const repo = (r: RepoBase & Partial<MockRepo>, now: Date): MockRepo => ({
-  created_at: iso(new Date(now.getTime() - 30 * 24 * HOUR)),
-  chunk_count: r.file_count * 3,
-  skipped_count: Math.round(r.file_count / 10),
-  truncated: false,
-  index_error: null,
-  indexDoneAt: null,
-  gone: false,
-  ...r,
-})
-
-const match = (r: MockRepo, path: string, line: number, score: number, symbol: string | null = null, kind: string | null = null) => ({
-  repo_id: r.id,
-  repo_name: r.name,
-  path,
-  symbol,
-  kind,
-  line,
-  score,
-})
-
 /** A short thread on the weekly sync, one being answered on the architecture meeting, one failed on the coffee chat. */
 function addQuestions(db: MockDb, now: Date, job: (meetingId: number, partial: Partial<Job>) => Job) {
   let id = 1
@@ -826,7 +773,6 @@ function addQuestions(db: MockDb, now: Date, job: (meetingId: number, partial: P
   question(5, 'Når er flyttingen?', at(1, 11, 0, now), { state: 'failed', error, job_id: failed.id })
 }
 
-/** Linked folders in each state, and meetings with matches, stale matches and none; 10 was never looked up. */
 /**
  * The lines of a summary's action items section, when every line in it is a bullet, as the service
  * reports them; only "## " headings are looked at, which is all the sample summaries use.
@@ -910,162 +856,10 @@ function addActionItems(db: MockDb, now: Date) {
   item(8, { task: 'Send the receipts to the travel office', due_text: dayOf(later), due_date: dayOf(later), source: 'manual', in_summary: false })
 }
 
-function addCode(db: MockDb, now: Date, summaryOf: (meetingId: number) => number | null) {
-  const ago = (ms: number) => iso(new Date(now.getTime() - ms))
-  const tools = repo(
-    {
-      id: 1,
-      name: 'release-tools',
-      path: 'C:\\code\\release-tools',
-      space: 'work',
-      index_state: 'ready',
-      last_indexed_at: ago(2 * HOUR),
-      file_count: 412,
-      symbol_count: 2318,
-    },
-    now,
-  )
-  const sync = repo(
-    {
-      id: 2,
-      name: 'notes-sync',
-      path: 'C:\\code\\notes-sync',
-      space: 'work',
-      index_state: 'indexing',
-      last_indexed_at: ago(26 * HOUR),
-      file_count: 186,
-      symbol_count: 954,
-      indexDoneAt: now.getTime() + db.indexMs,
-    },
-    now,
-  )
-  const legacy = repo(
-    {
-      id: 3,
-      name: 'legacy-export',
-      path: 'D:\\archive\\legacy-export',
-      space: 'work',
-      index_state: 'missing',
-      last_indexed_at: ago(9 * 24 * HOUR),
-      file_count: 97,
-      symbol_count: 310,
-      gone: true,
-    },
-    now,
-  )
-  const budget = repo(
-    {
-      id: 4,
-      name: 'home-budget',
-      path: 'C:\\Users\\you\\projects\\home-budget',
-      space: 'personal',
-      index_state: 'failed',
-      index_error: 'indexing failed (PermissionError)',
-      last_indexed_at: null,
-      file_count: 0,
-      symbol_count: 0,
-    },
-    now,
-  )
-  db.repos.push(tools, sync, legacy, budget)
-
-  db.codeMatches.set(1, {
-    computed_at: ago(HOUR),
-    summary_id: summaryOf(1),
-    stale: false,
-    topic_count: 6,
-    topics: [
-      {
-        index: 0,
-        text: 'Write the migration checklist',
-        kind: 'action',
-        matches: [
-          match(tools, 'docs/migration/checklist.md', 1, 0.82),
-          match(tools, 'src/migrate/notes.py', 42, 0.74, 'migrate_notes', 'function'),
-        ],
-      },
-      {
-        index: 2,
-        text: 'The export dialog moves to the next release',
-        kind: 'decision',
-        matches: [
-          match(sync, 'ui/src/export/ExportDialog.tsx', 18, 0.71, 'ExportDialog', 'function'),
-          match(tools, 'release/scope.yaml', 7, 0.63),
-        ],
-      },
-      {
-        index: 4,
-        text: 'Update the release page with the new scope',
-        kind: 'action',
-        matches: [match(tools, 'site/pages/release.md', 1, 0.66)],
-      },
-    ],
-  })
-  db.codeMatches.set(4, {
-    computed_at: ago(20 * HOUR),
-    summary_id: summaryOf(4),
-    stale: true,
-    topic_count: 5,
-    topics: [
-      {
-        index: 1,
-        text: 'Recording is shown as a full-width bar that cannot be hidden',
-        kind: 'decision',
-        matches: [match(sync, 'ui/src/recording/RecordingBar.tsx', 9, 0.7, 'RecordingBar', 'function')],
-      },
-      {
-        index: 3,
-        text: 'Try the list at 1024 pixels wide',
-        kind: 'action',
-        matches: [
-          match(sync, 'ui/src/list/MeetingList.tsx', 30, 0.68, 'MeetingList', 'function'),
-          match(sync, 'ui/src/list/list.css', 1, 0.61),
-        ],
-      },
-    ],
-  })
-  db.codeMatches.set(6, { computed_at: ago(30 * HOUR), summary_id: summaryOf(6), stale: false, topic_count: 3, topics: [] })
-
-  const written = new Date(now.getTime() - 50 * MIN)
-  db.codeInsights.push({
-    id: 1,
-    meeting_id: 1,
-    job_id: null,
-    summary_id: summaryOf(1),
-    state: 'done',
-    job_state: null,
-    body_markdown: [
-      '**Likely changes**',
-      '',
-      '- `docs/migration/checklist.md`: the checklist the action item names. It has no step for the export dialog, which moved to the next release.',
-      '- `src/migrate/notes.py` may need a change too, but it was not among the snippets, so this is a guess.',
-      '',
-      '**Risks and open questions**',
-      '',
-      '- The snippets do not show who runs the checklist or when. That stays open.',
-    ].join('\n'),
-    nothing_found: false,
-    partial: false,
-    files: [{ repo_id: tools.id, repo_name: tools.name, path: 'docs/migration/checklist.md', symbol: null, start_line: 1, end_line: 24 }],
-    referenced: ['docs/migration/checklist.md'],
-    summary_changed: false,
-    note: null,
-    error: null,
-    engine: 'claude_api',
-    asked_engine: 'claude_api',
-    model: 'claude-sonnet',
-    engine_display_name: null,
-    destination: null,
-    created_at: iso(written),
-    finished_at: iso(new Date(written.getTime() + 25_000)),
-  })
-}
-
 export const DEFAULT_SETTINGS: Settings = {
   default_space: 'work',
   default_engine: 'claude_api',
   label_speakers_default: true,
-  code_tab: false,
   speaker_labels_max_minutes: 180,
   audio_retention_hours: 24,
   stop_after_silence_min: 0,
@@ -1097,12 +891,6 @@ Use only what was said.
 
 Sections: Summary, Decisions, Action items, Open questions.
 Leave out a section that has no content.`
-
-export const DEFAULT_CODE_PROMPT = `For the topics where the code snippets clearly relate, write two short parts:
-1. Likely changes: which files and symbols are most likely to change, and why.
-2. Risks and open questions: what could break or is unclear in the code.
-Use only the summary and the snippets. When the snippets do not support a conclusion, say so.
-If nothing is relevant, answer NONE.`
 
 export const DEFAULT_COMBINE_PROMPT = `Compare the notes below from the same meeting. Say what they share, what only one has,
 and where they disagree. Then write one combined version in the language of the notes.`
@@ -1463,7 +1251,6 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
     templates: [
       { id: 1, name: 'summary', label: 'General', own: false, kind: 'summary', prompt: DEFAULT_SUMMARY_PROMPT, is_default: true, has_default: true },
-      { id: 2, name: 'Default code insight', label: 'Default code insight', own: false, kind: 'code_insights', prompt: DEFAULT_CODE_PROMPT, is_default: true, has_default: true },
       { id: 3, name: 'combine', label: 'combine', own: false, kind: 'combine', prompt: DEFAULT_COMBINE_PROMPT, is_default: true, has_default: true },
       { id: 5, name: 'resolve', label: 'resolve', own: false, kind: 'resolve', prompt: DEFAULT_RESOLVE_PROMPT, is_default: true, has_default: true },
       ...MOCK_TYPES.map(([id, label]) => ({
@@ -1505,11 +1292,6 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     noRetention: false,
     retentionRuns: [],
     appliedChoices: new Map(),
-    repos: [],
-    codeMatches: new Map(),
-    codeInsights: [],
-    noCodeInsights: false,
-    indexMs: 4000,
     backup: createBackup(scenario, now),
     restore: createRestore(scenario, now),
     actionItems: [],
@@ -1831,7 +1613,6 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   addKickoffComparison(db, kickoff, at(9, 11, 0, now))
   job(kickoff.id, { kind: 'compare', step: 'compare', step_index: 0, step_count: 1 })
 
-  addCode(db, now, (id) => db.summaries.filter((s) => s.meeting_id === id).at(-1)?.id ?? null)
   addQuestions(db, now, job)
   addActionItems(db, now)
 
