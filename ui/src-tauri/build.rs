@@ -14,6 +14,8 @@ fn main() {
         "check_for_update",
         "pending_update",
         "install_update",
+        "test_versions",
+        "set_test_versions",
     ]);
     if let Err(e) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest)) {
         panic!("tauri build step failed: {e:#}");

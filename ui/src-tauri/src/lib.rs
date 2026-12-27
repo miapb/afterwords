@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use serde::Serialize;
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, Url, WebviewUrl,
@@ -157,6 +158,51 @@ async fn check_for_update(app: AppHandle) -> Result<update::UpdateInfo, String> 
     update::check(&app).await
 }
 
+#[derive(Serialize)]
+struct TestVersions {
+    on: bool,
+    current: String,
+}
+
+/// Whether the person also gets test versions, and the version they have.
+#[tauri::command]
+fn test_versions(app: AppHandle) -> TestVersions {
+    TestVersions {
+        on: wants_test_versions(&app),
+        current: app.package_info().version.to_string(),
+    }
+}
+
+/// Saves the choice. Gives the update that is still waiting: a test version no longer is when it is turned off.
+#[tauri::command]
+fn set_test_versions(app: AppHandle, on: bool) -> Result<Option<update::UpdateInfo>, String> {
+    let shell = app.state::<Shell>();
+    if shell.updating.load(Ordering::SeqCst) {
+        return Err(
+            "An update is on its way. Change this when AfterWords has opened again.".to_string(),
+        );
+    }
+    let mut state = lifecycle::load_state(&shell.state_file);
+    state.test_versions = on;
+    lifecycle::save_state(&shell.state_file, &state).map_err(|e| {
+        log::warn!("could not save the shell state: {e}");
+        "The choice could not be saved. Check that the disk is not full, and try again.".to_string()
+    })?;
+    log::info!("test versions: {}", if on { "on" } else { "off" });
+    let updates = app.state::<update::Updates>();
+    if !on {
+        update::drop_test(&updates);
+    }
+    Ok(update::pending(&updates)
+        .as_ref()
+        .map(update::UpdateInfo::of))
+}
+
+fn wants_test_versions(app: &AppHandle) -> bool {
+    app.try_state::<Shell>()
+        .is_some_and(|shell| lifecycle::load_state(&shell.state_file).test_versions)
+}
+
 /// The update the last look found, which the page shows when it opens after that look.
 #[tauri::command]
 fn pending_update(updates: State<'_, update::Updates>) -> Option<update::UpdateInfo> {
@@ -214,7 +260,9 @@ pub fn run() {
             open_page,
             check_for_update,
             pending_update,
-            install_update
+            install_update,
+            test_versions,
+            set_test_versions
         ])
         .setup(|app| {
             install_panic_hook();
@@ -895,5 +943,32 @@ mod tests {
         assert!(is_app_url(&url("http://127.0.0.1:5173/"), true));
         assert!(!is_app_url(&url("http://127.0.0.1:5173/"), false));
         assert!(!is_app_url(&url("http://127.0.0.1:5174/"), true));
+    }
+
+    /// Without a line in build.rs and in a capability, a command only answers that it is not allowed, and only in
+    /// the real app.
+    #[test]
+    fn every_command_is_allowed_in_a_window() {
+        let handler = include_str!("lib.rs")
+            .split_once("generate_handler![")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .map(|(names, _)| names)
+            .unwrap();
+        let build = include_str!("../build.rs");
+        let windows = concat!(
+            include_str!("../capabilities/default.json"),
+            include_str!("../capabilities/widget.json")
+        );
+        let names: Vec<_> = handler
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .collect();
+        assert!(names.contains(&"test_versions"), "{names:?}");
+        for name in names {
+            assert!(build.contains(&format!("\"{name}\"")), "{name} in build.rs");
+            let grant = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert!(windows.contains(&grant), "{grant} in a capability");
+        }
     }
 }
