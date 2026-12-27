@@ -1,4 +1,4 @@
-import { use, useId, useState } from 'react'
+import { use, useEffect, useId, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useEngines, useTranscribeAgain, useTranscriptLanguages } from '../../api/queries'
 import type { EngineStatus, Meeting } from '../../api/types'
@@ -11,10 +11,19 @@ import { formatDateTime } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
 import styles from './MeetingLanguage.module.css'
 import page from './MeetingPane.module.css'
+import { MEETING_STATE_ID } from './transcriptToggle'
 
 /** The language of a processed meeting, by name. A wrong one is changed from here. */
 export function MeetingLanguage({ meeting, name }: { meeting: Meeting; name: string }) {
   const [open, setOpen] = useState(false)
+  const started = useRef(false)
+  // The button goes while the meeting is written again, and the focus with it: that goes to what is said there.
+  useEffect(
+    () => () => {
+      if (started.current) document.getElementById(MEETING_STATE_ID)?.focus()
+    },
+    [],
+  )
   return (
     <>
       <button
@@ -25,7 +34,15 @@ export function MeetingLanguage({ meeting, name }: { meeting: Meeting; name: str
       >
         {name}
       </button>
-      <LanguageDialog meeting={meeting} name={name} open={open} onClose={() => setOpen(false)} />
+      <LanguageDialog
+        meeting={meeting}
+        name={name}
+        open={open}
+        onClose={() => setOpen(false)}
+        onStarted={() => {
+          started.current = true
+        }}
+      />
     </>
   )
 }
@@ -36,10 +53,11 @@ interface Props {
   name: string
   open: boolean
   onClose: () => void
+  onStarted?: () => void
 }
 
 /** Transcribes the meeting again in the language the person picks, or says why that can no longer be done. */
-export function LanguageDialog({ meeting, name, open, onClose }: Props) {
+export function LanguageDialog({ meeting, name, open, onClose, onStarted }: Props) {
   const [picked, setPicked] = useState('')
   const again = useTranscribeAgain(meeting.id)
   const close = () => {
@@ -47,6 +65,13 @@ export function LanguageDialog({ meeting, name, open, onClose }: Props) {
     again.reset()
     onClose()
   }
+  const start = () =>
+    again.mutate(picked, {
+      onSuccess: () => {
+        onStarted?.()
+        close()
+      },
+    })
   if (!meeting.has_audio) {
     return (
       <Dialog
@@ -72,7 +97,7 @@ export function LanguageDialog({ meeting, name, open, onClose }: Props) {
           <Button
             variant="primary"
             disabled={picked === '' || again.isPending}
-            onClick={() => again.mutate(picked, { onSuccess: close })}
+            onClick={start}
           >
             {again.isPending ? 'Starting…' : 'Transcribe again'}
           </Button>

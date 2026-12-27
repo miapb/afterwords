@@ -60,6 +60,10 @@ describe("changing a meeting's language", () => {
 
     await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', step: 'transcribe' }))
     expect(await screen.findByText(/Transcribing again in Norwegian, step 1 of 5/)).toBeInTheDocument()
+    // The button is gone meanwhile, so the keyboard goes on from what is said in its place.
+    const state = document.getElementById('meeting-state')
+    expect(state).toHaveTextContent(/Transcribing again in Norwegian/)
+    await waitFor(() => expect(state).toHaveFocus())
     expect(dialog).not.toHaveAttribute('open')
   })
 
