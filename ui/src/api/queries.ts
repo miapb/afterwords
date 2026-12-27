@@ -650,6 +650,26 @@ export function useAddSpeakerLabels(id: number) {
   })
 }
 
+export function useTranscriptLanguages(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['transcript-languages', id],
+    queryFn: () =>
+      api((c) => c.GET('/meetings/{meeting_id}/transcript-languages', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+export function useTranscribeAgain(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (language: string) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/transcribe-again', { params: { path: { meeting_id: id } }, body: { language } }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
 export function useRemoveSpeakerLabels(id: number) {
   const queryClient = useQueryClient()
   return useMutation({

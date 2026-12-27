@@ -142,6 +142,16 @@ def test_others_and_a_busy_meeting_are_never_made_one_with_someone(conn):
     assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["me", "Kari", "others"]
 
 
+def test_a_line_that_nobody_was_put_to_yet_says_which_track_it_is(conn):
+    meeting = new_meeting(conn)
+    lines = [Segment(0, 900, "hi", "mic"), Segment(1000, 1900, "hello", "system")]
+    store.replace_segments(conn, meeting.id, lines)
+    # Also what a summary and an export are made from.
+    assert [s.speaker for s in store.get_segments(conn, meeting.id)] == ["me", "others"]
+    assert [s.speaker for s in store.segments_by_name(conn, meeting.id)[0]] == ["me", "others"]
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == [None, None]
+
+
 def test_replace_segments_for_one_track_leaves_the_other(conn):
     meeting = new_meeting(conn)
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "mic"), Segment(0, 1, "b", "system")])

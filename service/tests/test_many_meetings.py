@@ -94,7 +94,7 @@ def without_the_index(path):
 def test_an_update_keeps_the_people_and_their_lines(tmp_path, monkeypatch, version):
     path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, version))
     conn = connect(path)
-    assert [(s.text, s.speaker) for s in store.get_segments(conn, 1)] == [
+    assert [(s.text, s.speaker) for s in store.get_segments(conn, 1, raw_labels=True)] == [
         ("Shall we start?", "me"), ("Yes.", "S1"), ("Someone else.", None)
     ]
     assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
