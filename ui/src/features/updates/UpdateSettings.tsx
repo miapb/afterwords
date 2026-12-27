@@ -103,7 +103,7 @@ export function UpdateSettings() {
           {choice && (
             <div className={styles.retentionRule}>
               <Checkbox
-                label="Also get test versions"
+                label="Get test versions"
                 hint="Test versions come earlier and can have faults. The first one starts by copying your meetings, without the sound, so you can go back."
                 checked={choice.on}
                 disabled={choose.isPending || progress !== null}

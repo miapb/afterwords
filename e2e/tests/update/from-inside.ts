@@ -17,7 +17,7 @@ async function kept(app: App, id: number) {
 /** What the app calls a version. */
 export const named = (version: string) => (version.includes('-') ? `Test version ${version}` : `AfterWords ${version}`)
 
-export const choice = (app: App) => app.page.getByRole('checkbox', { name: 'Also get test versions' })
+export const choice = (app: App) => app.page.getByRole('checkbox', { name: 'Get test versions' })
 
 /** Looks for updates in the settings and takes the one that is `offered`. */
 export async function takeUpdate(app: App, offered: string) {

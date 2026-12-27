@@ -111,7 +111,7 @@ about half an hour.
 | `calls`, `loudspeakers`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone |
 | `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved and while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. After it, your branch refuses an update that is not signed with the right key |
-| `test versions` (`tests/update/`) | Your branch is offered a test version only after **Also get test versions** is chosen, and then updates itself to it and keeps its meetings |
+| `test versions` (`tests/update/`) | Your branch is offered a test version only after **Get test versions** is chosen, and then updates itself to it and keeps its meetings |
 
 After a release is published, **Actions > After a release** does the update once more with the real files: the release
 before it has to find the new one, accept its signature, update itself and keep its meetings. It also checks the

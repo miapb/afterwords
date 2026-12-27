@@ -293,7 +293,7 @@ describe("test versions", () => {
     const { user } = renderApp("#/settings/updates");
     const s = await screen.findByRole("region", { name: "Updates" });
     const choice = await within(s).findByRole("checkbox", {
-      name: "Also get test versions",
+      name: "Get test versions",
     });
     return { user, s, choice };
   };

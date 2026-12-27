@@ -98,7 +98,7 @@ pub fn on_close(already_told: bool) -> CloseAction {
 pub struct ShellState {
     #[serde(default)]
     pub told_about_tray: bool,
-    /// "Also get test versions" in Settings > Updates.
+    /// "Get test versions" in Settings > Updates.
     #[serde(default)]
     pub test_versions: bool,
 }

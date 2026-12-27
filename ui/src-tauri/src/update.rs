@@ -2,7 +2,7 @@
 //! installer and its minisign signature, which is checked against the public key in tauri.conf.json
 //! before anything runs.
 //!
-//! Test versions are pre-releases with a `latest-test.json` instead. Only an app where the person chose "Also get
+//! Test versions are pre-releases with a `latest-test.json` instead. Only an app where the person chose "Get
 //! test versions" looks for them, beside its look for releases, and takes the higher of the two.
 //!
 //! The page never gets the updater plugin itself, only the commands in lib.rs. Installing goes the same
