@@ -810,7 +810,7 @@ item that the earlier reading did not have is matched to the stored ones as afte
 if it is none of them. One that it had gets the task, owner and deadline that the app reads now,
 unless the person changed it or it would then say less than before; when it is gone, the person
 deleted it, and it stays away. An owner it had is replaced only by one that the line itself or the
-label over it names. An item that was made of a sentence that says there are none is removed when it
+label over it names, and taken away only from a wish (`Jeg vil at Lena booker skolen`). An item that was made of a sentence that says there are none is removed when it
 is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same task and
 it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
 showing its own lines.

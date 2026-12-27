@@ -16,6 +16,10 @@ import re
 from dataclasses import dataclass
 from functools import cached_property
 
+# Names between "vil ha" and "til å", a few of them: "Lena Berg og Ola Hansen", "Speaker 1".
+_NAME = r"(?-i:[A-ZÀ-ÖØ-Þ])\S*"
+_NAMES = rf"{_NAME}(?:\s+(?:{_NAME}|\d+|og|och|eller)){{0,8}}"
+
 
 @dataclass(frozen=True)
 class Words:
@@ -203,10 +207,12 @@ NORWEGIAN = Words(
         "avklarer|undersøker|oppdaterer|setter|finner|deler|forbereder|snakker|ser|spør|legger|gjør|henter|"
         "booker|kaller|ordner|organiserer|koordinerer|presenterer|tester|retter|leverer|utarbeider|innkaller"
     ),
-    # "Jeg vil ha Lena til å booke skolen", but help and time are for the one who asks. Nynorsk says the same.
+    # With Nynorsk. "Jeg vil ha Lena til å booke skolen", but "Jeg vil ha tid til å lese" is for me.
     wants_pattern=(
-        r"(?:vil|skulle)(?:\s+(?:gjerne|helst|også))*\s+"
-        r"(?:at|ha\s+(?!(?:\w+\s+)?(?:hjelp|tid)\b)(?:\S+\s+){1,4}?til\s+å)"
+        r"(?:vil|skulle|ser)"
+        r"(?:\s+(?:veldig|svært|gjerne|helst|heller|også|òg|nå|no|jo|bare|berre|fortsatt|framleis|absolutt))*"
+        r"\s+(?:(?:(?:ønske|ønskje|ynskje)\s+)?at|"
+        rf"ha(?:tt)?\s+(?:noen|nokon|deg|dykk|dere|ham|han|henne|ho|dem|dei|{_NAMES})\s+til\s+å)"
     ),
     group="annet | andre | generelt | diverse | øvrig | øvrige | resten | alle | felles | teamet",
     not_owner_pattern="før|etter|innen|til|fra|når|under|denne|neste",
@@ -339,8 +345,9 @@ SWEDISH = Words(
         "ordnar|organiserar|samordnar|presenterar|testar|rättar|levererar|skapar|sätter"
     ),
     wants_pattern=(
-        r"(?:vill|skulle\s+vilja)(?:\s+(?:gärna|helst|också))*\s+"
-        r"(?:att|ha\s+(?!(?:\w+\s+)?(?:hjälp|tid)\b)(?:\S+\s+){1,4}?till\s+att)"
+        r"(?:vill|skulle|ser)"
+        r"(?:\s+(?:väldigt|mycket|gärna|helst|hellre|också|även|nu|ju|bara|fortfarande|absolut|vilja))*"
+        rf"\s+(?:att|ha\s+(?:någon|dig|er|honom|henne|dem|{_NAMES})\s+till\s+att)"
     ),
     group="""övrigt | övriga | annat | andra | allmänt | diverse | blandat | alla | resten | gemensamt |
         teamet | gruppen""",
@@ -424,8 +431,10 @@ DANISH = Words(
     ),
     # Also "Jeg vil gerne have, at Lena booker skolen".
     wants_pattern=(
-        r"(?:vil|skulle)(?:\s+(?:gerne|helst|også))*\s+"
-        r"(?:(?:have,?\s+)?at|have\s+(?!(?:\w+\s+)?(?:hjælp|tid)\b)(?:\S+\s+){1,4}?til\s+at)"
+        r"(?:vil|skulle|ser)"
+        r"(?:\s+(?:meget|rigtig|gerne|godt|helst|hellere|også|nu|jo|bare|stadig|absolut))*"
+        r"(?:(?:\s+(?:have|ønske))?,?\s+at|"
+        rf"\s+(?:have|haft)\s+(?:nogen|dig|jer|ham|hende|dem|{_NAMES})\s+til\s+at)"
     ),
     group="""andet | andre | øvrigt | øvrige | generelt | diverse | alle | resten | fælles | teamet |
         gruppen""",
@@ -512,7 +521,10 @@ GERMAN = Words(
         "spreche|fragt|frage|holt|hole|legt|lege|organisier(?:t|e)|koordinier(?:t|e)|präsentier(?:t|e)|"
         "teste(?:t)?|liefer(?:t|e)|findet|finde|teilt|teile|vereinbart|vereinbare|informier(?:t|e)|gibt|gebe"
     ),
-    wants_pattern=r"will(?:\s+(?:auch|gern|gerne))*,?\s+da(?:ss|ß)",
+    wants_pattern=(
+        r"will(?:\s+(?:auch|sehr|gern|gerne|lieber|unbedingt|wirklich|nur|noch|immer|weiterhin|jetzt|ja|einfach))*"
+        r",?\s+da(?:ss|ß)"
+    ),
     group="""andere | anderes | sonstige | sonstiges | weitere | weiteres | allgemein | allgemeines |
         verschiedenes | übrige | übriges | rest | alle | gemeinsam | team | das team""",
     not_owner_pattern="vor|nach|bis|für|wenn|während|diese[nrs]?|nächste[nrs]?|kommende[nrs]?",

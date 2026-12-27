@@ -2877,7 +2877,8 @@ def _update_found(
     is_same_line: bool,
 ) -> None:
     """Give an item what the app reads from its line now. One that the person changed keeps its texts, and
-    nothing that an item said is taken away when it is from the same line."""
+    nothing that an item said is taken away when it is from the same line, but for an owner who only wants
+    that somebody else does it."""
     conn.execute(
         "UPDATE action_items SET match_key = ?, read_from = ?, summary_id = ?, in_summary = 1 WHERE id = ?",
         (action_items.match_key(item.task), item.read_from, summary_id, row["id"]),
@@ -2890,8 +2891,12 @@ def _update_found(
         # The first versions took Monday for the owner in "Cover the desk - Monday - Friday".
         span = action_items.match_key(f"{before} {due_before}")
         is_span = due_before and span in action_items.match_key(item.task)
-        # And they took "Jeg vil at Lena booker skolen" for a task of the one who wants it.
-        if before and not is_span and not action_items.is_wish_of(before, item.task):
+        # And they took "Jeg vil at Lena booker skolen" for a task of the one who wants it. A label over it that
+        # says the same still counts.
+        label = (row["read_from"] or "").partition("\n")[0]
+        is_wish = action_items.is_wish_of(before or "", item.task)
+        is_wish = is_wish and not action_items.says_all(before, label, None, None)
+        if before and not is_span and not is_wish:
             is_unsure = owner != before and not (owner and action_items.is_known(owner, people))
             if is_unsure and action_items.says_all(before, item.task, None, None):
                 # "Kari (Sales) - Send it", when Kari (Sales) got another name since: it was read right.

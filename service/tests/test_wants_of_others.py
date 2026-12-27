@@ -16,7 +16,7 @@ THURSDAY = date(2026, 12, 17)
 KNOWN = action_items.name_starts({"Lena", "Kari"})
 ME = SpeakerNames({}, me="Mona")
 
-# In each language: what I want Lena to do, said in its usual ways, and what I want to do myself.
+# In each language: what I want Lena to do, said in its usual ways, and what I want to do or have myself.
 SENTENCES = {
     "en": (
         "I", ["want Lena to book the school", "would like Lena to book the school"],
@@ -25,38 +25,66 @@ SENTENCES = {
     "nb": (
         "Jeg", [
             "vil at Lena booker skolen", "vil gjerne at Lena booker skolen",
+            "vil veldig gjerne at Lena booker skolen", "vil også at Lena booker skolen",
             "vil ha Lena til å booke skolen", "vil helst ha Lena og Ola til å booke skolen",
-            "vil ha noen til å booke skolen",
+            "vil ha Lena Berg og Ola Hansen til å booke skolen", "vil ha noen til å booke skolen",
+            "skulle gjerne hatt Lena til å booke skolen", "skulle ønske at Lena booker skolen",
+            "ser gjerne at Lena booker skolen",
         ],
-        ["vil booke skolen", "vil gjerne booke skolen", "vil ha hjelp til å booke skolen",
-         "vil sjekke at Lena booker skolen", "vil ha en skole"],
+        [
+            "vil booke skolen", "vil gjerne booke skolen", "vil ha hjelp til å booke skolen",
+            "vil ha litt mer tid til å lese kontrakten", "vil ha rapporten klar til å sendes fredag",
+            "vil ha tilgang til å redigere siden", "vil sjekke at Lena booker skolen", "vil ha en skole",
+            "ser på skolen",
+        ],
     ),
     "nn": (
         "Eg", [
-            "vil at Lena bookar skulen", "vil gjerne at Lena bookar skulen", "vil ha Lena til å booke skulen",
+            "vil at Lena bookar skulen", "vil gjerne at Lena bookar skulen", "vil òg at Lena bookar skulen",
+            "vil ha Lena til å booke skulen", "vil ha nokon til å booke skulen",
+            "skulle ønskje at Lena bookar skulen",
         ],
-        ["vil booke skulen", "vil ha meir tid til å booke skulen", "vil sjekke at Lena bookar skulen"],
+        [
+            "vil booke skulen", "vil ha litt meir tid til å lese avtalen", "vil ha tilgang til å endre sida",
+            "vil sjekke at Lena bookar skulen",
+        ],
     ),
     "sv": (
         "Jag", [
             "vill att Lena bokar skolan", "vill gärna att Lena bokar skolan",
-            "vill ha Lena till att boka skolan",
+            "vill väldigt gärna att Lena bokar skolan", "vill ha Lena till att boka skolan",
+            "vill ha Lena Berg och Ola Hansen till att boka skolan",
         ],
-        ["vill boka skolan", "vill gärna boka skolan", "vill ha tid till att boka skolan",
-         "vill se till att Lena bokar skolan"],
+        [
+            "vill boka skolan", "vill gärna boka skolan", "vill ha lite mer tid till att läsa avtalet",
+            "vill se till att Lena bokar skolan",
+        ],
     ),
     "da": (
         "Jeg", [
             "vil have Lena til at booke skolen", "vil gerne have Lena til at booke skolen",
+            "vil have Lena Berg og Ola Hansen til at booke skolen",
             "vil have, at Lena booker skolen", "vil gerne have at Lena booker skolen",
+            "vil meget gerne have, at Lena booker skolen", "vil godt have, at Lena booker skolen",
+            "vil gerne, at Lena booker skolen", "vil, at Lena booker skolen",
+            "ser gerne, at Lena booker skolen",
         ],
-        ["vil booke skolen", "vil gerne booke skolen", "vil have hjælp til at booke skolen",
-         "vil sikre, at Lena booker skolen"],
+        [
+            "vil booke skolen", "vil gerne booke skolen", "vil have hjælp til at booke skolen",
+            "vil have lidt mere tid til at læse kontrakten", "vil have rapporten klar til at sende fredag",
+            "vil sikre, at Lena booker skolen",
+        ],
     ),
     "de": (
-        "Ich", ["will, dass Lena die Schule bucht", "will auch, dass Lena die Schule bucht",
-                "will dass Lena die Schule bucht"],
-        ["will die Schule buchen", "will auch die Schule buchen", "will prüfen, dass Lena die Schule bucht"],
+        "Ich", [
+            "will, dass Lena die Schule bucht", "will dass Lena die Schule bucht",
+            "will auch, dass Lena die Schule bucht", "will unbedingt, dass Lena die Schule bucht",
+            "will lieber, dass Lena die Schule bucht",
+        ],
+        [
+            "will die Schule buchen", "will auch die Schule buchen", "will mehr Zeit haben, um das zu lesen",
+            "will prüfen, dass Lena die Schule bucht",
+        ],
     ),
 }
 
@@ -122,3 +150,27 @@ def test_an_older_item_under_a_name_stays_with_that_person(conn):
     store.backfill_action_items(conn)
     now, = listed(conn, meeting)
     assert (now.id, now.owner) == (before.id, "Kari")
+
+
+@pytest.mark.parametrize(("line", "who"), [
+    ("Kari vil at Lena booker skolen", "Kari"), ("Kari og Ola vil at Lena booker skolen", "Kari og Ola"),
+    ("Kari vill att Lena bokar skolan", "Kari"), ("Kari skulle gärna vilja att Lena bokar skolan", "Kari"),
+    ("Kari vil gerne have, at Lena booker skolen", "Kari"), ("Kari will, dass Lena die Schule bucht", "Kari"),
+])
+def test_an_older_wish_of_somebody_is_nobodys_too(conn, line, who):
+    meeting = meeting_as_left_by(3, conn, f"## Action items\n- {line}")
+    conn.execute("UPDATE action_items SET owner = ? WHERE meeting_id = ?", (who, meeting))
+    store.backfill_action_items(conn)
+    item, = listed(conn, meeting)
+    assert (item.task, item.owner) == (line, None)
+
+
+def test_an_older_wish_keeps_the_owner_from_the_label(conn):
+    # Lena's line makes a topic of the label, so it says no more than before.
+    body = "## Action items\n### Kari\n- Kari vil at Lena booker skolen\n- Send listen - Lena - fredag"
+    meeting = meeting_as_left_by(3, conn, body)
+    conn.execute("UPDATE action_items SET owner = 'Kari' WHERE meeting_id = ? AND position = 2", (meeting,))
+    before = listed(conn, meeting)
+    assert [item.owner for item in before] == ["Kari", "Lena"]
+    store.backfill_action_items(conn)
+    assert [(item.id, item.owner) for item in listed(conn, meeting)] == [(i.id, i.owner) for i in before]
