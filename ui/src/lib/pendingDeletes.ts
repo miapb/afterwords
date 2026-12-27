@@ -32,6 +32,7 @@ export class PendingDeletes {
   private readonly listeners = new Set<() => void>()
   private readonly remove: Options['remove']
   private readonly delayMs: number
+  private held = false
   private state: PendingDeletesState = { pending: [], failure: null }
 
   constructor({ remove, delayMs = UNDO_MS }: Options) {
@@ -55,10 +56,20 @@ export class PendingDeletes {
   schedule(meetingId: number, title: string) {
     if (this.isHidden(meetingId)) return
     this.set({ pending: [...this.state.pending, { id: meetingId, title, sending: false }], failure: null })
-    this.timers.set(
-      meetingId,
-      setTimeout(() => void this.send(meetingId), this.delayMs),
-    )
+    if (!this.held) this.startTimer(meetingId)
+  }
+
+  /** Nothing is sent while the person is on Undo; flushAll still sends when the window closes. */
+  hold() {
+    this.held = true
+    for (const { id } of this.state.pending) this.clearTimer(id)
+  }
+
+  /** The person left Undo, so the wait starts again from the beginning. */
+  release() {
+    if (!this.held) return
+    this.held = false
+    for (const { id, sending } of this.state.pending) if (!sending) this.startTimer(id)
   }
 
   /** False when it is too late: the delete was already sent. */
@@ -107,6 +118,13 @@ export class PendingDeletes {
     }
   }
 
+  private startTimer(meetingId: number) {
+    this.timers.set(
+      meetingId,
+      setTimeout(() => void this.send(meetingId), this.delayMs),
+    )
+  }
+
   private clearTimer(meetingId: number) {
     clearTimeout(this.timers.get(meetingId))
     this.timers.delete(meetingId)
@@ -114,6 +132,8 @@ export class PendingDeletes {
 
   private set(next: PendingDeletesState) {
     this.state = next
+    // Undo is gone from the page then, and a button that is taken away does not always say it lost the focus.
+    if (next.pending.every((p) => p.sending)) this.held = false
     for (const listener of this.listeners) listener()
   }
 }

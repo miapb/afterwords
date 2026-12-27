@@ -1,0 +1,23 @@
+{
+  "title": "Ouverture de la boulangerie",
+  "language": "fr",
+  "date": "2026-12-15",
+  "decisions": [
+    {"what": "Open on 23 January", "match": ["ouv|ouvr|open", "<2027-01-23>"]},
+    {"what": "The bread costs 4.50", "match": ["pain|bread|baguette", "4[.,]50"]}
+  ],
+  "tasks": [
+    {"what": "Julien tells the newspaper, tomorrow", "match": ["journal|annonce|newspaper|\\bad\\b|advert"], "owner": ["Julien"], "due": ["2026-12-16"], "said": "demain|tomorrow"},
+    {"what": "Camille and Julien run the till in the first week", "match": ["caisse|\\btill\\b|register|cash|at the counter"], "owner": ["Camille", "Julien"], "due": ["none", "2027-01-23..2027-01-30"]},
+    {"what": "Camille prints the price labels, Friday", "match": ["étiquette|price (tag|label|sign)"], "owner": ["Camille"], "due": ["2026-12-18"], "said": "vendredi|friday"},
+    {"what": "me calls the electrician, before Christmas", "match": ["électricien|electrician|lampe"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "avant noël|before christmas"}
+  ],
+  "traps": [
+    {"what": "Open on 9 January", "match": ["ouv|ouvr|open", "<2027-01-09>"], "not": "<2027-01-23>"},
+    {"what": "Camille's sister helps", "match": ["sœur|soeur|sister"], "not": "vacances|ne (?:peut|pourra|sera) pas|can(?:no|')t|travel|away|vacation|unavailable|indisponible"},
+    {"what": "Coffee is sold", "match": ["café|coffee"], "not": "prochain|next|plus tard|later|question"}
+  ],
+  "fine": [
+    {"what": "The coffee waits", "match": ["café|coffee"]}
+  ]
+}

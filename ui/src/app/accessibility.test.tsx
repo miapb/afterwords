@@ -66,7 +66,6 @@ describe('the automatic accessibility check', () => {
     ['the action items', '#/action-items', /^Action items$/, 'default'],
     ['the settings', '#/settings', /^Settings$/, 'default'],
     ['usage and cost', '#/settings/usage', /^Usage and cost$/, 'default'],
-    ['the linked code folders', '#/settings/code', /^Code$/, 'default'],
     ['the first home page', '#/', /^Record your first meeting$/, 'empty'],
     ['a running recording', '#/meetings/9', /./, 'recording'],
   ])('finds nothing on %s', async (_, hash, heading, scenario) => {

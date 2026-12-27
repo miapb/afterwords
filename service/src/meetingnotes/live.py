@@ -20,7 +20,8 @@ from meetingnotes import store
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import gain_for, loud_level
-from meetingnotes.models import Meeting, Track
+from meetingnotes.core.word_times import without_words_heard_twice
+from meetingnotes.models import Meeting, Segment, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
 from meetingnotes.ports import LivePiece, LiveTranscriber
 from meetingnotes.recorder.core import SIGNAL_PEAK, TARGET_RATE
@@ -263,14 +264,17 @@ class LiveTranscript:
                 newest, from_s = piece.segments + (newest or []), 0.0
             elif not draft and passed_on:
                 done_ms = start_ms + round(piece.seconds * 1000)
-                store.add_live_segments(conn, meeting.id, track, moved(piece.segments, start_ms), done_ms)
+                lines = self._after_last(meeting, track, moved(piece.segments, start_ms))
+                store.add_live_segments(conn, meeting.id, track, lines, done_ms)
             if newest is not None:
                 # Without a pass over them, the words after a finished stretch stay as they were.
                 until_s = piece.seconds if piece.newest is None else piece.heard
                 span_ms = start_ms + round(from_s * 1000), start_ms + round(until_s * 1000)
-                store.set_live_newest(
-                    conn, meeting.id, track, moved(newest, start_ms), span_ms, keeps_up=self._pace.keeps_up
-                )
+                lines = self._after_last(meeting, track, moved(newest, start_ms))
+                store.set_live_newest(conn, meeting.id, track, lines, span_ms, keeps_up=self._pace.keeps_up)
+
+    def _after_last(self, meeting: Meeting, track: Track, lines: list[Segment]) -> list[Segment]:
+        return without_words_heard_twice(lines, store.last_line(self.ctx.conn, meeting.id, track))
 
     def _position(self, meeting: Meeting) -> dict[Track, float]:
         """How far each track is transcribed."""

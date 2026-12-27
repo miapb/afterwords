@@ -127,3 +127,48 @@
   cursor: default;
   opacity: 0.6;
 }
+
+/* A contrast theme takes the fill from the fields, and would paint the tick and the dot in the colour of
+   the box behind them. */
+@media (forced-colors: active) {
+  .input:not(:focus-visible) {
+    outline: 1px solid ButtonBorder;
+    outline-offset: -1px;
+  }
+
+  /* Its chevron is a picture, which goes with the fill. */
+  .select {
+    --muted: FieldText;
+    forced-color-adjust: none;
+    background-color: Field;
+    color: FieldText;
+  }
+
+  .select option {
+    background: Field;
+    color: FieldText;
+  }
+
+  .select:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .check::before {
+    forced-color-adjust: none;
+    background: HighlightText;
+  }
+
+  .check:checked,
+  .radio:checked {
+    forced-color-adjust: none;
+    border-color: Highlight;
+  }
+
+  .check:checked {
+    background: Highlight;
+  }
+
+  .radio:checked {
+    background: radial-gradient(circle, HighlightText 0 3.5px, Highlight 4px);
+  }
+}

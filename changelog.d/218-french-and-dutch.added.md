@@ -1,0 +1,1 @@
+Meetings in French and Dutch: the summary is written in the meeting's language, and AfterWords finds its decisions and its action items, with who does them and when. You can also choose French or Dutch as the language of your meetings in Settings.
