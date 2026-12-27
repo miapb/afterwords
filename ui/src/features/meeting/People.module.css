@@ -49,9 +49,12 @@
 
 /* Reads as text until hovered or focused, then shows it can be typed in. */
 .name {
-  /* Gives way first, so a person stays on one line in the narrow transcript panel. */
+  /* Gives way first, so a person stays on one line in a narrow window. */
   flex: 1 1 4em;
   min-width: 0;
+  /* The list grows to the longest name while there is room. */
+  field-sizing: content;
+  text-overflow: ellipsis;
   padding: 4px 8px;
   margin-left: -4px;
   border: 1px solid transparent;
@@ -128,4 +131,9 @@
 .error {
   flex-basis: 100%;
   color: var(--danger-text);
+}
+
+/* A line of its own that does not make the list wider. */
+.row > .error {
+  width: 0;
 }

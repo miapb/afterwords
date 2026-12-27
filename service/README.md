@@ -46,9 +46,9 @@ speech model never hears that copy. The first load compiles the model for the de
 model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
-which speaker labels use, and the start of a line that the model puts too long before its first word; a model
-or device that cannot goes on without, and the log says so. For the last moment of such a talk the model can
-make up a line; one that begins after the last word is left out.
+which speaker labels and live text use, and the start of a line that the model puts too long before its first
+word; a model or device that cannot goes on without, and the log says so. For the last moment of such a talk
+the model can make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
@@ -108,12 +108,14 @@ While a meeting records, the worker transcribes it between its jobs (`live.py`, 
 OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
 at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
-fall inside it. A quiet track waits for 2 minutes of recording first: only then is it clear that it is
-quiet, and not just a microphone nobody has spoken into. The lines go into `segments`, and how far each track is done into `live_transcripts`; the
-transcribe step goes on from there, a `retry` starts from the beginning. The worker runs at low priority
-while recording. When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3
-times or ended the worker, live work ends for that recording. `live_transcript` in `GET /recording/status`
-says which of these it is.
+fall inside it. That line can begin a little before its time, so words that the times of the words show to be
+the end of the line before it, heard twice, are left out of it. A quiet track waits for 2 minutes of
+recording first: only then is it clear that it is quiet, and not just a microphone nobody has spoken into.
+The lines go into `segments`, and how far each track is done into `live_transcripts`; the transcribe step
+goes on from there, a `retry` starts from the beginning. The worker runs at low priority while recording.
+When a track is 3 minutes behind and gets no closer for 2 minutes, or the model fails 3 times or ended the
+worker, live work ends for that recording. `live_transcript` in `GET /recording/status` says which of these
+it is.
 
 The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
 recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
@@ -297,7 +299,6 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `words` | Shows or replaces the custom word list that helps transcription with names and terms. | `meetingnotes words --set "Kubernetes,Grafana"` |
 | `speakers` | Speaker labels: `status`, `download`, and `label ID [--summary]` to label a processed meeting while its audio is kept (see Speaker labels). | `meetingnotes speakers label 12 --summary` |
 | `engines` | Summary engines: `list` (where each sends the text, whether it is ready), `set NAME [--model] [--base-url] [--name] [--context-tokens]`, `set-key NAME` (asked for hidden, or read from stdin; kept in the credential store), `delete-key NAME`, `test NAME` (one tiny fixed prompt, no meeting text) and `use NAME [--force]` (the default for new meetings). | `meetingnotes engines set openai --base-url http://127.0.0.1:1234/v1 --model m` |
-| `code` | Where in the code: `add PATH --space KEY [--name N] [--no-index]` links a repo folder and indexes it, `list`, `remove ID` (deletes the index, not the folder), `index [ID]` re-indexes changed files, `matches ID [--refresh] [--topics]` shows the files and symbols per topic of a meeting's summary (topic text only with `--topics`). See Where in the code. | `meetingnotes code add C:\src\shop --space work` |
 | `reindex` | Checks the search index against the meetings and rebuilds it; `--check` only checks (exit 1 when it is out of step). For repair only: the index follows every change by itself. | `meetingnotes reindex --check` |
 | `settings` | Prints the settings file path and values; creates the file with defaults if missing. | `meetingnotes settings` |
 | `serve` | Starts the local API (below) and a worker process for the queue. | `meetingnotes serve --port 8765` |
@@ -353,7 +354,7 @@ The running service does not serve the schema.
 | --- | --- |
 | Service | `GET /health` (`status` is `recovery` when the database cannot be opened; see Backup and restore); `GET /events/state` (poll about once a second: recording state, queued and running jobs with step and progress, and a `revision` that changes when meetings, jobs, summaries, tags or action items change; and `call`, see Calls). A job's `progress_known` is false while its step has nothing to measure (merge, summarize, compare, ask: one call); show such a step without a percent |
 | Meetings | `GET /meetings?space=&status=&tag_id=&from=&to=&archived=` (newest first, with tags and latest job; `archived` is `hide`, the default, `only` or `include`), `POST /meetings` (a meeting without a recording: `title`, optional `started_at`, `space`, `engine`; 201, `recorded: false`), `POST /meetings/import` (an audio file on this PC as a meeting: `path` of a WAV, MP3, FLAC, OGG, M4A or MP4 file, optional `title`, `started_at`, `space`, `engine`, `label_speakers`, `type_id`; the file is copied in as one 16 kHz track and queued like a recording; 201 when the copy is done; 409 with a plain sentence when the file cannot be imported), `GET`, `PATCH` (title, started_at, space, engine, `type_id`, `archived`, `keep`; `label_speakers` while `label_speakers_editable`), `DELETE /meetings/{id}` (also its audio; files still in use are removed at the next start), `POST /meetings/{id}/retry`, `PUT /meetings/{id}/note` |
-| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again) |
+| Summaries | `GET /meetings/{id}/summary` (latest), `GET /meetings/{id}/summaries` (versions), `GET /meetings/{id}/summaries/{sid}`, `POST /meetings/{id}/summaries` (redo, optional `engine` and `type_id`, which becomes the meeting's type; keeps earlier versions; only after processing is done. A failed redo leaves the meeting `done` and shows on its job, `kind: "redo"`; `retry` runs it again. A title that the app took from the earlier summary (`meetings.title_from_app`) is replaced, one that a person wrote is not) |
 | Notes from others | `GET`, `POST /meetings/{id}/other-notes` (`author` 1 to 100 characters, `body_markdown` up to 100,000; at most 20 per meeting, 409 then); `GET`, `PATCH`, `DELETE /meetings/{id}/other-notes/{note_id}` |
 | Compare | `GET /meetings/{id}/compare-info?engine=` (engine, model, whether it runs on this PC, the notes and transcript it would get, whether it can run and why not; no network), `POST /meetings/{id}/comparisons` (optional `engine`, `after_edit`; 202 with the job, `kind: "compare"`; 409 with the reason), `GET /meetings/{id}/comparisons` (versions), `GET /meetings/{id}/comparison` (latest; 404 when none), `GET /meetings/{id}/comparisons/{cid}`, `PUT /meetings/{id}/comparisons/{cid}/draft` (save the edited combined draft), `PUT /meetings/{id}/comparisons/{cid}/choices/{index}` (`kind: "claim"` with `claim`, the claim's position, or `kind: "both"`; latest version only, else 409), `POST /meetings/{id}/comparisons/{cid}/choices/accept-suggestions` (never replaces a choice), `DELETE /meetings/{id}/comparisons/{cid}/choices`, `POST /meetings/{id}/comparisons/{cid}/apply-choices` (optional `engine`; 202 with the job, `kind: "compare"`, `applies_choices: true`; 409 with the reason). See Compare notes |
 | Ask | `GET /meetings/{id}/questions` (the thread, oldest first, each waiting question with its `job_state`, `queued` or `running`, and the engine it was asked with, `asked_engine`; with whether a question can be asked now and why not, and the engine that would answer; no network), `POST /meetings/{id}/questions` (`question` up to 2,000 characters, optional `engine`; 202 with the question and its job, `kind: "ask"`; 409 with the reason), `POST /meetings/{id}/questions/{qid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/questions/{qid}` (204; 409 while it is being answered). See Ask about a meeting |
@@ -362,11 +363,9 @@ The running service does not serve the schema.
 | Transcript | `GET /meetings/{id}/transcript`, `GET /meetings/{id}/speakers`, `PUT /meetings/{id}/speakers/{label}` (display name), `GET /meetings/{id}/speakers/{label}/clip` (up to 8 seconds from that speaker's longest line as a base64 WAV, to hear who it is before naming them; 409 without lines, once the audio is deleted, or while a recording runs), `DELETE /meetings/{id}/speakers/{label}` (that speaker's lines go back under "others"; 409 for the user's own speaker and "others"), `POST /meetings/{id}/speaker-labels` (add labels afterwards, optional `with_summary` and `other_voices`; 409 once the audio is deleted), `DELETE /meetings/{id}/speaker-labels`, `GET /meetings/{id}/transcript-languages`, `POST /meetings/{id}/transcribe-again` (`language`; 409 once the audio is deleted) |
 | Speakers | `GET /speakers` (whether labelling can run and why not, and `download_bytes` still to fetch; this PC only, no network) |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
-| Spaces | `GET /spaces` (each with its `key`, `name`, own `export_dir`, the `folder` its exports go to, `is_default` and how many meetings and linked repos it holds), `POST /spaces` (`name`, up to 40 characters; 201; 409 when the name is taken, in any letter case, or there are 20 spaces), `PATCH /spaces/{key}` (`name`, `export_dir`; an empty folder goes back to a folder named after the space; 409 when the name is taken or the folder is, holds or sits in a linked repo folder), `DELETE /spaces/{key}?move_to=` (204; its meetings and linked repos move to `move_to` first, which also becomes the default when the removed space was; 409 when `move_to` is the same space or does not exist). A space's key never changes, and is what `space` means everywhere else. A `space` that does not exist is refused with 409 and a sentence |
-| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days, or when the export folder, the Logseq folder or the Obsidian vault is, holds or sits in a linked repo folder); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
+| Spaces | `GET /spaces` (each with its `key`, `name`, own `export_dir`, the `folder` its exports go to, `is_default` and how many meetings it holds), `POST /spaces` (`name`, up to 40 characters; 201; 409 when the name is taken, in any letter case, or there are 20 spaces), `PATCH /spaces/{key}` (`name`, `export_dir`; an empty folder goes back to a folder named after the space; 409 when the name is taken), `DELETE /spaces/{key}?move_to=` (204; its meetings move to `move_to` first, which also becomes the default when the removed space was; 409 when `move_to` is the same space or does not exist). A space's key never changes, and is what `space` means everywhere else. A `space` that does not exist is refused with 409 and a sentence |
+| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/word`, `POST /meetings/{id}/export/obsidian`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /meetings/{id}/export/logseq-db` (body: `parts`; a Logseq database graph, see below; 409 also when another graph is open in Logseq), `POST /export/batch` (`target` `file` or `logseq`, `space` a space's key or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
-| Where in the code | `GET /code/repos?space=`, `POST /code/repos` (`path`, `space`, optional `name`, `index`; 201, indexing starts in the background; 409 when the folder is missing, a drive root, on a network share or linked already; 422 for a relative or network path), `GET`, `DELETE /code/repos/{id}`, `POST /code/repos/{id}/index` (202; poll `GET /code/repos/{id}` until `index_state` leaves `indexing`), `GET /meetings/{id}/code-matches` (stored matches, with `stale`), `POST /meetings/{id}/code-matches` (make them again now). See Where in the code |
-| Code insights | `GET /meetings/{id}/code-insights` (the versions, newest first, each waiting one with its `job_state`; `has_strong_matches`, `threshold`, whether a new run can start now and why not, and where its text would go; reads no file, no network), `POST /meetings/{id}/code-insights` (optional `engine`; 202 with the version and its job, `kind: "code_insights"`; 409 with the reason, also when no match is strong enough), `POST /meetings/{id}/code-insights/{iid}/retry` (a failed one; 202, 409), `DELETE /meetings/{id}/code-insights/{iid}` (204; 409 while it is being written). See Code insights |
 | Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, the copies the app made by itself, and `damaged`: the database was found damaged while the service ran), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder, the export and Logseq folders or the Obsidian vault), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
 | Restore | `GET /restore` (what can be restored, newest first, from `folder` or the chosen backup folder; a running restore with its `phase` and `progress`; the last one with its `undo_id`; the last failure), `POST /restore` (`id`, `folder`; 202; prepares it in the background: poll `GET /restore` until `phase` is `ready`, then start the service again; 409 with a sentence during a recording, a backup or another restore, or without enough space), `DELETE /restore` (stops it, also when it is ready), `POST /restore/empty` (only in recovery: start without meetings). See Backup and restore |
 | Recording | `POST /recording/start` (title, space, engine, label_speakers, type_id, series_id, all optional), `/pause`, `/resume`, `/stop`; `GET /recording/status` (`save_problem` is `disk_full` or `other` while the audio cannot be saved; the recorder keeps trying, and the gap becomes silence; `low_space_min` is set when less than 3 hours of recording fitted on the disk at the start: about how many minutes, never a reason to refuse); `GET /recording/levels` (server-sent events, about ten a second while recording: per source a level from 0 to 1 and whether sound arrives, false after 5 s of silence from the microphone or 15 s from the computer audio; numbers only, never stored or logged; the stream ends when the recording stops) |
@@ -739,9 +738,9 @@ wrote, stops the export with 409.
 ## Action items
 
 Action items come from the latest summary's own section, with no engine call. Any heading level and
-numbering counts, in English, Norwegian (both forms), Swedish, Danish or German (`Action items`,
-`Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben` and the like, also with a note in brackets after
-the name). All words that action items and decisions are recognised by are in
+numbering counts, in English, Norwegian (both forms), Swedish, Danish, German, French or Dutch
+(`Action items`, `Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben`, `Points d'action`, `Actiepunten`
+and the like, also with a note in brackets after the name). All words that action items and decisions are recognised by are in
 `core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
 language is. Each bullet, numbered line or table row with a task column is one item; a line such as
 `None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
@@ -760,9 +759,15 @@ y)`, `task - deadline`, and these, which need someone the app knows: a participa
 list`, the last only with a word from `does_pattern` after the name; these two may end with ` -
 Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`, `week 2 - week 4`, `50 -
 100 people`) splits nothing, unless the second day comes before the first (`28 December - 3 January`
-does not). A line of any other shape is all task: nothing is guessed. An owner is a name, several
-(`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one
-(`Kari?`, `Ola or Kari`) or anything else is left out.
+does not). The deadline can also stand in brackets after who it is for (`Send the list - Kari
+(Friday)`, `Kari (deadline: Friday)`), and in a table's owner column when the row has no other. Someone the app does not know is only taken
+from `task - owner (deadline)`, not under a label that says who it is for.
+Anything else in those brackets, as in `Kari (unclear)`, leaves the line as it is. A line of any
+other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`,
+each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or
+anything else is left out. `me (the one who recorded)` and `Jeg («me»)` are only `me` and `Jeg` where
+they say who it is for; what a summary can say of that person is in `recorded_pattern`. `Jeg vil at
+Lena booker skolen` is not for the one who wants it (`wants_pattern`).
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
@@ -830,10 +835,10 @@ item that the earlier reading did not have is matched to the stored ones as afte
 if it is none of them. One that it had gets the task, owner and deadline that the app reads now,
 unless the person changed it or it would then say less than before; when it is gone, the person
 deleted it, and it stays away. An owner it had is replaced only by one that the line itself or the
-label over it names. An item that was made of a sentence that says there are none is removed when it
-is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same task and
-it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
-showing its own lines.
+label over it names, and taken away only from a wish (`Jeg vil at Lena booker skolen`). An item that
+was made of a sentence that says there are none is removed when it is not ticked or changed. Nothing
+else is, and ticks stay. When several lines gave the same task and it can't be told which of them
+was deleted, the meeting is left as it is, and its summary goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in
@@ -850,100 +855,6 @@ or, after an update, read once more; then a section with an item that the person
 but the line of one that they deleted still counts as on the page. Until that is done there are
 none. Action items are not searched or exported on their own; the summary text they come from is.
 They are in the database, so backups hold them. Logs hold ids and counts only.
-
-## Where in the code
-
-Link repo folders on this PC (full local paths; relative and network paths are refused, and so is a
-folder that is, holds or sits in the data folder, an export folder, the Logseq folder or the Obsidian vault), each to the work or the
-personal space. A meeting is only ever matched against repos of its own space, also when
-it is moved to the other space later: stored matches from the other space are hidden at once.
-The reverse holds too: Settings refuses an export or Logseq folder or an Obsidian vault inside a linked repo, and files in
-the app's own folders are never indexed or sent, also when such a folder ends up in a repo later.
-
-**The index** lives in the same database (SQLite FTS5) and never leaves the PC. For each file it
-holds the path, the symbols (Python through its syntax tree; TypeScript/JavaScript, Rust, Go,
-Java/Kotlin/C#, SQL, Turtle, Markdown headings and shell functions through patterns) and the text in
-chunks of about 40 lines, which includes comments. In a git work tree the files come from
-`git ls-files -co --exclude-standard`, so `.gitignore` holds; otherwise the folder is walked without
-`node_modules`, `.venv`, `build`, `dist`, `target`, `vendor` and the like. Always left out: `.env*`,
-key and certificate files, files named like credentials (`secrets`, `token`, `password` …), config
-files that often hold secrets (`.ini`, `.cfg`, `.properties`, `.tfvars` …), files holding a private
-key, binaries, lock files, minified files, empty files and files over 512 KB; at most 20,000 files per
-repo, and a folder without git stops being listed at 200,000 files. Links are never followed out of
-the repo, and git runs without the folder's fsmonitor hook. A re-index compares size and time, then a content
-hash, parses only changed files and drops files that are gone. It runs when a repo is linked, on
-`index`, and for up to 2 minutes in the cleanup step of every job of a meeting in that space (a longer
-first index goes on at the next job); it never fails the meeting:
-a missing folder is `missing` (the last index is kept), other trouble `failed` with a reason. A run
-from another process is left alone; one that stopped without finishing is taken over after 5 minutes.
-
-**Matching** needs no engine. Topics come from the latest summary: the bullets under action items,
-decisions, open questions and topics (the headings of `core/summary_words.py`; owner and deadline cut off),
-plus identifiers, file names and quoted terms anywhere. Each topic's words (without filler words in
-English and Norwegian) are looked up in the index, and a hit is scored by how much of the topic's weight it
-covers, rarer words weighing more: a word in a symbol name counts 1.0, in the path 0.8, in the text
-0.35. A match needs 0.6, so text hits alone never make one, and one of its name hits must be a word
-found in at most 15% of the chunks. An identifier or file name written in the summary matches its
-symbol or file directly and ranks first; tests rank after the code they test. Topics without a match
-that strong are left out, so there is no filler. Up to 5 matches per topic, best first.
-
-Matches are stored when the job runs (and with `POST /meetings/{id}/code-matches` or `code matches
---refresh`), so the interface shows them without waiting; they say `stale` when the summary, the
-meeting's space or the index of a repo in that space changed since. The logs hold repo and meeting
-ids and counts, never code, file names or summary text.
-
-## Code insights
-
-Only when the person asks (`POST /meetings/{id}/code-insights`), a job (`kind: "code_insights"`, one
-step `code_insights`, no percent) sends the latest summary, its topics and snippets of the strongest
-matches to the summary engine, which names the files and symbols likely to change and the risks and
-open questions. The destination is fixed when it is queued, as for a question; the instructions are
-the `code_insights` template (editable in Settings, with reset), and the answer format is fixed by the
-app. The transcript and the notes are never sent.
-
-What is sent, and the limits (`core/code_insights.py`):
-
-- Only matches scoring at least 0.75 (stricter than the 0.6 that shows a match). Without one there is
-  no run and no engine call: the GET says `has_strong_matches: false` and the POST is refused.
-- At most 6 topics, the strongest first, and 2 snippets per topic; code found for two topics is sent
-  once.
-- A snippet starts 3 lines above the matched line: at most 30 lines and 2,000 characters, a line cut
-  at 300 characters. Each snippet has its path relative to the repo, the repo's name, the symbol and
-  the line numbers, never the folder's full path.
-- Obvious secrets are left out by pattern, after invisible characters are removed and ignoring
-  case: a line is replaced with a note saying it was left out when it assigns a literal value to a
-  name holding pass, pwd, secret, token, apikey, credential, auth, or the word key or sig
-  (`token = request.token`, `for key in keys:` and `def get_password(user):` stay); when it holds a
-  URL with a user name or password, `Authorization:`, a bearer or basic value, a connection-string
-  password, `AccountKey=`, `SharedAccessSignature` or `sig=`; or when it holds a known token shape
-  (AWS, GitHub, Slack and its hook URLs, OpenAI, Google, JWT-like strings, quoted 40-character
-  base64 or 32+ hex strings, a private key header). When such a line opens a value (a bracket, a
-  quote or a trailing backslash), the following lines go too until it closes, at most 20. Runs of 3
-  or more lines of 40+ base64 characters go as well. Patterns cannot catch everything: a repo with
-  secrets in its code should not be linked when a cloud engine is used.
-- Each file is read again when the job runs: only a file still in the index and allowed by the index
-  rules today, not in the app's own folders, not ignored by git today, with no link anywhere on its
-  path, really inside the repo folder, a regular file of at most 512 KB, not binary and holding no
-  private key. The file is opened once, without following a link; the open handle is then checked to
-  be that same regular file (the final path on Windows and Linux, the file id everywhere) and read.
-  A file that fails a check is not sent.
-- Which files git ignores is asked in one `git check-ignore` call per repo, with the same safe
-  settings as the index. When git is missing for a git work tree or the call fails, nothing from
-  that repo is sent. The version's `note` says what was not sent (a folder git could not check,
-  files that are ignored, moved or not safe to read); when nothing at all is left, the run fails.
-- When it all does not fit the engine's input limit, snippets are left out from the end (the order
-  above) and the version is marked `partial`; the summary always goes.
-
-The answer is Markdown. Only the file paths in it that match a sent file are listed in `referenced`,
-which the interface may show as links; any other path stays text. An answer of NONE is stored as
-`nothing_found`. The matches are made again first when they are stale.
-
-Versions are kept per meeting, newest first, at most 50. One run at a time per meeting, and not while
-another job of the meeting is queued or running or before processing is done. A run never changes the
-meeting's status and is never the meeting's `job`. A failed one keeps our own sentence (`error`); its
-retry uses the same engine. The interface sends the engine it showed the cloud notice for, so a
-meeting switched to another engine meanwhile is not sent elsewhere. A version can be deleted (not while it is being written); deleting the
-meeting deletes its versions. Not part of export.
 
 ## Where data lives
 
@@ -997,7 +908,7 @@ folder `AfterWords backup <local date> <time>` inside the chosen folder:
 
 | In the backup | Why |
 | --- | --- |
-| `meetingnotes.db` | Meetings, transcripts, summaries, notes, tags, templates, word list, the code index; copied with the online backup API, so it is consistent while the app works |
+| `meetingnotes.db` | Meetings, transcripts, summaries, notes, tags, templates, word list; copied with the online backup API, so it is consistent while the app works |
 | `settings.json` | The person's settings, including the folders |
 | `audio/<meeting id>/mic.wav`, `system.wav` | Audio not yet deleted by the retention setting; the names hold ids only, never titles |
 | `backup.json` | App version, database version, when it was made (UTC), file count, total size and a SHA-256 for each file, by relative name only |
@@ -1148,9 +1059,6 @@ The tests that need a real sound server share an `xdist_group` mark, so they sti
 - Nothing about transcripts, notes, summaries, comparisons, questions, answers or authors is written to the logs; they hold ids, counts and
   durations only.
 - Speaker labels run on the CPU and can take a long time on long meetings; see Speaker labels.
-- Code insights leave secrets out by pattern only, which cannot catch every secret: do not link a
-  repo with secrets in its code when a cloud engine is used. A file reached through a hard link from
-  outside the repo is not detected.
 - A database opened by this version is upgraded in place (schema version 14) after a copy is made in
   `backups/` (see Backup and restore). Older versions of the app refuse to open it: going back means
   restoring that copy by hand, and any change made since is then lost.

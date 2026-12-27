@@ -6,6 +6,7 @@ import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Field } from '../../components/Field'
 import { ErrorState, Loading } from '../../components/States'
+import { useNameField } from '../../lib/useNameField'
 import controls from '../../styles/controls.module.css'
 import { TypeSelect } from '../meetingTypes/TypeSelect'
 import styles from './SettingsPage.module.css'
@@ -61,11 +62,14 @@ const TypeHint = () => (
   </>
 )
 
-/** The decision log and the action items are read from these two sections. All their names are in summary_words.py. */
+/**
+ * The decision log and the action items are read from these two sections. All their names are in summary_words.py.
+ * "Actions" and "taken" only count in a list or as a heading, since they are ordinary words in English.
+ */
 function missingSections(prompt: string): string | null {
   const missing = [
-    /decision|beslut|vedtak|avgjerd|avgjersle|entscheidung|beschl[uü]ss/i.test(prompt) ? null : 'Decisions',
-    /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|handling(?:ar|er)|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt/i.test(prompt) ? null : 'Action items',
+    /d[eé]cision|beslut|beslui|besliss|afspra|vedtak|avgjerd|avgjersle|entscheidung|beschl[uü]ss/i.test(prompt) ? null : 'Decisions',
+    /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|handling(?:ar|er)|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt|points? d['’]action|plan d['’]action|liste d['’]action|(?:^|[,:*#–-]|\bet)\s*actions\b|t[âa]ches?\b|prochaines étapes|\bacties?\b|actiepunt|actielijst|(?:^|[,:*#–-]|\ben)\s*taken\b|vervolgstap|volgende stappen/im.test(prompt) ? null : 'Action items',
   ].filter((name) => name != null)
   if (missing.length === 0) return null
   return `There is no section called ${missing.join(' or ')} here, so ${missing.length === 1 ? 'that tab stays' : 'those tabs stay'} empty for meetings of this type.`
@@ -115,15 +119,10 @@ function NewType({ from, onCancel, onMade }: { from: Template; onCancel: () => v
 }
 
 function OwnType({ type, onDeleted }: { type: Template; onDeleted: () => void }) {
-  const [name, setName] = useState(type.name)
   const [confirm, setConfirm] = useState(false)
   const rename = useUpdateTemplate()
   const remove = useDeleteMeetingType()
-  const saveName = () => {
-    const typed = name.trim()
-    if (!typed) setName(type.name)
-    else if (typed !== type.name) rename.mutate({ id: type.id, name: typed }, { onError: () => setName(type.name) })
-  }
+  const field = useNameField(type.name, (name) => rename.mutateAsync({ id: type.id, name }))
   return (
     <div className={styles.ownType}>
       <Field label="Name">
@@ -131,13 +130,8 @@ function OwnType({ type, onDeleted }: { type: Template; onDeleted: () => void })
           <input
             id={id}
             className={controls.input}
-            value={name}
             maxLength={50}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={saveName}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
+            {...field}
           />
         )}
       </Field>
