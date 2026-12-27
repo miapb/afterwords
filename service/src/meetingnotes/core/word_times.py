@@ -30,16 +30,33 @@ class Word(NamedTuple):
 def words_per_line(lines: Sequence[str], words: Sequence[SpokenWord]) -> list[list[SpokenWord]]:
     """The words of each line. Empty for a line whose text they do not make up, and for those after it."""
     out: list[list[SpokenWord]] = []
+    left = list(words)
     at = 0
     for line in lines:
-        first, length = at, 0
-        while at < len(words) and length < len(line):
-            length += len(words[at][0])
-            at += 1
-        if "".join(word[0] for word in words[first:at]) != line:
+        first, rest = at, line
+        while rest and at < len(left):
+            word = left[at][0]
+            if rest.startswith(word):
+                rest = rest[len(word) :]
+                at += 1
+            elif word.startswith(rest) and not (rest[-1].isalnum() and word[len(rest)].isalnum()):
+                left[at : at + 1] = _parted(left[at], len(rest))
+            else:
+                break
+        if rest:
             break
-        out.append(list(words[first:at]))
+        out.append(left[first:at])
     return out + [[] for _ in lines[len(out) :]]
+
+
+def _parted(word: SpokenWord, at: int) -> list[SpokenWord]:
+    """The last word of a line and the first of the next, which the model gives as one word when there is no
+    space between them: "and..." and "...then". One was said when the time of both began, the other when it
+    ended."""
+    text, start, end = word
+    middle = (start + end) / 2
+    longest = LONGEST_WORD_MS / 1000
+    return [(text[:at], start, min(start + longest, middle)), (text[at:], max(end - longest, middle), end)]
 
 
 def _begin_ms(start: float, end: float) -> int:

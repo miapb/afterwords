@@ -37,6 +37,20 @@ def test_words_that_are_not_those_of_the_line_are_left_out_from_there_on(lines, 
     assert [len(words) for words in words_per_line(lines, SAID)] == known
 
 
+def test_two_words_that_the_model_gives_as_one_go_to_their_lines():
+    said = [(" We", 0.0, 0.4), (" and......then", 0.4, 3.0), (" you.", 3.0, 3.4), (" Yes.", 3.4, 3.8)]
+    assert words_per_line([" We and...", "...then you.", " Yes."], said) == [
+        [(" We", 0.0, 0.4), (" and...", 0.4, 0.9)],
+        [("...then", 2.5, 3.0), (" you.", 3.0, 3.4)],
+        [(" Yes.", 3.4, 3.8)],
+    ]
+    # Said without a pause, each has half of the time.
+    assert words_per_line([" and...", "...then"], [(" and......then", 1.0, 1.5)]) == [
+        [(" and...", 1.0, 1.25)],
+        [("...then", 1.25, 1.5)],
+    ]
+
+
 def test_word_times_are_kept_as_the_text_is_stored():
     assert words_of(line()) == [
         Word(4, 1000, 1300),
