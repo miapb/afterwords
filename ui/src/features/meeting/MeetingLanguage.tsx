@@ -1,4 +1,4 @@
-import { use, useId, useState } from 'react'
+import { use, useEffect, useId, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useEngines, useSettings, useSoundInBackups, useTranscribeAgain, useTranscriptLanguages } from '../../api/queries'
 import type { EngineStatus, Meeting } from '../../api/types'
@@ -13,10 +13,19 @@ import controls from '../../styles/controls.module.css'
 import { ChooseFolder } from '../settings/ChooseFolder'
 import styles from './MeetingLanguage.module.css'
 import page from './MeetingPane.module.css'
+import { MEETING_STATE_ID } from './transcriptToggle'
 
 /** The language of a processed meeting, by name. A wrong one is changed from here. */
 export function MeetingLanguage({ meeting, name }: { meeting: Meeting; name: string }) {
   const [open, setOpen] = useState(false)
+  const started = useRef(false)
+  // The button goes while the meeting is written again, and the focus with it: that goes to what is said there.
+  useEffect(
+    () => () => {
+      if (started.current) document.getElementById(MEETING_STATE_ID)?.focus()
+    },
+    [],
+  )
   return (
     <>
       <button
@@ -27,7 +36,15 @@ export function MeetingLanguage({ meeting, name }: { meeting: Meeting; name: str
       >
         {name}
       </button>
-      <LanguageDialog meeting={meeting} name={name} open={open} onClose={() => setOpen(false)} />
+      <LanguageDialog
+        meeting={meeting}
+        name={name}
+        open={open}
+        onClose={() => setOpen(false)}
+        onStarted={() => {
+          started.current = true
+        }}
+      />
     </>
   )
 }
@@ -38,11 +55,12 @@ interface Props {
   name: string
   open: boolean
   onClose: () => void
+  onStarted?: () => void
 }
 
 /** Transcribes the meeting again in the language the person picks. Without its recording that needs a backup
     that still has it. */
-export function LanguageDialog({ meeting, name, open, onClose }: Props) {
+export function LanguageDialog({ meeting, name, open, onClose, onStarted }: Props) {
   const [picked, setPicked] = useState('')
   // Empty is the backup folder; another one can be looked in without changing where backups go.
   const [folder, setFolder] = useState('')
@@ -56,7 +74,13 @@ export function LanguageDialog({ meeting, name, open, onClose }: Props) {
     again.reset()
     onClose()
   }
-  const start = () => again.mutate({ language: picked, backupFolder: backup?.folder ?? null }, { onSuccess: close })
+  const start = () =>
+    again.mutate({ language: picked, backupFolder: backup?.folder ?? null }, {
+      onSuccess: () => {
+        onStarted?.()
+        close()
+      },
+    })
   return (
     <Dialog
       open={open}

@@ -68,6 +68,10 @@ describe("changing a meeting's language", () => {
 
     await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', step: 'transcribe' }))
     expect(await screen.findByText(/Transcribing again in Norwegian, step 1 of 5/)).toBeInTheDocument()
+    // The button is gone meanwhile, so the keyboard goes on from what is said in its place.
+    const state = document.getElementById('meeting-state')
+    expect(state).toHaveTextContent(/Transcribing again in Norwegian/)
+    await waitFor(() => expect(state).toHaveFocus())
     expect(dialog).not.toHaveAttribute('open')
   })
 
@@ -239,9 +243,8 @@ describe("changing a meeting's language", () => {
     const status = await screen.findByRole('region', { name: 'Status' })
     expect(status).toHaveTextContent('could not be transcribed again in Norwegian: The recording could not be copied back from the backup: the disk is full.')
     expect(status).not.toHaveTextContent('SoundBackError')
-    expect(within(status).getByRole('button', { name: 'Retry' })).toBeEnabled()
-    await user.click(await languageButton())
-    expect(screen.getByRole('dialog', { name: 'Change the language' })).toBeInTheDocument()
+    await user.click(within(status).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', from_backup: true, step: 'transcribe', state: 'running' }))
   })
 
   it('lets the person pick another engine when only the new summary failed', async () => {

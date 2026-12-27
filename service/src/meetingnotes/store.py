@@ -1889,6 +1889,15 @@ def latest_job(conn: sqlite3.Connection, meeting_id: int, *, with_side_jobs: boo
     return _job(row) if row else None
 
 
+def latest_sound_job(conn: sqlite3.Connection, meeting_id: int) -> Job | None:
+    """The latest job that got the meeting's sound back from a backup, or tried to."""
+    row = conn.execute(
+        "SELECT * FROM jobs WHERE meeting_id = ? AND sound_from IS NOT NULL ORDER BY id DESC LIMIT 1",
+        (meeting_id,),
+    ).fetchone()
+    return _job(row) if row else None
+
+
 def latest_jobs(conn: sqlite3.Connection, meeting_ids: list[int]) -> dict[int, Job]:
     """Each meeting's own latest job, leaving out side jobs."""
     if not meeting_ids:
