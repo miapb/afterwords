@@ -169,6 +169,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
       className={cx(styles.name, speaker.is_me && styles.me)}
       aria-label={`Name of ${speaker.label}`}
       value={draft}
+      // The field cuts long names off when there is no room.
+      title={name}
       maxLength={100}
       spellCheck={false}
       onChange={(e) => {

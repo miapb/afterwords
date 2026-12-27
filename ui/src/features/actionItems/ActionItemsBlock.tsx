@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
 import { Button } from '../../components/Button'
 import { ErrorState } from '../../components/States'
+import { ownerOf } from '../../lib/actionItems'
 import { useToday } from '../../lib/useToday'
 import { ActionItemRow, ItemForm } from './ActionItemRow'
 import styles from './ActionItems.module.css'
@@ -27,7 +28,7 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
   const list = [...(items.data ?? [])].sort((a, b) => a.position - b.position || a.id - b.id)
   const people = usePeopleToPick()(meetingId)
   const sized = useRef<HTMLElement>(null)
-  const columns = useColumnSizing(sized)
+  const columns = useColumnSizing(sized, list.map(ownerOf))
 
   return (
     <section ref={sized} style={columns.style} className={styles.section} aria-labelledby={headingId}>
