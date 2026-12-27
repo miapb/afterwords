@@ -14,6 +14,9 @@ LONGEST_WORD_MS = 500
 # A line that starts longer than this before its first word starts too early: the model can count seconds of
 # silence or noise as part of a line.
 LONGEST_LEAD_MS = 1000
+# A word that was heard twice in the same sound ended at the same time, give or take this much. Measured: at
+# most 80 ms. Somebody who says a word again takes longer.
+SAME_SOUND_MS = 200
 
 
 class Word(NamedTuple):
@@ -112,3 +115,53 @@ def cut(segment: Segment, at: Sequence[int]) -> list[Segment]:
             )
         )
     return pieces
+
+
+def without_words_heard_twice(lines: Sequence[Segment], before: Segment | None) -> list[Segment]:
+    """The lines, without the words at their start that the line before them has too, of the same sound.
+
+    Where a recording is written in parts, the next part starts where the model says that a line began. That
+    can be a little early, and then the end of the line before it is heard once more. The time of each word
+    tells: somebody who says the same words again says them later."""
+    left = list(lines)
+    while before is not None and left:
+        words = words_of(left[0])
+        again = _heard_twice(before, left[0])
+        if not again:
+            break
+        if again < len(words):
+            left[0] = cut(left[0], [again])[1]
+            break
+        del left[0]
+    return left
+
+
+def _heard_twice(before: Segment, line: Segment) -> int:
+    """How many words at the start of the line are the last words of the line before it, of the same sound."""
+    known = _said(before)
+    words = _said(line)
+    same = [at for at, (text, end_ms) in enumerate(words) if text and _is_among(text, end_ms, known)]
+    # Between them can be a word that was heard only the second time. When most are such words, the same
+    # word is there by chance.
+    if not same or 2 * len(same) <= same[-1] + 1:
+        return 0
+    until = same[-1] + 1
+    while until < len(words) and not words[until][0]:
+        # A dash of its own goes with the word before it.
+        until += 1
+    return until
+
+
+def _is_among(text: str, end_ms: int, known: Sequence[tuple[str, int]]) -> bool:
+    return any(text == other and abs(end_ms - other_ms) <= SAME_SOUND_MS for other, other_ms in known)
+
+
+def _said(segment: Segment) -> list[tuple[str, int]]:
+    """Each word without its punctuation and capitals, and when it ended."""
+    out = []
+    begin = 0
+    for word in words_of(segment):
+        text = segment.text[begin : word.until]
+        out.append(("".join(ch for ch in text if ch.isalnum()).casefold(), word.end_ms))
+        begin = word.until
+    return out

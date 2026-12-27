@@ -1,6 +1,7 @@
 """The transcript of a running recording: reading the growing tracks, the pieces, and the hand over to
 the transcribe step."""
 import sqlite3
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from fakes import FakeClock, FakeTranscriber, make_ctx, make_deps
 from meetingnotes import api, jobqueue, pipeline, store
+from meetingnotes.core.word_times import packed
 from meetingnotes.live import (
     DETECT_SPEECH_S,
     LOOK_S,
@@ -565,6 +567,61 @@ def test_the_newest_words_go_when_the_recording_ends(conn, recording, end):
 
 def make_runner(ctx):
     return jobqueue.JobRunner(ctx, set_low_priority=lambda low: None)
+
+
+def said(text, start_ms, track="mic"):
+    """A line of which each word takes 300 ms."""
+    starts = [start_ms / 1000 + 0.3 * i for i in range(len(text.split()))]
+    words = [(f" {word}", start, start + 0.3) for word, start in zip(text.split(), starts, strict=True)]
+    return Segment(start_ms, start_ms + 300 * len(words), text, track, words=packed(words, text, start_ms))
+
+
+class EarlyLive(FakeLive):
+    """What the microphone hears from 8 s on: "we start on Friday" and "then we rest". The first stretch is
+    said to end 600 ms too early, so its last two words are in the next one too."""
+
+    cut = False
+
+    def transcribe_next(self, audio, track, **kwargs):
+        piece = super().transcribe_next(audio, track, **kwargs)
+        first = not self.cut
+        if piece.transcribed:
+            self.cut = True
+            text, start_ms = ("we start on Friday", 8000) if first else ("On Friday then we rest", 0)
+            return replace(piece, segments=[said(text, start_ms)], seconds=8.6 if first else 10.0)
+        if piece.newest and not first:
+            return replace(piece, newest=[said("On Friday then", 0)])
+        return piece
+
+    def transcribe(self, audio_path, track, *, start_s=0.0, **kwargs):
+        done = super().transcribe(audio_path, track, start_s=start_s, **kwargs)
+        return replace(done, segments=[said("On Friday then we rest", round(start_s * 1000), track)])
+
+
+def test_words_at_the_cut_that_were_heard_twice_stand_there_once(conn, recording):
+    clock = FakeClock()
+    live = watch(conn, EarlyLive(), clock)
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    recording.add(12)
+    assert live.step() is True
+    live.step()
+    assert recording.newest == ["then"]
+    recording.add(8)
+    clock.t += NEWEST_EVERY_S
+    assert live.step() is True
+    assert recording.lines == [(8000, "we start on Friday"), (9200, "then we rest")]
+
+
+def test_nor_twice_where_the_transcribe_step_goes_on(conn, recording):
+    transcriber = EarlyLive(language="en")
+    recording.add(12)
+    live = watch(conn, transcriber, FakeClock())
+    store.update_meeting(conn, recording.meeting.id, language="en", label_speakers=False)
+    live.step()
+    recording.stop()
+    make_runner(make_ctx(conn, transcriber)).run_next()
+    mic = [s.text for s in store.get_segments(conn, recording.meeting.id, track="mic")]
+    assert mic == ["we start on Friday", "then we rest"]
 
 
 def test_the_transcribe_step_goes_on_where_the_recording_ended(conn, recording):
