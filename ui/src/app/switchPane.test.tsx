@@ -110,10 +110,7 @@ describe('F6 between the side menu and the page', () => {
   })
 
   it('saves a name typed in the participants panel it closes', async () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (query: string) =>
-        ({ matches: /max-width|reduced-motion/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
-    )
+    narrow()
     const { user } = renderApp('#/meetings/1')
     await user.click(await screen.findByRole('button', { name: /^Participants: / }))
     const panel = await screen.findByRole('dialog', { name: 'Participants' })
