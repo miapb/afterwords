@@ -453,6 +453,16 @@ def get_segments(
     return segments if raw_labels else with_track_labels(segments)
 
 
+def last_line(conn: sqlite3.Connection, meeting_id: int, track: Track) -> Segment | None:
+    """The line of a track that begins last, without its speaker."""
+    row = conn.execute(
+        "SELECT id, start_ms, end_ms, text, track, words FROM segments WHERE meeting_id = ? AND track = ?"
+        " ORDER BY start_ms DESC, id DESC LIMIT 1",
+        (meeting_id, track),
+    ).fetchone()
+    return Segment(**dict(row)) if row else None
+
+
 def live_transcript(conn: sqlite3.Connection, meeting_id: int) -> LiveTranscript | None:
     row = conn.execute(
         "SELECT state, mic_ms, system_ms, busy, keeps_up FROM live_transcripts WHERE meeting_id = ?",

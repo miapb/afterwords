@@ -591,6 +591,12 @@ Nothing to do.', 't');
 
     with client_for(deps) as client:
         listed = wait_for_items(client, 3)
+        # The start is not done yet: the meeting without items comes last, and a stop would leave it.
+        conn, deadline = connect(path), time.monotonic() + 10.0
+        while conn.execute("SELECT COUNT(*) FROM action_item_runs").fetchone()[0] < 2:
+            assert time.monotonic() < deadline, "the older meetings were not all looked through"
+            time.sleep(0.02)
+        conn.close()
     assert [(i["meeting_id"], i["task"]) for i in listed] == [
         (1, "New TASK-R"), (1, "New TASK-S"), (2, "Legacy TASK-T"),
     ]
