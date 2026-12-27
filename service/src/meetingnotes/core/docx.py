@@ -11,7 +11,7 @@ import re
 import zipfile
 from xml.sax.saxutils import escape
 
-from meetingnotes.core.code_match import heading
+from meetingnotes.core.summary_lines import heading
 
 _ITEM = re.compile(r"^([ \t]*)(?:[-*+]|(\d+)[.)])\s+(.*)$")
 _TASK = re.compile(r"^\[([ xX])\]\s+")

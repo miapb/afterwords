@@ -49,6 +49,14 @@ SENTENCES = {
         "Ich buche die Schule", "Ich werde das Plakat machen - Freitag", "Ich schicke die Liste an Lena",
         "Ich prüfe den Preis", "Das Plakat wird von mir gemacht",
     ),
+    "fr": (
+        "Je réserve l'école", "Je vais faire l'affiche - vendredi", "J'envoie la liste à Lena",
+        "Je vérifie le prix", "J’appelle l’électricien", "L'affiche est faite par moi",
+    ),
+    "nl": (
+        "Ik boek de school", "Ik zal de poster maken - vrijdag", "Ik stuur de lijst naar Lena",
+        "Ik check de prijs", "De poster wordt door mij gemaakt",
+    ),
 }
 
 
@@ -69,6 +77,14 @@ def test_what_i_do_is_mine(language):
         assert ME.person(item.owner) == "Kari", line
         assert (item.task, item.due_text) == (line.partition(" - ")[0], line.partition(" - ")[2] or None)
     assert read(made_by_me).owner is None
+
+
+@pytest.mark.parametrize("line", [
+    "J'envoie peut-être la liste", "J'ai envoyé la liste", "J'espère que Lena vient", "JE bookt de school",
+    "Je stuurt de lijst",
+])
+def test_what_is_no_task_of_mine_in_french_and_dutch(line):
+    assert read(line, version=5).owner is None
 
 
 def test_jag_can_be_a_name_too():
@@ -143,7 +159,10 @@ def test_older_meetings_get_it_right_and_keep_their_ticks(conn, version):
     ]
 
 
-@pytest.mark.parametrize("line", ["Jag bokar skolan", "Jeg booker skolen", "Ich buche die Schule"])
+@pytest.mark.parametrize("line", [
+    "Jag bokar skolan", "Jeg booker skolen", "Ich buche die Schule", "Je réserve l'école",
+    "J'envoie la liste", "Ik boek de school",
+])
 def test_an_older_item_stays_with_the_person_over_it(conn, line):
     meeting = meeting_as_left_by(3, conn, f"## Action items\n### Lena\n- {line}\n- Send the list")
     before = listed(conn, meeting)

@@ -380,7 +380,7 @@ def test_templates_are_seeded_editable_and_have_defaults(conn):
     store.seed_templates(conn)
     templates = store.list_templates(conn)
     assert [t.kind for t in templates] == [
-        "summary", "code_insights", "combine", "ask", "resolve", *["summary"] * 5
+        "summary", "combine", "ask", "resolve", *["summary"] * 5
     ]
     summary = templates[0]
     assert store.default_prompt(summary.name) == summary.prompt
