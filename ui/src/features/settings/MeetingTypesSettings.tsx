@@ -63,11 +63,14 @@ const TypeHint = () => (
   </>
 )
 
-/** The decision log and the action items are read from these two sections. All their names are in summary_words.py. */
+/**
+ * The decision log and the action items are read from these two sections. All their names are in summary_words.py.
+ * "Actions" and "taken" only count in a list or as a heading, since they are ordinary words in English.
+ */
 function missingSections(prompt: string): string | null {
   const missing = [
-    /decision|beslut|vedtak|avgjerd|avgjersle|entscheidung|beschl[uü]ss/i.test(prompt) ? null : 'Decisions',
-    /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|handling(?:ar|er)|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt/i.test(prompt) ? null : 'Action items',
+    /d[eé]cision|beslut|beslui|besliss|afspra|vedtak|avgjerd|avgjersle|entscheidung|beschl[uü]ss/i.test(prompt) ? null : 'Decisions',
+    /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|handling(?:ar|er)|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt|points? d['’]action|plan d['’]action|liste d['’]action|(?:^|[,:*#–-]|\bet)\s*actions\b|t[âa]ches?\b|prochaines étapes|\bacties?\b|actiepunt|actielijst|(?:^|[,:*#–-]|\ben)\s*taken\b|vervolgstap|volgende stappen/im.test(prompt) ? null : 'Action items',
   ].filter((name) => name != null)
   if (missing.length === 0) return null
   return `There is no section called ${missing.join(' or ')} here, so ${missing.length === 1 ? 'that tab stays' : 'those tabs stay'} empty for meetings of this type.`

@@ -64,7 +64,6 @@
             <li><a href="#action-items">Action items</a></li>
             <li><a href="#decision-log">Decision log</a></li>
             <li><a href="#standup-log">Standup log</a></li>
-            <li><a href="#code-insights">Code insights</a></li>
             <li><a href="#search">Search</a></li>
             <li><a href="#share-a-meeting">Share a meeting</a></li>
             <li><a href="#keep-things-tidy">Keep things tidy</a></li>
@@ -77,15 +76,16 @@
       <article>
 <h2 id="the-window">The window</h2>
 <ul>
-<li><strong>Side menu</strong> on the left: New meeting, New recording, Meetings, Action items, the list of recent
+<li><strong>Side menu</strong> on the left: New recording, Meetings, Action items, the list of recent
 meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
-once a series is a standup. The button beside New meeting hides the menu.</li>
-<li><strong>Front page</strong>: shown when no meeting is open. It has your latest meeting, earlier meetings,
-decisions to go through and your open action items.</li>
+once a series is a standup. The button beside New recording hides the menu.</li>
+<li><strong>Front page</strong>: shown when no meeting is open. It says what your latest meeting was about, and has your
+own open action items and the decisions to go through. Earlier meetings are there too while the side menu
+is hidden. To have your action items found, give yourself your name under <strong>Participants</strong>.</li>
 <li><strong>Meeting page</strong>: one meeting, with tabs for its summary, action items, combined summary and
 decisions. Under the title are its tags, its series, its type and who took part.</li>
 </ul>
-<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meetings and open action items"/></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/front-page-dark.webp"/><img src="images/guide/front-page-light.webp" width="2560" height="1600" loading="lazy" alt="The front page with the latest meeting, your open action items and decisions to go through"/></picture>
 <h2 id="before-the-first-meeting-a-summary-engine">Before the first meeting: a summary engine</h2>
 <p>The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
 questions. The first screen asks you to choose one, shows the steps for it and opens each page you need
@@ -153,8 +153,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 <h2 id="record-a-meeting">Record a meeting</h2>
 <ol>
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
-the window. <strong>New meeting</strong>, then <strong>Record now</strong> does the same. The arrow beside New recording starts
-the next meeting of a series, or a meeting of one type, see &quot;Meeting types&quot; below.
+the window. The arrow beside it starts the next meeting of a series, or a meeting of one type, see
+&quot;Meeting types&quot; below.
 Tell the others that you record. A line on the page reminds you, and <strong>Copy notice</strong> there gives you a
 sentence for the call&#x27;s chat. The line goes away when you press that or close it. To turn it off,
 use <strong>Remind me to tell the others</strong> in Settings &gt; Recording. The same sentence is there too, for the
@@ -177,24 +177,27 @@ title to change it.</li>
 or longer, more so while other heavy programs run. <strong>Stop transcribing</strong> on the meeting&#x27;s page puts it
 off: the recording is kept, and <strong>Transcribe now</strong> starts it again. In Settings &gt; Transcription you can
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.</p>
-<p>The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. <strong>New meeting</strong> also offers
-<strong>Notes only</strong>, a meeting without a recording, and <strong>From an audio file</strong>: a WAV, MP3, FLAC, OGG, M4A or
-MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+<p>The first recording downloads the speech model (about 830 MB) if you have not done it during the setup.</p>
+<p>The arrow beside <strong>New recording</strong> also has <strong>Notes without a recording</strong> and <strong>From an audio file</strong>: a WAV,
+MP3, FLAC, OGG, M4A or MP4 file, such as a recording from your phone or a call that was saved as a film.
+While a recording runs, they are under <strong>Add notes or a file</strong> in the side menu. On Linux, M4A and MP4
 need the program ffmpeg (<code>sudo apt install ffmpeg</code> on Ubuntu).</p>
 <p>While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
 where you want it.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/recording-dark.webp"/><img src="images/guide/recording-light.webp" width="2560" height="1600" loading="lazy" alt="A meeting being recorded, with the recording bar at the bottom"/></picture>
 <h2 id="read-a-meeting">Read a meeting</h2>
-<table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text. Shows once someone&#x27;s notes are added, see &quot;Compare notes with others&quot; below.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Code</td><td>Off until you turn it on, see &quot;Code insights&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
-<p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another type and engine.</p>
+<table><thead><tr><th>Tab or button</th><th>What it holds</th></tr></thead><tbody><tr><td>Summary</td><td>The summary. The pencil beside its date lets you correct it; earlier versions are kept.</td></tr><tr><td>Action items</td><td>The meeting&#x27;s action items, to tick, edit or add to.</td></tr><tr><td>Combined summary</td><td>Your notes and notes from others, combined into one text. Shows once someone&#x27;s notes are added, see &quot;Compare notes with others&quot; below.</td></tr><tr><td>Decisions</td><td>The decisions found in the summary, to put in the decision log.</td></tr><tr><td>Standup</td><td>For a standup series: each person&#x27;s done, next and blockers, see &quot;Standup log&quot; below.</td></tr><tr><td>Differences</td><td>Where the notes disagree, once notes have been compared.</td></tr><tr><td>Notes</td><td>Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large.</td></tr><tr><td>Ask</td><td>Ask a question about this meeting. The answer points to the lines it builds on.</td></tr><tr><td>Transcript</td><td>Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line.</td></tr></tbody></table>
+<p><strong>Redo summary</strong> in the … menu writes a new summary, with the same or another type and engine. When the app
+writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
+title that you typed stays, and so does every title from before version 0.5.0.</p>
 <p>If a meeting was written in the wrong language, click the language beside the date, or choose <strong>Change
 language</strong> in the … menu, and pick the one that was spoken. The transcript and the summary are written
-again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
-same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
-the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
-separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
-sooner if you chose so in Settings &gt; Audio.</p>
+again, and so is a title that the app wrote. Your notes, a title you typed, the tags and the tasks you ticked
+or changed stay, names you gave stay with the same voice, and the summary you had is kept as an earlier
+version. What the meeting has in the decision log or the standup log stays as it is: correct that on its
+Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
+deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings &gt; Audio.</p>
 <p>If the recording is already deleted, AfterWords looks for it in your backups, and you can choose <strong>Look in
 another folder</strong> when the backup is somewhere else. Only that recording is copied back, so everything newer
 than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.</p>
@@ -242,7 +245,7 @@ adds more.</li>
 words are shown beside each one when there is a recording.</li>
 <li>Choose <strong>Update combined summary with your choices</strong>.</li>
 </ol>
-<p><strong>Compare notes</strong> in the <strong>New meeting</strong> menu does the same without a recording, for two or more sets of
+<p><strong>Compare notes</strong> behind the arrow beside <strong>New recording</strong> does the same without a recording, for two or more sets of
 pasted notes.</p>
 <picture><source media="(prefers-color-scheme: dark)" srcSet="images/guide/combined-summary-dark.webp"/><img src="images/guide/combined-summary-light.webp" width="2560" height="1600" loading="lazy" alt="The combined summary of a meeting"/></picture>
 <h2 id="action-items">Action items</h2>
@@ -287,12 +290,6 @@ deleted with it, so export the log first if you want to keep it.</p>
 They go into the <strong>Standup log</strong> in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose <strong>Update the log</strong>. The log shows the series
 day by day, with the plans and blockers that keep coming back.</p>
-<h2 id="code-insights">Code insights</h2>
-<p>Under Settings &gt; Advanced &gt; Code you can link folders with code and turn on <strong>Show the Code tab on
-meetings</strong>, which is off at first. A meeting with a summary then gets a <strong>Code</strong> tab with the
-places in the code that match what was discussed. Nothing is sent anywhere until you press
-<strong>Write code insights</strong>, which sends those pieces of code and the summary to your engine. The same page has a
-switch that hides the tab.</p>
 <h2 id="search">Search</h2>
 <p>The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
 meetings. A hit opens the meeting at that place.</p>

@@ -353,8 +353,11 @@ describe('action items page', () => {
 
   it('lists such an item on the start page by its day, with the words', async () => {
     const today = new Date()
-    renderApp('#/', saidFriday(dayKey(today)))
-    const items = await screen.findByRole('region', { name: 'Action items' })
+    renderApp('#/', (db) => {
+      saidFriday(dayKey(today))(db)
+      for (const i of db.actionItems.filter((i) => i.task === SAID_FRIDAY)) i.owner = 'me'
+    })
+    const items = await screen.findByRole('region', { name: 'Your action items' })
     const boxes = await within(items).findAllByRole('checkbox')
     // After the one that is overdue, before those without a day.
     expect(boxes.map((b) => b.getAttribute('aria-label')).slice(0, 2)).toEqual([`Done: ${OVERDUE}`, `Done: ${SAID_FRIDAY}`])
