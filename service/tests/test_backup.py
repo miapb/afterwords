@@ -6,6 +6,7 @@ import os
 import sqlite3
 import sys
 import threading
+from contextlib import contextmanager
 
 import pytest
 
@@ -15,11 +16,12 @@ from meetingnotes.config import Settings
 from meetingnotes.db import safety
 from meetingnotes.db.connection import connect, migrate
 
-LATEST = 36
+LATEST = 37
 
 
-def old_database(path, monkeypatch, version=3):
-    """A database at an earlier schema version, holding one meeting."""
+@contextmanager
+def migrations_up_to(monkeypatch, version):
+    """As if the app had no migrations after this one."""
     import meetingnotes.db.connection as connection
 
     files = connection.resources.files
@@ -32,9 +34,15 @@ def old_database(path, monkeypatch, version=3):
             files = self.root.iterdir()
             return [f for f in files if not f.name.endswith(".sql") or int(f.name[:3]) <= version]
 
-    old = sqlite3.connect(path, isolation_level=None)
     with monkeypatch.context() as patch:
         patch.setattr(connection.resources, "files", lambda name: UpTo(files(name)))
+        yield
+
+
+def old_database(path, monkeypatch, version=3):
+    """A database at an earlier schema version, holding one meeting."""
+    old = sqlite3.connect(path, isolation_level=None)
+    with migrations_up_to(monkeypatch, version):
         assert migrate(old) == version
     old.execute(
         "INSERT INTO meetings (id, title, started_at, space, status, engine)"
