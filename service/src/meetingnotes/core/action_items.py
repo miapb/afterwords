@@ -14,7 +14,9 @@ from functools import lru_cache
 from meetingnotes.core.code_match import (
     BULLET,
     SummaryLine,
+    as_read,
     is_known_section,
+    plain_hyphens,
     plain_text,
     section_kind,
     summary_lines,
@@ -73,7 +75,7 @@ _LIST_MARK = re.compile(r"^\s*(?:[-*+•]\s+|#+\s+)?")
 _ROW_NUMBER = re.compile(r"^#?(\d{1,3})[.)]?$")
 _LAST_BRACKET = re.compile(r"\(([^()]*)\)\.?$")
 # Signs that say nothing in a summary, as they stand inside [...] in a pattern.
-_LAYOUT = r"""*_`#\[\](){}|\-–—:;,.…!'"“”„«»‘’<>\\•"""
+_LAYOUT = r"""*_`#\[\](){}|\-‐‑–—:;,.…!'"“”„«»‘’<>\\•"""
 _LABEL_HASHES = re.compile(r"^\s*#+\s*|\s*#+\s*$")
 # A group label that names a time, a reason or a sentence is not an owner.
 _NOT_AN_OWNER = re.compile(rf"[.,;!?]|^(?:{pattern('not_owner_pattern')})\b", re.IGNORECASE)
@@ -279,7 +281,7 @@ def _section_items(
         items[group_start:] = [item if item.line in kept else replace(item, owner=owner) for item in group]
 
     for line in lines:
-        raw = line.text
+        raw = as_read(line.text, version)
         if line.heading is not None and not line.fenced:
             close_group()
             label = _label_text(raw)
@@ -365,6 +367,7 @@ def _is_day_alone(text: str, day: date) -> bool:
     if "~" in text:
         # Struck out.
         return False
+    text = plain_hyphens(text)
     value = _BY.sub("", _simple(text))
     if value in _WHOLE_DAYS or _simple(text) in _WHOLE_DAYS:
         return True
@@ -388,7 +391,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
     stands_in = False
     is_empty = not any(line.index in pages for line in lines)
     for line in lines:
-        text = _LIST_MARK.sub("", line.text)
+        text = _LIST_MARK.sub("", plain_hyphens(line.text))
         if line.heading is not None and not line.fenced:
             if waiting:
                 return False
@@ -472,8 +475,7 @@ def may_be_same(owner: str, other: str) -> bool:
     """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
     "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
     names, others = (
-        # "‐" and "‑" are hyphens too, and some models write them.
-        [set(re.findall(r"[\w'-]+", re.sub("[‐‑]", "-", name.casefold().replace("’", "'"))))
+        [set(re.findall(r"[\w'-]+", plain_hyphens(name.casefold().replace("’", "'"))))
          for name in _AND.split(who)]
         for who in (owner, other)
     )
@@ -543,7 +545,8 @@ def is_none_line(text: str, version: int = VERSION) -> bool:
     if version < _WHOLE_SENTENCES:
         return False
     # Also "None - not stated - not stated" and "No tasks were assigned - not stated - not stated".
-    said = [part for part in map(_simple, _SEPARATOR.split(" ".join(text.split()))) if part not in MISSING]
+    parts = _SEPARATOR.split(" ".join(plain_hyphens(text).split()))
+    said = [part for part in map(_simple, parts) if part not in MISSING]
     if len(said) == 1:
         return bool(_NONE_LINE.match(said[0]) or _NONE_SENTENCE.fullmatch(said[0]))
     return not said
@@ -564,9 +567,9 @@ class _Line:
     said: bool = False
 
 
-def name_starts(names: Iterable[str]) -> frozenset[str]:
+def name_starts(names: Iterable[str], version: int = VERSION) -> frozenset[str]:
     """What a line about one of these people can start with: the whole name, and the first name."""
-    whole = {" ".join(name.split()) for name in names}
+    whole = {" ".join(as_read(name, version).split()) for name in names}
     first = {name.split()[0] for name in whole if name}
     # A whole name can be of any kind, such as "Kari (Sales)" and "de Vries".
     return frozenset(
@@ -826,11 +829,13 @@ def sure_owner(value: str, people: frozenset[str] = frozenset()) -> str | None:
 
 def people_in(owner: str, people: Collection[str] = ()) -> list[str]:
     """The people of an owner, each alone: "Kari og Ola" is two. What someone typed can be any text, and
-    there only a comma is sure to be between two. people are names of any kind, in small letters."""
-    if owner.strip().casefold() in people:
+    there only a comma is sure to be between two. people are names of any kind, in small letters and with
+    plain hyphens."""
+    is_known = lambda name: plain_hyphens(name).casefold() in people  # noqa: E731
+    if is_known(owner.strip()):
         return [owner.strip()]
     names = _AND.split(owner.strip())
-    if all(name.casefold() in people or _is_person(name) for name in names):
+    if all(is_known(name) or _is_person(plain_hyphens(name)) for name in names):
         return names
     return [name for part in owner.split(",") if (name := part.strip())]
 

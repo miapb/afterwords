@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime
 
 from meetingnotes.core import action_items, compare, same_items, summary_words
 from meetingnotes.core.code_index import Symbol
-from meetingnotes.core.code_match import plain_text
+from meetingnotes.core.code_match import plain_hyphens, plain_text
 from meetingnotes.core.merge import with_track_labels
 from meetingnotes.core.prompts import (
     DEFAULT_SUMMARY_TEMPLATE,
@@ -799,11 +799,11 @@ def speaker_names(conn: sqlite3.Connection, meeting_id: int) -> SpeakerNames:
     me = next((s.display_name for s in speakers if s.is_me and s.display_name), None) or own_name(conn)
     # A speaker the meeting has now comes before an old label of the same number.
     names = _aliases(conn, meeting_id) | {s.label: s.display_name or s.label for s in speakers}
-    others = {s.display_name.casefold() for s in speakers if s.display_name and not s.is_me}
-    if me and me.casefold() not in others:
+    others = {plain_hyphens(s.display_name).casefold() for s in speakers if s.display_name and not s.is_me}
+    if me and plain_hyphens(me).casefold() not in others:
         # A voice that turned out to be the user is called what the user is called.
         names = {label: me if name == ME_LABEL else name for label, name in names.items()}
-    earlier = frozenset(name.casefold() for name in own_names(conn, meeting_id)) - others
+    earlier = frozenset(plain_hyphens(name).casefold() for name in own_names(conn, meeting_id)) - others
     return SpeakerNames(names, me, earlier)
 
 
@@ -2472,7 +2472,8 @@ def _action_item(row: sqlite3.Row, names: SpeakerNames, people: set[str]) -> Act
         owners = action_items.people_in(row["owner"], people)
         found = {(n := names.person(name)).casefold(): n for name in owners}
         data["owners"] = list(found.values())
-        data["owner_is_participant"] = all(name.strip().casefold() in people for name in data["owners"])
+        owners = [plain_hyphens(name).strip().casefold() for name in data["owners"]]
+        data["owner_is_participant"] = all(name in people for name in owners)
     for flag in ("due_approximate", "done", "edited", "in_summary"):
         data[flag] = bool(data[flag])
     return ActionItem(**data)
@@ -2487,9 +2488,15 @@ def _action_items(conn: sqlite3.Connection, rows: Iterable[sqlite3.Row]) -> list
         if meeting_id not in known:
             names = speaker_names(conn, meeting_id)
             shown = [names.me if s.is_me else s.display_name for s in list_speakers(conn, meeting_id)]
-            known[meeting_id] = names, {n.strip().casefold() for n in shown if n} | names.earlier
+            people = {plain_hyphens(name).strip().casefold() for name in shown if name}
+            known[meeting_id] = names, people | names.earlier
         items.append(_action_item(row, *known[meeting_id]))
     return items
+
+
+def _line_of(row: sqlite3.Row) -> str | None:
+    """The line that an item was read from, as the app reads it now."""
+    return row["read_from"] and plain_hyphens(row["read_from"])
 
 
 def _due_columns_of(item: action_items.ExtractedItem) -> tuple[str | None, str | None, int]:
@@ -2497,7 +2504,7 @@ def _due_columns_of(item: action_items.ExtractedItem) -> tuple[str | None, str |
 
 
 def _due_columns(due_text: str | None, day: date) -> tuple[str | None, str | None, int]:
-    due = action_items.parse_due(due_text, day)
+    due = action_items.parse_due(plain_hyphens(due_text or ""), day)
     return due_text, due.date.isoformat() if due.date else None, int(due.approximate)
 
 
@@ -2539,7 +2546,7 @@ def sync_action_items(
                 _insert_found(conn, meeting_id, summary_id, position, item, now)
                 continue
             conn.execute("UPDATE action_items SET position = ? WHERE id = ?", (position, row["id"]))
-            is_same_line = row["read_from"] == item.read_from
+            is_same_line = _line_of(row) == item.read_from
             _update_found(conn, row, summary_id, item, people, now, is_same_line)
         for row in rows:
             if row["id"] in kept:
@@ -2577,7 +2584,7 @@ def _paired(
     """For each item of a summary the row that has it already, if any. How a line is read depends on who the
     app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
     lines are read now."""
-    known = {name.casefold() for name in people} | names.earlier
+    known = {plain_hyphens(name).casefold() for name in people} | names.earlier
 
     def people_of(name: str | None) -> list[str]:
         return action_items.people_in(name or "", known)
@@ -2625,7 +2632,7 @@ def _paired(
             person(maybe_owner), names.key(bare), its, **state,
         )
 
-    lines = [row["read_from"] for row in rows]
+    lines = [_line_of(row) for row in rows]
     read = [action_items.read_again(line, day, people) if line else None for line in lines]
     owners = [row["owner"] for row in rows]
     for item in (*filter(None, read), *items):
@@ -2733,6 +2740,10 @@ def _read_what_was_read(conn: sqlite3.Connection, meeting_id: int) -> None:
         log.warning("meeting %d action items not read again: %s", meeting_id, type(exc).__name__)
 
 
+# The first version of the words with which a line could be an item because of who the app knew.
+_READ_WITH_PEOPLE = 3
+
+
 def reread_action_items(
     conn: sqlite3.Connection, meeting_id: int, summary_id: int, body_markdown: str
 ) -> bool:
@@ -2755,44 +2766,72 @@ def reread_action_items(
         rows = conn.execute(
             "SELECT * FROM action_items WHERE meeting_id = ? ORDER BY position, id", (meeting_id,)
         ).fetchall()
+        # By their line, or by their task when an earlier version than 3 took them: it kept no line.
+        of_line: dict[str, list[sqlite3.Row]] = {}
         stored: dict[str, list[sqlite3.Row]] = {}
-        # Those that are kept from an earlier summary are no items of this one.
-        kept: dict[str, list[sqlite3.Row]] = {}
         for row in rows:
-            if row["source"] == "summary":
-                key = names.key(row["match_key"] or action_items.match_key(row["task"]))
-                (stored if row["in_summary"] else kept).setdefault(key, []).append(row)
+            # One that is kept from an earlier summary is no item of this one.
+            if row["source"] == "summary" and row["in_summary"]:
+                if line := _line_of(row):
+                    of_line.setdefault(line, []).append(row)
+                else:
+                    key = names.key(row["match_key"] or action_items.match_key(row["task"]))
+                    stored.setdefault(key, []).append(row)
         read = action_items.extract(body_markdown, day, people)
         now_read = {item.line: item for item in read.items}
+        # What was read then and its row, by the number of the line.
+        then: dict[int, action_items.ExtractedItem] = {}
+        row_at: dict[int, sqlite3.Row] = {}
         earlier: dict[str, list[action_items.ExtractedItem]] = {}
-        for item in action_items.extract(body_markdown, day, version=run["words"]).items:
-            earlier.setdefault(key_of(item.task), []).append(item)
-        updates: list[tuple[sqlite3.Row, action_items.ExtractedItem]] = []
-        # Made of a sentence that says there are none.
-        gone: list[sqlite3.Row] = []
+        found_then = action_items.extract(body_markdown, day, version=run["words"]).items
+        if run["words"] >= _READ_WITH_PEOPLE:
+            # A line that only the name of someone the app knew made an item.
+            known_then = _line_starts(conn, run["words"])
+            theirs = action_items.extract(body_markdown, day, known_then, run["words"]).items
+            found_then = list({item.line: item for item in (*found_then, *theirs)}.values())
+        for item in found_then:
+            then[item.line] = item
+            if same := of_line.get(plain_hyphens(item.read_from)):
+                row_at[item.line] = same.pop(0)
+            else:
+                earlier.setdefault(key_of(item.task), []).append(item)
         for key, found in earlier.items():
             pairs = _rows_of_lines(stored.pop(key, []), found, now_read)
             if pairs is None:
                 return False
-            updates += [(row, now_read[line]) for row, line in pairs if line in now_read]
-            if action_items.is_none_line(found[0].task):
-                gone += [row for row, line in pairs if line not in now_read]
+            row_at |= {line: row for row, line in pairs}
+        updates = [(row, now_read[line]) for line, row in row_at.items() if line in now_read]
+        # Made of a sentence that says there are none, and not a line that is under another heading now.
+        gone = [
+            row for line, row in row_at.items()
+            if line not in now_read
+            and action_items.is_none_line(then[line].task)
+            and not action_items.read_again(then[line].read_from, day, people)
+        ]
         # The same task on a line that was read and on one that was not is one task, and so is one that the
         # person typed in.
-        before = {item.line for found in earlier.values() for item in found}
-        known = {key_of(item.task) for item in read.items if item.line in before}
+        as_now = {
+            line: now_read.get(line) or action_items.read_again(item.read_from, day, people) or item
+            for line, item in then.items()
+        }
+        known = {key_of(item.task) for item in as_now.values()}
         known |= {key_of(row["task"]) for row in rows if row["source"] == "manual" or row["edited"]}
         position = max((row["position"] for row in rows), default=-1) + 1
-        for item in read.items:
-            if item.line in before or key_of(item.task) in known:
+        used = {row["id"] for row in row_at.values()}
+        # All of them are compared, as after a redo: whether two are the same depends on the others too.
+        found = [row for row in rows if row["source"] == "summary"]
+        for item, row in zip(read.items, _paired(read.items, found, day, people, names), strict=True):
+            if item.line in then:
                 continue
-            if same := stored.get(key_of(item.task)) or kept.get(key_of(item.task)):
-                updates.append((same.pop(0), item))
-                continue
-            _insert_found(conn, meeting_id, summary_id, position, item, now)
-            position += 1
+            is_known = key_of(item.task) in known
+            if row and row["id"] not in used and (not is_known or _line_of(row) == item.read_from):
+                updates.append((row, item))
+            elif not is_known:
+                _insert_found(conn, meeting_id, summary_id, position, item, now)
+                position += 1
         for row, item in updates:
-            _update_found(conn, row, summary_id, item, people, now, is_same_line=True)
+            is_same_line = row["id"] in used or not row["read_from"] or _line_of(row) == item.read_from
+            _update_found(conn, row, summary_id, item, people, now, is_same_line)
         for row in gone:
             if not row["done"] and not row["edited"]:
                 conn.execute("DELETE FROM action_items WHERE id = ?", (row["id"],))
@@ -2856,7 +2895,8 @@ def _update_found(
                 owner = before
         if item.task == row["task"] and not item.due_text:
             due = row["due_text"], row["due_date"], row["due_approximate"]
-        if not action_items.says_all(f"{row['task']} - {due_before}", item.task, owner, due[0]):
+        said = f"{row['task']} - {due_before}" if due_before else row["task"]
+        if not action_items.says_all(said, item.task, owner, due[0]):
             return
     texts = (item.task, owner, *due)
     if texts == tuple(row[c] for c in ("task", "owner", "due_text", "due_date", "due_approximate")):
@@ -2868,9 +2908,10 @@ def _update_found(
     )
 
 
-def _line_starts(conn: sqlite3.Connection) -> frozenset[str]:
+def _line_starts(conn: sqlite3.Connection, version: int = summary_words.VERSION) -> frozenset[str]:
     """What an action item of someone the app knows can start with."""
-    return action_items.name_starts({person.name for person in list_people(conn)} | own_names(conn))
+    names = {person.name for person in list_people(conn)} | own_names(conn)
+    return action_items.name_starts(names, version)
 
 
 def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | None:
