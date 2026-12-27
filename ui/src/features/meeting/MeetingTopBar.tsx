@@ -30,6 +30,7 @@ import {
   movedDestination,
   WHERE_UNCHECKED,
   whereText,
+  whereTextAfterStop,
   whereUnchecked,
 } from '../../lib/engines'
 import { isProcessed, type MeetingState } from '../../lib/status'
@@ -66,12 +67,15 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const unchecked = !engine && whereUnchecked(engines)
   const notice = engine ? cloudNotice(engine) : null
   // Short in the bar; the whole sentence is its title.
+  // A recording is not summarized by itself with an engine that nobody has chosen yet.
   const cloud =
-    engine && notice
+    engine && notice && !(engine.needs_choice && meeting.recorded)
       ? {
-          text: whereText(engine),
+          text: meeting.status === 'recording' ? whereTextAfterStop(engine) : whereText(engine),
           title: meeting.recorded
-            ? notice
+            ? meeting.status === 'recording'
+              ? `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(engine)} to write the summary.`
+              : notice
             : `Your notes and the notes from others are sent to ${destinationName(engine)} to combine them.`,
         }
       : null

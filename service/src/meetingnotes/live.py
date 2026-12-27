@@ -356,12 +356,12 @@ def heard_language(
     transcriber: LiveTranscriber,
     paths: dict[Track, Path],
     known: Sequence[str],
-    current: str,
+    current: str | None = None,
     from_s: float = 0.0,
     slow_pass_s: float | None = None,
-) -> str:
+) -> str | None:
     """The language of a recording, or of one so far, by pieces from all of it after from_s. current is what
-    its first words sounded like, and stays unless the pieces say something else for sure."""
+    it is being written in, and stays unless the pieces say something else for sure."""
     levels: dict[Track, float] = {}
     pieces: list[tuple[Track, np.ndarray]] = []
     longest = max((recorded_s(path) for path in paths.values()), default=0.0) - from_s
@@ -378,7 +378,8 @@ def heard_language(
             levels[track] = max(levels.get(track, 0.0), loud_level(audio))
             pieces.append((track, audio))
     heard = [(audio, gain_for(levels[track])) for track, audio in pieces]
-    return normalize_language(transcriber.live_language(heard, 0.0, known, current, slow_pass_s) or current)
+    language = transcriber.live_language(heard, 0.0, known, current, slow_pass_s) or current
+    return normalize_language(language) if language else None
 
 
 def recorded_s(path: Path) -> float:

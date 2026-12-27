@@ -811,8 +811,8 @@ def test_the_finished_transcript_is_in_the_language_of_the_whole_recording(conn,
     recording.stop()
     transcriber.language = "no"
     pipeline.transcribe(ctx, recording.meeting.id, lambda p: None)
-    # Three pieces of both tracks, not all of it.
-    assert transcriber.asked[-1] == (60.0, [], "sv") and transcriber.slow_pass_s[-1] is None
+    # Three pieces of both tracks, not all of it, and as if there were no language yet.
+    assert transcriber.asked[-1] == (60.0, [], None) and transcriber.slow_pass_s[-1] is None
     assert store.get_meeting(conn, recording.meeting.id).language == "no"
     # All of it again, also what was written while recording.
     assert transcriber.starts == {"mic": 0.0, "system": 0.0}
