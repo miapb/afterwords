@@ -72,7 +72,8 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
 
 1. On `dev`, set the new version in `ui/package.json`, `ui/package-lock.json`,
    `ui/src-tauri/tauri.conf.json`, `ui/src-tauri/Cargo.toml` and `ui/src-tauri/Cargo.lock` (the
-   `meetingnotes-shell` package; the build stops if it was missed). Then run
+   `meetingnotes-shell` package; the build stops if it was missed), and in `service/pyproject.toml`,
+   `service/uv.lock` and `quality/uv.lock` (the `meetingnotes` package). Then run
    `node packaging/changelog.mjs release 0.2.0`: it gathers the files in `changelog.d/` into a dated section
    in `CHANGELOG.md` and removes them. Read that section through as someone who uses the app would.
 2. Compare `README.md`, `GUIDE.md` and the download page (`site/`) with the changelog section for this
