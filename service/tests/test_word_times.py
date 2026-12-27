@@ -6,6 +6,7 @@ from meetingnotes.core.merge import moved
 from meetingnotes.core.word_times import (
     Word,
     cut,
+    cut_at_pauses,
     packed,
     without_words_heard_twice,
     words_of,
@@ -103,6 +104,34 @@ def timed(start_ms, *said):
     words = [(f" {word}", (end - 100) / 1000, end / 1000) for word, end in said]
     text = " ".join(word for word, _ in said)
     return Segment(start_ms, said[-1][1], text, "system", words=packed(words, text, start_ms))
+
+
+ASKED_AND_ANSWERED = timed(
+    1000, ("is", 1200), ("it", 1500), ("free", 1900), ("good", 7000), ("then", 7300), ("we", 7600)
+)
+
+
+def test_a_line_is_cut_where_somebody_else_could_have_answered():
+    first, second = cut_at_pauses(ASKED_AND_ANSWERED)
+
+    assert (first.start_ms, first.end_ms, first.text) == (1000, 1900, "is it free")
+    assert (second.start_ms, second.end_ms, second.text) == (6900, 7600, "good then we")
+
+
+@pytest.mark.parametrize(("begins_ms", "lines"), [(3899, 1), (3900, 2)])
+def test_an_ordinary_pause_cuts_nothing(begins_ms, lines):
+    # The model counts a pause as part of the word after it, which was said in the last part of that time.
+    said = [(" so", 1.0, 1.9), (" we", 1.9, (begins_ms + 500) / 1000)]
+    line = Segment(1000, 5000, "so we", "mic", words=packed(said, "so we", 1000))
+    assert len(cut_at_pauses(line)) == lines
+
+
+def test_a_line_stays_whole_when_nobody_knows_where_to_cut_it():
+    old = replace(ASKED_AND_ANSWERED, words=None)
+    # It ended before the word after the pause was said.
+    short = replace(ASKED_AND_ANSWERED, end_ms=4000)
+    assert cut_at_pauses(old) == [old]
+    assert cut_at_pauses(short) == [short]
 
 
 # The next part of the recording began at 10 s, before the end of this line.

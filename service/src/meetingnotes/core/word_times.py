@@ -3,8 +3,10 @@
 import json
 from collections.abc import Sequence
 from dataclasses import replace
+from itertools import pairwise
 from typing import NamedTuple
 
+from meetingnotes.core.merge import JOIN_GAP_MS
 from meetingnotes.models import Segment
 
 # A word as the speech model gives it: its text with the space before it, and its start and end in seconds.
@@ -133,6 +135,22 @@ def cut(segment: Segment, at: Sequence[int]) -> list[Segment]:
             )
         )
     return pieces
+
+
+def cut_at_pauses(segment: Segment) -> list[Segment]:
+    """The line, cut where two of its words are as far apart as lines that are shown apart.
+
+    The model can write what somebody says before and after another person's answer as one line. The answer
+    is a line of the other track, and as one line all of it would stand before the answer."""
+    words = words_of(segment)
+    pauses = [
+        at
+        for at, (before, word) in enumerate(pairwise(words), 1)
+        if word.start_ms - before.end_ms >= JOIN_GAP_MS
+    ]
+    pieces = cut(segment, pauses) if pauses else [segment]
+    # A line has to begin before the end of its part, or the transcribe step takes it for a later one.
+    return pieces if all(piece.start_ms < piece.end_ms for piece in pieces) else [segment]
 
 
 def without_words_heard_twice(lines: Sequence[Segment], before: Segment | None) -> list[Segment]:

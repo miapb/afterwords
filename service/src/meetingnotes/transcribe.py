@@ -12,7 +12,7 @@ from meetingnotes.core.echo import BLOCK_S, last_delay, own_moments, take_out
 from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.speech_level import STEP as LEVEL_STEP
 from meetingnotes.core.speech_level import gain_for, level_of, quiet_gain
-from meetingnotes.core.word_times import packed, said_from
+from meetingnotes.core.word_times import cut_at_pauses, packed, said_from
 from meetingnotes.models import Segment, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineError
 from meetingnotes.ports import Progress, TrackTranscript
@@ -119,12 +119,13 @@ def collect_segments(
         start_ms = round(item.start * 1000)
         if is_invented_credit(text):
             log.info("left out a subtitle credit the speech model invented")
-        elif any(ch.isalnum() for ch in text):
+        elif _has_words(text):
             said = getattr(item, "words", ())
             end_ms = max(start_ms, round(item.end * 1000))
             start_ms = said_from(said, text, start_ms, end_ms)
             words = packed(said, text, start_ms)
-            segments.append(Segment(start_ms, end_ms, text, track, words=words))
+            pieces = cut_at_pauses(Segment(start_ms, end_ms, text, track, words=words))
+            segments += [piece for piece in pieces if _has_words(piece.text)]
         if on_progress and duration_s > 0:
             fraction = min(1.0, item.end / duration_s)
             if fraction > done:
@@ -133,6 +134,10 @@ def collect_segments(
     if on_progress and done < 1.0:
         on_progress(1.0)
     return segments
+
+
+def _has_words(text: str) -> bool:
+    return any(ch.isalnum() for ch in text)
 
 
 def is_silent(audio: np.ndarray) -> bool:
