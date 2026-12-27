@@ -143,12 +143,13 @@ def cut_at_pauses(segment: Segment) -> list[Segment]:
     The model can write what somebody says before and after another person's answer as one line. The answer
     is a line of the other track, and as one line all of it would stand before the answer."""
     words = words_of(segment)
-    pauses = [
-        at
-        for at, (before, word) in enumerate(pairwise(words), 1)
-        # A line that begins at the end of its part would be a later one for the transcribe step.
-        if word.start_ms - before.end_ms >= JOIN_GAP_MS and word.start_ms < segment.end_ms
-    ]
+    pauses = []
+    for at, (before, word) in enumerate(pairwise(words), 1):
+        # The model can place a word outside its line, and cut moves it inside. A piece that begins at the end
+        # would be a later line for the transcribe step.
+        pause_ms = word.start_ms - max(before.end_ms, segment.start_ms)
+        if pause_ms >= JOIN_GAP_MS and word.start_ms < segment.end_ms:
+            pauses.append(at)
     return cut(segment, pauses) if pauses else [segment]
 
 

@@ -134,9 +134,9 @@ def test_a_line_stays_whole_when_nobody_knows_where_to_cut_it():
     assert cut_at_pauses(short) == [short]
 
 
-def test_a_word_after_the_end_of_the_line_stands_in_the_way_of_no_other_cut():
-    said = timed(1000, ("free", 1900), ("good", 7000), ("then", 12_000))
-    assert [p.text for p in cut_at_pauses(replace(said, end_ms=9000))] == ["free", "good then"]
+def test_words_outside_the_time_of_the_line_do_not_cut_it():
+    said = timed(6500, ("is", 1200), ("it", 1500), ("free", 7000), ("good", 12_000), ("then", 17_000))
+    assert [p.text for p in cut_at_pauses(replace(said, end_ms=14_000))] == ["is it free", "good then"]
 
 
 # The next part of the recording began at 10 s, before the end of this line.
