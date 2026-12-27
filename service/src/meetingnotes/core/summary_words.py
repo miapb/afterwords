@@ -63,6 +63,8 @@ class Words:
     me_pattern: str = ""
     # That word with its capital, which is the person who recorded where a line starts with it: "Jag bokar".
     first_me_pattern: str = ""
+    # What that person does after the short form of their word: "J'envoie la liste".
+    short_me_pattern: str = ""
     # What a summary can say of that person in brackets: "me (the one who recorded)".
     recorded_pattern: str = ""
     speaker_pattern: str = ""
@@ -627,8 +629,9 @@ FRENCH = Words(
         "mettra|s['’]occupe|s['’]occupera|se charge|se chargera|met (?:à jour|en place)|"
         "(?<!\\bWill )(?<!\\bMay )(?:organise|finalise|examine)|coordonne|"
         # "Je".
-        "vais|dois|peux|veux|ferai|fais|prends|enverrai|écris|appellerai|mets|m['’]occupe|m['’]en occupe|"
-        "me charge"
+        # "Je veux que Lena réserve" is Lena's.
+        r"vais|dois|peux|veux(?!\s+que\b|\s+qu['’])|ferai|fais|prends|enverrai|écris|appellerai|mets|"
+        "m['’]occupe|m['’]en occupe|me charge"
     ),
     group="""autre | autres | divers | général | généralités | commun | reste | tous | toutes |
         tout le monde | équipe | l'équipe | l’équipe | toute l'équipe | toute l’équipe | non attribué |
@@ -638,6 +641,19 @@ FRENCH = Words(
     ),
     # Moi is a name too, and JE can be somebody's initials.
     me_pattern="(?-i:moi|[Jj]e)",
+    short_me_pattern=(
+        "[Jj]['’](?=(?:envoie|enverrai|appelle|appellerai|écris|écrirai|organise|organiserai|irai|étudie|"
+        "étudierai|informe|informerai|apporte|apporterai|invite|inviterai|achète|achèterai|ajoute|ajouterai|"
+        "aide|aiderai|analyse|analyserai|annonce|annoncerai|avertis|avertirai|examine|examinerai|imprime|"
+        "imprimerai|installe|installerai|essaie|essaierai|explique|expliquerai|ouvre|ouvrirai|"
+        "actualise|actualiserai)\\b)"
+    ),
+    recorded_pattern=(
+        r"(?:la )?(?:personne|participante?) (?:qui|ayant) (?:a )?(?:enregistré|fait l['’]enregistrement)"
+        r"(?: (?:la réunion|l['’]appel|cette réunion|la conversation))?|"
+        r"(?:celui|celle) qui (?:enregistre|a enregistré|a fait l['’]enregistrement)"
+        r"(?: (?:la réunion|l['’]appel|cette réunion|la conversation))?"
+    ),
     speaker_pattern=r"autres|les autres|intervenante? \d+|locuteur \d+|locutrice \d+|orateur \d+",
     months="""janvier janv | février fevrier févr fév | mars | avril avr | mai | juin | juillet juil |
         août aout | septembre sept | octobre oct | novembre | décembre decembre déc""",
@@ -729,7 +745,8 @@ DUTCH = Words(
     ),
     not_team_pattern=r"voor|in|op|met|van|naar|door|aan|(?:doel|leeftijds|klant|klanten|gebruikers)groep",
     does_pattern=(
-        "zal|zullen|gaat|gaan|moet|moeten|kan|kunnen|wil|mag|stuurt|verstuurt|maakt|belt|mailt|checkt|"
+        # "Ik wil dat Lena boekt" is Lena's.
+        r"zal|zullen|gaat|gaan|moet|moeten|kan|kunnen|wil(?!\s+dat\b)|mag|stuurt|verstuurt|maakt|belt|mailt|checkt|"
         "controleert|schrijft|regelt|neemt|vraagt|zoekt|boekt|reserveert|bestelt|deelt|onderzoekt|"
         "organiseert|levert|overlegt|bespreekt|zet|haalt|geeft|informeert|bekijkt|kijkt|houdt|rondt|"
         "presenteert|coördineert|bereidt|werkt|zorgt|doet|krijgt|legt|contacteert|benadert|vult|helpt|"
@@ -748,6 +765,11 @@ DUTCH = Words(
     ),
     # "Mij" as it stands in a sentence, not the start of a name, and IK can be somebody's initials.
     me_pattern="(?-i:mij|[Ii]k)",
+    recorded_pattern=(
+        r"(?:de )?(?:persoon|deelnemer|gebruiker|degene) die (?:(?:het|de vergadering|het gesprek|"
+        r"deze vergadering|de meeting) )?(?:heeft opgenomen|opgenomen heeft|opnam|opneemt|"
+        r"de opname (?:maakte|heeft gemaakt))"
+    ),
     speaker_pattern=r"anderen|spreker \d+",
     months="""januari | februari | maart mrt | april | mei | juni | juli | augustus | september |
         oktober okt | november | december""",

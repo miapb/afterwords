@@ -49,6 +49,14 @@ SENTENCES = {
         "Ich buche die Schule", "Ich werde das Plakat machen - Freitag", "Ich schicke die Liste an Lena",
         "Ich prüfe den Preis", "Das Plakat wird von mir gemacht",
     ),
+    "fr": (
+        "Je réserve l'école", "Je vais faire l'affiche - vendredi", "J'envoie la liste à Lena",
+        "Je vérifie le prix", "J’appelle l’électricien", "L'affiche est faite par moi",
+    ),
+    "nl": (
+        "Ik boek de school", "Ik zal de poster maken - vrijdag", "Ik stuur de lijst naar Lena",
+        "Ik check de prijs", "De poster wordt door mij gemaakt",
+    ),
 }
 
 
@@ -69,6 +77,14 @@ def test_what_i_do_is_mine(language):
         assert ME.person(item.owner) == "Kari", line
         assert (item.task, item.due_text) == (line.partition(" - ")[0], line.partition(" - ")[2] or None)
     assert read(made_by_me).owner is None
+
+
+@pytest.mark.parametrize("line", [
+    "Je veux que Lena réserve l'école", "Je veux qu'Ola réserve l'école", "Ik wil dat Lena de school boekt",
+    "J'ai envoyé la liste", "J'espère que Lena vient", "JE bookt de school", "Je stuurt de lijst",
+])
+def test_what_i_want_or_did_in_french_and_dutch_is_not_for_me(line):
+    assert read(line, version=5).owner is None
 
 
 def test_jag_can_be_a_name_too():

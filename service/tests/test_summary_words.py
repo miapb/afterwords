@@ -184,6 +184,7 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
         # English has no article that can be "it".
         assert empty <= {
             "it", "within_pattern", "ordinal_pattern", "part_of_today", "period_pattern", "first_me_pattern",
+            "short_me_pattern",
         }  # fmt: skip
 
 

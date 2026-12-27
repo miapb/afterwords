@@ -926,6 +926,9 @@ def _starts_with_owner(
     task = plain[match.end() :].strip() if match["colon"] else plain
     # "Jag" alone would be somebody with that name.
     owner = match["owner"] or (match["first_me"] or "").casefold() or match["said"]
+    if match["short_me"]:
+        # "J'envoie la liste".
+        owner = "je"
     return _Line(_clip(task, MAX_TASK_CHARS), owner, sentence=sentence, said=not match["colon"])
 
 
@@ -945,7 +948,7 @@ def _start(people: frozenset[str], has_first_me: bool) -> re.Pattern:
     return re.compile(
         rf"(?P<owner>{several}|(?i:{pattern('me_pattern')})|{speaker})(?P<colon>\s*:(?=\s+\S))"
         rf"|(?P<said>(?:{several}|{speaker}(?<=\d)){does % pattern('does_pattern')}|{me}"
-        rf"|(?P<first_me>{first_me}))"
+        rf"|(?P<first_me>{first_me})|(?P<short_me>{pattern('short_me_pattern')}))"
     )
 
 
