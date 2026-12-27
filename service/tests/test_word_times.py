@@ -3,7 +3,14 @@ from dataclasses import replace
 import pytest
 
 from meetingnotes.core.merge import moved
-from meetingnotes.core.word_times import Word, cut, packed, words_of, words_per_line
+from meetingnotes.core.word_times import (
+    Word,
+    cut,
+    packed,
+    without_words_heard_twice,
+    words_of,
+    words_per_line,
+)
 from meetingnotes.models import Segment
 
 SAID = [(" Yes,", 1.0, 1.3), (" on", 1.4, 1.5), (" Friday.", 1.5, 2.0), (" We", 3.0, 3.2), (" too", 3.2, 3.6)]
@@ -28,6 +35,20 @@ def test_words_go_to_the_line_they_are_in():
 )
 def test_words_that_are_not_those_of_the_line_are_left_out_from_there_on(lines, known):
     assert [len(words) for words in words_per_line(lines, SAID)] == known
+
+
+def test_two_words_that_the_model_gives_as_one_go_to_their_lines():
+    said = [(" We", 0.0, 0.4), (" and......then", 0.4, 3.0), (" you.", 3.0, 3.4), (" Yes.", 3.4, 3.8)]
+    assert words_per_line([" We and...", "...then you.", " Yes."], said) == [
+        [(" We", 0.0, 0.4), (" and...", 0.4, 0.9)],
+        [("...then", 2.5, 3.0), (" you.", 3.0, 3.4)],
+        [(" Yes.", 3.4, 3.8)],
+    ]
+    # Said without a pause, each has half of the time.
+    assert words_per_line([" and...", "...then"], [(" and......then", 1.0, 1.5)]) == [
+        [(" and...", 1.0, 1.25)],
+        [("...then", 1.25, 1.5)],
+    ]
 
 
 def test_word_times_are_kept_as_the_text_is_stored():
@@ -75,3 +96,73 @@ def test_a_piece_can_be_cut_again():
 def test_text_without_spaces_between_words_is_cut_too():
     said = [("はい", 0.0, 1.0), ("金曜日", 1.0, 2.0)]
     assert [p.text for p in cut(line("はい金曜日", said), [1])] == ["はい", "金曜日"]
+
+
+def timed(start_ms, *said):
+    """A line from its words and the ms at which each ended."""
+    words = [(f" {word}", (end - 100) / 1000, end / 1000) for word, end in said]
+    text = " ".join(word for word, _ in said)
+    return Segment(start_ms, said[-1][1], text, "system", words=packed(words, text, start_ms))
+
+
+# The next part of the recording began at 10 s, before the end of this line.
+BEFORE = timed(8000, ("We", 9000), ("start", 9900), ("on", 10_300), ("Friday,", 10_800))
+NEXT = timed(13_000, ("Then", 13_300), ("rest.", 13_700))
+
+
+@pytest.mark.parametrize(
+    ("again", "rest"),
+    [
+        ([("On", 10_320), ("Friday", 10_740), ("I", 11_000), ("can.", 11_400)], (10_900, "I can.")),
+        # A dash of its own goes with the word before it.
+        ([("on", 10_300), ("friday", 10_800), ("-", 10_900), ("yes", 11_400)], (11_300, "yes")),
+        # Another sign is not lost.
+        ([("on", 10_300), ("friday", 10_800), ("&", 10_900), ("on", 11_400)], (10_800, "& on")),
+        # The second time it also heard a word that is not in the line before.
+        ([("On", 10_250), ("a", 10_400), ("Friday", 10_800), ("yes", 11_400)], (11_300, "yes")),
+        # Said twice, and one of them was heard twice.
+        ([("Friday.", 10_800), ("Friday", 11_200), ("it's!", 11_600)], (11_100, "Friday it's!")),
+    ],
+)
+def test_words_that_were_heard_twice_stand_there_once(again, rest):
+    line, *others = without_words_heard_twice([timed(10_000, *again), NEXT], BEFORE)
+
+    assert (line.start_ms, line.text) == rest and others == [NEXT]
+    assert words_of(line)[-1].end_ms == line.end_ms == again[-1][1]
+
+
+def test_a_line_of_only_words_that_were_heard_twice_goes():
+    twice = timed(10_000, ("On", 10_300), ("Friday.", 10_800))
+    assert without_words_heard_twice([twice, NEXT], BEFORE) == [NEXT]
+    assert without_words_heard_twice([twice], BEFORE) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # Somebody says the same words again, or one of them right away.
+        timed(11_000, ("On", 11_200), ("Friday,", 11_700), ("yes.", 12_000)),
+        timed(10_800, ("Friday,", 11_020), ("yes.", 12_000)),
+        # A short word again, with another one between them.
+        timed(10_300, ("on", 10_500), ("Monday.", 11_000)),
+        # Most of what was said until the word that is the same is not in the line before.
+        timed(10_000, ("You", 10_100), ("may", 10_500), ("Friday", 10_800), ("too.", 11_100)),
+        # Nobody knows when these words were said.
+        Segment(10_000, 11_000, "On Friday I can.", "system"),
+        timed(10_000, ("-", 10_300), ("Yes.", 10_800)),
+    ],
+)
+def test_other_words_stay(line):
+    assert without_words_heard_twice([line, NEXT], BEFORE) == [line, NEXT]
+
+
+def test_a_line_that_would_have_no_time_left_stays():
+    line = replace(timed(10_000, ("On", 10_300), ("Friday", 10_800), ("yes.", 11_400)), end_ms=11_300)
+    assert without_words_heard_twice([line], BEFORE) == [line]
+
+
+def test_without_a_line_before_or_the_times_of_its_words_all_words_stay():
+    line = timed(10_000, ("On", 10_300), ("Friday", 10_800), ("yes.", 11_400))
+    assert without_words_heard_twice([line], None) == [line]
+    assert without_words_heard_twice([line], replace(BEFORE, words=None)) == [line]
+    assert without_words_heard_twice([], BEFORE) == []

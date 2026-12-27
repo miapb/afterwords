@@ -3,6 +3,41 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, words that come twice where live text is cut
+
+While somebody talks on, live text writes the recording in parts, and the next part starts where the speech model says
+that a line began. When that is too early, the end of the line before it was written once more (#399). Now a word that
+both lines have, from the same moment, stands there once.
+
+Longer talk: three real English meetings (AMI), Norwegian parliament (NPSC) and read sentences in nine languages (FLEURS)
+one after another, with good sound and over a poor line. And the 36 invented calls of a minute described below, with
+short turns that break off in the middle of a sentence. All were cut as live text does it, from one to five starts.
+
+| | Cuts | The same sound twice, before | Now | Changed where nothing was twice |
+| --- | --- | --- | --- | --- |
+| Longer talk | 507 | 12 | 0 | 0 |
+| Invented calls | 147 | 1 | 0 | 0 |
+
+- **Where it happens.** 8 of the 12 are at three places in one lively English meeting. One each is in another meeting, and
+  in French, Danish and Swedish read sentences. The one in the calls is Danish. It was one word to five words, such as
+  "the things we thought of." and then "thought of so maybe".
+- **At all 13 those words stand there once now, as they were said** by the reference.
+- **Also where the recording ends.** In the English call over a poor line, played through the whole of live text, the rest
+  written after the recording began with "speak Catalan," once more. The app could not tell: the model gives "and..." at
+  the end of one line and "...then" at the start of the next as one word, and from there on no line of that stretch had
+  the times of its words. Such a word is now parted. In the calls 129 of 1,518 lines had no times, and now 4.
+- **Finished transcripts keep every line.** The 72 tracks of the calls have the same 586 lines, before and now. 14 that
+  begin with three dots start nearer to when they were said: 0.4 seconds off, it was 2.1.
+- **Words that are said again stay.** "Okay." at the end of one line and the start of the next, 48 seconds later, is
+  still there twice.
+- The model gives the last word of a line the same end in both parts, or 180 to 200 ms apart. The same word of another
+  sound ended at least 700 ms apart. The limit is 250 ms, and the word has to begin before the first one ended.
+
+**What stays:** when somebody stops in the middle of a sentence, the model can also write the next word before it is said,
+or the last one once more after the pause. That is so at 12 of the 147 cuts in the calls, and was the Danish case in #399.
+In the longer talk it is one "the". It is not the same sound, so nothing tells it from a word that was said twice. Two
+short lines that are both heard twice stay twice as well; there were none.
+
 ## 2026-12-26, speech that sounds as on a phone
 
 Voice detection missed much of a voice without its bass, as on a phone or a small headset (#394). Now it listens a

@@ -139,3 +139,14 @@
     gap: var(--space-3);
   }
 }
+
+/* A contrast theme gives every tab's line a colour, also the ones that should not show. */
+@media (forced-colors: active) {
+  .tab {
+    border-bottom-color: Canvas;
+  }
+
+  .selected {
+    border-bottom-color: Highlight;
+  }
+}

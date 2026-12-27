@@ -74,6 +74,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
     data["label_speakers"] = bool(data["label_speakers"])
     data["recorded"] = bool(data["recorded"])
     data["keep"] = bool(data["keep"])
+    data["title_from_app"] = bool(data["title_from_app"])
     return Meeting(**data)
 
 
@@ -271,9 +272,13 @@ def move_meetings_to_engine(conn: sqlite3.Connection, old: str, new: str) -> int
     return cursor.rowcount
 
 
-def replace_title(conn: sqlite3.Connection, meeting_id: int, old: str, new: str) -> bool:
-    """False when the title is no longer the old one, as when the person changed it meanwhile."""
-    cursor = conn.execute("UPDATE meetings SET title = ? WHERE id = ? AND title = ?", (new, meeting_id, old))
+def give_title(conn: sqlite3.Connection, meeting: Meeting, title: str) -> bool:
+    """Give the meeting a title from its summary. False when it no longer has the one it was read with, as
+    when the person wrote one meanwhile, also with the same words."""
+    cursor = conn.execute(
+        "UPDATE meetings SET title = ?, title_from_app = 1 WHERE id = ? AND title = ? AND title_from_app = ?",
+        (title, meeting.id, meeting.title, int(meeting.title_from_app)),
+    )
     return cursor.rowcount == 1
 
 
@@ -285,6 +290,9 @@ def update_meeting(conn: sqlite3.Connection, meeting_id: int, **fields) -> Meeti
         _check_engine(fields["engine"])
     if "space" in fields:
         _check_space(conn, fields["space"])
+    if "title" in fields:
+        # A person wrote it, see give_title.
+        fields["title_from_app"] = 0
     if fields:
         sets = ", ".join(f"{k} = ?" for k in fields)
         conn.execute(f"UPDATE meetings SET {sets} WHERE id = ?", (*fields.values(), meeting_id))
@@ -458,6 +466,16 @@ def get_segments(
         sql, args = sql + " AND s.track = ?", (meeting_id, track)
     segments = [Segment(**dict(r)) for r in conn.execute(sql + " ORDER BY s.start_ms, s.id", args)]
     return segments if raw_labels else with_track_labels(segments)
+
+
+def last_line(conn: sqlite3.Connection, meeting_id: int, track: Track) -> Segment | None:
+    """The line of a track that begins last, without its speaker."""
+    row = conn.execute(
+        "SELECT id, start_ms, end_ms, text, track, words FROM segments WHERE meeting_id = ? AND track = ?"
+        " ORDER BY start_ms DESC, id DESC LIMIT 1",
+        (meeting_id, track),
+    ).fetchone()
+    return Segment(**dict(row)) if row else None
 
 
 def live_transcript(conn: sqlite3.Connection, meeting_id: int) -> LiveTranscript | None:
