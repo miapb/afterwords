@@ -7,7 +7,9 @@ apps fill what gets lost on the way.
 
 Long ones come before a call begins, or between its first beep and the first word. After such a silence the
 model gives somebody who says little in the first half minute the name of whoever spoke before. The one at
-the start is left out, and the others are filled with the longest quiet moment of the recording itself.
+the start is left out, and the others are filled with the longest quiet moment of the recording itself. But
+when a program makes nearly every pause silent, as one that removes noise does, silence is what a pause sounds
+like in that recording. Then it stays: with noise in it, lines of one person get the other one's name.
 """
 
 import numpy as np
@@ -101,21 +103,22 @@ def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
         return 0, 0
     quiet = float(np.percentile(sound, QUIET_PERCENTILE))
     limit = max(SILENT, min(limit, quiet / LONG_QUIETER_THAN_QUIET))
-    silent = np.concatenate([[False], levels < limit, [False]])
-    edges = np.flatnonzero(silent[1:] != silent[:-1])
     silences = [
-        (first * LONG_BLOCK, after * LONG_BLOCK)
-        for first, after in zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True)
-        if first == 0 or after - first >= LONG_BLOCKS
+        (at * LONG_BLOCK, (at + length) * LONG_BLOCK)
+        for at, length in zip(*(a.tolist() for a in _stretches(levels < limit)), strict=True)
+        if at == 0 or length >= LONG_BLOCKS
     ]
     start = 0
     if silences and silences[0][0] == 0:
         start = silences.pop(0)[1]
     if not silences or quiet > loud / NOISE_QUIETER_THAN_LOUD:
         return start, 0
-    noise = _longest_quiet(blocks, (levels >= limit) & (levels <= quiet * AS_QUIET))
-    if len(noise) < FEWEST_NOISE_BLOCKS * LONG_BLOCK:
+    begins, lengths = _stretches((levels >= limit) & (levels <= quiet * AS_QUIET))
+    longest = int(np.argmax(lengths))
+    if lengths[longest] < FEWEST_NOISE_BLOCKS or len(silences) > np.count_nonzero(lengths >= LONG_BLOCKS):
         return start, 0
+    # Noise that is only made to be like it does not help the model.
+    noise = blocks[begins[longest] :][: min(lengths[longest], NOISE_BLOCKS)].reshape(-1)
     noise = np.concatenate([noise, noise[::-1]])
     for first, after in silences:
         # Piece by piece, as a recording that was left running can have hours of silence.
@@ -125,13 +128,10 @@ def drop_long_silences(audio: np.ndarray) -> tuple[int, int]:
     return start, len(silences)
 
 
-def _longest_quiet(blocks: np.ndarray, quiet: np.ndarray) -> np.ndarray:
-    """The longest stretch of quiet blocks. Noise that is only made to be like it does not help the model."""
-    edges = np.flatnonzero(np.diff(np.concatenate([[False], quiet, [False]])))
-    lengths = edges[1::2] - edges[::2]
-    longest = int(np.argmax(lengths))
-    first = int(edges[2 * longest])
-    return blocks[first : first + min(int(lengths[longest]), NOISE_BLOCKS)].reshape(-1).copy()
+def _stretches(such: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Where each stretch of such blocks begins, and how many it has."""
+    edges = np.flatnonzero(np.diff(np.concatenate([[False], such, [False]])))
+    return edges[::2], edges[1::2] - edges[::2]
 
 
 def _on_and_on(sound: np.ndarray, length: int) -> np.ndarray:

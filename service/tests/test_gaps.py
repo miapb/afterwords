@@ -117,6 +117,18 @@ def test_half_a_second_of_silence_is_found_wherever_it_begins(after_a_block):
     assert np.count_nonzero(audio[start : start + LONGEST + 1] == 0) < SHORTEST
 
 
+@pytest.mark.parametrize(("pauses", "filled"), [(4, 4), (5, 0), (8, 0)])
+def test_silence_that_most_pauses_have_stays(pauses, filled):
+    """As a program that removes noise makes them (#549)."""
+    audio = silences("call", "call")
+    for second in range(2, 2 + 2 * pauses, 2):
+        # The end of a word before each, so that none is at the start.
+        audio[second % 16 * RATE + 1600 : (second % 16 + 1) * RATE] = 0
+    before = audio.copy()
+    assert drop_long_silences(audio) == (0, filled)
+    assert np.array_equal(audio, before) == (filled == 0)
+
+
 def test_silence_is_not_filled_with_sound_that_somebody_would_hear():
     """As where a call app sends nothing at all while nobody talks."""
     audio = silences(1.0, "call")
