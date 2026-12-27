@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon'
 import { dueHint, formatDay, groupItems, hintMeaning, isMine, isOverdue, listedDay, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { excerpt } from '../../lib/excerpt'
-import { formatLength, formatTime } from '../../lib/format'
+import { formatDayOf, formatLength, formatTime, isOtherYear } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
 import controls from '../../styles/controls.module.css'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
@@ -20,10 +20,10 @@ const MEETINGS = 5
 const DECISIONS = 4
 const ITEMS = 5
 
-function heroText(m: Meeting, open: number, overdue: number, found: number): string {
+function heroText(m: Meeting, today: Date, open: number, overdue: number, found: number): string {
   const started = new Date(m.started_at)
   const when = [
-    started.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+    formatDayOf(started, today, { weekday: 'long', day: 'numeric', month: 'long' }),
     formatTime(started),
     // Kept on one line, so a break never parts the number from its unit.
     formatLength(m.duration_ms).replaceAll(' ', '\u00a0'),
@@ -120,7 +120,7 @@ export function HomePage({ query, recording }: Props) {
               <span className={styles.heroLabel}>{latest.status !== 'recording' ? 'Latest meeting' : stopped(latest.id) ? 'Recording stopped' : 'Recording now'}</span>
               <span lang={latest.text_language ?? undefined} className={styles.heroTitle}>{latest.title}</span>
               <span lang={about ? (latest.text_language ?? undefined) : undefined} className={cx(styles.heroText, 'num')}>
-                {!detail.isPending && (about || heroText(latest, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id)))}
+                {!detail.isPending && (about || heroText(latest, today, openIn(latest.id), overdueIn(latest.id), foundIn(latest.id)))}
               </span>
               <span className={styles.heroButton}>Open meeting</span>
             </a>
@@ -200,7 +200,7 @@ export function HomePage({ query, recording }: Props) {
                         </span>
                         <span className={styles.text}>
                           <span lang={m.text_language ?? undefined} className={styles.main}>{m.title}</span>
-                          <span className={cx(styles.meta, 'num')}>{[formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
+                          <span className={cx(styles.meta, 'num')}>{[isOtherYear(started, today) ? String(started.getFullYear()) : null, formatTime(started), formatLength(m.duration_ms)].filter(Boolean).join(' · ')}</span>
                         </span>
                         {m.status === 'recording' && (
                           <span className={styles.recording}>

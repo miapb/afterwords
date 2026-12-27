@@ -117,6 +117,42 @@ describe('since last time', () => {
     expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveFocus()
   })
 
+  it('shows what the latest meeting left first, and keeps a ticked item in its place', async () => {
+    const { db, user } = renderApp('#/meetings/1', (d) => {
+      const [now, last, older] = [1, 2, 3].map((id) => d.meetings.find((m) => m.id === id))
+      const some = d.actionItems[0]
+      if (!now || !last || !older || !some) throw new Error('no meetings 1 to 3 or no action item')
+      for (const m of d.meetings) m.series_id = [1, 2, 3].includes(m.id) ? 90 : null
+      now.started_at = '2026-11-20T09:00:00Z'
+      last.started_at = '2026-11-13T09:00:00Z'
+      older.started_at = '2026-03-06T09:00:00Z'
+      const item = (id: number, meeting_id: number, task: string, due_date: string | null) => ({
+        ...some,
+        id,
+        meeting_id,
+        task,
+        due_date,
+        due_approximate: false,
+        position: id,
+        done: false,
+        done_at: null,
+      })
+      d.actionItems = [
+        ...[1, 2, 3, 4, 5].map((n) => item(700 + n, 3, `Old ${String(n)}`, `2020-01-0${String(n)}`)),
+        item(710, 2, 'Last week, late', '2020-02-01'),
+        item(711, 2, 'Last week, no date', null),
+      ]
+    })
+    await user.click(await screen.findByRole('button', { name: /^Since last time/ }))
+    const list = within(screen.getByRole('list', { name: 'Open action items from earlier meetings' }))
+    const names = () => list.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))
+    const expected = ['Last week, late', 'Last week, no date', 'Old 1', 'Old 2', 'Old 3'].map((task) => `Done: ${task}`)
+    expect(names()).toEqual(expected)
+    await user.click(list.getByRole('checkbox', { name: 'Done: Last week, late' }))
+    await waitFor(() => expect(db.actionItems.find((i) => i.id === 710)?.done).toBe(true))
+    expect(names()).toEqual(expected)
+  })
+
   it('shows three meetings with decisions and the rest on demand', async () => {
     const { server, user } = renderApp('#/meetings/1', inSeries)
     const earlier = [21, 22, 23, 24].map((id) => ({ meeting_id: id, title: 'Earlier', started_at: '2026-11-20T09:00:00Z', to_decide: 1 }))
