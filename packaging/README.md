@@ -111,7 +111,8 @@ The number is that of the release to come with `-beta.` and a count, such as `0.
 1. Start Actions > **Test version** > Run workflow on `dev`, with the next number. Nothing in `dev` changes: the
    workflow writes the number, and what waits in `changelog.d/` as the notes, only into the copy it builds
    (`packaging/test-version.mjs`). It then builds, tests and signs like a release and opens a draft.
-2. Read the draft and publish it. Leave **Set as a pre-release** on.
+2. Read the draft and publish it. Leave **Set as a pre-release** on. To build the same number again, delete its
+   draft first, or there are two and the old one can be published by mistake.
 3. Publishing starts **After a release**, which checks the files, and that everyone else is still given the last
    release.
 

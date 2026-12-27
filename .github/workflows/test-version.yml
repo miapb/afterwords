@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   test-version:
+    # Without a number, release.yml makes a normal release.
+    if: ${{ inputs.version != '' }}
     uses: ./.github/workflows/release.yml
     with:
       test_version: ${{ inputs.version }}

@@ -86,6 +86,8 @@ function main([command, version, date = today()]) {
   if (command === 'check') {
     console.log(`Changelog entries checked: ${readEntries(folder).length}`)
   } else if (command === 'release' && version) {
+    // Only the copy that a test version is built from has a section for it (test-version.mjs).
+    if (version.includes('-')) throw new Error(`${version} is a test version. Start Actions > Test version for that`)
     const entries = readEntries(folder)
     writeFileSync(file, release(readFileSync(file, 'utf8').replaceAll('\r\n', '\n'), entries, version, date))
     for (const entry of entries) rmSync(join(folder, entry.name))
