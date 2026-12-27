@@ -162,3 +162,11 @@
 .status:not(:empty) {
   padding: 4px 10px;
 }
+
+/* A contrast theme takes the card's colour, and with it its edge. */
+@media (forced-colors: active) {
+  .card {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
