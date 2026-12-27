@@ -308,7 +308,8 @@ The meeting's ··· menu has:
   and where it goes: Markdown file, Word file, Print or PDF, Obsidian or Logseq. A file asks which
   folder to save in. Obsidian and Logseq can be used once they are set up in Settings > Export, which
   lists the steps. Exported files never hold the transcript. As a Markdown
-  file, Word file or in Obsidian, the executive summary gets a file of its own beside the full one.
+  file, Word file or in Obsidian, the executive and the combined summary each get a file of their own beside
+  the full one.
   Exporting the same contents again updates the file, unless you changed it.
 
 Once you have ticked, changed, added or deleted an action item, what you copy or export lists the

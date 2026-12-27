@@ -16,8 +16,8 @@ from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]
 PARTS: tuple[Part, ...] = ("summary", "combined", "notes", "other_notes", "transcript")
 # Each kind has a file of its own, so one does not replace the other.
-FileKind = Literal["full", "executive"]
-_KIND_IN_NAME = {"full": "", "executive": " (executive summary)"}
+FileKind = Literal["full", "executive", "combined"]
+_KIND_IN_NAME = {"full": "", "executive": " (executive summary)", "combined": " (combined summary)"}
 PART_TITLES = {
     "summary": "Summary",
     "combined": "Combined summary",
@@ -189,7 +189,12 @@ def for_file(
 ) -> tuple[MeetingExport, Iterable[str], FileKind]:
     """The meeting and parts a file, Word or Obsidian export writes, and which of its files that is."""
     named = None if parts is None else list(parts)
-    kind: FileKind = "executive" if named is not None and EXECUTIVE in named else "full"
+    kind: FileKind = "full"
+    if named and EXECUTIVE in named:
+        kind = "executive"
+    # Without a summary the combined notes stand in for the full one, and keep its file.
+    elif named and set(named) == {"combined"} and (meeting.summary or "").strip():
+        kind = "combined"
     meeting, chosen = with_executive(meeting, named)
     return meeting, FILE_PARTS if chosen is None else chosen, kind
 

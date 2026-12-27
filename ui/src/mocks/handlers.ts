@@ -1198,10 +1198,10 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   }
 
   /** Writes nothing: remembers the name, so a second export of the same contents replaces it. The executive
-   *  summary has a file of its own. */
+   *  and the combined summary each have a file of their own. */
   const mockWrite = (m: MockMeeting, target: 'file' | 'logseq' | 'word' | 'obsidian', parts: string[] | null = null) => {
     const inSpace = target === 'file' || target === 'word'
-    const kind = parts?.includes('executive') ? ' (executive summary)' : ''
+    const kind = parts?.includes('executive') ? ' (executive summary)' : parts?.join() === 'combined' && db.summaries.some((s) => s.meeting_id === m.id) ? ' (combined summary)' : ''
     const key = `${target}:${m.id}:${inSpace ? m.space : ''}${kind}`
     const replaced = db.exported.has(key)
     const space = db.spaces.find((s) => s.key === m.space)

@@ -324,10 +324,11 @@ def test_file_stem_uses_the_local_date_and_title():
     assert export.file_stem(late).startswith("2026-03-02 ")
 
 
-def test_file_stem_ends_with_the_kind_unless_it_is_the_full_one():
-    assert export.file_stem(MEETING, "executive") == "2026-03-02 Weekly sync (executive summary)"
-    long = export.file_stem(replace(MEETING, title="a" * 300), "executive")
-    assert long.endswith("a (executive summary)")
+@pytest.mark.parametrize("kind", ["executive", "combined"])
+def test_file_stem_ends_with_the_kind_unless_it_is_the_full_one(kind):
+    assert export.file_stem(MEETING, kind) == f"2026-03-02 Weekly sync ({kind} summary)"
+    long = export.file_stem(replace(MEETING, title="a" * 300), kind)
+    assert long.endswith(f"a ({kind} summary)")
     # The kind stays whole in the last numbered name too.
     *_, last = export.candidate_stems(long)
     assert last == f"{long} ({export.MAX_NUMBER})" and len(last) <= export.MAX_STEM_CHARS

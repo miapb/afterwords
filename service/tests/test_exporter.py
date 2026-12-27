@@ -29,6 +29,13 @@ def add_meeting(conn, title="Weekly sync", started_at="2026-03-02T08:30:00+00:00
     return meeting.id
 
 
+def add_combined(conn, meeting_id):
+    store.add_comparison(
+        conn, meeting_id, engine="ollama", model="m", template_id=None, result_json="{}",
+        draft_markdown="COMBINED-TEXT",
+    )
+
+
 @pytest.fixture
 def graph(tmp_path):
     folder = tmp_path / "graph"
@@ -128,6 +135,46 @@ def test_the_full_and_the_executive_summary_stand_side_by_side(conn, tmp_path, w
         assert "Long text" in full.read_text(encoding="utf-8")
         assert "Short text" in short.read_text(encoding="utf-8")
         assert "Long text" not in short.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("write", [exporter.export_file, exporter.export_word, exporter.export_obsidian])
+def test_the_combined_summary_has_a_file_of_its_own(conn, tmp_path, write):
+    meeting_id = add_meeting(conn)
+    add_combined(conn, meeting_id)
+    out = tmp_path / "out"
+    out.mkdir()
+    full = write(conn, meeting_id, out, ["summary"]).path
+    before = full.read_bytes()
+    combined = write(conn, meeting_id, out, ["combined"])
+    assert combined.path.name == f"{full.stem} (combined summary){full.suffix}" and not combined.replaced
+    again = write(conn, meeting_id, out, ["combined"])
+    assert again.path == combined.path and again.replaced and full.read_bytes() == before
+    if full.suffix == ".md":
+        assert "COMBINED-TEXT" in combined.path.read_text(encoding="utf-8")
+    # Together with other parts it is one of the full file's parts.
+    assert write(conn, meeting_id, out, ["summary", "combined"]).path == full
+
+
+def test_combined_notes_keep_the_plain_name_in_a_meeting_without_a_summary(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    conn.execute("DELETE FROM summaries")
+    first = exporter.export_file(conn, meeting_id, tmp_path, ["notes"]).path
+    add_combined(conn, meeting_id)
+    meetings = [store.get_meeting(conn, meeting_id)]
+    assert exporter.export_many(conn, meetings, "file", tmp_path).replaced == 1
+    assert exporter.export_file(conn, meeting_id, tmp_path, ["combined"]).path == first
+    assert "COMBINED-TEXT" in first.read_text(encoding="utf-8")
+    assert [p.name for p in tmp_path.glob("*.md")] == [first.name]
+
+    # Once there is a summary, that is what the plain file is for.
+    store.add_summary(
+        conn, meeting_id, engine="ollama", model="m", template_id=None, body_markdown=SECRET_SUMMARY
+    )
+    combined = exporter.export_file(conn, meeting_id, tmp_path, ["combined"]).path
+    assert combined.name == f"{first.stem} (combined summary).md"
+    assert exporter.export_file(conn, meeting_id, tmp_path, ["summary"]).path == first
+    assert SECRET_SUMMARY in first.read_text(encoding="utf-8")
+    assert "COMBINED-TEXT" in combined.read_text(encoding="utf-8")
 
 
 def test_an_edited_executive_summary_is_kept_and_the_new_one_gets_a_number(conn, tmp_path):

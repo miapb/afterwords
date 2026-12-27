@@ -555,8 +555,9 @@ part heading.
   joiner (U+2060) is put between the two marks, so the page shows the text as written. Inside code
   blocks only the property marks are changed. The Markdown file keeps the text as it is.
 
-The executive summary has a Markdown file, Word file and Obsidian note of its own, with
-` (executive summary)` after the title, so it stands beside the full one.
+The executive summary, and the combined summary on its own, each have a Markdown file, Word file and Obsidian
+note of their own, with ` (executive summary)` or ` (combined summary)` after the title, so they stand beside
+the full one. In a meeting without a summary, the combined notes stand in for the full one and have its name.
 
 Exporting the same kind again replaces the file the app wrote before, as long as nobody changed it
 since: the database keeps the path and a hash per meeting, kind and folder. A file the app did not write, or one
