@@ -1,10 +1,11 @@
 """Mixes one invented meeting out of the lines in speech/: python scene.py <scene> <folder>
 
 Writes mic.wav (what the microphone hears), system.wav (what the computer plays) and said.json: each line with
-its person, its track and when it is said."""
+its person, its track, its language and when it is said."""
 
 import json
 import sys
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +44,42 @@ def room(rng: np.random.Generator, metres: float, direct: float) -> np.ndarray:
     return response / np.sqrt((response**2).sum())
 
 
+def over_phone(sound: np.ndarray) -> np.ndarray:
+    """What is left on a phone line: 300 to 3,400 Hz, 8,000 steps a second with 256 levels, a hiss, and now and
+    then a twentieth of a second that never arrives."""
+    rng = np.random.default_rng(5)
+    slower = RATE // 8000
+    sound = sound[: len(sound) // slower * slower]
+    notes = np.fft.rfft(sound)
+    pitch = np.fft.rfftfreq(len(sound), 1 / RATE)
+    notes[(pitch < 300) | (pitch > 3400)] = 0
+    line = np.fft.irfft(notes[: len(sound) // slower // 2 + 1], len(sound) // slower) / slower
+    line += rng.normal(0, db(-50), len(line))
+    line = np.sign(line) * np.log1p(255 * np.abs(line)) / np.log(256)
+    line = np.round(line * 127) / 127
+    line = np.sign(line) * np.expm1(np.abs(line) * np.log(256)) / 255
+    for at in np.cumsum(rng.exponential(4 * 8000, size=len(line) // 8000)).astype(int):
+        line[at : at + 400] = 0
+    back = np.zeros(len(notes), complex)
+    heard = np.fft.rfft(line)
+    back[: len(heard)] = heard * slower
+    return np.fft.irfft(back, len(sound)).astype(np.float32)
+
+
+def talk() -> dict[str, tuple[str, str, str]]:
+    """Every line by its name: who says it, what, and in which language. phone.json has the same call in each
+    language of the app."""
+    lines = {
+        line: (person, text, "no" if line.startswith("norsk") else "en")
+        for line, (person, text) in json.loads((HERE / "talk.json").read_text(encoding="utf-8")).items()
+    }
+    phone = json.loads((HERE / "phone.json").read_text(encoding="utf-8"))
+    for language, texts in phone["lines"].items():
+        for n, (person, text) in enumerate(zip(phone["people"], texts, strict=True), 1):
+            lines[f"phone-{language}-{n}"] = (person, text, language)
+    return lines
+
+
 def load(file: Path) -> np.ndarray:
     sound, rate = sf.read(file, dtype="float32")
     at = np.arange(0, len(sound), rate / RATE)
@@ -59,7 +96,7 @@ class Scene:
     ):
         """The lines one after the other, `pause` seconds between them, those of the people in `mic` into the
         microphone. The lines in `over` begin that many seconds before the one before them ends."""
-        texts = json.loads((HERE / "talk.json").read_text(encoding="utf-8"))
+        texts = talk()
         sounds = {line: load(HERE / "speech" / f"{line}.ogg") for line in lines}
         length = sum(len(s) for s in sounds.values()) / RATE + (len(lines) + 1) * pause
         self.mic, self.system = (np.zeros(int(length * RATE), np.float32) for _ in range(2))
@@ -67,7 +104,7 @@ class Scene:
         self.said = []
         start = pause
         for line in lines:
-            person, text = texts[line]
+            person, text, language = texts[line]
             if over and line in over:
                 start -= pause + over[line]
             track = "mic" if person in mic else "system"
@@ -75,7 +112,9 @@ class Scene:
             at = int(start * RATE)
             own[at : at + len(sounds[line])] = sounds[line]
             end = start + len(sounds[line]) / RATE
-            self.said.append({"person": person, "track": track, "text": text, "start": start, "end": end})
+            self.said.append(
+                {"person": person, "track": track, "language": language, "text": text, "start": start, "end": end}
+            )
             start = max(end, self.said[-2]["end"] if len(self.said) > 1 else 0) + pause
         for person, sound in self.people.items():
             if person in mic:
@@ -179,11 +218,20 @@ def norwegian() -> Scene:
     return scene
 
 
+def phone(language: str) -> Scene:
+    """The same call in each language of the app. The two others sound as on a phone."""
+    scene = Scene([line for line in talk() if line.startswith(f"phone-{language}-")])
+    scene.system = over_phone(scene.system)
+    scene.noise(-62)
+    return scene
+
+
 SCENES = {
     f.__name__.replace("_", "-"): f
     for f in (call, quiet_microphone, mostly_listening, loudspeakers, both_at_once, one_room, one_room_far,
               one_room_far_cleaned, one_after_the_other, norwegian)
 }
+SCENES |= {f"phone-{language}": partial(phone, language) for language in ("no", "en", "sv", "da", "de")}
 
 
 if __name__ == "__main__":

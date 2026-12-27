@@ -2,7 +2,8 @@ name: Test recordings
 
 # Plays invented meetings into the app and checks what it writes (e2e/README.md). Each takes as long as the
 # meeting does, so not on every pull request: at night when dev changed, and by hand for a branch from
-# Actions > Test recordings > Run workflow. The table on the run's page shows how well each was written.
+# Actions > Test recordings > Run workflow. The table on the run's page shows how well each was written. The call
+# over a phone line, in every language of the app, gets its summary from a free model on the same machine.
 on:
   schedule:
     - cron: "41 1 * * *"
@@ -44,7 +45,7 @@ jobs:
     needs: changed
     if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.model && 75 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,12 +54,21 @@ jobs:
             tests: --grep=call|quiet-microphone|norwegian|one-room
           - name: loudspeakers
             tests: --grep=mostly-listening|loudspeakers|both-at-once
+          - name: phone-no
+            tests: --grep=phone-no
+            model: qwen3:14b
           # All that the others don't have, so a new test is never left out.
           - name: interrupted
-            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once
+            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-
     name: recordings (${{ matrix.name }})
+    services:
+      ollama:
+        # Without a name, GitHub starts none.
+        image: ${{ matrix.model && 'ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d' || '' }}
+        ports: ["11434:11434"]
     env:
       UV_PYTHON: "3.13"
+      SUMMARY_MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +101,11 @@ jobs:
             ~/.cache/huggingface/hub
             e2e/out/models
           key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      - name: Download the model that writes the summary
+        if: matrix.model
+        run: |
+          jq -n --arg model "$SUMMARY_MODEL" '{model: $model, stream: false}' > model.json
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d @model.json
       - run: npm run test:recordings -- "${TESTS}"
         working-directory: e2e
         env:
