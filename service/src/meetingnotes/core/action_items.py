@@ -149,7 +149,12 @@ _WHO_AND_NOTE = re.compile(
     rf"(?P<who>(?:(?:{_any('owner_label')})\s*:\s*)?[^():]+?)\s*\((?P<note>[^()]+)\)(?P<rest>\s*\.?|\s*:\s.*)",
     re.IGNORECASE,
 )
-_WITH_HELP = re.compile(rf"(?:{pattern('with_pattern')})\b", re.IGNORECASE)
+# In small letters, as "Met" is not "with" in "Kari (Met Office)".
+_WITH_HELP = re.compile(rf"(?:{pattern('with_pattern')})\s+\w")
+# "Unless Ola can" and "with Ola as the owner".
+_NOT_ONLY_HELP = re.compile(
+    rf"\b(?:(?:{pattern('not_help_pattern')})\b|{_any('owner_label')})", re.IGNORECASE
+)
 _WANTS = re.compile(rf"\s+(?:{pattern('wants_pattern')})\b", re.IGNORECASE)
 _ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
 # Only where it is all that says who it is for, or starts the line: "Book a demo with Meg (the recorder)"
@@ -202,11 +207,18 @@ class ExtractedItem:
     # The end of the task when it stands where the owner should: "de Vries" in "Testing - de Vries - Monday",
     # where nobody knows the name. Empty for "Testing - not stated".
     maybe_owner: str | None = field(default=None, compare=False)
+    # What the line says after the owner of who helps, which stands at the end of the task in brackets.
+    note: str = field(default="", compare=False)
+
+    @property
+    def task_alone(self) -> str:
+        """The task without the note on who helps, which the next summary can leave out or say otherwise."""
+        return self.task.removesuffix(f" ({self.note})")
 
     @property
     def first_part(self) -> str:
         """The task up to its first dash, when it has one."""
-        return _DASH.split(self.task)[0]
+        return _DASH.split(self.task_alone)[0]
 
 
 @dataclass(frozen=True)
@@ -404,7 +416,7 @@ def _section_items(
             items.append(
                 ExtractedItem(
                     read.task, read.owner, read.due, due, line.index, read_from,
-                    read.owner or read.unsure, read.in_task,
+                    read.owner or read.unsure, read.in_task, read.note,
                 )
             )
             if read.said:
@@ -649,14 +661,15 @@ def _table_item(
         is_all = not said["dash"] and said["last"] is None
         if is_all and _is_who(said["who"], people) and _is_when(said["due"]):
             who, due_text = said["who"], _present(_DUE_LABEL.sub("", said["due"]))
-    owner = sure_owner(who, people)
+    owner, note = sure_owner(who, people), ""
     if version >= _NOTE_AFTER_OWNER and not owner and (noted := _WHO_AND_NOTE.fullmatch(who)):
         name = noted["who"].strip()
-        if not noted["rest"].strip(" .") and _is_still_theirs(name, noted["note"], people):
-            owner, task = sure_owner(name, people), _with_note(task, noted["note"])
+        if not noted["rest"].strip(" .") and _is_help(noted["note"]) and _is_who(name, people):
+            owner, note = sure_owner(name, people), noted["note"].strip()
+            task = f"{task} ({note})"
     due = parse_due(due_text, day)
     named = owner or _present(who)
-    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
+    return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named, note=note)
 
 
 def is_none_line(text: str, version: int = VERSION, sentences: bool = True) -> bool:
@@ -690,6 +703,8 @@ class _Line:
     sentence: bool = False
     # The owner is only what the sentence starts with.
     said: bool = False
+    # Who helps, as it stands at the end of the task.
+    note: str = ""
 
 
 def name_starts(names: Iterable[str], version: int = VERSION) -> frozenset[str]:
@@ -711,10 +726,10 @@ def _read_line(text: str, people: frozenset[str], version: int, has_label: bool 
         if other.owner and (line.owner or other.owner).casefold() == other.owner.casefold():
             return other
     if version >= _NOTE_AFTER_OWNER and not line.owner:
-        for without, who, note in _notes_apart(plain, people):
+        for without, who, note in _notes_apart(plain, people, has_label):
             other = _read_parts(without, people, version)
             if other.owner and other.owner.casefold() == who.casefold():
-                return replace(other, task=_with_note(other.task, note))
+                return replace(other, task=_clip(f"{other.task} ({note})", MAX_TASK_CHARS), note=note)
     return line
 
 
@@ -747,35 +762,41 @@ def _day_apart(plain: str, people: frozenset[str], has_label: bool) -> str | Non
     if not said or not said["dash"] or _present(said["last"] or "") is not None or not _is_when(said["due"]):
         return None
     task, who = said["task"], said["who"]
-    if not _is_owner(who, people):
-        # "Jonas - Testing (Friday)": Jonas may be who it is for.
-        is_names = not is_known(task, people) and all(" " not in n and _is_name(n) for n in _AND.split(task))
-        if has_label or is_names or _SEPARATOR.search(task) or not _is_who(who, people):
-            return None
+    if not _is_owner(who, people) and (has_label or not _can_be_for(who, task, people)):
+        return None
     return f"{task}{said['dash']}{who} - {said['due']}"
 
 
-def _notes_apart(plain: str, people: frozenset[str]) -> Iterable[tuple[str, str, str]]:
+def _can_be_for(who: str, task: str, people: frozenset[str]) -> bool:
+    """Whether the task before it can be for someone that the app does not know."""
+    # "Jonas - Testing (Friday)": Jonas may be who it is for.
+    is_names = not is_known(task, people) and all(" " not in n and _is_name(n) for n in _AND.split(task))
+    return not is_names and not _SEPARATOR.search(task) and _is_who(who, people)
+
+
+def _notes_apart(plain: str, people: frozenset[str], has_label: bool) -> Iterable[tuple[str, str, str]]:
     """The line without the note after someone in it, with that name and the note, for each part that can say
-    who: "Bake the cake - Kari (with help from Ola)", "Kari (with Ola): bake the cake"."""
+    who: "Bake the cake - Kari (with help from Ola)", "Kari (with Ola): bake the cake". Someone the app does
+    not know is only taken from "task - owner (note)", as in _day_apart."""
     edges = [0, *(edge for dash in _SEPARATOR.finditer(plain) for edge in dash.span()), len(plain)]
     parts = list(zip(edges[::2], edges[1::2], strict=True))
     # Who it is stands first or in one of the last two, however many dashes the task has.
     for start, end in dict.fromkeys([parts[0], *parts[-2:]]):
-        if said := _WHO_AND_NOTE.fullmatch(plain, start, end):
-            who = _OWNER_LABEL.sub("", said["who"].strip())
-            if _is_still_theirs(who, said["note"], people):
-                yield f"{plain[:start]}{said['who']}{said['rest']}{plain[end:]}", who, said["note"]
+        said = _WHO_AND_NOTE.fullmatch(plain, start, end)
+        if not said or not _is_help(said["note"]):
+            continue
+        named = said["who"].strip()
+        before = plain[: edges[edges.index(start) - 1]] if start else ""
+        if _is_owner(named, people) or (before and not has_label and _can_be_for(named, before, people)):
+            without = f"{plain[:start]}{said['who']}{said['rest']}{plain[end:]}"
+            yield without, _OWNER_LABEL.sub("", named), said["note"].strip()
 
 
-def _is_still_theirs(who: str, note: str, people: frozenset[str]) -> bool:
-    """Whether the note after the name only says who helps. After "Kari (or Ola)", "Kari (Ola)" and
+def _is_help(note: str) -> bool:
+    """Whether the note after a name only says who helps. After "Kari (or Ola)", "Kari (Ola)" and
     "Kari (sales)" it can be somebody else's, so those name nobody."""
-    return bool(_WITH_HELP.match(note.strip())) and not _UNCLEAR.search(note) and _is_who(who, people)
-
-
-def _with_note(task: str, note: str) -> str:
-    return _clip(f"{task} ({note.strip()})", MAX_TASK_CHARS)
+    is_unsure = _UNCLEAR.search(note) or _NOT_ONLY_HELP.search(note)
+    return bool(_WITH_HELP.match(note.strip())) and not is_unsure
 
 
 def _is_who(value: str, people: frozenset[str]) -> bool:

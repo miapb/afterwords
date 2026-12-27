@@ -84,6 +84,8 @@ def test_a_list_under_the_heading_has_who_and_when(name):
 
 @pytest.mark.parametrize("name", [
     "Tasks at school", "Tasks to complete before the exam", "New tasks in the tax office", "Responsibilities",
+    "Tasks and responsibilities", "Action plan", "Handlingsplan", "Aufgaben und Verantwortlichkeiten",
+    "Tâches et responsabilités", "Taken en verantwoordelijkheden",
     "Oppgaver på skolen", "Oppgaver og ansvar i styret", "Veien videre", "Skoleoppgåver",
     "Uppgifter i skolan", "Ansvar", "Opgaver i skolen", "Opgaver og ansvar i bestyrelsen",
     "Aufgaben in der Schule", "Die Aufgaben der Abteilung", "Verantwortliche",
@@ -175,6 +177,12 @@ def test_a_name_with_a_note_on_who_helps_is_the_owner(language):
     "Kari (not stated)", "Kari (the recorder)", "Kari (with Ola or Per)", "Kari (kanskje med Ola)",
     "Speaker 1 (or Speaker 2)", "Speaker 1 (via Speaker 2)", "Speaker 1 (unklar)", "Speaker 1 (tbd)",
     "Kari (sales)", "Kari (project lead)", "Kari (3 hours)", "Speaker 1 (Kari)", "Speaker 1 (mother)",
+    "Kari (MIT)", "Kari (Met Office)", "Kari (with)",
+    "Kari (med mindre Ola kan)", "Kari (med forbehold)", "Kari (med atterhald)", "Kari (med reservation)",
+    "Kari (mit Vorbehalt)", "Kari (avec réserve)", "Kari (met voorbehoud)", "Kari (with reservations)",
+    "Kari (with Ola as the owner)", "Kari (with Ola responsible)", "Kari (with Ola in charge)",
+    "Kari (med Ola som ansvarlig)", "Kari (med Ola som leder)", "Kari (mit Ola als Verantwortlichem)",
+    "Kari (avec Ola comme responsable)", "Kari (met Ola als verantwoordelijke)",
     "marketing (with help)", "Tomorrow (with Ola)", "home (with Kari)",
 ])
 def test_a_note_that_can_make_it_somebody_elses_names_nobody(who):
@@ -191,6 +199,27 @@ def test_a_note_that_is_not_after_an_owner_stays_where_it_is(line):
     assert read(line)[1] is None
 
 
+@pytest.mark.parametrize("line", [
+    # Lena, Jonas, Ida and Ola may be who it is for, and Salad is not the first thing after the task.
+    "Lena - Präsentation (mit Ola) - Freitag", "Jonas - Testing (with Ola) - Friday",
+    "Ida og Jonas - Testing (med Ola) - fredag", "Party - food - Salad (with nuts) - Friday",
+    "Ola Nordmann (with Per): Bake the cake", "Ola Nordmann (with Per) - Bake the cake - Friday",
+])
+def test_a_word_the_app_does_not_know_is_not_the_owner_when_someone_else_can_be(line):
+    assert read(line, frozenset()) == read(line, frozenset(), version=4)
+    assert read(line, frozenset())[1] is None
+
+
+@pytest.mark.parametrize("label", ["Speaker 2", "Kari"])
+def test_who_the_label_names_keeps_the_task(conn, label):
+    body = f"## Action items\n### {label}\n- Hold demo - Teams (med kunden) - fredag\n- Send tilbudet"
+    said = [("Hold demo", label, "fredag"), ("Send tilbudet", label, None)]
+    assert [(i.task, i.owner, i.due_text) for i in extract(body, DAY).items] == said
+    meeting = meeting_as_left_by(3, conn, body)
+    store.backfill_action_items(conn)
+    assert [(i.task, i.owner, i.due_text) for i in listed(conn, meeting)] == said
+
+
 def test_a_deadline_in_brackets_is_still_one():
     assert read("Bake the cake - Kari (Friday)") == ("Bake the cake", "Kari", "Friday")
     assert read("Bake the cake - Kari (by 18 December)") == ("Bake the cake", "Kari", "by 18 December")
@@ -200,6 +229,8 @@ def test_a_long_line_of_notes_is_read_at_once():
     started = time.perf_counter()
     for part in (" - Kari (with", " - Kari (with Ola)", "Kari (", " - "):
         read("Bake" + part * 5_000)
+    for names in ("Ab, " * 5_000 + "Ab (with Ola)", "Kari (with " + "Ola and " * 5_000 + "Per)"):
+        read(f"Bake - {names} - Friday")
     assert time.perf_counter() - started < 3
 
 
@@ -270,6 +301,14 @@ def test_a_tick_stays_when_the_summary_is_made_again(conn):
     cake, _ = listed(conn, meeting)
     assert (cake.task, cake.owner) == ("Kuchen backen (mit Unterstützung der Mutter)", "Speaker 1")
     store.update_action_item(conn, meeting, cake.id, done=True)
-    for again in (line, "- Kuchen backen (mit Unterstützung der Mutter) – Speaker 1"):
-        summarize(conn, meeting, f"## Aufgaben\n- Saal buchen – Speaker 2\n{again}")
-        assert [item.id for item in listed(conn, meeting) if item.done] == [cake.id]
+    for again in (
+        # Word for word, then without the note, with another one and with a deadline, and in a table.
+        line,
+        "- Kuchen backen – Speaker 1",
+        "- Kuchen backen – Speaker 1 (zusammen mit Ola) – Freitag",
+        "| Aufgabe | Wer |\n|---|---|\n| Kuchen backen | Speaker 1 (mit Ola) |",
+        "- Kuchen backen – Speaker 1",
+    ):
+        summarize(conn, meeting, f"## Aufgaben\n- Saal buchen – Speaker 2\n\n{again}")
+        assert [item.id for item in listed(conn, meeting) if item.done] == [cake.id], again
+        assert len(listed(conn, meeting)) == 2, again

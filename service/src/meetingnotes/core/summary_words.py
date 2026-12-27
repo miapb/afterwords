@@ -82,6 +82,8 @@ class Words:
     recorded_pattern: str = ""
     # What a note after a name starts with when it says who helps: "Kari (with help from Ola)".
     with_pattern: str = ""
+    # What it has when it can be somebody else's all the same: "Kari (with Ola as the owner)".
+    not_help_pattern: str = ""
     speaker_pattern: str = ""
     # January to December, and Monday to Sunday, with the short forms of each after a space.
     months: str = ""
@@ -160,6 +162,7 @@ ENGLISH = Words(
         r"(?: (?:it|this|(?:the|this) (?:meeting|call)))?"
     ),
     with_pattern="with|together with|along with|(?:helped|assisted|supported) by",
+    not_help_pattern="with reservations?|as|in charge|lead|leads|leading",
     speaker_pattern=r"others|speaker \d+",
     months="""january jan | february feb | march mar | april apr | may | june jun | july jul | august aug |
         september sep sept | october oct | november nov | december dec""",
@@ -237,6 +240,7 @@ NORWEGIAN = Words(
         r"(?:tok|tar|har tatt) opp(?: (?:(?:dette )?møtet|samtalen))?)"
     ),
     with_pattern="med|sammen med|i samarbeid med|(?:hjulpet|assistert|støttet) av",
+    not_help_pattern="med mindre|forbehold|som|leder",
     speaker_pattern="andre",
     months="""januar | februar | mars | april | mai | juni | juli | august | september | oktober okt |
         november | desember des""",
@@ -303,6 +307,7 @@ NYNORSK = Words(
         r"(?:tok|tek|har teke) opp(?: (?:(?:dette )?møtet|samtalen))?)"
     ),
     with_pattern="saman med|(?:hjelpt|støtta) av",
+    not_help_pattern="atterhald|leiar",
     weekdays="måndag | tysdag | onsdag | torsdag | fredag | laurdag | sundag",
     # "By" here, but "before" in Swedish, where the day alone says something else.
     before="innan",
@@ -376,6 +381,7 @@ SWEDISH = Words(
         r"(?:gjorde inspelningen|(?:spelade|spelar|har spelat) in(?: (?:det|mötet|detta möte|samtalet))?)"
     ),
     with_pattern="med|tillsammans med|i samarbete med|(?:hjälpt|assisterad) av",
+    not_help_pattern="reservation|förbehåll",
     speaker_pattern=r"andra|övriga|talare \d+",
     months="""januari | februari | mars | april | maj | juni | juli | augusti | september | oktober okt |
         november | december""",
@@ -462,6 +468,7 @@ DANISH = Words(
         r"(?:lavede optagelsen|(?:optog|optager|har optaget)(?: (?:det|mødet|dette møde|samtalen))?)"
     ),
     with_pattern="med|sammen med|i samarbejde med|(?:hjulpet|assisteret|støttet) af",
+    not_help_pattern="forbehold|som|leder",
     speaker_pattern=r"andre|taler \d+",
     months="""januar | februar | marts | april | maj | juni | juli | august | september | oktober okt |
         november | december""",
@@ -554,6 +561,7 @@ GERMAN = Words(
         r"(?:aufgenommen|aufgezeichnet)|die aufnahme gemacht) hat"
     ),
     with_pattern="mit|zusammen mit|gemeinsam mit|in zusammenarbeit mit|unterstützt (?:von|durch)",
+    not_help_pattern="vorbehalt|als|leitet|leitung",
     speaker_pattern=r"andere|sprecher \d+",
     months="""januar jänner | februar | märz mrz | april | mai | juni | juli | august | september |
         oktober okt | november | dezember dez""",
@@ -600,25 +608,25 @@ LATER_WORDS = Words(
 
 # More names for the action items, of the same kinds in every language: what is to be done, who got it, what
 # was agreed, with who and when, and what is left. A name that can as well be a topic is left out, such as
-# "Veien videre" and "Responsibilities".
+# "Veien videre", "Action plan" and "Tasks and responsibilities"; "ansvar" can also be who has them.
 MORE_WORDS = Words(
     version=5,
     action="""tasks to complete | tasks to be completed | tasks to be done | tasks to do | things to do |
-        to-do list | to do list | todo list | to-do items | task list | action list | action plan |
+        to-do list | to do list | todo list | to-do items | task list | action list |
         assigned tasks | assigned actions | assigned action items | task assignments | agreed tasks |
         agreed actions | agreed action items | agreed action points | agreed next steps | next actions |
         next tasks | follow-ups | follow-up actions | follow-up tasks | follow-up items |
-        tasks and owners | tasks and responsibilities | tasks and deadlines | tasks and actions |
-        tasks and next steps | actions and owners | actions and responsibilities | actions and tasks |
-        actions and next steps | action items and owners | action items and next steps |
+        tasks and owners | tasks and deadlines | tasks and actions | tasks and next steps |
+        actions and owners | actions and tasks | actions and next steps | action items and owners |
+        action items and next steps |
         next steps and tasks | next steps and actions | next steps and action items | open tasks |
         open actions | open action items | outstanding tasks | outstanding actions |
         outstanding action items | pending tasks | remaining tasks | upcoming tasks | required actions |
         actions required | actions to take | actions to be taken | division of tasks |
         oppgaver å gjøre | oppgaver å utføre | oppgaver som skal gjøres | oppgaver som må gjøres |
         oppgaver som skal utføres | ting å gjøre | ting som skal gjøres | ting som må gjøres | å gjøre |
-        tiltaksliste | tiltaksplan | handlingsplan | tildelte oppgaver | fordelte oppgaver |
-        oppgavefordeling | fordeling av oppgaver | avtalte oppgaver | avtalte tiltak | avtalte handlinger |
+        tiltaksliste | tildelte oppgaver | fordelte oppgaver | oppgavefordeling | fordeling av oppgaver |
+        avtalte oppgaver | avtalte tiltak | avtalte handlinger |
         avtalte aksjonspunkter | avtalte neste steg | neste oppgaver | oppfølgingsoppgaver |
         oppgaver og ansvar | oppgaver og ansvarlige | oppgaver og frister | oppgaver og tiltak |
         oppgaver og neste steg | tiltak og ansvar | tiltak og ansvarlige | tiltak og oppgaver |
@@ -659,8 +667,7 @@ MORE_WORDS = Words(
         verteilung der aufgaben | vereinbarte aufgaben | vereinbarte maßnahmen | vereinbarte massnahmen |
         beschlossene maßnahmen | beschlossene massnahmen | vereinbarte nächste schritte |
         nächste aufgaben | weitere schritte | aufgaben und verantwortliche |
-        aufgaben und verantwortlichkeiten | aufgaben und zuständigkeiten | aufgaben und fristen |
-        aufgaben und termine | aufgaben und nächste schritte | maßnahmen und verantwortliche |
+        aufgaben und fristen | aufgaben und nächste schritte | maßnahmen und verantwortliche |
         massnahmen und verantwortliche | maßnahmen und nächste schritte | massnahmen und nächste schritte |
         nächste schritte und aufgaben | nächste schritte und maßnahmen | nächste schritte und massnahmen |
         anstehende aufgaben | ausstehende aufgaben | verbleibende aufgaben | kommende aufgaben""",
@@ -686,11 +693,11 @@ FRENCH = Words(
         tâches à accomplir | tâches à exécuter | tâches à terminer | tâches à mener | tâches à suivre |
         tâches de suivi | tâches assignées | tâches attribuées | tâches confiées | tâches convenues |
         tâches décidées | prochaines tâches | répartition des tâches | liste de tâches |
-        tâches et responsables | tâches et responsabilités | tâches et échéances |
+        tâches et responsables | tâches et échéances |
         tâches et prochaines étapes | tâches en attente | tâches en suspens | tâches ouvertes |
         tâches restantes | tâches à venir | choses à faire | reste à faire | actions à accomplir |
         actions à effectuer | actions à exécuter | actions assignées | actions attribuées |
-        actions et responsabilités | actions et échéances | actions et prochaines étapes |
+        actions et échéances | actions et prochaines étapes |
         actions en attente | actions à venir | prochaines étapes et tâches | prochaines étapes et actions""",
     decision="""décisions | décision | décisions prises | décisions clés | décisions importantes |
         décisions principales | principales décisions | relevé de décisions""",
@@ -783,6 +790,7 @@ FRENCH = Words(
         r"(?: (?:la réunion|l['’]appel|cette réunion|la conversation))?"
     ),
     with_pattern="avec|en collaboration avec|(?:aidée?|assistée?|soutenue?) (?:de|par)",
+    not_help_pattern="réserves?|comme|en tant que|dirige",
     speaker_pattern=r"autres|les autres|intervenante? \d+|locuteur \d+|locutrice \d+|orateur \d+",
     months="""janvier janv | février fevrier févr fév | mars | avril avr | mai | juin | juillet juil |
         août aout | septembre sept | octobre oct | novembre | décembre decembre déc""",
@@ -835,8 +843,8 @@ DUTCH = Words(
         verdeelde taken | taakverdeling | verdeling van taken | verdeling van de taken |
         afgesproken taken | afgesproken acties | afgesproken actiepunten | afgesproken vervolgstappen |
         volgende taken | volgende acties | vervolgtaken | opvolgtaken | opvolgacties |
-        taken en verantwoordelijken | taken en verantwoordelijkheden | taken en deadlines |
-        taken en vervolgstappen | acties en verantwoordelijkheden | acties en deadlines |
+        taken en verantwoordelijken | taken en deadlines |
+        taken en vervolgstappen | acties en deadlines |
         acties en vervolgstappen | actiepunten en verantwoordelijken | actiepunten en vervolgstappen |
         vervolgstappen en taken | vervolgstappen en acties | open taken | open acties | open actiepunten |
         openstaande taken | resterende taken | komende taken | komende acties""",
@@ -913,6 +921,7 @@ DUTCH = Words(
         r"de opname (?:maakte|heeft gemaakt))"
     ),
     with_pattern="met|samen met|in samenwerking met|(?:geholpen|ondersteund) door",
+    not_help_pattern="voorbehoud|leidt|leiding",
     speaker_pattern=r"anderen|spreker \d+",
     months="""januari | februari | maart mrt | april | mei | juni | juli | augustus | september |
         oktober okt | november | december""",

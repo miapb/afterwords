@@ -2267,10 +2267,10 @@ def _paired(
         label, _, line = read_from.partition("\n")
         key = action_items.match_key
         return said(
-            read_from, key(plain_text(line)), key(item.task), key(item.first_part),
+            read_from, key(plain_text(line)), key(item.task_alone), key(item.first_part),
             item.named, action_items.only_me(label), day_of(item.due.date, item.due_text), by_hand,
             item.maybe_owner,
-            *action_items.without_articles(item.task), **state,
+            *action_items.without_articles(item.task_alone), **state,
         )
 
     def said(
