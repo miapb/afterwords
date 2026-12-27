@@ -187,9 +187,10 @@ it; opening another meeting goes to its notes page.
 ## Decision log
 
 The meeting's Decisions tab holds its series (pick one, make one, or none) and, once it has
-one, the decision lines found in the summary. Each line is confirmed by the person: added to the log
+one, the decision lines found in the summary that wait for an answer: added to the log
 as a new decision or as a change to, or the dropping of, an earlier one (pre-selected when the service
-suggests one), or set aside as the same as before or not a decision. What the meeting added to the log
+suggests one), or set aside as the same as before or not a decision. Lines set aside, by the
+person or by the service, are listed at the bottom with Undo; a line in the log is shown there only. What the meeting added to the log
 is listed as cards with Edit (the wording) and Remove, and a decision can be typed by hand. Without a
 series, Add to the log opens the series menu first. See Decision log in `../service/README.md`.
 
@@ -279,13 +280,14 @@ section, no menu items, no Archived button, and search sends no `archived` field
 
 The search box at the top of the sidebar (Ctrl+K or `/` to focus it, unless another field such as the
 notes editor has focus) searches transcripts, the latest
-summaries, your notes, notes from others and the latest combined summary once two letters are typed, a quarter second after typing stops (Enter
+summaries, your notes, notes from others, the latest combined summary, titles, series and tags once two letters are typed, a quarter second after typing stops (Enter
 searches at once). The results replace the meeting list and keep the space, tag and date filters. Up
 and Down move through them, Enter opens one, Escape in the box clears it. A transcript hit opens the
 Transcript tab scrolled to that line, which is marked; summary and note hits open their section, a hit
 in notes from others scrolls to that person's notes and a combined-summary hit to the combined summary. The query
 and the opened hit are part of the address (`#/meetings/12?q=budget&tab=transcript&line=345`), so
-back, forward and reload keep them. Highlights come from the service as plain-text parts, never HTML.
+back, forward and reload keep them. Highlights in hits come from the service as plain-text parts, never HTML; those
+in a result's title, series and tags are made here (`markWords`).
 
 ## Speaker labels
 

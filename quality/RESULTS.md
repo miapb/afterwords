@@ -3,6 +3,29 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, a pause inside a line
+
+The speech model can write what somebody says before and after another person's answer as one line, mostly when it
+writes no full stops. The answer then stood after all of it (#527). Now a line is cut where 2 seconds or more pass
+between two of its words (`cut_at_pauses` in `core/word_times.py`). Finished transcripts from the same answers of the
+speech model, before and after the cut. "In the wrong place" are words that stand before a line of the other track which
+was over when they were said:
+
+| | Lines before | Lines now | Words in the wrong place, before | Now |
+| --- | --- | --- | --- | --- |
+| The test rig's call over a phone line, seven languages, four starts each | 410 | 424 | 288 of 5,356 | 0 |
+| 36 invented calls of a minute that break off in the middle of a sentence | 586 | 773 | 270 of 4,032 | 69 |
+| Other talk in nine languages, 85 minutes | 815 | 817 | | |
+
+- **The call over a phone line.** English had 6 such lines, German and French 4 each, and Dutch, Norwegian, Swedish and
+  Danish none. The words were 4.6 to 5.6 seconds apart there, and in no other line more than 0.7.
+- **Ordinary pauses cut next to nothing.** The other talk is three English meetings (AMI), Norwegian parliament (NPSC)
+  and read sentences (FLEURS), with good sound and over a poor line. Two lines were cut: one where somebody hesitates
+  for 3 seconds, and one where the model had left out a whole sentence in the middle.
+- **What stays.** An answer in a shorter pause than 2 seconds still stands after the line around it. A line in a language
+  that is written without spaces, such as Japanese, is not cut.
+- **Live text** leaves out the same words that were heard twice as before, in all 859 parts of its recordings (#399).
+
 ## 2026-12-27, a stuck speech model, and silent gaps in the sound
 
 **Stuck inside a line (#466).** The speech model can write a syllable or a few words over and over within one line

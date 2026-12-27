@@ -1,0 +1,1 @@
+The Decisions tab of a meeting shows each decision once. Those in the log no longer stand under "Found in the summary" too, so the ones that wait for your answer are easy to see. Repeats and lines you left out are at the bottom, with Undo.
