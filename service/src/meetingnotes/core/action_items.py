@@ -117,6 +117,8 @@ _WHOLE_SENTENCES = 4
 _INNER_HEADINGS = 4
 # The first version that reads the deadline in "Kari (Friday)".
 _DAY_IN_BRACKETS = 4
+# The first version that knows the user in "Jag bokar skolan".
+_FIRST_ME = 4
 _WHO_AND_WHEN = re.compile(
     r"(?P<task>.*?)(?P<dash>\s[-–—|]\s+|^)(?P<who>(?:(?!\s[-–—|]\s)[^()])+?)\s*\((?P<due>[^()]+)\)"
     r"(?:\s[-–—|]\s+(?P<last>[^()]*?))?\s*\.?"
@@ -633,7 +635,7 @@ def _read_line(text: str, people: frozenset[str], version: int, has_label: bool 
     line = _read_parts(plain, people, version)
     if version >= _DAY_IN_BRACKETS and (apart := _day_apart(plain, people, has_label)):
         other = _read_parts(apart, people, version)
-        if other.owner and line.owner in (None, other.owner):
+        if other.owner and (line.owner or other.owner).casefold() == other.owner.casefold():
             return other
     return line
 
@@ -649,8 +651,8 @@ def _read_parts(plain: str, people: frozenset[str], version: int) -> _Line:
     else:
         line = _bracketed(plain, people) or _dashed(plain, people)
         if line is None:
-            line = _starts_with_owner(plain, people, sentence=len(parts) == 1)
-        elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people)):
+            line = _starts_with_owner(plain, people, version, sentence=len(parts) == 1)
+        elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people, version)):
             # "Kari sends the offer - Friday".
             line = replace(first, due=line.due)
     if line:
@@ -849,18 +851,21 @@ def _runs_forward(first: str, last: str) -> bool:
     return days > 0 or days + 366 <= MAX_DAYS_OVER_NEW_YEAR
 
 
-def _starts_with_owner(plain: str, people: frozenset[str], sentence: bool = False) -> _Line | None:
+def _starts_with_owner(
+    plain: str, people: frozenset[str], version: int, sentence: bool = False
+) -> _Line | None:
     """ "Kari sends the offer" and "Kari: send the offer" are Kari's; the first stays as it is."""
-    match = _start(people).match(plain)
+    match = _start(people, version >= _FIRST_ME).match(plain)
     if not match:
         return None
     task = plain[match.end() :].strip() if match["colon"] else plain
-    owner = match["owner"] or match["said"]
+    # "Jag" alone would be somebody with that name.
+    owner = match["owner"] or (match["first_me"] or "").casefold() or match["said"]
     return _Line(_clip(task, MAX_TASK_CHARS), owner, sentence=sentence, said=not match["colon"])
 
 
 @lru_cache(maxsize=64)
-def _start(people: frozenset[str]) -> re.Pattern:
+def _start(people: frozenset[str], has_first_me: bool) -> re.Pattern:
     names = "|".join(re.escape(name) for name in sorted(people, key=len, reverse=True)) or r"(?!)"
     # The last + stops the search from trying every way to read a long list of names.
     several = rf"(?:{names})(?:(?:{_AND.pattern})(?:{names}))*+"
@@ -869,9 +874,13 @@ def _start(people: frozenset[str]) -> re.Pattern:
     # nobody. "I" is another word in Danish, so "me" goes with the words of its own language.
     does = rf"(?=\s+(?:%s)\b(?!['’]|\s+(?:{pattern('unsure_pattern')})\b))"
     me = "|".join(rf"(?i:{w.me_pattern}){does % w.does_pattern}" for w in LANGUAGES if w.me_pattern)
+    first_me = "|".join(
+        w.first_me_pattern + does % w.does_pattern for w in LANGUAGES if w.first_me_pattern and has_first_me
+    ) or r"(?!)"
     return re.compile(
         rf"(?P<owner>{several}|(?i:{pattern('me_pattern')})|{speaker})(?P<colon>\s*:(?=\s+\S))"
-        rf"|(?P<said>(?:{several}|{speaker}(?<=\d)){does % pattern('does_pattern')}|{me})"
+        rf"|(?P<said>(?:{several}|{speaker}(?<=\d)){does % pattern('does_pattern')}|{me}"
+        rf"|(?P<first_me>{first_me}))"
     )
 
 

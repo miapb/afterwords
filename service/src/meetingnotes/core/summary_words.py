@@ -61,6 +61,8 @@ class Words:
     # Who a transcript line starts with: the person who recorded, "others" or "Speaker 1". What is a first
     # name too, such as "Jag", only means the person who recorded in small letters.
     me_pattern: str = ""
+    # That word with its capital, which is the person who recorded where a line starts with it: "Jag bokar".
+    first_me_pattern: str = ""
     speaker_pattern: str = ""
     # January to December, and Monday to Sunday, with the short forms of each after a space.
     months: str = ""
@@ -309,7 +311,8 @@ SWEDISH = Words(
     team_pattern=r"alla|(?:hela )?(?:\w+ )?\w*(?:team|teamet|gruppen|avdelningen)",
     not_team_pattern=r"för|per|i|på|till|med|av|från|(?:mål|ålders|kund|användar)grupp\w+",
     does_pattern=(
-        "ska|skall|måste|bör|vill|kan|får|tar|skickar|följer|kollar|kontrollerar|bokar|beställer|kontaktar|"
+        # "Jag vill att Lena bokar skolan" is Lena's.
+        r"ska|skall|måste|bör|vill(?!\s+att\b)|kan|får|tar|skickar|följer|kollar|kontrollerar|bokar|beställer|kontaktar|"
         "ringer|gör|skriver|undersöker|uppdaterar|hittar|delar|förbereder|pratar|tittar|frågar|lägger|hämtar|"
         "ordnar|organiserar|samordnar|presenterar|testar|rättar|levererar|skapar|sätter"
     ),
@@ -318,6 +321,7 @@ SWEDISH = Words(
     # "Till" is a first name too, so it only counts before a word in small letters or a number.
     not_owner_pattern=r"före|efter|innan|inom|från|för|när|under|denna|detta|nästa|till(?=(?-i:\s+[a-zåäö\d]))",
     me_pattern="(?-i:mig|jag)",
+    first_me_pattern="(?-i:Jag)",
     speaker_pattern=r"andra|övriga|talare \d+",
     months="""januari | februari | mars | april | maj | juni | juli | augusti | september | oktober okt |
         november | december""",
