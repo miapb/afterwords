@@ -46,6 +46,13 @@ export function SearchResults({ q, query, filter, onSearchAll, archiving = false
   const total = pages?.[0]?.total
   const updating = ready && results.isPlaceholderData
 
+  const searchAll = () => {
+    // The button goes; the keyboard waits where Down leads to the results.
+    document.getElementById(SEARCH_INPUT_ID)?.focus()
+    setWithArchived(true)
+    onSearchAll()
+  }
+
   // Up and Down move through meetings and hits; Up from the first goes back to the search box.
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
@@ -84,15 +91,7 @@ export function SearchResults({ q, query, filter, onSearchAll, archiving = false
               No meetings {filter ? `${filter} ` : ''}match “{q.trim()}”.
             </p>
             {filter && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  // This button goes; the keyboard waits where Down leads to the results.
-                  document.getElementById(SEARCH_INPUT_ID)?.focus()
-                  setWithArchived(true)
-                  onSearchAll()
-                }}
-              >
+              <Button size="sm" onClick={searchAll}>
                 Search all meetings
               </Button>
             )}
@@ -125,9 +124,26 @@ export function SearchResults({ q, query, filter, onSearchAll, archiving = false
             </Button>
           </div>
         )}
-        {ready && archiving && total != null && (
+        {ready && filter && total != null && total > 0 && !updating && (
           <div className={styles.more}>
-            <Button size="sm" variant="ghost" aria-pressed={withArchived} onClick={() => setWithArchived(!withArchived)}>
+            <Button size="sm" variant="ghost" onClick={searchAll}>
+              Search all meetings
+            </Button>
+          </div>
+        )}
+        {/* Beside a filter one way out is enough: all meetings has the archived ones too. */}
+        {ready && archiving && total != null && (!filter || withArchived) && (
+          <div className={styles.more}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={withArchived}
+              onClick={() => {
+                // Beside a filter this button goes.
+                if (filter) document.getElementById(SEARCH_INPUT_ID)?.focus()
+                setWithArchived(!withArchived)
+              }}
+            >
               {withArchived ? 'Leave out archived meetings' : 'Also search archived meetings'}
             </Button>
           </div>
