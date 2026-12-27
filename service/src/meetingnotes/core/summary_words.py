@@ -22,7 +22,7 @@ _NAME = r"(?-i:[A-ZÀ-ÖØ-Þ](?!\S*-[a-zß-ÿ]))\S*"
 _NAMES = rf"{_NAME}(?:\s+(?:{_NAME}|\d+|og|och|eller|van|von|der|de)){{0,8}}"
 _OTHERS = (
     rf"{_NAMES}(?:\s+(?:fra|frå|från|i|på)\s+\S+)?|alle(?:\s+(?:sammen|saman))?|alla|"
-    r"(?:noen|nokon|nogen|någon|några)(?:\s+(?:andre|andra|annan|anden|av\s+\S+|af\s+\S+))?|"
+    r"(?:noen|nokon|nogen|någon|några|en|ein|ei)(?:\s+(?:andre|andra|annan|annen|anna|anden|a[vf]\s+\S+))?|"
     r"(?:hele\s+|heile\s+|hela\s+)?(?:\w+\s+)?"
     r"\w*(?:team|teamet|teama|gruppen|gruppa|avdelingen|avdelinga|avdelningen|afdelingen)"
 )

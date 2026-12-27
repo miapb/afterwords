@@ -2971,8 +2971,8 @@ def _update_found(
         # The first versions took Monday for the owner in "Cover the desk - Monday - Friday".
         span = action_items.match_key(f"{before} {due_before}")
         is_span = due_before and span in action_items.match_key(item.task)
-        # And they took "Jeg vil at Lena booker skolen" for a task of the one who wants it. A label over it with
-        # the same name still counts.
+        # And they took "Jeg vil at Lena booker skolen" for a task of the one who wants it. A label over it
+        # with the same name still counts.
         label = (row["read_from"] or "").partition("\n")[0]
         is_wish = action_items.is_wish_of(before or "", item.task)
         is_wish = is_wish and action_items.match_key(before) != action_items.match_key(label)

@@ -32,7 +32,8 @@ SENTENCES = {
             "ser gjerne at Lena booker skolen", "skulle gjerne sett at Lena booker skolen",
             "vil ha alle til å booke skolen", "vil ha designteamet til å booke skolen",
             "vil ha hele teamet til å booke skolen", "vil ha noen andre til å booke skolen",
-            "vil ha noen av dere til å booke skolen", "vil ha Lena fra salg til å booke skolen",
+            "vil ha noen av dere til å booke skolen", "vil ha en av dere til å booke skolen",
+            "vil ha en annen til å booke skolen", "vil ha Lena fra salg til å booke skolen",
             "vil ha Lena van der Berg til å booke skolen", "vil ha Anne-Marie til å booke skolen",
         ],
         [
@@ -40,6 +41,7 @@ SENTENCES = {
             "vil ha litt mer tid til å lese kontrakten", "vil ha rapporten klar til å sendes fredag",
             "vil ha tilgang til å redigere siden", "vil sjekke at Lena booker skolen", "vil ha en skole",
             "ser på skolen", "vil ha VPN-tilgang til å jobbe hjemmefra",
+            "vil ha en liste til å jobbe etter",
         ],
     ),
     "nn": (
@@ -76,7 +78,7 @@ SENTENCES = {
             "vil gerne, at Lena booker skolen", "vil, at Lena booker skolen",
             "ser gerne, at Lena booker skolen", "skulle gerne se, at Lena booker skolen",
             "vil gerne have alle til at booke skolen", "vil have hele teamet til at booke skolen",
-            "vil have nogen af jer til at booke skolen",
+            "vil have nogen af jer til at booke skolen", "vil have en anden til at booke skolen",
         ],
         [
             "vil booke skolen", "vil gerne booke skolen", "vil have hjælp til at booke skolen",
