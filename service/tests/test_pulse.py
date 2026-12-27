@@ -232,7 +232,8 @@ def test_a_real_recording_keeps_the_tracks_apart_and_in_step(tmp_path, test_devi
     recorder = Recorder(tmp_path / "rec", MicSource(), MonitorSource())
     recorder.start()
     time.sleep(1)
-    # One player for both: on a slow machine two of them start up to a second apart.
+    # One player for both. An output without a device plays in blocks of up to two seconds, so a sound of its
+    # own in each can start a second apart.
     subprocess.run(["paplay", "-d", "aw_both", tmp_path / "both.wav"], check=True, timeout=20)
     status = recorder.status()
     result = recorder.stop()
