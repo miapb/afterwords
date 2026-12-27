@@ -43,6 +43,8 @@ const LANGUAGES: Option[] = [
   { value: 'sv', label: 'Swedish' },
   { value: 'da', label: 'Danish' },
   { value: 'de', label: 'German' },
+  { value: 'fr', label: 'French' },
+  { value: 'nl', label: 'Dutch' },
 ]
 
 interface Props {

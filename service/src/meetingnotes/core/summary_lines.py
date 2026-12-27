@@ -23,10 +23,12 @@ def _sections(version: int) -> dict[str, SectionKind | None]:
 _HEADING = re.compile(r"(#{1,6})\s+")
 _INDENT = re.compile(r"\s{0,3}(?=#)")
 _BOLD_LINE = re.compile(r"^\s*(?:\d+[.)]\s*)?\*\*([^*]{1,60})\*\*\s*+:?\s*+$")
-_PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&-]{1,40}?)\s*:\s*$")
+_PLAIN_HEADING = re.compile(r"^\s*(?:\d+[.)]\s*)?([^\W\d][\w /&'’-]{1,40}?)\s*:\s*$")
 PSEUDO_LEVEL = 7
 # The first version of the words from which a hyphen can be any of the three.
 _ALL_HYPHENS = 4
+# The first version from which "Points d'action:" is a heading without any marks.
+_APOSTROPHES = 5
 BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$")
 
 
@@ -106,7 +108,10 @@ def _section_name(line: str, version: int) -> tuple[str, int] | None:
     for pattern in (_BOLD_LINE, _PLAIN_HEADING):
         if match := pattern.match(line):
             name = _bare_name(match[1])
-            is_section = pattern is _BOLD_LINE or is_known_section(name, version)
+            is_section = pattern is _BOLD_LINE or (
+                is_known_section(name, version)
+                and (version >= _APOSTROPHES or not re.search("['’]", name))
+            )
             return (name, PSEUDO_LEVEL) if is_section else None
     return None
 

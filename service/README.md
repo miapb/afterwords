@@ -718,9 +718,9 @@ wrote, stops the export with 409.
 ## Action items
 
 Action items come from the latest summary's own section, with no engine call. Any heading level and
-numbering counts, in English, Norwegian (both forms), Swedish, Danish or German (`Action items`,
-`Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben` and the like, also with a note in brackets after
-the name). All words that action items and decisions are recognised by are in
+numbering counts, in English, Norwegian (both forms), Swedish, Danish, German, French or Dutch
+(`Action items`, `Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben`, `Points d'action`, `Actiepunten`
+and the like, also with a note in brackets after the name). All words that action items and decisions are recognised by are in
 `core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
 language is. Each bullet, numbered line or table row with a task column is one item; a line such as
 `None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
@@ -745,7 +745,9 @@ from `task - owner (deadline)`, not under a label that says who it is for.
 Anything else in those brackets, as in `Kari (unclear)`, leaves the line as it is. A line of any
 other shape is all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`,
 each of them in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or
-anything else is left out.
+anything else is left out. `me (the one who recorded)` and `Jeg («me»)` are only `me` and `Jeg` where
+they say who it is for; what a summary can say of that person is in `recorded_pattern`. `Jeg vil at
+Lena booker skolen` is not for the one who wants it (`wants_pattern`).
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
 a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
@@ -813,10 +815,10 @@ item that the earlier reading did not have is matched to the stored ones as afte
 if it is none of them. One that it had gets the task, owner and deadline that the app reads now,
 unless the person changed it or it would then say less than before; when it is gone, the person
 deleted it, and it stays away. An owner it had is replaced only by one that the line itself or the
-label over it names. An item that was made of a sentence that says there are none is removed when it
-is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same task and
-it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
-showing its own lines.
+label over it names, and taken away only from a wish (`Jeg vil at Lena booker skolen`). An item that
+was made of a sentence that says there are none is removed when it is not ticked or changed. Nothing
+else is, and ticks stay. When several lines gave the same task and it can't be told which of them
+was deleted, the meeting is left as it is, and its summary goes on showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in

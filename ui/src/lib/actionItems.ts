@@ -123,7 +123,7 @@ export function ownersOf(items: readonly ActionItem[]): string[] {
 }
 
 // As in speaker_pattern in the service's summary_words.py.
-const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher) \d+(?!\w)|(?:others|andre|övriga|andere)$)/i
+const UNNAMED = /^(?:(?:speaker|talare|taler|sprecher|intervenante?|locuteur|locutrice|orateur|spreker) \d+(?!\w)|(?:others|andre|övriga|andere|autres|les autres|anderen)$)/i
 
 /** An owner that is a voice nobody has named: "Speaker 1" is someone else in each meeting. Andra is also a first name. */
 export const isUnnamedVoice = (owner: string) => UNNAMED.test(owner.trim()) || owner.trim() === 'andra'
