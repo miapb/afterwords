@@ -1,14 +1,15 @@
-"""The PC does not fall asleep by itself while AfterWords records."""
+"""The PC does not fall asleep by itself while AfterWords records or, when plugged in, works on a meeting."""
 import ctypes
 import os
 import sys
 import threading
 import time
+from contextlib import contextmanager
 
 import pytest
 
-from fakes import FakeSource
-from meetingnotes import awake
+from fakes import FakeSource, make_ctx, make_meeting
+from meetingnotes import awake, jobqueue, store
 from meetingnotes.recorder.core import Recorder
 
 
@@ -103,6 +104,79 @@ def test_a_refused_request_does_not_stop_the_recording(tmp_path, windows, caplog
     assert "SetThreadExecutionState" in caplog.text
 
 
+@pytest.fixture
+def plugged_in(monkeypatch, requests):
+    """On Windows with a plug: [True] is in, [False] is out."""
+    plug = [True]
+    monkeypatch.setattr(awake.sys, "platform", "win32")
+    monkeypatch.setattr(awake, "_plugged_in", lambda: plug[0])
+    return plug
+
+
+def test_a_plugged_in_pc_stays_awake_until_the_work_is_done(plugged_in, requests):
+    with awake.keep_awake_when_plugged_in(look_s=0.001):
+        until(lambda: requests == [KEEP])
+        time.sleep(0.02)
+        assert requests == [KEEP]
+    assert requests == [KEEP, awake.ES_CONTINUOUS]
+
+
+def test_on_battery_the_pc_may_sleep(plugged_in, requests):
+    plugged_in[0] = False
+    with awake.keep_awake_when_plugged_in(look_s=0.001):
+        time.sleep(0.02)
+    assert requests == []
+
+
+def test_the_plug_is_taken_out_and_put_back_half_way(plugged_in, requests):
+    with awake.keep_awake_when_plugged_in(look_s=0.001):
+        until(lambda: requests == [KEEP])
+        plugged_in[0] = False
+        until(lambda: requests == [KEEP, awake.ES_CONTINUOUS])
+        plugged_in[0] = True
+        until(lambda: requests == [KEEP, awake.ES_CONTINUOUS, KEEP])
+    assert requests[-1] == awake.ES_CONTINUOUS
+
+
+@pytest.mark.parametrize(("line", "plugged"), [(0, False), (1, True), (255, True)])
+def test_windows_says_whether_the_pc_is_plugged_in(windows, line, plugged):
+    def status(into):
+        into[0] = line
+        return 1
+
+    windows(0).GetSystemPowerStatus = status
+    assert awake._plugged_in() is plugged
+
+
+def test_windows_does_not_say_whether_the_pc_is_plugged_in(windows):
+    fake = windows(0)
+    fake.GetSystemPowerStatus = lambda into: 0
+    assert awake._plugged_in() is False
+    del fake.GetSystemPowerStatus
+    assert awake._plugged_in() is False
+
+
+@pytest.mark.parametrize("step", ["transcribe", "no such step"])
+def test_the_pc_stays_awake_during_a_job_and_not_after_it(conn, tmp_path, monkeypatch, step):
+    holding = []
+
+    @contextmanager
+    def hold():
+        holding.append("start")
+        yield
+        holding.append("end")
+
+    monkeypatch.setattr(jobqueue, "keep_awake_when_plugged_in", hold)
+    monkeypatch.setattr(jobqueue.JobRunner, "_run_step", lambda *args: holding.append("step"))
+    ctx = make_ctx(conn)
+    meeting = make_meeting(conn, tmp_path)
+    store.enqueue_job(conn, meeting.id, step=step)
+    worker = jobqueue.JobRunner(ctx, set_low_priority=lambda low: None)
+    assert worker.run_next()
+    assert (holding[0], holding[-1]) == ("start", "end")
+    assert ("step" in holding) is (step == "transcribe")
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="asks Windows")
 def test_windows_knows_that_it_must_stay_awake(tmp_path):
     def kept_awake():
@@ -113,6 +187,9 @@ def test_windows_knows_that_it_must_stay_awake(tmp_path):
 
     if kept_awake() and not os.environ.get("CI"):
         pytest.skip("something else keeps this PC awake, such as music or a call")
+    until(lambda: not kept_awake())
+    with awake.keep_awake_when_plugged_in():
+        until(kept_awake)
     until(lambda: not kept_awake())
     rec = Recorder(tmp_path / "rec", *no_devices(), poll_interval=0.001)
     rec.start()
