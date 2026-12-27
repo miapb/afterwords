@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icon'
 import { LogoMark } from '../../components/LogoMark'
 import { cx } from '../../lib/cx'
 import { copyRecordingNotice } from '../../lib/recordingNotice'
+import { markOthersTold } from '../../lib/toldOthers'
 import { fitQuestion } from '../../shell/shell'
 import styles from './CallQuestion.module.css'
 import pill from './RecordingPill.module.css'
@@ -120,6 +121,18 @@ function Record({ callId, program }: { callId: number; program: string }) {
   useEffect(() => {
     if (more) firstChoice.current?.focus()
   }, [more])
+  // The reminder on the page of the recording would ask for what is done already.
+  const told = useRef(false)
+  const record = () => {
+    if (busy) return
+    start.mutateAsync(undefined).then(
+      ({ meeting_id }) => {
+        if (told.current && meeting_id != null) markOthersTold(meeting_id)
+      },
+      // The bar shows what went wrong.
+      () => undefined,
+    )
+  }
   const toggle = () => {
     setMore(!more)
     setCopied('')
@@ -130,7 +143,10 @@ function Record({ callId, program }: { callId: number; program: string }) {
   }
   const copy = () => {
     copyRecordingNotice().then(
-      () => setCopied('Copied. Paste it into the call chat.'),
+      () => {
+        told.current = true
+        setCopied('Copied. Paste it into the call chat.')
+      },
       () => setCopied('Not copied. Try again.'),
     )
   }
@@ -168,9 +184,7 @@ function Record({ callId, program }: { callId: number; program: string }) {
         type="button"
         className={cx(pill.stop, 'press')}
         aria-disabled={busy}
-        onClick={() => {
-          if (!busy) start.mutate(undefined)
-        }}
+        onClick={record}
       >
         <span className={styles.dot} aria-hidden="true" />
         Start recording

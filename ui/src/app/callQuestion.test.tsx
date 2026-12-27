@@ -88,12 +88,15 @@ describe('the question about a call', () => {
   })
 
   it('copies the recording notice and stays', async () => {
-    const { user } = renderQuestion()
+    const { db, user } = renderQuestion()
     await user.click(await screen.findByRole('button', { name: 'More' }))
     await user.click(screen.getByRole('button', { name: 'Copy recording notice' }))
     expect(await screen.findByText('Copied. Paste it into the call chat.')).toBeInTheDocument()
     expect(await navigator.clipboard.readText()).toBe(RECORDING_NOTICE)
-    expect(screen.getByRole('button', { name: 'Start recording' })).toBeEnabled()
+    // The page of the recording then does not ask for it once more.
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    await waitFor(() => expect(db.recording).not.toBeNull())
+    await waitFor(() => expect(localStorage.getItem('meetingnotes.toldOthers')).toBe(String(db.recording?.meetingId)))
   })
 
   it('says why a recording could not start, and can be tried again', async () => {
