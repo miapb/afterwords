@@ -3,7 +3,7 @@ import { cx } from '../lib/cx'
 import styles from './Button.module.css'
 import { Icon } from './Icon'
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'accent' | 'danger'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'accent' | 'danger' | 'dangerText'
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant

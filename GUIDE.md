@@ -6,15 +6,16 @@ invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, New recording, Meetings, Action items, the list of recent
+- **Side menu** on the left: New recording, Meetings, Action items, the list of recent
   meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
-  once a series is a standup. The button beside New meeting hides the menu.
-- **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
-  decisions to go through and your open action items.
+  once a series is a standup. The button beside New recording hides the menu.
+- **Front page**: shown when no meeting is open. It says what your latest meeting was about, and has your
+  own open action items and the decisions to go through. Earlier meetings are there too while the side menu
+  is hidden. To have your action items found, give yourself your name under **Participants**.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
   decisions. Under the title are its tags, its series, its type and who took part.
 
-![The front page with the latest meetings and open action items](docs/images/front-page.png)
+![The front page with the latest meeting, your open action items and decisions to go through](docs/images/front-page.png)
 
 ## Before the first meeting: a summary engine
 
@@ -75,8 +76,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 ## Record a meeting
 
 1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
-   the window. **New meeting**, then **Record now** does the same. The arrow beside New recording starts
-   the next meeting of a series, or a meeting of one type, see "Meeting types" below.
+   the window. The arrow beside it starts the next meeting of a series, or a meeting of one type, see
+   "Meeting types" below.
    Tell the others that you record. A line on the page reminds you, and **Copy notice** there gives you a
    sentence for the call's chat. The line goes away when you press that or close it. To turn it off,
    use **Remind me to tell the others** in Settings > Recording. The same sentence is there too, for the
@@ -130,9 +131,11 @@ or longer, more so while other heavy programs run. **Stop transcribing** on the 
 off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
-The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
-**Notes only**, a meeting without a recording, and **From an audio file**: a WAV, MP3, FLAC, OGG, M4A or
-MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+The first recording downloads the speech model (about 830 MB) if you have not done it during the setup.
+
+The arrow beside **New recording** also has **Notes without a recording** and **From an audio file**: a WAV,
+MP3, FLAC, OGG, M4A or MP4 file, such as a recording from your phone or a call that was saved as a film.
+While a recording runs, they are under **Add notes or a file** in the side menu. On Linux, M4A and MP4
 need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
@@ -222,7 +225,7 @@ A meeting without a type is General.
    words are shown beside each one when there is a recording.
 4. Choose **Update combined summary with your choices**.
 
-**Compare notes** in the **New meeting** menu does the same without a recording, for two or more sets of
+**Compare notes** behind the arrow beside **New recording** does the same without a recording, for two or more sets of
 pasted notes.
 
 ![The combined summary of a meeting](docs/images/combined-summary.png)
@@ -230,7 +233,10 @@ pasted notes.
 ## Action items
 
 Action items from a summary are listed on the meeting's own tab and on the **Action items** page in
-the side menu, grouped as overdue, this week, later and no date. Tick one when it is done. Owner,
+the side menu, grouped as overdue, this week, later and no date. When a deadline was said in words, such as
+"Friday" or "next week", the item stands under this week or later by the day it means, and shows the words; point at
+them to see the day.
+Once that day has passed, it stands under no date, and is never called overdue. Tick an item when it is done. Owner,
 deadline and text can be edited, and you can add items by hand. Drag the edge of a column heading to
 make the column wider or narrower.
 
@@ -246,12 +252,13 @@ share an item, write their names with a comma between; it is then found under ea
 A decision log follows a meeting series, such as a weekly meeting with the same customer.
 
 1. Put the meeting in a series with **Series** under its title, then open its **Decisions** tab.
-2. New decisions go into the log by themselves when a meeting in a series is processed, and repeats
-   are marked. Lines that change or drop an earlier decision wait for you: confirm them on the
-   **Decisions** tab. A new one waits too when it may be about a decision that the summary engine did not
-   get, and the tab says so. That can happen in a series with more than 60 decisions, and with a service
-   outside your PC. Such a service only gets decisions from meetings it has read itself, so never one
-   that you added without a meeting.
+2. New decisions go into the log by themselves when a meeting in a series is processed. Lines
+   that change or drop an earlier decision wait for you: confirm them on the **Decisions** tab. A new one
+   waits too when it may be about a decision that the summary engine did not get, and the tab says so.
+   That can happen in a series with more than 60 decisions, and with a service outside your PC. Such a
+   service only gets decisions from meetings it has read itself, so never one that you added without a
+   meeting. Repeats, and lines you marked as not a decision, stand at the bottom of the tab under
+   **Not added to the log**, where **Undo** asks about them again.
 3. **Decision log** in the side menu shows each decision of the series as it stands now. Open one to
    see its history: when it was agreed, changed or dropped, and in which meeting. **By meeting** shows
    the same log meeting by meeting, newest first.

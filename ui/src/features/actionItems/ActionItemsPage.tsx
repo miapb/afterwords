@@ -302,11 +302,11 @@ function SelectBar({ shown, picked, onPick, onDone }: SelectBarProps) {
       <Button size="sm" variant="ghost" onClick={() => onPick(all ? new Set() : new Set(shown.map((i) => i.id)))}>
         {all ? 'Select none' : 'Select all'}
       </Button>
-      <Button size="sm" variant="danger" disabled={picked.length === 0} onClick={() => setConfirming(true)}>
-        Delete
-      </Button>
       <Button size="sm" variant="ghost" onClick={() => onDone(0)}>
         Cancel
+      </Button>
+      <Button size="sm" variant="dangerText" disabled={picked.length === 0} onClick={() => setConfirming(true)}>
+        Delete
       </Button>
       {problem && (
         <p className={styles.error} role="alert">
@@ -390,7 +390,7 @@ function OwnerEdit({ owner, items, others, onDone }: OwnerEditProps) {
         onClose={() => setOpen(false)}
         actions={
           <>
-            <Button variant="danger" disabled={saving} onClick={() => void apply(null)}>
+            <Button variant="dangerText" disabled={saving} onClick={() => void apply(null)}>
               Remove from all
             </Button>
             <Button variant="ghost" onClick={() => setOpen(false)}>

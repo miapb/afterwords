@@ -1097,7 +1097,7 @@ export interface paths {
         };
         /**
          * List Pending Decisions
-         * @description The newest meetings with found decisions nobody has said anything about yet.
+         * @description The meetings with found decisions nobody has said anything about yet, newest first.
          */
         get: operations["listPendingDecisions"];
         put?: never;
@@ -5436,6 +5436,11 @@ export interface components {
             jobs: components["schemas"]["Job"][];
             /** Worker */
             worker: boolean;
+            /**
+             * Backup
+             * @description A backup is being made; the service stops it when it ends
+             */
+            backup: boolean;
             /** @description A program that has used the microphone for 10 seconds or more; null while none does, and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent */
             call?: components["schemas"]["Call"] | null;
             /** @description What to ask the person about a call, until it is answered (answerCall, or by recording) or the call is over. Always sent */

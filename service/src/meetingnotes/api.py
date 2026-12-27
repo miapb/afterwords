@@ -500,6 +500,9 @@ def _choice(choice: compare_text.Choice) -> m.DisagreementChoice:
 
 DAMAGED_MESSAGE = "The database is damaged. Restore a backup in Settings > Backup."
 DISK_FULL_MESSAGE = "This could not be saved because the disk is full. Free up some space."
+BUSY_MESSAGE = (
+    "This could not be saved because another program is using your meetings. Try again in a moment."
+)
 
 
 def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastAPI:
@@ -564,7 +567,7 @@ def create_recovery_app(
     async def live_state() -> m.StateSnapshot:
         # The desktop shell asks this before it quits and for the tray icon.
         return m.StateSnapshot(
-            revision=0, recording=_not_recording(), silence_stop=None, jobs=[], worker=False
+            revision=0, recording=_not_recording(), silence_stop=None, jobs=[], worker=False, backup=False
         )
 
     restore_api.add_routes(app, restores)
@@ -767,6 +770,9 @@ def create_app(
         if safety.is_disk_full(exc):
             log.warning("a change was not saved: the disk is full")
             return JSONResponse({"detail": DISK_FULL_MESSAGE}, status_code=507)
+        if safety.is_busy(exc):
+            log.warning("a change was not saved: something else holds the database")
+            return JSONResponse({"detail": BUSY_MESSAGE}, status_code=503)
         if not safety.is_damage(exc):
             raise exc
         if not state.damaged:
@@ -930,6 +936,7 @@ def create_app(
             ),
             jobs=[_job(shown(j), activity=activity(j)) for j in active],
             worker=worker_alive(),
+            backup=state.backup is not None,
             call=m.Call.model_validate(asdict(call)) if call is not None else None,
             call_question=call_question(),
         )
@@ -2330,9 +2337,12 @@ def create_app(
         return [m.Decision.model_validate(asdict(d)) for d in decisions.series_decisions(conn(), series_id)]
 
     @app.get("/decisions/pending", operation_id="listPendingDecisions", tags=["decisions"])
-    async def list_pending_decisions() -> list[m.PendingDecisions]:
-        """The newest meetings with found decisions nobody has said anything about yet."""
-        return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(conn())]
+    def list_pending_decisions() -> list[m.PendingDecisions]:
+        """The meetings with found decisions nobody has said anything about yet, newest first."""
+        # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
+        with closing(deps.connect()) as db:
+            db.execute("BEGIN")
+            return [m.PendingDecisions.model_validate(asdict(p)) for p in decisions.pending(db)]
 
     @app.get(
         "/meetings/{meeting_id}/earlier",

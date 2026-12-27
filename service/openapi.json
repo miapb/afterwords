@@ -5476,7 +5476,7 @@
           "decisions"
         ],
         "summary": "List Pending Decisions",
-        "description": "The newest meetings with found decisions nobody has said anything about yet.",
+        "description": "The meetings with found decisions nobody has said anything about yet, newest first.",
         "operationId": "listPendingDecisions",
         "responses": {
           "200": {
@@ -17252,6 +17252,11 @@
             "type": "boolean",
             "title": "Worker"
           },
+          "backup": {
+            "type": "boolean",
+            "title": "Backup",
+            "description": "A backup is being made; the service stops it when it ends"
+          },
           "call": {
             "anyOf": [
               {
@@ -17281,7 +17286,8 @@
           "recording",
           "silence_stop",
           "jobs",
-          "worker"
+          "worker",
+          "backup"
         ],
         "title": "StateSnapshot"
       },
