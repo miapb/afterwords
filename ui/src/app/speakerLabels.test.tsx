@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
@@ -88,6 +88,19 @@ describe('speaker labels', () => {
     await user.tab({ shift: true })
     await waitFor(() => expect(meeting()?.room_voices).toBeNull())
     await waitFor(() => expect(again).not.toHaveAttribute('data-unsaved'))
+    expect(screen.getByRole('dialog', { name: 'Participants' })).toBeInTheDocument()
+  })
+
+  it('keeps the list open after a click on an empty part of it', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
+    await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
+    const room = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    await user.type(room, '2')
+    act(() => room.blur())
+    expect(document.body).toHaveFocus()
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 7)?.room_voices).toBe(2))
+    await waitFor(() => expect(room).not.toHaveAttribute('data-unsaved'))
     expect(screen.getByRole('dialog', { name: 'Participants' })).toBeInTheDocument()
   })
 

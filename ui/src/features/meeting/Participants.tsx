@@ -34,7 +34,9 @@ export function Participants({ meeting, state, speakers: unsorted, mentioned = [
   // The list waited for its number to be saved while the keyboard went on to the page: now it can close.
   const closeWhenLeft = () => {
     const box = anchor.current
-    if (!box?.contains(document.activeElement) && !box?.querySelector('[data-unsaved]')) setOpen(false)
+    const at = document.activeElement
+    // On nothing is not left: a click on an empty part of the list does that too.
+    if (at !== document.body && !box?.contains(at) && !box?.querySelector('[data-unsaved]')) setOpen(false)
   }
   const unnamed = speakers.filter(needsName).length
   const names = speakers.map(nameOf).join(', ')
