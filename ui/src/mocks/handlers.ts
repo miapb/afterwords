@@ -2874,6 +2874,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const m = find(rec.meetingId)
       const elapsed = recordingStatus().elapsed_ms
       db.recording = null
+      db.callQuestion = null
       if (!m) return problem(404, 'meeting not found')
       m.status = 'processing'
       m.duration_ms = elapsed

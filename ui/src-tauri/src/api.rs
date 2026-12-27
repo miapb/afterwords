@@ -18,9 +18,12 @@ pub struct Snapshot {
     pub call_question: Option<CallQuestion>,
 }
 
-/// Only that there is a question: its window asks the service what it is.
+/// Its window asks the service for the rest.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-pub struct CallQuestion {}
+pub struct CallQuestion {
+    /// "record" or "stop".
+    pub kind: String,
+}
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct SilenceStop {

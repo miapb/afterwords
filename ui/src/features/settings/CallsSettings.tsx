@@ -11,8 +11,8 @@ export function CallsSettings({ draft }: { draft: Draft }) {
   return (
     <div className={styles.calls} ref={list}>
       <Checkbox
-        label="Ask to record when a call starts"
-        hint="AfterWords looks at which program uses the microphone, such as Teams or Zoom. It hears nothing until you record, and never starts by itself."
+        label="Ask when a call starts or ends"
+        hint="AfterWords looks at which program uses the microphone, such as Teams or Zoom. It hears nothing until you record, and never starts or stops a recording because of a call without asking."
         checked={draft.get('notice_calls')}
         onChange={(v) => draft.choose('notice_calls', v)}
       />

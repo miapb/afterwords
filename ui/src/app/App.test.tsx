@@ -907,7 +907,7 @@ describe('the app against the mock service', () => {
 
   it('turns noticing calls off', async () => {
     const { user, db } = renderApp('default', '#/settings/recording')
-    const ask = await screen.findByRole('checkbox', { name: 'Ask to record when a call starts' })
+    const ask = await screen.findByRole('checkbox', { name: 'Ask when a call starts or ends' })
     expect(ask).toBeChecked()
     expect(screen.queryByRole('list', { name: 'Never ask for' })).toBeNull()
     await user.click(ask)
@@ -921,7 +921,7 @@ describe('the app against the mock service', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2)
     await user.click(within(list).getByRole('button', { name: 'Ask for Discord again' }))
     await waitFor(() => expect(db.settings.calls_left_alone).toEqual(['Google Chrome']))
-    expect(screen.getByRole('checkbox', { name: 'Ask to record when a call starts' })).toHaveFocus()
+    expect(screen.getByRole('checkbox', { name: 'Ask when a call starts or ends' })).toHaveFocus()
   })
 
   it('shows a program that was left alone in the question window, and keeps it when another one is taken off', async () => {

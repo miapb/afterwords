@@ -1277,7 +1277,7 @@ export function useRecordingControls() {
   return { start, pause, resume, stop }
 }
 
-/** A no to the question about a call. The yes is starting a recording. */
+/** A no to the question about a call. The yes is starting or stopping the recording. */
 export function useAnswerCall() {
   const queryClient = useQueryClient()
   return useMutation({

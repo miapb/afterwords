@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from fakes import make_deps
 from meetingnotes import api, calls
-from meetingnotes.calls import AWAY_S, CALL_AFTER_S, RETRY_S, SILENT_S, Call, CallWatcher
+from meetingnotes.calls import AWAY_S, CALL_AFTER_S, QUIET_S, RETRY_S, SILENT_S, Call, CallWatcher, Recording
 from meetingnotes.config import Settings
 
 TOKEN = "test-token-0123456789abcdef"
@@ -24,7 +24,8 @@ class Desk:
         self.now = 1000.0
         self.microphone, self.speakers = set(), set()
         self.asked = []
-        self.fails = self.recording = False
+        self.fails = False
+        self.recording = None
         self.opened = self.closed = 0
         self.settings = Settings()
         self.watcher = CallWatcher(
@@ -62,6 +63,11 @@ class Desk:
     @property
     def question(self):
         found = self.watcher.to_record()
+        return found and (found.id, found.program)
+
+    @property
+    def stop_question(self):
+        found = self.watcher.to_stop()
         return found and (found.id, found.program)
 
     @property
@@ -250,12 +256,12 @@ def test_the_question_goes_away_when_the_call_ends(desk):
 
 
 def test_a_call_that_was_recorded_is_not_asked_about(desk):
-    desk.recording = True
+    desk.recording = Recording(1)
     desk.microphone = {TEAMS}
     desk.passes(30)
     assert desk.question is None
     # Stopped in the middle of the call, which was a choice.
-    desk.recording = False
+    desk.recording = None
     desk.passes(30)
     assert desk.question is None
     desk.microphone = {TEAMS, CHROME}
@@ -359,12 +365,207 @@ def test_windows_answers_who_uses_the_microphone_and_who_plays():
         look.close()
 
 
+def recorded(desk, *programs):
+    desk.microphone = set(programs)
+    desk.passes(30)
+    desk.recording = Recording(1)
+    desk.passes(6)
+
+
+def test_a_recorded_call_that_is_over_is_asked_about(desk):
+    recorded(desk, TEAMS)
+    desk.microphone = set()
+    desk.passes(SILENT_S - 4)
+    assert desk.stop_question is None
+    desk.passes(6)
+    assert desk.stop_question == (1, TEAMS)
+    assert desk.call is None
+    # Something else in that program, such as a film, does not take the question away.
+    desk.speakers = {TEAMS}
+    desk.passes(AWAY_S)
+    assert desk.stop_question == (1, TEAMS)
+    desk.recording = None
+    assert desk.stop_question is None
+    desk.passes(3)
+    desk.recording = Recording(2)
+    desk.passes(AWAY_S)
+    assert desk.stop_question is None
+
+
+def test_a_mute_while_others_talk_does_not_ask_to_stop(desk):
+    recorded(desk, CHROME)
+    desk.microphone, desk.speakers = set(), {CHROME}
+    for _ in range(20):
+        # Nobody is quiet for a whole minute.
+        for quiet_s in (0.0, QUIET_S / 2, QUIET_S - 1):
+            desk.recording = Recording(1, quiet_s)
+            desk.passes(9)
+            assert desk.stop_question is None
+    desk.recording = Recording(1)
+    desk.passes(AWAY_S)
+    assert desk.stop_question is None
+
+
+def test_a_program_that_plays_silence_is_asked_about_after_a_quiet_minute(desk):
+    recorded(desk, CHROME)
+    desk.speakers = {CHROME}
+    # Long quiet before somebody mutes says nothing yet.
+    desk.recording = Recording(1, 300.0)
+    desk.passes(30)
+    desk.microphone = set()
+    desk.passes(QUIET_S - 6)
+    assert desk.stop_question is None
+    desk.passes(9)
+    assert desk.stop_question == (1, CHROME)
+
+
+def test_the_next_meeting_after_one_that_ended_in_silence_is_asked_about(desk):
+    recorded(desk, CHROME)
+    desk.microphone, desk.speakers = set(), {CHROME}
+    desk.recording = Recording(1, 300.0)
+    desk.passes(QUIET_S + 6)
+    assert desk.stop_question == (1, CHROME)
+    desk.recording = None
+    desk.watcher.step()
+    assert desk.call is None
+    desk.microphone = {CHROME}
+    desk.passes(CALL_AFTER_S + 5)
+    assert desk.question == (2, CHROME)
+
+
+def test_the_question_to_stop_goes_away_when_the_program_takes_the_microphone_again(desk):
+    recorded(desk, TEAMS)
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.stop_question == (1, TEAMS)
+    desk.microphone = {TEAMS}
+    desk.watcher.step()
+    assert desk.stop_question is None and desk.call is None
+    # Too short for a call, such as a test of the microphone.
+    desk.microphone = set()
+    desk.passes(3)
+    assert desk.stop_question == (1, TEAMS)
+    # The next meeting in the same program gets a question of its own.
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    assert desk.stop_question is None and desk.call == (2, TEAMS)
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.stop_question == (2, TEAMS)
+
+
+def test_keep_recording_holds_for_that_call_only(desk):
+    recorded(desk, TEAMS)
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.watcher.keep_recording(1).program == TEAMS
+    desk.passes(AWAY_S)
+    assert desk.stop_question is None
+    desk.microphone = {CHROME}
+    desk.passes(30)
+    assert desk.stop_question is None
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.stop_question == (2, CHROME)
+    # The next recording starts afresh.
+    desk.recording = None
+    desk.passes(3)
+    recorded(desk, TEAMS)
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.stop_question == (3, TEAMS)
+
+
+def test_nobody_is_asked_to_stop_while_another_recorded_call_goes_on(desk):
+    recorded(desk, TEAMS, CHROME)
+    desk.microphone = {CHROME}
+    desk.passes(60)
+    assert desk.stop_question is None
+    desk.microphone = set()
+    desk.passes(30)
+    # One answer is enough for all that are over.
+    assert desk.watcher.keep_recording(desk.stop_question[0])
+    assert desk.stop_question is None
+
+
+def test_a_recording_in_a_room_is_never_asked_about(desk):
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    # The call was hung up a moment before.
+    desk.microphone = set()
+    desk.passes(3)
+    desk.recording = Recording(1, 300.0)
+    desk.passes(300)
+    # A voice search during it is no call.
+    desk.microphone = {CHROME}
+    desk.passes(3)
+    desk.microphone = set()
+    desk.passes(300)
+    assert desk.stop_question is None
+    assert desk.watcher.keep_recording(1) is None
+
+
+def test_a_film_in_another_tab_does_not_put_an_old_call_in_a_room_recording(desk):
+    desk.microphone, desk.speakers = {CHROME}, {CHROME}
+    desk.passes(30)
+    desk.microphone = set()
+    desk.passes(6)
+    desk.recording = Recording(1)
+    desk.passes(AWAY_S + 30)
+    desk.speakers = set()
+    desk.passes(300)
+    assert desk.stop_question is None
+
+
+def test_a_long_mute_with_people_talking_is_asked_about_once_they_stop(desk):
+    recorded(desk, CHROME)
+    desk.microphone, desk.speakers = set(), {CHROME}
+    desk.passes(AWAY_S + 30)
+    assert desk.stop_question is None
+    desk.speakers = set()
+    desk.passes(SILENT_S + 3)
+    assert desk.stop_question == (1, CHROME)
+
+
+def test_a_meeting_joined_just_before_stop_is_asked_about(desk):
+    recorded(desk, TEAMS)
+    desk.microphone = set()
+    desk.passes(30)
+    desk.microphone = {TEAMS}
+    desk.watcher.step()
+    desk.recording = None
+    desk.passes(30)
+    assert desk.question == (2, TEAMS)
+
+
+def test_a_call_that_starts_during_the_recording_counts(desk):
+    desk.recording = Recording(1)
+    desk.passes(30)
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.stop_question == (1, TEAMS)
+    desk.settings.calls_left_alone = [TEAMS]
+    assert desk.stop_question is None
+
+
+def test_the_next_meeting_after_a_recorded_one_is_asked_about(desk):
+    recorded(desk, TEAMS)
+    desk.microphone = set()
+    desk.passes(30)
+    desk.recording = None
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    assert desk.question == (2, TEAMS)
+
+
 # The API
 
 
 class FakeCalls:
     def __init__(self, call=None):
-        self.call, self.started, self.stopped = call, False, False
+        self.call, self.over, self.started, self.stopped = call, None, False, False
 
     def start(self):
         self.started = True
@@ -377,6 +578,13 @@ class FakeCalls:
 
     def to_record(self):
         return self.call
+
+    def to_stop(self):
+        return self.over
+
+    def keep_recording(self, call_id):
+        kept, self.over = self.over, None
+        return kept if kept and kept.id == call_id else None
 
     def answer(self, call_id):
         answered, self.call = self.call, None
@@ -419,6 +627,17 @@ def test_the_question_is_answered_with_no_or_never(tmp_path):
             assert client.post("/calls/4/answer", json={"answer": "never"}).status_code == 204
         assert client.get("/settings").json()["calls_left_alone"] == ["Zoom"]
         assert client.post("/calls/4/answer", json={"answer": "yes"}).status_code == 422
+
+
+def test_the_question_to_stop_is_answered_with_keep_recording(tmp_path):
+    found = FakeCalls()
+    found.over = Call(4, "Zoom", "2026-03-02T09:00:00+00:00")
+    with client_for(make_deps(tmp_path), calls=found) as client:
+        question = client.get("/events/state").json()["call_question"]
+        assert question == {"kind": "stop", "call_id": 4, "program": "Zoom"}
+        assert client.post("/calls/4/answer", json={"answer": "keep_recording"}).status_code == 204
+        assert client.get("/events/state").json()["call_question"] is None
+        assert client.post("/calls/4/answer", json={"answer": "keep_recording"}).status_code == 404
 
 
 def test_nobody_is_asked_before_the_app_is_set_up(tmp_path):

@@ -7,6 +7,7 @@ const SCENARIOS: readonly Scenario[] = [
   'default',
   'recording',
   'call',
+  'call-over',
   'nosignal',
   'lowdisk',
   'empty',
