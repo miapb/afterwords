@@ -61,7 +61,6 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
   const panel = useRef<HTMLElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const anchor = useRef<HTMLDivElement>(null)
-  const send = useRef<HTMLButtonElement>(null)
   const headingId = useId()
   const reasonId = useId()
 
@@ -264,20 +263,17 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
                 }}
               />
               <div className={cx(floating.anchor, styles.send)} ref={anchor}>
-                <Button ref={send} type="submit" variant="primary" aria-disabled={blocked ? true : undefined}>
+                <Button type="submit" variant="primary" aria-disabled={blocked ? true : undefined}>
                   Send
                 </Button>
                 {confirming === 'ask' && target && (
                   <Popover
                     label={`Ask ${target.name}?`}
                     anchor={anchor}
-                    trigger={send}
+                    trigger={field}
                     align="end"
                     className={styles.above}
-                    onClose={() => {
-                      setConfirming(null)
-                      field.current?.focus()
-                    }}
+                    onClose={() => setConfirming(null)}
                   >
                     <CloudConsent
                       name={target.name}
@@ -365,7 +361,7 @@ function Exchange({ question: q, retrying, queueBusy, engineLabel, consent, onCa
                 {retrying ? 'Retrying…' : 'Retry'}
               </Button>
               {consent && (
-                <Popover label={`Ask ${consent.name}?`} anchor={retryAnchor} trigger={retryButton} align="start" className={styles.above} onClose={closeConsent}>
+                <Popover label={`Ask ${consent.name}?`} anchor={retryAnchor} trigger={retryButton} align="start" className={styles.above} onClose={onCancelRetry}>
                   <CloudConsent {...consent} onCancel={closeConsent} />
                 </Popover>
               )}

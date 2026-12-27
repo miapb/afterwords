@@ -1,9 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
+import { MOCK_CONNECTION } from '../api/connection'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
+import { openParticipants } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
@@ -33,12 +36,13 @@ function renderApp(scenario: Scenario = 'default', hash = '#/') {
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 describe('speaker labels', () => {
   it('turns labels on for a queued meeting from its header', async () => {
     const { user, db } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
     await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
     await waitFor(() => expect(db.meetings.find((m) => m.id === 7)?.label_speakers).toBe(true))
   })
@@ -48,6 +52,7 @@ describe('speaker labels', () => {
     const meeting = db.meetings.find((m) => m.id === 5)
     if (!meeting) throw new Error('no meeting')
     meeting.has_audio = true
+    await openParticipants(user)
     await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
     const dialog = screen.getByRole('dialog', { name: 'Add speaker labels?' })
     expect(within(dialog).getByRole('checkbox', { name: /Also write the summary again/ })).toBeChecked()
@@ -64,6 +69,7 @@ describe('speaker labels', () => {
 
   it('asks how many are in the room before labelling', async () => {
     const { user, db } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
     expect(await screen.findByRole('checkbox', { name: 'Label speakers' })).not.toBeChecked()
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: 'Label speakers' }))
@@ -72,9 +78,54 @@ describe('speaker labels', () => {
     await user.tab()
     const meeting = () => db.meetings.find((m) => m.id === 7)
     await waitFor(() => expect(meeting()?.room_voices).toBe(1))
-    await user.clear(room)
-    await user.tab()
+    // The keyboard is on the page now, which the list would cover.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Participants' })).not.toBeInTheDocument())
+    await openParticipants(user)
+    const again = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    expect(again).toHaveValue(1)
+    await user.clear(again)
+    // Saved with the keyboard still in the list, so it stays.
+    await user.tab({ shift: true })
     await waitFor(() => expect(meeting()?.room_voices).toBeNull())
+    await waitFor(() => expect(again).not.toHaveAttribute('data-unsaved'))
+    expect(screen.getByRole('dialog', { name: 'Participants' })).toBeInTheDocument()
+  })
+
+  it('keeps the list open after a click on an empty part of it', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
+    await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
+    const room = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    await user.type(room, '2')
+    act(() => room.blur())
+    expect(document.body).toHaveFocus()
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 7)?.room_voices).toBe(2))
+    await waitFor(() => expect(room).not.toHaveAttribute('data-unsaved'))
+    expect(screen.getByRole('dialog', { name: 'Participants' })).toBeInTheDocument()
+  })
+
+  it('says that the number of people was not saved, also when the keyboard went on', async () => {
+    const { user, server } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
+    await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
+    const room = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    server.use(http.patch(`${MOCK_CONNECTION.baseUrl}/meetings/7`, () => HttpResponse.json({ detail: 'The disk is full.' }, { status: 507 })))
+    await user.type(room, '2')
+    await user.tab()
+    expect(await screen.findByText(/^Not saved: /)).toBeInTheDocument()
+  })
+
+  it('keeps a number of people that cannot be used in sight when the keyboard goes on', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    await openParticipants(user)
+    await user.click(await screen.findByRole('checkbox', { name: 'Label speakers' }))
+    const room = await screen.findByRole('spinbutton', { name: 'People in the room besides you' })
+    await user.type(room, '99')
+    await user.tab()
+    expect(room).not.toHaveFocus()
+    expect(room).toBeInTheDocument()
+    expect(room).toBeInvalid()
+    expect(db.meetings.find((m) => m.id === 7)?.room_voices ?? null).toBeNull()
   })
 
   it('takes nobody else in the room as an answer', async () => {
@@ -82,6 +133,7 @@ describe('speaker labels', () => {
     const meeting = db.meetings.find((m) => m.id === 5)
     if (!meeting) throw new Error('no meeting')
     meeting.has_audio = true
+    await openParticipants(user)
     await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
     await user.type(screen.getByRole('spinbutton', { name: 'People in the room besides you' }), '0')
     await user.click(screen.getByRole('button', { name: 'Add labels' }))
@@ -95,6 +147,7 @@ describe('speaker labels', () => {
     const mic = meeting.segments.filter((s) => s.track === 'mic')
     mic.forEach((s) => (s.speaker = 'Speaker 8'))
     meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
+    await openParticipants(user)
     await user.click(await screen.findByRole('button', { name: 'Speaker 8 is me' }))
     await waitFor(() => expect(mic.every((s) => s.speaker === 'me')).toBe(true))
     // Voices of the call are never offered.
@@ -111,6 +164,7 @@ describe('speaker labels', () => {
     second.speaker = 'Speaker 8'
     meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
     const count = meeting.speakers.length
+    await openParticipants(user)
     await user.click(await screen.findByRole('button', { name: 'Speaker 8 is me' }))
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name of Speaker 8' })).not.toBeInTheDocument())
     expect(mic.every((s) => s.speaker === 'me')).toBe(true)
@@ -127,6 +181,7 @@ describe('speaker labels', () => {
     if (!real) throw new Error('no line')
     real.speaker = 'Speaker 8'
     meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
+    await openParticipants(user)
     await user.click(await screen.findByRole('button', { name: 'Not me' }))
     expect(await screen.findByRole('textbox', { name: 'Name of Speaker 3' })).toBeInTheDocument()
     // The user is still there, with nothing to play or to give away.
@@ -147,6 +202,7 @@ describe('speaker labels', () => {
     }
     vi.stubGlobal('AudioContext', FakeAudioContext)
     const { user, db } = renderApp('default', '#/meetings/1')
+    await openParticipants(user)
     await user.click(await screen.findByRole('button', { name: 'Play a clip of Speaker 1' }))
     await waitFor(() => expect(started).toHaveLength(1))
     expect(db.clipsPlayed).toEqual(['Speaker 1'])
@@ -155,13 +211,15 @@ describe('speaker labels', () => {
   })
 
   it('says labels can no longer be added once the audio is deleted', async () => {
-    renderApp('default', '#/meetings/5')
+    const { user } = renderApp('default', '#/meetings/5')
+    await openParticipants(user)
     expect(await screen.findByText('Labels can no longer be added: the audio was deleted.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add speaker labels' })).not.toBeInTheDocument()
   })
 
   it('removes labels only after confirmation', async () => {
     const { user, db } = renderApp('default', '#/meetings/1')
+    await openParticipants(user)
     expect(await screen.findByText('Speakers labelled')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Label speakers again' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Remove labels' }))
@@ -175,11 +233,26 @@ describe('speaker labels', () => {
     })
   })
 
+  it('offers labelling beside the participants until it is done', async () => {
+    const { user, db } = renderApp('default', '#/meetings/7')
+    await user.click(await screen.findByRole('button', { name: 'Label speakers' }))
+    const list = within(screen.getByRole('dialog', { name: 'Participants' }))
+    await user.click(list.getByRole('checkbox', { name: 'Label speakers' }))
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 7)?.label_speakers).toBe(true))
+    await user.keyboard('{Escape}')
+    expect(await screen.findByRole('button', { name: 'Speaker labels on' })).toBeInTheDocument()
+
+    window.location.hash = '#/meetings/1'
+    expect(await screen.findByRole('button', { name: /^Participants: / })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(Label speakers|Speaker labels on)$/ })).not.toBeInTheDocument()
+  })
+
   it('says once that the built-in models are downloaded, and not after', async () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const meeting = db.meetings.find((m) => m.id === 5)
     if (!meeting) throw new Error('no meeting')
     meeting.has_audio = true
+    await openParticipants(user)
     await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
     const dialog = screen.getByRole('dialog', { name: 'Add speaker labels?' })
     expect(within(dialog).getByText(/a speaker model of about 120 MB is downloaded once from Hugging Face. The audio stays on this PC./)).toBeInTheDocument()
@@ -188,6 +261,7 @@ describe('speaker labels', () => {
     next.db.speakerModelsPresent = true
     const again = next.db.meetings.find((m) => m.id === 5)
     if (again) again.has_audio = true
+    await openParticipants(next.user)
     await next.user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
     const plain = screen.getByRole('dialog', { name: 'Add speaker labels?' })
     expect(within(plain).queryByText(/downloaded once/)).not.toBeInTheDocument()

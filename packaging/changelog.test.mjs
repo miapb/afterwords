@@ -106,6 +106,8 @@ test('the command makes the section and removes the files, also through a linked
 
   assert.equal(run('nonsense'), 1)
   assert.equal(run('check'), 0)
+  assert.equal(run('release', '0.4.0-beta.1', '2027-01-15'), 1)
+  assert.equal(existsSync(join(root, 'changelog.d/7-new.added.md')), true)
   assert.equal(run('release', '0.4.0', '2027-01-15'), 0)
   assert.match(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), /## \[0\.4\.0\] - 2027-01-15\n\n### Added\n\n- New\.\n/)
   assert.equal(existsSync(join(root, 'changelog.d/7-new.added.md')), false)
