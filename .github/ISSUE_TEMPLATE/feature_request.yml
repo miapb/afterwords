@@ -1,5 +1,6 @@
 name: Feature request
 description: Something AfterWords should do that it doesn't yet
+type: Task
 labels: [enhancement, idea]
 body:
   - type: textarea

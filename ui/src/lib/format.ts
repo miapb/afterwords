@@ -34,6 +34,14 @@ export function formatDate(date: Date, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)
 }
 
+export const isOtherYear = (date: Date, today: Date) => date.getFullYear() !== today.getFullYear()
+
+/** A meeting's day in the chosen parts, with its year when that is not this year. */
+export function formatDayOf(date: Date, today: Date, parts: Intl.DateTimeFormatOptions, locale?: string): string {
+  const year = isOtherYear(date, today) ? 'numeric' : undefined
+  return new Intl.DateTimeFormat(locale, { ...parts, year }).format(date)
+}
+
 export function formatPercent(fraction: number): string {
   return `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`
 }

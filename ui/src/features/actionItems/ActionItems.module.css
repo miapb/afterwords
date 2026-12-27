@@ -247,7 +247,7 @@
 }
 
 .columnDay {
-  width: 52px;
+  width: var(--col-day, 52px);
 }
 
 /* One item: the task, then who, when and where from in columns, so they line up down the list. */
@@ -428,7 +428,7 @@
 
 .meetingDay {
   flex: none;
-  width: 52px;
+  width: var(--col-day, 52px);
   white-space: nowrap;
   color: var(--muted);
 }
