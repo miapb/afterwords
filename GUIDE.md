@@ -90,7 +90,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
    download it during the setup.
 4. Stop the recording. The app transcribes what is left on your PC and then asks your summary engine for a
    summary. The status line shows which step it is on. A recording you have not named gets a title
-   from its summary; click the title to change it.
+   from its summary, or from the names of the people you talked with when the summary is unclear; click the
+   title to change it.
 
 Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
 or longer, more so while other heavy programs run. **Stop transcribing** on the meeting's page puts it
