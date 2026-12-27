@@ -62,6 +62,11 @@ class SpeakerNames:
         """Whether it is a word for the user in a language of the summaries: "me", or "jeg"."""
         return bool(_ME.fullmatch(name.strip()))
 
+    @classmethod
+    def may_be_me_or_a_name(cls, name: str) -> bool:
+        """ "Meg" is Norwegian for "me", and "Jag" starts a Swedish line, but both can be somebody's name."""
+        return name.strip() == "Meg" or (cls.is_me(name.casefold()) and not cls.is_me(name))
+
     def key(self, key: str) -> str:
         """A match_key as it is with the names put in, so a line is the same before and after naming."""
         if not self.names:
