@@ -446,6 +446,20 @@ def test_a_column_of_what_is_taken_is_not_the_task():
     assert [(i.task, i.owner) for i in extract(table, DAY).items] == [("Send it", "Kari")]
 
 
+def test_a_french_summary_as_a_model_wrote_it():
+    """Qwen3 14B, for the invented bakery meeting."""
+    found = extract(
+        "# Éléments à traiter  \n"
+        "- Prévenir le journal de la nouvelle date d’ouverture – Julien – dès demain.  \n"
+        "- Imprimer les nouvelles étiquettes de prix – Camille – d’ici vendredi.  \n"
+        "- Appeler l’électricien pour les lampes – me – avant Noël.\n",
+        DAY,
+    )
+    assert [(i.owner, i.due.date) for i in found.items] == [
+        ("Julien", date(2026, 12, 4)), ("Camille", date(2026, 12, 4)), ("me", date(2026, 12, 23)),
+    ]
+
+
 def test_a_deadline_that_only_starts_on_a_day_keeps_its_word():
     (item,) = extract("## Actiepunten\n- Testen - Lotte - vanaf 5 januari\n", DAY).items
     assert item.due == Due(date(2027, 1, 5)) and not _is_day_alone(item.due_text, item.due.date)

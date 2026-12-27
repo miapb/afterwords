@@ -9,7 +9,7 @@
   "tasks": [
     {"what": "Daan tells the newspaper, tomorrow", "match": ["krant|advertentie|newspaper|\\bad\\b|advert"], "owner": ["Daan"], "due": ["2026-12-16"], "said": "morgen|tomorrow"},
     {"what": "Lotte and Daan run the till in the first week", "match": ["kassa|\\btill\\b|register|cash|at the counter"], "owner": ["Lotte", "Daan"], "due": ["none", "2027-01-23..2027-01-30"]},
-    {"what": "Lotte prints the price labels, Friday", "match": ["prijskaart|prijslabel|price (tag|label|sign)"], "owner": ["Lotte"], "due": ["2026-12-18"], "said": "vrijdag|friday"},
+    {"what": "Lotte prints the price labels, Friday", "match": ["prij(?:s|zen)kaart|prijslabel|price (tag|label|sign)"], "owner": ["Lotte"], "due": ["2026-12-18"], "said": "vrijdag|friday"},
     {"what": "me calls the electrician, before Christmas", "match": ["elektricien|electrician|lamp"], "owner": ["me"], "due": ["2026-12-20..2026-12-25"], "said": "voor kerst|before christmas"}
   ],
   "traps": [

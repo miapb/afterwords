@@ -3,6 +3,31 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, summaries in French and Dutch
+
+Measured with [`summaries/`](summaries/README.md) for #218: qwen3:14b on GitHub's processors, on two new invented
+meetings, one in French and one in Dutch. They are the bakery meeting that German, Swedish and Danish have too, so
+those are beside them, from the run of 2026-12-25, read with the same code. "Redo" is the same meetings once more.
+
+| | French and Dutch (2) | Redo (2) | German, Swedish and Danish (3) |
+| --- | --- | --- | --- |
+| Decisions found | 4 of 4 | 4 of 4 | 6 of 6 |
+| Tasks found | 6 of 8 | 6 of 8 | 9 of 12 |
+| Owner right in the app | 6 of 6 | 6 of 6 | 5 of 9 |
+| Deadline right in the app | 6 of 6 | 6 of 6 | 6 of 9 |
+| Owner or deadline wrong in the app | 0 | 0 | 0 |
+| In the meeting's language | 2 of 2 | 2 of 2 | 3 of 3 |
+
+**The task that is missing** is the same one everywhere: two people who take the till together. The model writes it
+among the decisions, in French and Dutch both times.
+
+**One heading was not known.** One of the two French answers has its tasks under "Éléments à traiter", and "dès
+demain" got no date. Both are mended, and the numbers are from after that. Two meetings are few, so other models can
+write headings that are not known yet.
+
+A smaller model, qwen3 with 4 billion parameters, also gave each meeting a title and wrote a standup log in the right
+language. Its action items were poor: a deadline within the task, and in Dutch tasks given to the wrong person.
+
 ## 2026-12-26, speech that sounds as on a phone
 
 Voice detection missed much of a voice without its bass, as on a phone or a small headset (#394). Now it listens a

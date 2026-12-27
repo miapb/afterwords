@@ -527,11 +527,12 @@ FRENCH = Words(
     action="""action | actions à mener | actions à entreprendre | actions à suivre | actions à faire |
         actions à réaliser | actions à prendre | actions de suivi | actions décidées | actions convenues |
         actions et responsables | points d'action | points d’action | point d'action | point d’action |
-        éléments d'action | éléments d’action | plan d'action | plan d’action | plan d'actions |
-        plan d’actions | liste d'actions | liste d’actions | liste des actions | tâches | tâche |
-        tâches à faire | tâches à effectuer | tâches à réaliser | tâches et actions | actions et tâches |
-        liste des tâches | à faire | prochaines étapes | prochaine étape | étapes suivantes | suivi |
-        suivis | suites à donner""",
+        actions requises | prochaines actions | éléments d'action | éléments d’action | éléments à traiter |
+        éléments à suivre | éléments à faire | points à traiter | points à suivre | plan d'action |
+        plan d’action | plan d'actions | plan d’actions | liste d'actions | liste d’actions |
+        liste des actions | tâches | tâche | tâches à faire | tâches à effectuer | tâches à réaliser |
+        tâches et actions | actions et tâches | liste des tâches | à faire | prochaines étapes |
+        prochaine étape | étapes suivantes | suivi | suivis | suites à donner""",
     decision="""décisions | décision | décisions prises | décisions clés | décisions importantes |
         décisions principales | principales décisions | relevé de décisions""",
     question="""questions ouvertes | question ouverte | questions en suspens | questions en attente |
@@ -609,7 +610,7 @@ FRENCH = Words(
     weekdays="lundi | mardi | mercredi | jeudi | vendredi | samedi | dimanche",
     by="""le | pour | pour le | d'ici | d’ici | d'ici le | d’ici le | d'ici au | d’ici au | jusqu'à |
         jusqu’à | jusqu'au | jusqu’au | au plus tard | au plus tard le""",
-    before="avant | avant le | dans le courant de | courant",
+    before="avant | avant le | dès | dès le | à partir de | à partir du | dans le courant de | courant",
     ordinal_pattern="er",
     # "Vendredi prochain" has it after the day, and gets no date either.
     next_pattern="prochain",
@@ -643,15 +644,18 @@ FRENCH = Words(
 # is a call to Jan.
 DUTCH = Words(
     version=5,
-    action="""actiepunten | actiepunt | acties | actie | actie-items | actielijst | actiepuntenlijst |
-        actieplan | openstaande acties | openstaande actiepunten | acties en verantwoordelijken |
-        taken | taak | takenlijst | taken en acties | acties en taken | taken en actiepunten | te doen |
-        to-do's | to-do’s | to do's | to do’s | to-dolijst | to-do-lijst | to-do lijst | todolijst |
-        vervolgstappen | vervolgstap | volgende stappen | volgende stap | vervolgacties | vervolg |
-        opvolging | opvolgpunten""",
+    action="""actiepunten | actiepunt | acties | actie | actie-items | actie-punten | actielijst |
+        actiepuntenlijst | actieplan | openstaande acties | openstaande actiepunten |
+        acties en verantwoordelijken | taken | taak | takenlijst | taken en acties | acties en taken |
+        taken en actiepunten | actiepunten en taken | uit te voeren acties | uit te voeren taken |
+        te nemen acties | te ondernemen acties | acties te ondernemen | te doen | to-do's | to-do’s |
+        to do's | to do’s | to-dolijst | to-do-lijst | to-do lijst | todolijst | vervolgstappen |
+        vervolgstap | volgende stappen | volgende stap | vervolgacties | vervolg | opvolging |
+        opvolgpunten""",
     decision="""besluiten | besluit | beslissingen | beslissing | genomen besluiten | genomen beslissingen |
         belangrijke besluiten | belangrijke beslissingen | belangrijkste besluiten |
-        belangrijkste beslissingen | besluitenlijst | afspraken | gemaakte afspraken""",
+        belangrijkste beslissingen | besluitenlijst | vastgelegde besluiten | vastgelegde beslissingen |
+        afspraken | gemaakte afspraken""",
     question="""open vragen | openstaande vragen | vragen | onbeantwoorde vragen | onopgeloste vragen |
         open punten | openstaande punten | onduidelijkheden""",
     topic="""onderwerpen | besproken onderwerpen | thema's | thema’s | besproken thema's |
