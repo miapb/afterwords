@@ -744,6 +744,25 @@ def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[Se
     return [replace(s, speaker=own) if s.speaker == ME_LABEL else s for s in segments], own
 
 
+def others_who_spoke(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[str], bool]:
+    """The names of the others with lines in the meeting, who spoke first first, and whether there are also
+    voices without a name. In an imported file the user is a voice like the others: known by their name, or
+    maybe one of those without.
+    Someone added by hand has no lines, so no engine was sent their name, as it would be with the title."""
+    rows = conn.execute(
+        "SELECT p.label, p.display_name AS name, p.is_me FROM speakers p"
+        " JOIN segments s ON s.speaker_id = p.id AND s.meeting_id = p.meeting_id"
+        " WHERE p.meeting_id = ? GROUP BY p.id ORDER BY MIN(s.start_ms), p.id",
+        (meeting_id,),
+    ).fetchall()
+    own = (own_name(conn) or "").casefold()
+    mine = [r for r in rows if r["is_me"] or (r["name"] or "").casefold() == own != ""]
+    others = [r for r in rows if r not in mine]
+    # "others" is everyone not told apart, so maybe only a line of someone who has a name.
+    unnamed = sum(r["name"] is None and r["label"] != OTHERS_LABEL for r in others)
+    return [r["name"] for r in others if r["name"]], unnamed > (0 if mine else 1)
+
+
 def remember_own_name(conn: sqlite3.Connection, meeting_id: int, name: str) -> None:
     """The meeting's summary calls the user by this name, so that it is still them after they correct it or
     take it away."""
@@ -2569,35 +2588,43 @@ def _paired(
     app knows, and people get a name, or another one, after a summary. So the rows are compared by how their
     lines are read now."""
 
-    def of_item(item: action_items.ExtractedItem, read_from: str, **state: bool) -> Said:
+    def of_item(
+        item: action_items.ExtractedItem, read_from: str, by_hand: str | None = None, **state: bool
+    ) -> Said:
         label, _, line = read_from.partition("\n")
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, item.due_text, **state,
+            item.named, label, item.due_text, by_hand, **state,
         )
 
     def said(
         read_from: str | None, line: str, task: str, first_part: str,
-        owner: str | None, label: str, due_text: str | None, **state: bool,
+        owner: str | None, label: str, due_text: str | None, by_hand: str | None = None, **state: bool,
     ) -> Said:
+        # A label can be a topic too. One that is someone the app knows is the owner on the page when the line
+        # has something else than a name there, such as "by mail".
+        known_label = label if action_items.is_known(label, people) else None
+        who = action_items.sure_owner(owner or "", people) or known_label or owner
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
             names.person(owner or "").casefold(), names.person(label).casefold(),
-            names.in_text(due_text or "").casefold(), **state,
+            names.in_text(due_text or "").casefold(),
+            frozenset(names.person(name).casefold() for name in (who, by_hand) if name), **state,
         )
 
     before = []
     for row in rows:
         state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
+        by_hand = row["owner"] if row["edited"] else None
         read_from = row["read_from"]
         if read_from and (item := action_items.read_again(read_from, day, people)):
-            before.append(of_item(item, read_from, **state))
+            before.append(of_item(item, read_from, by_hand, **state))
         else:
             # The earlier versions of the app kept no line, but one without a deadline was often all task.
             key, due_text = row["match_key"], row["due_text"]
             line = "" if due_text else key
-            before.append(said(None, line, key, key, row["owner"], "", due_text, **state))
+            before.append(said(None, line, key, key, row["owner"], "", due_text, by_hand, **state))
     found = same_items.pairs(before, [of_item(item, item.read_from) for item in items])
     return [None if i is None else rows[i] for i in found]
 
