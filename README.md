@@ -64,14 +64,14 @@ Each release lists the SHA-256 of its files in `SHA256SUMS.txt`. On Linux, with 
 folder, run `sha256sum --ignore-missing -c SHA256SUMS.txt`. In PowerShell, in the folder you downloaded to:
 
 ```
-Get-FileHash .\AfterWords_0.3.1_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\AfterWords_0.4.0_x64-setup.exe -Algorithm SHA256
 ```
 
 The `Hash` it prints must match the hash in `SHA256SUMS.txt` (upper or lower case does not matter).
 Or let PowerShell compare them, with both files in the same folder:
 
 ```
-(Get-FileHash .\AfterWords_0.3.1_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+(Get-FileHash .\AfterWords_0.4.0_x64-setup.exe).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
 ```
 
 It prints `True` when they match. The installer is built by GitHub Actions
@@ -79,7 +79,7 @@ from the tagged code, and the build is attested, so with the [GitHub CLI](https:
 `gh auth login`, you can also check where it came from:
 
 ```
-gh attestation verify .\AfterWords_0.3.1_x64-setup.exe --repo miapb/afterwords
+gh attestation verify .\AfterWords_0.4.0_x64-setup.exe --repo miapb/afterwords
 ```
 
 ## Summary engines
@@ -95,7 +95,8 @@ your notes, and the app shows where that text goes before it is sent.
 
 Keys are kept in Windows Credential Manager, never in a file. With no Claude key saved, the app uses
 the key in the `ANTHROPIC_API_KEY` environment variable, if there is one (set it before starting the
-app). Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
+app). It writes no summary with that key by itself until you have chosen Claude, in the setup or in Settings >
+Engines. Use a key made for AfterWords alone, with a monthly spend limit in the Claude Console, so a
 leaked key costs no more than that. Delete it there when you stop using the app.
 
 ## Before you record

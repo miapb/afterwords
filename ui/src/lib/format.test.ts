@@ -1,4 +1,4 @@
-import { formatClock, formatDateTime, formatLength, formatPercent, formatTime, tagText } from './format'
+import { formatClock, formatDateTime, formatLength, formatPercent, formatTime, languageName, tagText } from './format'
 
 describe('formatClock', () => {
   it('shows minutes and seconds, and hours when there are any', () => {
@@ -51,5 +51,27 @@ describe('formatTime', () => {
   ])('writes the time as %s does, the same way as beside a date', (locale, expected) => {
     expect(formatTime(morning, locale)).toMatch(expected)
     expect(formatDateTime(morning, locale)).toContain(formatTime(morning, locale))
+  })
+})
+
+describe('languageName', () => {
+  it.each([
+    ['no', 'Norwegian'],
+    ['nb', 'Norwegian'],
+    ['nn', 'Norwegian'],
+    ['en', 'English'],
+    ['sv', 'Swedish'],
+    ['da', 'Danish'],
+    ['is', 'Icelandic'],
+    ['haw', 'Hawaiian'],
+    ['yue', 'Cantonese'],
+    ['jw', 'Javanese'],
+  ])('writes %s as %s', (code, name) => {
+    expect(languageName(code)).toBe(name)
+  })
+
+  it('shows a code without a name as it is', () => {
+    expect(languageName('qqq')).toBe('qqq')
+    expect(languageName('not a code')).toBe('not a code')
   })
 })

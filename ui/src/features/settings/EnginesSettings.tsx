@@ -41,11 +41,11 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
             options={ENGINE_ORDER.flatMap((name) => {
               const status = findEngine(engines.data, name)
               if (!status) return []
-              const mark = settings.default_engine === name ? ' (default)' : status.usable ? '' : ' (not set up)'
+              const mark = settings.default_engine === name && !status.needs_choice ? ' (default)' : status.usable ? '' : ' (not set up)'
               return [{ value: name, label: `${choiceName(name, status)}${mark}` }]
             })}
           />
-          <EngineCard key={shown.name} status={shown} isDefault={settings.default_engine === shown.name} />
+          <EngineCard key={shown.name} status={shown} isDefault={settings.default_engine === shown.name && !shown.needs_choice} />
         </>
       )}
     </section>

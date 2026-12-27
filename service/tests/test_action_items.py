@@ -20,7 +20,7 @@ from meetingnotes.core.action_items import (
     people_in,
 )
 from meetingnotes.core.code_match import extract_topics
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from test_api import add_meeting, client_for
 from test_compare import database_at
 
@@ -657,7 +657,7 @@ Nothing to do.', 't');
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     legacy = store.get_action_item(conn, 2, 5)
     assert (legacy.task, legacy.owner, legacy.done, legacy.source) == ("Legacy TASK-T", "me", True, "manual")
