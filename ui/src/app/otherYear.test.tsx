@@ -65,8 +65,14 @@ describe('a meeting from another year', () => {
   })
 
   it('has its year on the front page', async () => {
-    renderApp('#/', (db) => db.meetings.forEach(lastYear))
+    const { user } = renderApp('#/', (db) => {
+      db.meetings.forEach(lastYear)
+      // The latest one shows its date while it has no summary.
+      db.summaries = []
+    })
     expect(await screen.findByText(new RegExp(`March 3, ${String(YEAR)}, `))).toBeInTheDocument()
+    // The earlier meetings are there while the side menu is away.
+    await user.click(await screen.findByRole('button', { name: 'Hide the side menu' }))
     expect((await screen.findAllByText(new RegExp(`^${String(YEAR)} · `))).length).toBeGreaterThan(0)
   })
 })

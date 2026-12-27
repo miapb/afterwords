@@ -36,7 +36,7 @@ what the meeting was about, name a thing, a place or a task that it says was tou
 none, so when it only says who spoke or that they greeted each other, answer with the single word NONE."""
 
 _TAG = re.compile(r"<(?=\s*/?\s*summary\b)", re.IGNORECASE)
-_LABEL = re.compile(r"^(?:title|tittel)\s*:\s*", re.IGNORECASE)
+_LABEL = re.compile(r"^(?:title|tittel|titel|titre)\s*:\s*", re.IGNORECASE)
 # The word that the request asks for, alone or with a reason after it. Small models translate it too, and keep
 # the capitals: "KEINE INFORMATION". "None of the offers fit" is a title, and so is "Keine Parkplätze".
 _NONE = re.compile(r"(?:NONE|KEINE?|INGEN|INGA|INGET|INTET|AUCUNE?|GEEN)\b|(?i:none)\b(?!\s+of\b)")

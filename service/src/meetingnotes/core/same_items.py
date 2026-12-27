@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from meetingnotes.core.action_items import may_be_same
 
 # What it says that two have the same person or label, names that can be the same person's, and the same day,
-# line or place. A name says more than the other three together, so a tick stays with its person.
+# line or place. A name says more than the other three together, so a tick stays with someone it was for. Of
+# a task they have alone and one they share, the other three can tell which it is.
 _SAME_NAME, _SHARED_NAME, _SAME_DETAIL = 8, 7, 2
 # Of more tasks with the same words than this, only those that are quite the same are found again.
 MAX_COMPARED = 100
@@ -21,7 +22,9 @@ class Said:
     the task up to its first dash, and `owner` only what the line itself has: the label over it can be a
     person too. `maybe_owner` is the end of the task when it can be the owner instead, and `short` the task
     without it. `people` are those it is for: a sure owner, or else `maybe_owner`, the label when it is
-    someone the app knows or an owner that is not sure, and the one that was set by hand."""
+    someone the app knows or an owner that is not sure, and the one that was set by hand. `bare` is the task
+    without "the" and "a", and `its` those left out that can also be "it". The person took one that is
+    `deleted` off the list, but its line can still be a task of the summary."""
 
     read_from: str | None
     line: str
@@ -33,9 +36,12 @@ class Said:
     people: frozenset[str] = frozenset()
     short: str = ""
     maybe_owner: str = ""
+    bare: str = ""
+    its: frozenset[str] = frozenset()
     done: bool = False
     edited: bool = False
     in_summary: bool = True
+    deleted: bool = False
 
     @property
     def who(self) -> str:
@@ -58,6 +64,7 @@ def pairs(items: Sequence[Said], tasks: Sequence[Said]) -> list[int | None]:
     matching = _Matching(items, tasks)
     for part in _THE_SAME:
         matching.pair_same(part)
+    matching.pair_without_articles()
     matching.pair_alike()
     matching.pair_alike(also_gone=True)
     matching.pair_alike(in_short=True)
@@ -88,6 +95,7 @@ class _Matching:
             same[part(self.tasks[t])][1].append(t)
         stayed = self._stayed()
         for mine, new in same.values():
+            mine = self._without_spare(mine, new)
             if len(mine) != len(new):
                 of_mine = set(mine)
                 for t in new:
@@ -130,6 +138,7 @@ class _Matching:
         for likeness in sorted(alike, reverse=True):
             free = [(i, t) for i, t in alike[likeness] if i in self.left and self.found[t] is None]
             for group in _groups(free):
+                group = self._others_first(group)
                 of_mine, new = sorted({i for i, _ in group}), sorted({t for _, t in group})
                 is_any = len(group) == len(of_mine) * len(new)
                 if len(of_mine) == len(new) and (only := _only_way(group)):
@@ -138,6 +147,29 @@ class _Matching:
                     of_mine, new = [i for i, _ in only], [t for _, t in only]
                 is_any = is_any and not any(self._is_someone_elses(i, t) for i, t in group)
                 self._pair_any(of_mine, new, is_any)
+
+    def pair_without_articles(self) -> None:
+        """Pair "Send the report" and "Send a report" when both are for the same person and day, and that
+        person has it only once among those that are left, whatever the day. When only the day differs, it can
+        be the same task too, so the item is not someone else's "Send the report"."""
+        with_words: defaultdict[str, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
+        for i in self.left & self.listed:
+            with_words[self.items[i].bare][0].append(i)
+        for t in self._free_tasks():
+            with_words[self.tasks[t].bare][1].append(t)
+        for words, (mine, new) in with_words.items():
+            if not words or max(len(mine), len(new)) > MAX_COMPARED:
+                continue
+            of_one = [(i, t) for i in mine for t in new if _is_same_person(self.items[i], self.tasks[t])]
+            of_one = [pair for group in _groups(of_one) for pair in self._others_first(group)]
+            of_item, of_task = Counter(i for i, _ in of_one), Counter(t for _, t in of_one)
+            for i, t in of_one:
+                item, task = self.items[i], self.tasks[t]
+                is_same = item.due == task.due and (item.its <= task.its or task.its <= item.its)
+                if is_same and of_item[i] == of_task[t] == 1:
+                    self._pair([i], [t])
+            in_same_words = {i for i, t in of_one if self.items[i].task == self.tasks[t].task}
+            self.unclear |= {i for i in of_item if self.items[i].who and i not in in_same_words}
 
     def _is_someone_elses(self, i: int, t: int) -> bool:
         """Whether a touched item is one person's and the task another's. It can be the same task with a
@@ -153,6 +185,7 @@ class _Matching:
     def _pair_any(self, mine: list[int], new: list[int], is_any: bool = True) -> None:
         """Pair these in their order, as far as nothing that the person touched can go to another task.
         `is_any` is false when not each of the items is as much like each of the tasks."""
+        mine = self._without_spare(mine, new)
         if not (is_any and self._is_either(mine, new)):
             touched = {i for i in mine if self.items[i].is_touched}
             mine = [i for i in mine if i not in touched]
@@ -163,11 +196,28 @@ class _Matching:
 
     def _is_either(self, mine: list[int], new: list[int]) -> bool:
         """Whether it makes no difference which of these items is which of the tasks."""
-        if not self.unclear.isdisjoint(mine) or not self.contested.isdisjoint(new):
+        if any(i in self.unclear and not self.items[i].deleted for i in mine):
+            return False
+        if not self.contested.isdisjoint(new):
             return False
         if len(mine) > len(new):
             return all(self.items[i].done and not self.items[i].edited for i in mine)
         return len(mine) == len(new) or len({self.tasks[t].read_from for t in new}) == 1
+
+    def _without_spare(self, mine: list[int], new: list[int]) -> list[int]:
+        """These items without the deleted ones that no task is left for, when the others get theirs first."""
+        deleted = [i for i in mine if self.items[i].deleted]
+        spare = set(deleted[max(0, len(new) - (len(mine) - len(deleted))) :])
+        return [i for i in mine if i not in spare]
+
+    def _others_first(self, group: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        """These pairs of an item and a task, without a deleted item for a task that another one can be, when
+        there are enough others."""
+        others = [(i, t) for i, t in group if not self.items[i].deleted]
+        tasks = {t for _, t in others}
+        if len({i for i, _ in others}) < len({t for _, t in group}):
+            return group
+        return [(i, t) for i, t in group if not self.items[i].deleted or t not in tasks]
 
     def _pair(self, mine: list[int], new: list[int]) -> None:
         for i, t in zip(mine, new, strict=False):
@@ -204,6 +254,12 @@ def _names_in_common(item: Said, task: Said) -> int:
     # Without an owner in one of the lines the two are only the labels.
     of_owners = alike(item.who, task.who) if item.owner or task.owner else 0
     return of_owners + alike(item.label, task.label)
+
+
+def _is_same_person(item: Said, task: Said) -> bool:
+    """Whether the two are for the same person or topic, or neither says who it is for."""
+    names = [(name, other) for name in item.people for other in task.people]
+    return any(may_be_same(name, other) for name, other in names) if names else item.who == task.who
 
 
 def _groups(alike: list[tuple[int, int]]) -> Iterator[list[tuple[int, int]]]:

@@ -14,6 +14,7 @@ import {
   isUnnamedVoice,
   meetingsOf,
   NO_OWNER,
+  ownerKey,
   ownerOf,
   ownersOf,
   ownerWithout,
@@ -40,7 +41,7 @@ const STATES: { value: StateFilter; label: string }[] = [
 ]
 
 const TITLE_ID = 'action-items-title'
-const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
+const sameName = (a: string, b: string) => ownerKey(a) === ownerKey(b)
 const selectId = (id: number) => `action-item-select-${id}`
 const focusTitle = () => document.getElementById(TITLE_ID)?.focus()
 
@@ -67,11 +68,13 @@ export function ActionItemsPage() {
   const inMeeting = filterItems(all, state, null, ticks.doneAs, shownMeeting)
   const menuOwners = ownersOf(inMeeting)
   const pickedPerson = shownOwner !== null && shownOwner !== NO_OWNER && shownOwner !== UNNAMED_VOICES ? shownOwner : null
-  if (pickedPerson && !menuOwners.some((o) => sameName(o, pickedPerson))) menuOwners.push(pickedPerson)
+  // The menu may spell the name in another way than when it was picked.
+  const pickedInMenu = pickedPerson === null ? undefined : menuOwners.find((o) => sameName(o, pickedPerson))
+  if (pickedPerson && !pickedInMenu) menuOwners.push(pickedPerson)
   const anyUnnamed = inMeeting.some((i) => i.owners.some(isUnnamedVoice)) || shownOwner === UNNAMED_VOICES
   const anyWithoutOwner = inMeeting.some((i) => !ownerOf(i)) || shownOwner === NO_OWNER
-  const ofOwner = filterItems(all, state, shownOwner, ticks.doneAs)
-  const menuMeetings = meetingsOf(all.filter((i) => i.meeting_id === shownMeeting || ofOwner.includes(i)), today)
+  const ofOwner = new Set(filterItems(all, state, shownOwner, ticks.doneAs))
+  const menuMeetings = meetingsOf(all.filter((i) => i.meeting_id === shownMeeting || ofOwner.has(i)), today)
   const peopleFor = usePeopleToPick()
   const groups = groupItems(shown, today, ticks.doneAs)
   // Picking several to delete: null while the list is the usual one.
@@ -130,7 +133,7 @@ export function ActionItemsPage() {
                   <select
                     id={ownerId}
                     className={cx(controls.select, styles.filterSelect)}
-                    value={shownOwner ?? '*'}
+                    value={pickedInMenu ?? shownOwner ?? '*'}
                     onChange={(e) => setOwner(e.target.value === '*' ? null : e.target.value)}
                   >
                     <option value="*">Everyone</option>
@@ -303,11 +306,11 @@ function SelectBar({ shown, picked, onPick, onDone }: SelectBarProps) {
       <Button size="sm" variant="ghost" onClick={() => onPick(all ? new Set() : new Set(shown.map((i) => i.id)))}>
         {all ? 'Select none' : 'Select all'}
       </Button>
-      <Button size="sm" variant="danger" disabled={picked.length === 0} onClick={() => setConfirming(true)}>
-        Delete
-      </Button>
       <Button size="sm" variant="ghost" onClick={() => onDone(0)}>
         Cancel
+      </Button>
+      <Button size="sm" variant="dangerText" disabled={picked.length === 0} onClick={() => setConfirming(true)}>
+        Delete
       </Button>
       {problem && (
         <p className={styles.error} role="alert">
@@ -391,7 +394,7 @@ function OwnerEdit({ owner, items, others, onDone }: OwnerEditProps) {
         onClose={() => setOpen(false)}
         actions={
           <>
-            <Button variant="danger" disabled={saving} onClick={() => void apply(null)}>
+            <Button variant="dangerText" disabled={saving} onClick={() => void apply(null)}>
               Remove from all
             </Button>
             <Button variant="ghost" onClick={() => setOpen(false)}>

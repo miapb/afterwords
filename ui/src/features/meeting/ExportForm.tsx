@@ -65,7 +65,7 @@ export function ExportForm<C extends string>({ contents: initial, contentChoices
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" variant="accent" type="submit" disabled={!ready} data-autofocus={ready || undefined}>
+        <Button size="sm" variant="primary" type="submit" disabled={!ready} data-autofocus={ready || undefined}>
           Export
         </Button>
       </div>

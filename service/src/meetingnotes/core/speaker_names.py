@@ -7,11 +7,12 @@ from dataclasses import dataclass, field
 
 from meetingnotes.core.action_items import match_key
 from meetingnotes.core.speakers import SPEAKER_PREFIX
+from meetingnotes.core.summary_lines import plain_hyphens
 from meetingnotes.core.summary_words import pattern
 from meetingnotes.models import ME_LABEL
 
 # "Speaker 1/2" and "Speaker 1-3" are several people; a name for the first would be wrong.
-_LABEL = r"(?<!\w)speaker[ \u00a0](\d{1,4})(?!\w|[/–-]\d)"
+_LABEL = r"(?<!\w)speaker[ \u00a0](\d{1,4})(?!\w|[/–‐‑-]\d)"
 _SEPARATOR = r"\s*(?:,(?:\s*(?:and|og|&)(?=\s))?|/|&|(?<=\s)(?:and|og)(?=\s))\s*"
 _ONE = re.compile(_LABEL, re.IGNORECASE)
 _SEVERAL = re.compile(f"{_LABEL}(?:{_SEPARATOR}{_LABEL})+", re.IGNORECASE)
@@ -21,7 +22,7 @@ _ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
 @dataclass(frozen=True)
 class SpeakerNames:
     """names maps a label ("Speaker 4") to what is shown for it; me is the user's own name, if given, and
-    earlier what the summary may call them besides, in small letters."""
+    earlier what the summary may call them besides, in small letters and with plain hyphens."""
 
     names: Mapping[str, str] = field(default_factory=dict)
     me: str | None = None
@@ -49,13 +50,26 @@ class SpeakerNames:
             return text
         return _ONE.sub(self._name, _SEVERAL.sub(self._names, text))
 
+    def is_earlier(self, name: str) -> bool:
+        return plain_hyphens(name).strip().casefold() in self.earlier
+
     def person(self, name: str) -> str:
         """A field that holds a person: also "me", which in running text is only a word."""
-        if name.strip().casefold() in self.earlier:
+        if self.is_earlier(name):
             return self.me or ME_LABEL
-        if self.me and _ME.fullmatch(name.strip()):
+        if self.me and self.is_me(name):
             return self.me
         return self.in_text(name)
+
+    @staticmethod
+    def is_me(name: str) -> bool:
+        """Whether it is a word for the user in a language of the summaries: "me", or "jeg"."""
+        return bool(_ME.fullmatch(name.strip()))
+
+    @classmethod
+    def may_be_me_or_a_name(cls, name: str) -> bool:
+        """ "Meg" is Norwegian for "me", and "Jag" starts a Swedish line, but both can be somebody's name."""
+        return name.strip() == "Meg" or (cls.is_me(name.casefold()) and not cls.is_me(name))
 
     def key(self, key: str) -> str:
         """A match_key as it is with the names put in, so a line is the same before and after naming."""

@@ -6,6 +6,7 @@ mod dialog;
 mod job;
 mod lifecycle;
 mod pages;
+mod question;
 mod service;
 mod service_log;
 mod token;
@@ -21,16 +22,17 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use serde::Serialize;
 use tauri::webview::NewWindowResponse;
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder,
-    WindowEvent, Wry,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, Url, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_plugin_notification::NotificationExt;
 
-use api::Api;
+use api::{Api, CallQuestion};
 use lifecycle::{Confirm, Flush};
 use service::{Connection, Service, Status};
 
@@ -124,6 +126,22 @@ fn open_main(app: AppHandle) {
     show_main(&app);
 }
 
+/// The page of the question says how high it is, in physical pixels.
+#[tauri::command]
+fn fit_question(window: tauri::WebviewWindow, height: f64) -> Result<(), String> {
+    let fitted = || -> tauri::Result<()> {
+        let (at, size) = (window.outer_position()?, window.outer_size()?);
+        if let Some((top, height)) =
+            question::fit(at.y, size.height, height, window.scale_factor()?)
+        {
+            window.set_size(PhysicalSize::new(size.width, height))?;
+            window.set_position(PhysicalPosition::new(at.x, top))?;
+        }
+        Ok(())
+    };
+    fitted().map_err(|e| e.to_string())
+}
+
 /// Opens a page of a known service in the person's browser; the window itself goes nowhere.
 #[tauri::command]
 async fn open_page(page: String) -> Result<(), String> {
@@ -138,6 +156,51 @@ async fn check_for_update(app: AppHandle) -> Result<update::UpdateInfo, String> 
         return Err("A development build does not update itself.".to_string());
     }
     update::check(&app).await
+}
+
+#[derive(Serialize)]
+struct TestVersions {
+    on: bool,
+    current: String,
+}
+
+/// Whether the person also gets test versions, and the version they have.
+#[tauri::command]
+fn test_versions(app: AppHandle) -> TestVersions {
+    TestVersions {
+        on: wants_test_versions(&app),
+        current: app.package_info().version.to_string(),
+    }
+}
+
+/// Saves the choice. Gives the update that is still waiting: a test version no longer is when it is turned off.
+#[tauri::command]
+fn set_test_versions(app: AppHandle, on: bool) -> Result<Option<update::UpdateInfo>, String> {
+    let shell = app.state::<Shell>();
+    if shell.updating.load(Ordering::SeqCst) {
+        return Err(
+            "An update is on its way. Change this when AfterWords has opened again.".to_string(),
+        );
+    }
+    let mut state = lifecycle::load_state(&shell.state_file);
+    state.test_versions = on;
+    lifecycle::save_state(&shell.state_file, &state).map_err(|e| {
+        log::warn!("could not save the shell state: {e}");
+        "The choice could not be saved. Check that the disk is not full, and try again.".to_string()
+    })?;
+    log::info!("test versions: {}", if on { "on" } else { "off" });
+    let updates = app.state::<update::Updates>();
+    if !on {
+        update::drop_test(&updates);
+    }
+    Ok(update::pending(&updates)
+        .as_ref()
+        .map(update::UpdateInfo::of))
+}
+
+fn wants_test_versions(app: &AppHandle) -> bool {
+    app.try_state::<Shell>()
+        .is_some_and(|shell| lifecycle::load_state(&shell.state_file).test_versions)
 }
 
 /// The update the last look found, which the page shows when it opens after that look.
@@ -193,10 +256,13 @@ pub fn run() {
             pick_folder,
             pick_audio_file,
             open_main,
+            fit_question,
             open_page,
             check_for_update,
             pending_update,
-            install_update
+            install_update,
+            test_versions,
+            set_test_versions
         ])
         .setup(|app| {
             install_panic_hook();
@@ -464,19 +530,11 @@ fn sync_widget(app: &AppHandle) {
     match (wanted, app.get_webview_window(widget::LABEL)) {
         (true, None) => {
             let (x, y) = at.or_else(|| widget_corner(app)).unwrap_or((40.0, 40.0));
-            let built = app_window(app, widget::LABEL)
+            let built = small_window(app, widget::LABEL)
                 .inner_size(widget::WIDTH, widget::HEIGHT)
+                .min_inner_size(widget::WIDTH, widget::HEIGHT)
+                .max_inner_size(widget::WIDTH, widget::HEIGHT)
                 .position(x, y)
-                .resizable(false)
-                .maximizable(false)
-                .minimizable(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                // The page draws the pill; the window around it shows nothing.
-                .transparent(true)
-                .shadow(false)
-                // The meeting app the user is in keeps the keyboard.
-                .focused(false)
                 .build();
             match built {
                 Ok(_) => *at = Some((x, y)),
@@ -490,6 +548,55 @@ fn sync_widget(app: &AppHandle) {
         }
         _ => {}
     }
+}
+
+/// Opens or closes the question about a call. It comes also while the main window is in use: it is asked nowhere else.
+fn sync_question(app: &AppHandle, asked: Option<&CallQuestion>) {
+    let Some(shell) = app.try_state::<Shell>() else {
+        return;
+    };
+    let asked = asked.filter(|_| !shell.quitting.load(Ordering::SeqCst));
+    match (asked, app.get_webview_window(question::LABEL)) {
+        (Some(asked), None) => {
+            let (title, above) = question::look(&asked.kind);
+            let (x, y) = work_area(app)
+                .map(|(work, scale)| question::corner(work, scale, above))
+                .unwrap_or((40.0, 40.0));
+            let built = small_window(app, question::LABEL)
+                .title(title)
+                .inner_size(question::WIDTH, question::FIRST_HEIGHT)
+                .min_inner_size(question::WIDTH, question::MIN_HEIGHT)
+                .max_inner_size(question::WIDTH, question::MAX_HEIGHT)
+                // Some Linux desktops leave what is not in the taskbar out of Alt+Tab, the way to it by keyboard.
+                .skip_taskbar(cfg!(windows))
+                .position(x, y)
+                .build();
+            if let Err(e) = built {
+                log::warn!("could not open the question about a call: {e}");
+            }
+        }
+        (None, Some(window)) => {
+            if let Err(e) = window.destroy() {
+                log::warn!("could not close the question about a call: {e}");
+            }
+        }
+        _ => {}
+    }
+}
+
+/// On top of other apps and without taking the keyboard from the one the person is in.
+fn small_window<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    app_window(app, label)
+        // GTK makes a window that cannot be resized at least 200 high. The smallest and largest size keep it as it is.
+        .resizable(cfg!(target_os = "linux"))
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        // The page draws a shape of its own; the window around it shows nothing.
+        .transparent(true)
+        .shadow(false)
+        .focused(false)
 }
 
 /// Whether the main window is what the screen shows where its own recording bar sits, so that
@@ -521,6 +628,11 @@ fn bar_in_view(_main: &tauri::WebviewWindow) -> bool {
 }
 
 fn widget_corner(app: &AppHandle) -> Option<(f64, f64)> {
+    work_area(app).map(|(work, scale)| widget::corner(work, scale))
+}
+
+/// The main screen without its taskbar, in physical pixels (x, y, width, height), and its scale.
+fn work_area(app: &AppHandle) -> Option<((f64, f64, f64, f64), f64)> {
     let monitor = app.primary_monitor().ok()??;
     let area = monitor.work_area();
     let work = (
@@ -529,7 +641,7 @@ fn widget_corner(app: &AppHandle) -> Option<(f64, f64)> {
         f64::from(area.size.width),
         f64::from(area.size.height),
     );
-    Some(widget::corner(work, monitor.scale_factor()))
+    Some((work, monitor.scale_factor()))
 }
 
 /// The app's own pages only: the bundled assets, or the Vite dev server under `tauri dev`.
@@ -690,6 +802,7 @@ fn watch_loop(app: AppHandle) {
             prev = None;
             shell.recording.store(false, Ordering::SeqCst);
             sync_widget(&app);
+            sync_question(&app, None);
             continue;
         };
         let api = Api::new(connection.clone(), CHECK_TIMEOUT);
@@ -702,6 +815,7 @@ fn watch_loop(app: AppHandle) {
             .recording
             .store(next.recording.active, Ordering::SeqCst);
         sync_widget(&app);
+        sync_question(&app, next.call_question.as_ref());
         if let Some((token, before)) = &prev
             && *token == connection.token
         {
@@ -739,13 +853,16 @@ fn quit(app: &AppHandle) {
 }
 
 fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
+    // Record must not be pressed while the app closes. A cancelled quit brings the question back.
+    sync_question(app, None);
     let flush = flush_notes(app, shell);
     log::info!("notes flush before quit: {flush:?}");
-    let state = match api(app, CHECK_TIMEOUT) {
-        None => Some((false, 0)),
-        Some(api) => api.state().ok().map(|s| (s.recording.active, s.jobs.len())),
+    let (state, backup) = match api(app, CHECK_TIMEOUT).map(|api| api.state()) {
+        None => (Some((false, 0)), false),
+        Some(Ok(s)) => (Some((s.recording.active, s.jobs.len())), s.backup),
+        Some(Err(_)) => (None, false),
     };
-    for confirm in lifecycle::quit_confirmations(flush, lifecycle::service_check(state)) {
+    for confirm in lifecycle::quit_confirmations(flush, lifecycle::service_check(state), backup) {
         show_main(app);
         if !dialog::ask(app, lifecycle::question(confirm)) {
             return false;
@@ -757,6 +874,7 @@ fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
     true
 }
 
+/// False when it could not be finished and the person wants to stay.
 fn stop_recording(app: &AppHandle) -> bool {
     let Some(api) = api(app, STOP_RECORDING_TIMEOUT) else {
         return true;
@@ -765,12 +883,15 @@ fn stop_recording(app: &AppHandle) -> bool {
     match api.stop_recording() {
         Ok(()) => true,
         Err(e) => {
+            log::warn!("the recording could not be finished before quitting");
+            let now = self::api(app, CHECK_TIMEOUT).and_then(|api| api.recording().ok());
+            // It can have ended by itself while the question was open, such as after a long silence.
+            if now.as_ref().is_some_and(|recording| !recording.active) {
+                return true;
+            }
+            let stopped = now.is_some_and(|recording| recording.state == "stopped");
             busy(app, None);
-            dialog::error(
-                app,
-                &format!("The recording could not be stopped: {e}\n\nThe app keeps running."),
-            );
-            false
+            dialog::ask(app, &lifecycle::not_finished(stopped, &e))
         }
     }
 }
@@ -827,5 +948,33 @@ mod tests {
         assert!(is_app_url(&url("http://127.0.0.1:5173/"), true));
         assert!(!is_app_url(&url("http://127.0.0.1:5173/"), false));
         assert!(!is_app_url(&url("http://127.0.0.1:5174/"), true));
+    }
+
+    /// Without a line in build.rs and in a capability, a command only answers that it is not allowed, and only in
+    /// the real app.
+    #[test]
+    fn every_command_is_allowed_in_a_window() {
+        let handler = include_str!("lib.rs")
+            .split_once("generate_handler![")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .map(|(names, _)| names)
+            .unwrap();
+        let build = include_str!("../build.rs");
+        let windows = concat!(
+            include_str!("../capabilities/default.json"),
+            include_str!("../capabilities/question.json"),
+            include_str!("../capabilities/widget.json")
+        );
+        let names: Vec<_> = handler
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .collect();
+        assert!(names.contains(&"test_versions"), "{names:?}");
+        for name in names {
+            assert!(build.contains(&format!("\"{name}\"")), "{name} in build.rs");
+            let grant = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert!(windows.contains(&grant), "{grant} in a capability");
+        }
     }
 }

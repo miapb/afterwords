@@ -81,6 +81,6 @@
 .repeat {
   display: block;
   margin-top: 2px;
-  color: var(--warm-text);
+  color: var(--muted);
   font-size: var(--fs-meta);
 }
