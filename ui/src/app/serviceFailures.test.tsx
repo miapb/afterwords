@@ -88,9 +88,8 @@ describe('when the service is slow or down', () => {
 
   it('does not read everything again after an answer that was only slow', async () => {
     const { server, db } = renderApp('default', '#/')
-    // A job or an index that ends is a change too.
+    // A job that ends is a change too.
     db.jobs = []
-    db.repos = []
     await screen.findAllByText('Weekly sync: release planning')
     const asked: string[] = []
     server.events.on('request:start', ({ request }) => void asked.push(new URL(request.url).pathname))
@@ -124,7 +123,6 @@ describe('when the service is slow or down', () => {
     })
     const { server, db } = connected ? renderApp('default', '#/') : renderApp('default', '#/', state)
     db.jobs = []
-    db.repos = []
     await screen.findAllByText('Weekly sync: release planning')
     if (connected) {
       await screen.findByRole('button', { name: 'New recording' })
