@@ -212,6 +212,42 @@ def test_a_stretch_does_not_end_after_a_silence_where_late_sound_can_still_come(
     assert read_track(recording.writers["mic"].path, 6.0, 4.0).all()
 
 
+@pytest.mark.parametrize("newest", [None, [Segment(9600, 10_000, "and", "mic")]])
+def test_words_on_the_screen_go_with_a_stretch_that_ends_in_a_silence(conn, recording, newest):
+    transcriber = FakeLive()
+    lines = [said("we start", 1000)]
+    piece = LivePiece(lines, 9.6, transcribed=True, newest=newest, newest_from=9.6, heard=10)
+    transcriber.transcribe_next = lambda audio, track, **kwargs: (
+        piece if track == "mic" else LivePiece([], 0.0, transcribed=False)
+    )
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    # An earlier look took the lines on both sides of the silence for one.
+    before = [Segment(5000, 10_000, "we start and", "mic")]
+    store.set_live_newest(conn, recording.meeting.id, "mic", before, (0, 10_000), keeps_up=True)
+    recording.add(6)
+    hold_back(recording.writers["mic"], 3.5)
+    recording.add(0.5)
+    assert live.step() is True
+    assert recording.done.mic_ms == 6_000
+    assert recording.newest == [line.text for line in newest or []]
+
+
+def test_silence_is_not_passed_over_after_other_sound_came_first(conn, recording):
+    transcriber = FakeLive()
+    # Voice detection finds nobody speaking in what came first.
+    transcriber.transcribe_next = lambda audio, track, **kwargs: LivePiece(
+        [], max(0.0, len(audio) / TARGET_RATE - 2), transcribed=False
+    )
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    recording.add(20)
+    hold_back(recording.writers["mic"], 2)
+    recording.add(3)
+    live.step()
+    assert recording.done.mic_ms == 20_000
+
+
 @pytest.mark.parametrize(
     "parts, held_back",
     [

@@ -495,9 +495,15 @@ def set_live_busy(conn: sqlite3.Connection, meeting_id: int, busy: bool) -> None
 
 
 def add_live_segments(
-    conn: sqlite3.Connection, meeting_id: int, track: Track, segments: list[Segment], done_ms: int
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    track: Track,
+    segments: list[Segment],
+    done_ms: int,
+    end_ms: int | None = None,
 ) -> None:
-    """Lines of a running recording, and how far its track is done with them, in one transaction."""
+    """Lines of a running recording, and how far its track is done with them, in one transaction. They take
+    the place of the newest words up to end_ms, which can be after done_ms."""
     column = {"mic": "mic_ms", "system": "system_ms"}[track]
     with transaction(conn):
         _live_row(conn, meeting_id)
@@ -507,7 +513,7 @@ def add_live_segments(
             [(meeting_id, s.start_ms, s.end_ms, s.text, track, s.words) for s in segments],
         )
         conn.execute(f"UPDATE live_transcripts SET {column} = ? WHERE meeting_id = ?", (done_ms, meeting_id))
-        _drop_newest(conn, meeting_id, track, 0, done_ms)
+        _drop_newest(conn, meeting_id, track, 0, done_ms if end_ms is None else end_ms)
         if segments:
             conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
 
