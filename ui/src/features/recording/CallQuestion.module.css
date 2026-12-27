@@ -34,7 +34,6 @@
 .logo {
   --accent: currentColor;
 
-  flex: none;
   /* The card takes the press, to be dragged. */
   pointer-events: none;
   width: 24px;
@@ -99,7 +98,7 @@
 }
 
 .small:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--on-accent-soft);
 }
 
 .small:focus-visible,
