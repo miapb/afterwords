@@ -125,6 +125,7 @@ mod tests {
                 .map(|&(id, meeting_id)| JobRef { id, meeting_id })
                 .collect(),
             silence_stop: None,
+            backup: false,
         }
     }
 

@@ -5890,6 +5890,11 @@ export interface components {
             jobs: components["schemas"]["Job"][];
             /** Worker */
             worker: boolean;
+            /**
+             * Backup
+             * @description A backup is being made; the service stops it when it ends
+             */
+            backup: boolean;
         };
         /** StepTiming */
         StepTiming: {

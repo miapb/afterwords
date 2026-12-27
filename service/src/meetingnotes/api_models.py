@@ -1050,6 +1050,7 @@ class StateSnapshot(BaseModel):
     )
     jobs: list[Job] = Field(description="Queued and running jobs, running first")
     worker: bool
+    backup: bool = Field(description="A backup is being made; the service stops it when it ends")
 
 
 # Search

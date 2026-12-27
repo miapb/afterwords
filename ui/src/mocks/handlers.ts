@@ -1549,7 +1549,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         .sort((a, b) => (a.state === b.state ? 0 : a.state === 'running' ? -1 : 1))
       // Before the revision, as in the service: it may add a line.
       const recording = recordingStatus()
-      return json({ revision: db.revision, recording, silence_stop: null, jobs, worker: true })
+      return json({ revision: db.revision, recording, silence_stop: null, jobs, worker: true, backup: false })
     }),
 
     http.get(url('/meetings'), ({ request }) => {

@@ -211,8 +211,8 @@ uses Tauri's `CheckIfAppIsRunning` macro, which is internal to Tauri's NSIS temp
 when Tauri is upgraded.
 
 An update from inside the app runs the same installer without questions (passive mode). Before it
-starts, the app does what Quit does: it saves typed notes, asks before stopping a recording or queued
-work, and stops its service cleanly. In passive mode Tauri's check ends a process that is still running
+starts, the app does what Quit does: it saves typed notes, asks before stopping a recording, a backup or
+queued work, and stops its service cleanly. In passive mode Tauri's check ends a process that is still running
 without asking, so the service must already be stopped by then; `update_and_restart` in
 `ui/src-tauri/src/lib.rs` makes sure of that.
 

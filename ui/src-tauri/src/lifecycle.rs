@@ -26,18 +26,23 @@ pub enum ServiceCheck {
 pub enum Confirm {
     UnsavedNotes,
     NotesUnknown,
+    StopBackup,
     StopRecording,
     ProcessingContinues,
     StateUnknown,
 }
 
-/// The questions to ask before quitting, in order. Any "No" cancels the quit.
-pub fn quit_confirmations(flush: Flush, service: ServiceCheck) -> Vec<Confirm> {
+/// The questions to ask before quitting, in order. Any "No" cancels the quit. "Yes" to the one about a recording
+/// stops it at once, so that one is the last.
+pub fn quit_confirmations(flush: Flush, service: ServiceCheck, backup: bool) -> Vec<Confirm> {
     let mut out = Vec::new();
     match flush {
         Flush::Saved => {}
         Flush::Failed => out.push(Confirm::UnsavedNotes),
         Flush::NoAnswer => out.push(Confirm::NotesUnknown),
+    }
+    if backup {
+        out.push(Confirm::StopBackup);
     }
     match service {
         ServiceCheck::Idle => {}
@@ -57,6 +62,9 @@ pub fn question(confirm: Confirm) -> &'static str {
         Confirm::NotesUnknown => {
             "The window did not confirm that your text is saved. If you quit now, unsaved changes may be lost.\n\nQuit anyway?"
         }
+        Confirm::StopBackup => {
+            "A backup is being made. Quitting stops it, and nothing of this backup is kept. The backups you already have stay.\n\nStop the backup and quit?"
+        }
         Confirm::StopRecording => {
             "A recording is running. Quitting stops it; what was recorded is kept and processed.\n\nStop the recording and quit?"
         }
@@ -64,7 +72,7 @@ pub fn question(confirm: Confirm) -> &'static str {
             "A meeting is still being processed. It continues next time you start the app.\n\nQuit anyway?"
         }
         Confirm::StateUnknown => {
-            "Could not check whether a recording or processing is running. Quitting stops them; they continue next time you start the app.\n\nQuit anyway?"
+            "Could not check whether AfterWords is busy. Quitting stops a recording, a meeting that is being processed and a backup. The first two go on next time you start the app; a stopped backup is not kept.\n\nQuit anyway?"
         }
     }
 }
@@ -124,17 +132,17 @@ mod tests {
 
     #[test]
     fn quits_without_questions_when_all_is_saved_and_idle() {
-        assert!(quit_confirmations(Flush::Saved, ServiceCheck::Idle).is_empty());
+        assert!(quit_confirmations(Flush::Saved, ServiceCheck::Idle, false).is_empty());
     }
 
     #[test]
     fn asks_about_notes_before_the_recording() {
         assert_eq!(
-            quit_confirmations(Flush::Failed, ServiceCheck::Recording),
+            quit_confirmations(Flush::Failed, ServiceCheck::Recording, false),
             vec![Confirm::UnsavedNotes, Confirm::StopRecording]
         );
         assert_eq!(
-            quit_confirmations(Flush::NoAnswer, ServiceCheck::Unknown),
+            quit_confirmations(Flush::NoAnswer, ServiceCheck::Unknown, false),
             vec![Confirm::NotesUnknown, Confirm::StateUnknown]
         );
     }
@@ -142,15 +150,32 @@ mod tests {
     #[test]
     fn an_active_recording_always_asks() {
         assert_eq!(
-            quit_confirmations(Flush::Saved, ServiceCheck::Recording),
+            quit_confirmations(Flush::Saved, ServiceCheck::Recording, false),
             vec![Confirm::StopRecording]
         );
     }
 
     #[test]
+    fn asks_before_it_stops_a_backup_and_before_it_stops_a_recording() {
+        assert_eq!(
+            quit_confirmations(Flush::Saved, ServiceCheck::Idle, true),
+            vec![Confirm::StopBackup]
+        );
+        assert_eq!(
+            quit_confirmations(Flush::Failed, ServiceCheck::Recording, true),
+            vec![
+                Confirm::UnsavedNotes,
+                Confirm::StopBackup,
+                Confirm::StopRecording
+            ]
+        );
+        assert!(question(Confirm::StopBackup).contains("nothing of this backup is kept"));
+    }
+
+    #[test]
     fn warns_that_processing_continues_next_time() {
         assert_eq!(
-            quit_confirmations(Flush::Saved, ServiceCheck::Processing),
+            quit_confirmations(Flush::Saved, ServiceCheck::Processing, false),
             vec![Confirm::ProcessingContinues]
         );
         assert_eq!(service_check(Some((false, 1))), ServiceCheck::Processing);
