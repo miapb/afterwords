@@ -28,21 +28,25 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      # What names the version, its files and their signatures.
-      LATEST: ${{ github.event.release.prerelease && 'latest-test.json' || 'latest.json' }}
     steps:
       - name: A test version is marked as one, and is not given to everyone
-        if: ${{ github.event_name == 'release' && (github.event.release.prerelease || contains(github.event.release.tag_name, '-')) }}
         env:
+          # Nothing when this was started by hand: that looks at the newest release.
           PUBLISHED: ${{ github.event.release.tag_name }}
-          MARKED: ${{ github.event.release.prerelease }}
         run: |
-          if [ "$MARKED" != true ]; then
-            echo "::error::$PUBLISHED is a test version, but not marked as a pre-release. Edit the release, choose Set as a pre-release, and save."
+          # What names the version, its files and their signatures.
+          echo "LATEST=latest.json" >> "$GITHUB_ENV"
+          [ -n "$PUBLISHED" ] || exit 0
+          # As it is now: when the mark was put right after publishing, this run is started again.
+          release="$(gh api "repos/$GH_REPO/releases/tags/$PUBLISHED")"
+          marked="$(jq .prerelease <<< "$release")"
+          if [[ "$marked" = false && "$PUBLISHED" != *-* ]]; then exit; fi
+          if [ "$marked" != true ]; then
+            echo "::error::$PUBLISHED is a test version, but not marked as a pre-release. Edit the release, choose Set as a pre-release, and save. Then run this again."
             exit 1
           fi
           [[ "$PUBLISHED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] || { echo "::error::$PUBLISHED is a pre-release, but its number is not that of a test version. If it is a release, take the mark off."; exit 1; }
-          if gh api "repos/$GH_REPO/releases/tags/$PUBLISHED" --jq '.assets[].name' | grep -qx latest.json; then
+          if jq -e 'any(.assets[]; .name == "latest.json")' <<< "$release" > /dev/null; then
             echo "::error::$PUBLISHED has a latest.json, which only a release may have. Delete that file from it."
             exit 1
           fi
@@ -50,12 +54,12 @@ jobs:
           given="$(curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.json" | jq -r .version)"
           echo "Everyone else is given $given, from $tag"
           [[ "v$given" = "$tag" && "$given" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "LATEST=latest-test.json" >> "$GITHUB_ENV"
       - id: newest
         env:
           PUBLISHED: ${{ github.event.release.tag_name }}
-          MARKED: ${{ github.event.release.prerelease }}
         run: |
-          if [ "$MARKED" = true ]; then
+          if [ "$LATEST" = latest-test.json ]; then
             before="$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[]
               | select(.prerelease and (.draft | not) and .tag_name != \"$PUBLISHED\" and any(.assets[]; .name == \"$LATEST\"))]
               | sort_by(.published_at) | last | .tag_name // \"\"")"
@@ -88,9 +92,10 @@ jobs:
       - name: latest.json names this version, its files and their signatures
         env:
           VERSION: ${{ steps.newest.outputs.version }}
-          FROM: ${{ github.event.release.prerelease && format('download/{0}', github.event.release.tag_name) || 'latest/download' }}
         run: |
-          curl -fsSL "https://github.com/$GH_REPO/releases/$FROM/$LATEST" | tee served.json | jq 'del(.notes)'
+          from=latest/download
+          if [ "$LATEST" = latest-test.json ]; then from="download/v$VERSION"; fi
+          curl -fsSL "https://github.com/$GH_REPO/releases/$from/$LATEST" | tee served.json | jq 'del(.notes)'
           cmp served.json "$LATEST"
           [ "$(jq -r .version "$LATEST")" = "$VERSION" ]
           check() {
