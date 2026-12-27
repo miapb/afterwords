@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 /** The names of the parts in release-check.yml. A part that did not run is not green either. */
 export const PARTS = ['Installed Windows app', 'Test recordings', 'Linux app', 'Test summaries']
-const LANGUAGES = { no: 'Norwegian', en: 'English', sv: 'Swedish', da: 'Danish', de: 'German' }
+const LANGUAGES = { no: 'Norwegian', en: 'English', sv: 'Swedish', da: 'Danish', de: 'German', fr: 'French', nl: 'Dutch' }
 
 /** What is not green, with a link to each. No job is skipped in a good run. `jobs` is GitHub's list of the jobs of the run. */
 export function judge(jobs) {

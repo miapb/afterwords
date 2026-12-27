@@ -4,7 +4,7 @@ import { BOTH, expectWritten } from './limits.ts'
 import { expect, keep, recordScene, test, type Meeting } from './record.ts'
 
 /** The languages that a person can choose in Settings. All of them have the same call and the same limits. */
-const LANGUAGES = ['no', 'en', 'sv', 'da', 'de']
+const LANGUAGES = ['no', 'en', 'sv', 'da', 'de', 'fr', 'nl']
 
 /**
  * A model in Ollama on this computer that writes the summary, such as qwen3:14b. Without it the stand-in does, and only

@@ -80,7 +80,7 @@ npm run test:recordings -- -g call   # one
 | `one-room-far-cleaned` | The same after noise removal, which many PCs and headsets do: it takes the weak voice for noise too |
 | `one-after-the-other` | The speech model puts two people in one line |
 | `norwegian` | In Norwegian |
-| `phone-no`, `phone-en`, `phone-sv`, `phone-da`, `phone-de` | The two others sound as on a phone. The same call in every language that the app has, with the same voices and the same limits |
+| `phone-no`, `phone-en`, `phone-sv`, `phone-da`, `phone-de`, `phone-fr`, `phone-nl` | The two others sound as on a phone. The same call in every language that the app has, with the same voices and the same limits |
 | `interrupted.spec.ts` | Pause, a second recording straight after the first, two seconds, the headset unplugged, the service killed |
 
 `scenes/scene.py` mixes the meetings from the lines in `scenes/speech/`. Change a level, an echo or an order there. The
@@ -98,8 +98,8 @@ whether the whole way works, in every language. How good summaries are is measur
 model and set `SUMMARY_MODEL=qwen3:14b`. Without that, only the transcript is checked.
 
 What is said in these calls is in `scenes/phone.json`. When the app gets another language, add the call there, have
-`scenes/make_phone.py` speak it, and name the language in `scenes/scene.py`, `phone.spec.ts`, `rig/judge-summary.ts` and
-`.github/workflows/recordings.yml`.
+`scenes/make_phone.py` speak it, and name the language in `scenes/scene.py`, `phone.spec.ts`, `rig/judge-summary.ts`,
+`.github/workflows/recordings.yml` and `packaging/release-check.mjs`.
 
 ### The voices and the noise
 
