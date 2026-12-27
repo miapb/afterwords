@@ -26,7 +26,7 @@ export function CallQuestion() {
   }, [shown])
   if (!question) return null
   return (
-    <div ref={content} className={styles.question} data-tauri-drag-region>
+    <div ref={content} className={styles.question}>
       {question.kind === 'stop' ? (
         <Stop key={`stop ${question.call_id}`} callId={question.call_id} program={question.program} />
       ) : (
@@ -116,6 +116,14 @@ function Record({ callId, program }: { callId: number; program: string }) {
   const [more, setMore] = useState(false)
   const [copied, setCopied] = useState('')
   const moreButton = useRef<HTMLButtonElement>(null)
+  const firstChoice = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (more) firstChoice.current?.focus()
+  }, [more])
+  const toggle = () => {
+    setMore(!more)
+    setCopied('')
+  }
   const busy = start.isPending || start.isSuccess || answer.isPending || answer.isSuccess
   const no = (how: 'not_now' | 'never') => {
     if (!busy) answer.mutate({ callId, answer: how })
@@ -133,14 +141,14 @@ function Record({ callId, program }: { callId: number; program: string }) {
       error={start.error ?? answer.error}
       onEscape={() => {
         if (more) {
-          setMore(false)
+          toggle()
           moreButton.current?.focus()
         } else no('not_now')
       }}
       above={
         more && (
           <div id="call-more" className={cx(styles.above, styles.more)}>
-            <button type="button" className={styles.choice} onClick={copy}>
+            <button ref={firstChoice} type="button" className={styles.choice} onClick={copy}>
               Copy recording notice
             </button>
             <button type="button" className={styles.choice} aria-disabled={busy} onClick={() => no('never')}>
@@ -172,10 +180,10 @@ function Record({ callId, program }: { callId: number; program: string }) {
         type="button"
         className={cx(styles.small, 'press')}
         aria-label="More"
-        title="More"
+        title={more ? undefined : 'More'}
         aria-expanded={more}
         aria-controls={more ? 'call-more' : undefined}
-        onClick={() => setMore(!more)}
+        onClick={toggle}
       >
         <Icon name="more" size={16} />
       </button>

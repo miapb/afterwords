@@ -42,6 +42,8 @@ for (const { browser, name, here } of BROWSERS) {
       expect(await program(app)).toBe(name)
       expect(await question(app)).toBeNull()
       await call.do('takeMicrophone')
+      // Long enough for a look: a call is in the recording once its microphone was used meanwhile.
+      await app.page.waitForTimeout(5_000)
 
       await call.do('leave')
       // The recorder itself uses the microphone too, and is no call.

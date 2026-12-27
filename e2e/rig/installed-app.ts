@@ -41,6 +41,15 @@ export const appStarts = () =>
 export const installedVersion = () =>
   powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AfterWords').DisplayVersion`)
 
+/** The title of the window that has the keyboard. */
+export const windowInFront = () =>
+  powershell(`$w = Add-Type -PassThru -Namespace Rig -Name Front -MemberDefinition '
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);'
+    $text = New-Object System.Text.StringBuilder 256
+    [void]$w::GetWindowText($w::GetForegroundWindow(), $text, 256)
+    $text.ToString()`)
+
 interface Invoke {
   __TAURI_INTERNALS__: { invoke: (command: string) => Promise<unknown>; metadata: { currentWindow: { label: string } } }
 }

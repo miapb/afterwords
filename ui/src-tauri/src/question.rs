@@ -1,5 +1,5 @@
 //! The question about a call: a small window on top of other apps, in the corner where the recording widget
-//! also is. The page in it decides what it says; its height follows the text.
+//! also is. The page in it decides what it says; its height follows what is in it.
 
 pub const LABEL: &str = "question";
 pub const WIDTH: f64 = 400.0;

@@ -19,13 +19,16 @@
 /* The recorder's own bar, so that it seems to turn into it. */
 .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 4px 8px;
   width: max-content;
   max-width: 100%;
-  height: 46px;
-  padding: 0 6px 0 14px;
-  border-radius: var(--radius-pill);
+  min-height: 46px;
+  padding: 4px 6px 4px 14px;
+  /* Half the height of one row: with larger text the buttons can need a second one. */
+  border-radius: 23px;
   background: var(--dock);
   color: var(--on-accent);
 }
@@ -35,6 +38,8 @@
   --accent: currentColor;
 
   flex: none;
+  /* The bar takes the press, to be dragged. */
+  pointer-events: none;
   width: 24px;
   height: 24px;
 }

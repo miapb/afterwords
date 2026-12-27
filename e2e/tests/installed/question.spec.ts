@@ -1,6 +1,6 @@
 import type { App } from '../../rig/app.ts'
 import { BrowserCall } from '../../rig/browser-call.ts'
-import { InstalledApp } from '../../rig/installed-app.ts'
+import { InstalledApp, windowInFront } from '../../rig/installed-app.ts'
 import { expect, test } from '../recordings/record.ts'
 
 /** Ten seconds until it counts as a call, and a look every 3 seconds. */
@@ -24,7 +24,8 @@ test('a call is asked about when it starts and when it is over, in a small windo
     let page = await asked(app)
     await expect(page.getByRole('alertdialog', { name: 'Start recording with AfterWords?' })).toBeVisible()
     await expect(page.getByText('Microsoft Edge is using the microphone.')).toBeAttached()
-    expect(await page.evaluate(() => document.hasFocus())).toBe(false)
+    // Not document.hasFocus(): Playwright makes every page say yes.
+    expect(windowInFront()).not.toBe('Start recording with AfterWords?')
     // The window is as high as the question: nothing is cut off, and nothing empty is left below it.
     await expect.poll(() => page.evaluate(() => Math.abs(window.innerHeight - document.querySelector('[role=alertdialog]')!.parentElement!.offsetHeight))).toBeLessThan(2)
 
