@@ -12,10 +12,11 @@ import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength, languageName } from '../../lib/format'
+import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
-import { isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { failureText, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -23,6 +24,7 @@ import { FirstHome, type SetupNote } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
 import { SinceLastTime } from '../series/SinceLastTime'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { TellOthers } from '../recording/TellOthers'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
 import { CodeSection } from './CodeSection'
@@ -40,6 +42,7 @@ import { TitleEditor } from './TitleEditor'
 import { COMPARISON_TOGGLE_ID, MEETING_STATE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
 import { useTimeLeft } from './useTimeLeft'
+import { useWorkAnnouncement } from './useWorkAnnouncement'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
@@ -176,6 +179,7 @@ function MeetingView({
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob, speechModelBytes(useSetup().data))
+  const announcement = useWorkAnnouncement(detail, state, liveJob)
   // An older service does not say.
   const canStop = (state.kind === 'processing' || state.kind === 'queued') && ((liveJob ?? meeting.job)?.can_stop ?? false)
   const left = useTimeLeft(liveJob)
@@ -209,7 +213,8 @@ function MeetingView({
   const othersTab = !meeting.recorded || othersOpened || detail.comparison != null || (detail.other_notes ?? []).length > 0
   const code = useCodeMatches(meeting.id, detail.summary != null).data
   // Once turned on in Settings, the tab is there while a folder is linked, and says when nothing matched.
-  const showCodeTab = useSettings().data?.code_tab === true
+  const settings = useSettings().data
+  const showCodeTab = settings?.code_tab === true
   const codeTab = showCodeTab && code != null && code.repo_count > 0
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
@@ -336,6 +341,9 @@ function MeetingView({
           onFlash={setFlash}
         />
       </MeetingTopBar>
+      <span className="visually-hidden" role="status">
+        {announcement}
+      </span>
       <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div>
           <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
@@ -360,6 +368,14 @@ function MeetingView({
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
           <MeetingDetails detail={detail} state={state} />
+          {settings?.remind_to_tell_others && (liveRecording?.state === 'recording' || liveRecording?.state === 'paused') && (
+            <TellOthers
+              meetingId={meeting.id}
+              onCopied={() => setFlash({ text: NOTICE_COPIED })}
+              onError={setActionError}
+              focusAfter={() => document.getElementById(MEETING_STATE_ID)?.focus()}
+            />
+          )}
           {state.kind === 'processing' && (
             <div className={styles.progress}>
               <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />
@@ -539,20 +555,9 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
 
 /** One line under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
-  const reason = state.error.replace(/\.$/, '')
-  const notAgain = state.again != null && detail.meeting.job?.step === 'transcribe'
-  const what = notAgain
-    ? `This meeting could not be transcribed again in ${state.again ?? ''}`
-    : state.summary
-      ? 'The summary could not be written'
-      : state.labels
-        ? 'Speaker labels could not be added'
-        : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
   return (
     <section className={styles.failure} aria-label="Status">
-      <p>
-        {what}: {reason}.{notAgain && ' The transcript and the summary you had are still here.'}
-      </p>
+      <p>{failureText(state, detail.meeting)}</p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
       ) : (
