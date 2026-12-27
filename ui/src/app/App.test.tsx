@@ -941,10 +941,10 @@ describe('the app against the mock service', () => {
     }
   })
 
-  it('leaves the page empty while a search finds nothing', async () => {
+  it('keeps the front page while a search finds nothing', async () => {
     renderApp('default', '#/?q=zebra')
     expect(await screen.findByText(/No meetings match/)).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Start' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Start' })).toBeInTheDocument()
   })
 
   it('makes the meeting list one Tab stop and moves with the arrow keys', async () => {

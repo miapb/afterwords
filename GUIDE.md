@@ -257,6 +257,9 @@ switch that hides the tab.
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
 meetings. A hit opens the meeting at that place. It also finds meetings by their title, series and tags.
 
+With a tag chosen in the side menu, or the archive open, only those meetings are searched. The field says so,
+and when nothing is found there, **Search all meetings** looks in the rest with the same words.
+
 ## Share a meeting
 
 The meeting's ··· menu has:

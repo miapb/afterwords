@@ -8,7 +8,7 @@ import { Menu, type MenuItem } from '../../components/Menu'
 import { openCount } from '../../lib/actionItems'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
-import { filtersToQuery, type Filters } from '../../lib/filters'
+import { filtersToQuery, filterWords, NO_FILTERS, type Filters } from '../../lib/filters'
 import { hasRetention } from '../../lib/retention'
 import type { HitFocus } from '../../lib/search'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
@@ -197,7 +197,8 @@ export function Sidebar(props: Props) {
         <SearchResults
           q={query}
           query={filtersToQuery(filters)}
-          filtered={filters.tagId != null || filters.archived}
+          filter={filterWords(filters, tags.data?.find((t) => t.id === filters.tagId)?.name)}
+          onSearchAll={() => onFiltersChange(NO_FILTERS)}
           archiving={archiving && !filters.archived}
           selectedId={props.selectedId}
           selectedFocus={props.selectedFocus}

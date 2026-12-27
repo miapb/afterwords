@@ -32,7 +32,7 @@ interface Props {
   counts: Map<number, number>
   activeId: number | null
   onPick: (tagId: number | null) => void
-  /** Search results stand over the tags instead of the meetings. */
+  /** Search results stand over the tags instead of the meetings. They need the room, so the tags are folded. */
   searching: boolean
 }
 
@@ -42,7 +42,11 @@ interface Props {
  */
 export function SideTags({ tags, counts, activeId, onPick, searching }: Props) {
   const [all, setAll] = useState(false)
-  const [folded, setFolded] = useState(readFolded)
+  const [foldedAlways, setFoldedAlways] = useState(readFolded)
+  // Opened during a search; that lasts until the search is over. A height they are dragged to is kept.
+  const [openInSearch, setOpenInSearch] = useState(false)
+  if (!searching && openInSearch) setOpenInSearch(false)
+  const folded = searching ? !openInSearch : foldedAlways
   const [chosenHeight, setChosenHeight] = useState(() => readTagsHeight(storage()))
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const section = useRef<HTMLElement>(null)
@@ -74,12 +78,16 @@ export function SideTags({ tags, counts, activeId, onPick, searching }: Props) {
 
   if (!any) return null
   const fold = (next: boolean) => {
+    if (searching) {
+      setOpenInSearch(!next)
+      return
+    }
     try {
       localStorage.setItem(FOLDED_KEY, next ? '1' : '0')
     } catch {
       // Folded until the app closes.
     }
-    setFolded(next)
+    setFoldedAlways(next)
   }
   const commit = (next: number) => {
     if (next === TAGS_AUTO) {

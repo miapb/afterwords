@@ -69,8 +69,6 @@ interface Props {
   /** Starts a recording from the first home page; null while one cannot start. */
   onRecord: (() => void) | null
   onImport: () => void
-  /** The list shows search results, which say for themselves what was found. */
-  searching: boolean
   /** A short message for the empty page, such as why the meeting closed. */
   notice: string | null
   /** Leaves the meeting, with the message to show. */
@@ -85,7 +83,7 @@ interface Props {
 }
 
 export function MeetingPane(props: Props) {
-  const { meetingId, firstRun, searching, notice, onGone } = props
+  const { meetingId, firstRun, notice, onGone } = props
   const detail = useMeeting(meetingId)
   const drafts = useNoteDrafts()
   const gone = detail.error instanceof ApiError && detail.error.status === 404
@@ -103,10 +101,10 @@ export function MeetingPane(props: Props) {
           <SidebarButton />
         </header>
         <div className={styles.scroll}>
-          <div className={notice || searching ? styles.reading : undefined}>
+          <div className={notice ? styles.reading : undefined}>
             {notice ? (
               <Notice text={notice} />
-            ) : searching ? null : firstRun ? (
+            ) : firstRun ? (
               <FirstHome
                 setupNote={props.setupNote}
                 takeFocus={props.setupFocus}

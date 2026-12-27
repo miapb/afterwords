@@ -37,7 +37,7 @@ import {
   subscribeBarSlot,
   TITLEBAR_SIDEBAR_ID,
 } from '../features/sidebar/sidebarToggle'
-import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
+import { filterWords, filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { hasRetention } from '../lib/retention'
 import { parsePhrases, type HitFocus } from '../lib/search'
@@ -131,7 +131,7 @@ export function App() {
   const selected = useMeeting(selectedId).data?.meeting ?? meetings.data?.find((m) => m.id === selectedId)
   // A meeting without a recording has no transcript to show.
   const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen && selected?.recorded !== false
-  const listEmpty = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
+  const listEmpty = meetings.data?.length === 0 && filters === NO_FILTERS
   // An empty list may only mean that every meeting is archived; that is no first run.
   const archiving = hasRetention(useSettings().data)
   const archivedCount = useMeetings(ARCHIVED_ONLY, listEmpty && archiving).data?.length
@@ -367,6 +367,7 @@ export function App() {
     onSearch: search,
     tags: tags.data ?? [],
     activeTagId: filters.tagId,
+    filter: filterWords(filters, tags.data?.find((t) => t.id === filters.tagId)?.name),
     onPickTag: (tagId: number) => changeFilters({ ...filters, tagId }),
   }
 
@@ -480,7 +481,6 @@ export function App() {
                   onSetupFocused={setupFocused}
                   onRecord={canRecord ? () => startRecording() : null}
                   onImport={startImport}
-                  searching={searching}
                   notice={notice}
                   onGone={leaveMeeting}
                   onDelete={(id, title) => {
