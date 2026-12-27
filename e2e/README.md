@@ -129,7 +129,7 @@ about half an hour.
 | --- | --- |
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
 | `calls`, `loudspeakers`, `phone`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone. The summaries come from the stand-in |
-| `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved, during a backup and while recording, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
+| `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved, during a backup, while recording and when a recording can't be finished, an almost full disk, Record while the app looks for microphones, and a recording with the network of the machine switched off |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. After it, your branch refuses an update that is not signed with the right key |
 | `test versions` (`tests/update/`) | Your branch is offered a test version only after **Get test versions** is chosen, and then updates itself to it and keeps its meetings |
 

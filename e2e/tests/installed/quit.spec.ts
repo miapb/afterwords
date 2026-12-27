@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { Page } from '@playwright/test'
 import { powershell, type InstalledApp } from '../../rig/installed-app.ts'
 import { judgeTrack } from '../../rig/judge.ts'
@@ -120,4 +121,25 @@ test('Quit during a recording asks first; No goes on, and Yes keeps what was rec
   await finished(app, id)
   const lines = await written(app, id)
   for (const track of ['mic', 'system'] as const) expect(judgeTrack(track, said.slice(0, 4), lines).lost, track).toBeLessThan(0.15)
+})
+
+test('Quit during a recording that cannot be finished says so, and the next start finishes it', async ({ app }) => {
+  const installed = app as InstalledApp
+  const id = await startRecording(app)
+  await wait(5)
+  // Someone else writes in the database, so the end of the recording can't be saved, as on a full disk.
+  const other = new DatabaseSync(join(app.data, 'meetingnotes.db'))
+  other.exec('BEGIN IMMEDIATE')
+  try {
+    installed.desktop('tray-quit')
+    await openQuestion(installed, 'A recording is running.')
+    installed.desktop('answer', YES)
+    await openQuestion(installed, 'The recording could not be finished.')
+    installed.desktop('answer', YES)
+    await installed.ended()
+  } finally {
+    other.close()
+  }
+  await installed.open()
+  await finished(app, id)
 })
