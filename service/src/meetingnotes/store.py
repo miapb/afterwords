@@ -2667,7 +2667,8 @@ def _paired(
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, day_of(item.due.date, item.due_text), by_hand, item.maybe_owner,
+            item.named, action_items.only_me(label), day_of(item.due.date, item.due_text), by_hand,
+            item.maybe_owner,
             *action_items.without_articles(item.task), **state,
         )
 
@@ -2991,7 +2992,7 @@ def _update_found(
             if is_unsure and action_items.says_all(before, item.task, None, None):
                 # "Kari (Sales) - Send it", when Kari (Sales) got another name since: it was read right.
                 return
-            if owner is None or item.task.startswith(owner):
+            if owner is None or re.match(rf"{re.escape(owner)}(?!\w)", item.task, re.IGNORECASE):
                 # The label over "Kari gets the list" said whose it is.
                 owner = before
         if item.task == row["task"] and not item.due_text:
