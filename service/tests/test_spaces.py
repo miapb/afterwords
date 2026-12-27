@@ -48,7 +48,7 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
         now = [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")]
         if table == "meeting_tags":
             # Migration 25 adds a tag per space.
-            assert set(rows) <= set(now)
+            assert set(rows) <= {n[: len(rows[0])] for n in now}
             continue
         # Later migrations add columns after these, and migration 25 moves everything to Personal.
         rows = [tuple("personal" if v == "work" else v for v in r) for r in rows]

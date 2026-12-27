@@ -793,7 +793,9 @@ def test_migration_11_keeps_a_version_10_database_and_adds_choices(tmp_path, mon
     conn = connect(path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert [tuple(r) for r in conn.execute("SELECT * FROM templates ORDER BY id")] == templates
+    now = conn.execute("SELECT * FROM templates ORDER BY id").fetchall()
+    # Later migrations add columns after these.
+    assert [tuple(n)[: len(kept)] for n, kept in zip(now, templates, strict=True)] == templates
     assert store.get_summary(conn, 1, 1).template_id == 7
     assert store.get_comparison(conn, 1, 4).template_id == 3
     running = store.get_job(conn, 6)
