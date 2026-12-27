@@ -61,6 +61,14 @@ LANGUAGES = {
         "die Person, die die Aufnahme gemacht hat", "die Person, die aufgenommen hat",
         "Person, die das Meeting aufgezeichnet hat", "derjenige, der die Besprechung aufgenommen hat",
     ]),
+    "fr": ("Envoyer la liste", "moi", "vendredi", [
+        "la personne qui a enregistré", "la personne qui a enregistré la réunion", "celui qui a enregistré",
+        "celle qui a fait l'enregistrement", "la personne ayant enregistré l’appel",
+    ]),
+    "nl": ("Lijst sturen", "Ik", "vrijdag", [
+        "degene die heeft opgenomen", "de persoon die de vergadering heeft opgenomen",
+        "de gebruiker die de opname maakte", "de persoon die het gesprek opnam",
+    ]),
 }
 
 

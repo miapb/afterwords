@@ -23,7 +23,15 @@ from meetingnotes.core.code_match import (
     summary_lines,
     without_note,
 )
-from meetingnotes.core.summary_words import LANGUAGES, NONE_SENTENCES, VERSION, every, numbered, pattern
+from meetingnotes.core.summary_words import (
+    DUTCH,
+    LANGUAGES,
+    NONE_SENTENCES,
+    VERSION,
+    every,
+    numbered,
+    pattern,
+)
 
 MAX_TASK_CHARS = 500
 MAX_FIELD_CHARS = 100
@@ -88,6 +96,8 @@ _TEAM = re.compile(rf"(?:{pattern('team_pattern')})(?:\s+\d{{1,2}})?", re.IGNORE
 _NOT_A_TEAM = re.compile(rf"\b(?:{pattern('not_team_pattern')})\b", re.IGNORECASE)
 _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
+# "And" in French and Dutch, and "a" in Norwegian: "Bestill et Teams-rom" names nobody.
+_MAYBE_AN_ARTICLE = re.compile(r"\s(?:et|en)\s", re.IGNORECASE)
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
 _GERMAN_THE = frozenset({"das", "den", "der"})
@@ -109,10 +119,20 @@ _MORE_SHAPES = 3
 # A day that says nothing, to find out whether a text names a date at all. Its year has a 29 February and a
 # week 53.
 _ANY_DAY = date(2020, 1, 6)
-_NONE_LINE = re.compile(rf"^(?:{_any('none')})(?:\s+(?:{_any('none_rest')})){{0,4}}$")
-_NONE_SENTENCE = re.compile("|".join(words.pattern for words in NONE_SENTENCES))
 # The first version of the words that knows whole sentences that say so.
 _WHOLE_SENTENCES = 4
+
+
+@lru_cache
+def _none_words(version: int) -> tuple[frozenset[str], re.Pattern, re.Pattern]:
+    """What stands for nothing, the short lines that say there are none, and the whole sentences."""
+    return (
+        frozenset({*every("missing", version), *_NO_WORDS} - {""}),
+        re.compile(rf"^(?:{_any('none', version)})(?:\s+(?:{_any('none_rest', version)})){{0,4}}$"),
+        re.compile("|".join(words.pattern for words in NONE_SENTENCES if words.version <= version)),
+    )
+
+
 # The first version from which "### Follow-up" under the action items is a part of them.
 _INNER_HEADINGS = 4
 # The first version that reads the deadline in "Kari (Friday)".
@@ -145,6 +165,9 @@ _TABLE_HEADERS = {
     for column in ("task", "owner", "due")
     for name in every(f"{column}_column")
 }
+_DUTCH_TASK_HEADS = frozenset(DUTCH.listed("task_column"))
+# Without "deadline", which English has too.
+_DUTCH_OTHER_HEADS = frozenset({*DUTCH.listed("owner_column"), *DUTCH.listed("due_column")} - {"deadline"})
 # Over the numbers of a table's rows.
 _NUMBER_HEADS = frozenset({"", "#", "no", "no.", "nr", "nr."})
 
@@ -468,8 +491,9 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
         if not row:
             columns = None
         elif columns is None:
-            columns = [name.lower().rstrip(":") for name in _cells(row.group(1))]
-            if any(name not in _TABLE_HEADERS and name not in _NUMBER_HEADS for name in columns):
+            columns = [_column_name(name) for name in _cells(row.group(1))]
+            kinds = _column_kinds(columns)
+            if any(not kind and name not in _NUMBER_HEADS for name, kind in zip(columns, kinds, strict=True)):
                 return False
             continue
         else:
@@ -519,7 +543,7 @@ def _words_said(text: str) -> Counter[str]:
     for part in _DASH.split(text):
         part = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))
         # "No decisions yet" on the line of a task, under it or over it is about that task.
-        if not is_none_line(part, _WHOLE_SENTENCES - 1):
+        if not is_none_line(part, sentences=False):
             said += _words(part)
     return said
 
@@ -568,19 +592,37 @@ def _label_owner(label: str, people: frozenset[str], version: int) -> str | None
         return None
     if parse_due(label, _ANY_DAY).date is not None or _WEEKDAY_ONLY.match(simple):
         return None
-    return sure_owner(label, people)
+    return None if _may_be_article(label, people) else sure_owner(label, people)
 
 
 def _cells(row: str) -> list[str]:
     return [plain_text(cell).strip() for cell in row.split("|")]
 
 
+def _column_name(head: str) -> str:
+    # French has a space before the colon: "Responsable :".
+    return head.lower().rstrip(":").rstrip()
+
+
+def _column_kinds(names: list[str]) -> list[str]:
+    """What the names over a table's columns stand for: "task", "owner", "due" or nothing."""
+    kinds = {name: _TABLE_HEADERS.get(name, "") for name in names}
+    if "taken" in kinds and "task" not in kinds.values() and not _DUTCH_OTHER_HEADS.isdisjoint(names):
+        # The tasks in Dutch, and what is taken in English: "Task | Owner | Taken".
+        kinds["taken"] = "task"
+    elif "wie" in kinds and _DUTCH_TASK_HEADS.isdisjoint(names):
+        # Who in Dutch, and how in German.
+        kinds["wie"] = ""
+    return [kinds[name] for name in names]
+
+
 def _columns(heads: list[str], version: int) -> list[str]:
     """What each column of a table is: "task", "owner", "due" or nothing. Empty without a task."""
-    names = [head.lower().rstrip(":") for head in heads]
-    if not any(name in every("task_column", version) for name in names):
+    names = [_column_name(head) for head in heads]
+    columns = _column_kinds(names)
+    known = {*every("task_column", version), *(["taken"] if version >= DUTCH.version else [])}
+    if not any(name in known and column == "task" for name, column in zip(names, columns, strict=True)):
         return []
-    columns = [_TABLE_HEADERS.get(name, "") for name in names]
     # Of two heads for the same, such as "Action" and "Task", an item has only the last.
     return [column if column not in columns[i:] else "" for i, column in enumerate(columns, start=1)]
 
@@ -606,18 +648,21 @@ def _table_item(
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named)
 
 
-def is_none_line(text: str, version: int = VERSION) -> bool:
-    """Whether it says that there are none, as an earlier version of the words would tell."""
+def is_none_line(text: str, version: int = VERSION, sentences: bool = True) -> bool:
+    """Whether it says that there are none, as an earlier version of the words would tell, also in a whole
+    sentence."""
+    # The versions before the sentences count as the one that brought them.
+    missing, none_line, none_sentence = _none_words(max(version, _WHOLE_SENTENCES))
     simple = _simple(text)
-    if simple in MISSING or _NONE_LINE.match(simple):
+    if simple in missing or none_line.match(simple):
         return True
-    if version < _WHOLE_SENTENCES:
+    if version < _WHOLE_SENTENCES or not sentences:
         return False
     # Also "None - not stated - not stated" and "No tasks were assigned - not stated - not stated".
     parts = _SEPARATOR.split(" ".join(plain_hyphens(text).split()))
-    said = [part for part in map(_simple, parts) if part not in MISSING]
+    said = [part for part in map(_simple, parts) if part not in missing]
     if len(said) == 1:
-        return bool(_NONE_LINE.match(said[0]) or _NONE_SENTENCE.fullmatch(said[0]))
+        return bool(none_line.match(said[0]) or none_sentence.fullmatch(said[0]))
     return not said
 
 
@@ -766,6 +811,7 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     first, last = parts[0], parts[-1]
     starts = is_known(first, people)
     names_first = all(_is_name(name) for name in _AND.split(first))
+    starts_with_names = names_first and not _may_be_article(first, people)
     if len(parts) == 2:
         if _is_owner(last, people):
             return _in_order(first, last, "", people)
@@ -782,17 +828,20 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
         closed = closed or (len(parts) == 3 and short)
         rest = (before_last if closed else plain)[dashes[0].end() :]
         return _in_order(rest, first, last if closed else "", people)
-    is_owner = sure_owner(middle, people) or _is_missing(middle) or _UNCLEAR.search(middle)
+    may_be_first = sure_owner(first, people) or _is_missing(first)
+    is_task = may_be_first and _may_be_article(middle, people)
+    sure = None if is_task else sure_owner(middle, people)
+    is_owner = sure or _is_missing(middle) or _UNCLEAR.search(middle)
     if not starts and not _OWNER_LABEL.match(parts[-2]):
         is_day = _is_clear_day(middle) or _is_day_span(middle)
         if _is_owner(last, people):
             if is_day or _is_missing(middle) or _DUE_LABEL.match(middle):
                 # "Send the offer - Friday - Kari".
                 return _in_order(plain[: dashes[-2].start()], last, middle, people)
-            if not is_owner and not names_first:
+            if not is_owner and not starts_with_names:
                 # "Send the offer - to the customer - Kari".
                 return _in_order(before_last, last, "", people)
-        elif is_day and len(parts) == 3 and not names_first and not _is_clear_day(last):
+        elif is_day and len(parts) == 3 and not starts_with_names and not _is_clear_day(last):
             # "Send the offer - Friday - Urgent": who or what comes last is not known.
             line = _in_order(first, "", middle, people)
             return replace(line, unsure=_present(last)) if line else None
@@ -801,7 +850,9 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
             line = _in_order(before_last, "", last, people) if closed else None
             return replace(line, in_task=middle) if line and _may_be_name(middle) else line
-        return _in_order(*parts, people)
+        line = _in_order(*parts, people)
+        # "alle - Sjekke en Tesla - en uke": the middle is the task, and no owner.
+        return replace(line, owner=None, unsure=middle) if line and is_task else line
     if (
         is_known(middle, people)
         or _OWNER_LABEL.match(parts[-2])
@@ -880,6 +931,9 @@ def _starts_with_owner(
     task = plain[match.end() :].strip() if match["colon"] else plain
     # "Jag" alone would be somebody with that name.
     owner = match["owner"] or (match["first_me"] or "").casefold() or match["said"]
+    if match["short_me"]:
+        # "J'envoie la liste".
+        owner = "je"
     return _Line(_clip(task, MAX_TASK_CHARS), owner, sentence=sentence, said=not match["colon"])
 
 
@@ -899,8 +953,16 @@ def _start(people: frozenset[str], has_first_me: bool) -> re.Pattern:
     return re.compile(
         rf"(?P<owner>{several}|(?i:{pattern('me_pattern')})|{speaker})(?P<colon>\s*:(?=\s+\S))"
         rf"|(?P<said>(?:{several}|{speaker}(?<=\d)){does % pattern('does_pattern')}|{me}"
-        rf"|(?P<first_me>{first_me}))"
+        rf"|(?P<first_me>{first_me})|(?P<short_me>{pattern('short_me_pattern')})"
+        # "J'envoie peut-être la liste" is unsure.
+        rf"(?!\S+\s+(?:{pattern('unsure_pattern')})\b))"
     )
+
+
+def starts_with(task: str, owner: str) -> bool:
+    """Whether the task is a sentence that begins with its owner, also with "J'" for "je"."""
+    is_short = owner.casefold() == "je" and re.match(pattern("short_me_pattern"), task)
+    return bool(is_short or re.match(rf"{re.escape(owner)}(?!\w)", task, re.IGNORECASE))
 
 
 def is_wish_of(owner: str, task: str) -> bool:
@@ -930,6 +992,12 @@ def is_known(value: str, people: frozenset[str]) -> bool:
     """Whether the value is surely who: people of the meetings, or labels a transcript line starts with."""
     value = value.strip()
     return value in people or all(n in people or _SPEAKER_LABEL.fullmatch(n) for n in _AND.split(value))
+
+
+def _may_be_article(value: str, people: frozenset[str]) -> bool:
+    """Whether "Julien et Camille" may as well be a Norwegian task, as nobody knows any of the two:
+    "Bestille et Teams-rom"."""
+    return bool(_MAYBE_AN_ARTICLE.search(value)) and not any(is_known(n, people) for n in _AND.split(value))
 
 
 def _is_owner(value: str, people: frozenset[str]) -> bool:
@@ -1027,6 +1095,11 @@ def _may_be_name(value: str) -> bool:
     return bool(words) and _is_name(" ".join(words))
 
 
+def is_nothing(value: str | None) -> bool:
+    """Whether an owner or a deadline only says that there is none: "not stated"."""
+    return _present(value or "") is None
+
+
 def _present(value: str) -> str | None:
     value = value.strip()
     if not value or _simple(value) in MISSING:
@@ -1058,7 +1131,7 @@ _BY = re.compile(rf"^(?:(?:{_any('by')})\s+)+")
 # A number in front of one of these is not the place in a list, nor is one in front of a small letter:
 # "10. januar", "2. Quartal" and "1. utkast".
 _LIST_NUMBER = re.compile(
-    rf"^\s*(\d{{1,3}})[.)]\s+(?![^\W\d_A-ZÆØÅÄÖÜÉ]|(?i:{_MONTH}|{pattern('period_pattern')})\b)"
+    rf"^\s*(\d{{1,3}})[.)]\s+(?![^\W\d_A-ZÀ-ÖØ-ÞŒ]|(?i:{_MONTH}|{pattern('period_pattern')})\b)"
 )
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _HAS_YEAR = re.compile(r"\d{4}|[./]\d{1,2}[./]\d{2}")
@@ -1073,7 +1146,7 @@ _WEEKDAY_ONLY = re.compile(rf"^(?:(?:{_NEXT}|{pattern('this_pattern')})\s+)?({_W
 _NEXT_WEEKDAY = re.compile(rf"^(?:{_NEXT})\s")
 _WEEK_UNITS = frozenset(every("week_unit"))
 _IN_SPAN = re.compile(
-    rf"^(?:{_any('within')})?\s*(\d{{1,2}}|{'|'.join(_NUMBERS)})\s+({_any('day_unit')}|{_any('week_unit')})$"
+    rf"^(?:{_any('within')}|{pattern('within_pattern')})?\s*(\d{{1,2}}|{'|'.join(_NUMBERS)})\s+({_any('day_unit')}|{_any('week_unit')})$"
 )
 _MAYBE_A_DAY = re.compile(
     rf"^(?:\d{{1,2}}[./]\d{{1,2}}|(?:\d{{1,2}}|{'|'.join(_NUMBERS)})\s+(?:{_any('day_unit')}|{_any('week_unit')})"
@@ -1108,7 +1181,7 @@ _WEEKDAY_SPANS = tuple(
     # Both long or both short. Tor may be a person, and tor is not.
     for days in ("|".join(_DAY_NAMES), rf"(?!(?-i:Tor)\b)(?:{'|'.join(_WEEKDAYS.keys() - _DAY_NAMES)})")
 )
-_MONTHS_AND_NAMES = frozenset({"Jan", "April", "May", "Mai", "June", "August"})
+_MONTHS_AND_NAMES = frozenset({"Jan", "April", "Avril", "May", "Mai", "Mei", "June", "August"})
 _ANY_NUMBER = rf"\d+(?::\d\d|{_ORDINAL})?\.?"
 _NUMBER_SPANS = (
     _span(_NUMBER, rf"{_NUMBER}{_OF_MONTH}"),

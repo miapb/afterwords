@@ -97,6 +97,26 @@ SENTENCES = {
             "will prüfen, dass Lena die Schule bucht",
         ],
     ),
+    "fr": (
+        "Je", [
+            "veux que Lena réserve l'école", "veux bien que Lena réserve l'école",
+            "veux aussi qu'Anne réserve l'école", "veux vraiment qu’une autre personne réserve l'école",
+        ],
+        [
+            "veux réserver l'école", "veux bien réserver l'école", "veux vérifier que Lena réserve l'école",
+            "veux plus de temps pour lire le contrat",
+        ],
+    ),
+    "nl": (
+        "Ik", [
+            "wil dat Lena de school boekt", "wil graag dat Lena de school boekt",
+            "wil heel graag dat Lena de school boekt", "wil ook dat iemand anders de school boekt",
+        ],
+        [
+            "wil de school boeken", "wil graag de school boeken", "wil controleren dat Lena de school boekt",
+            "wil meer tijd om het contract te lezen", "wil Lena vragen om de school te boeken",
+        ],
+    ),
 }
 
 
