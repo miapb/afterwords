@@ -125,23 +125,37 @@ export function judgeTimes(said: Said[], written: Written[], ahead: number) {
 }
 
 /**
+ * Gives each person the name tag that most of their lines have, and each tag to one person only: the pair with the most
+ * lines first. So when one person's lines are split evenly between a tag of their own and somebody else's, only the lines
+ * with the wrong one are wrong. Whoever has no tag left has none.
+ */
+function tagsOf(lines: Heard[]) {
+  const people = [...new Set(lines.map((line) => line.person))]
+  const own = new Map<string, string | undefined>(people.map((person) => [person, undefined]))
+  const taken = new Set<string>()
+  const pairs = people.flatMap((person) => [...count(lines.filter((line) => line.person === person).map((line) => line.tag))].map(([tag, times]) => ({ person, tag, times })))
+  for (const { person, tag } of pairs.sort((a, b) => b.times - a.times)) {
+    if (own.get(person) !== undefined || taken.has(tag)) continue
+    own.set(person, tag)
+    taken.add(tag)
+  }
+  return own
+}
+
+/**
  * Whether each person has a name tag of their own, and the person at the microphone the tag "me". `right` is the share
- * of lines whose tag is the one its person mostly has, and that nobody else mostly has. `lost` is the share of each
- * person's own words that is missing: a weak voice can go missing while most of the meeting is written.
+ * of lines that have their person's own tag. `lost` is the share of each person's own words that is missing: a weak voice
+ * can go missing while most of the meeting is written.
  */
 export function judgePeople(said: Said[], written: Written[]) {
   const heard = hear(said, written)
-  const each = [...new Set(said.map((line) => line.person))].map((person) => ({ person, lines: heard.filter((line) => line.person === person) }))
-  const own = new Map(each.map(({ person, lines }) => [person, mostly(count(lines.map((line) => line.tag)))]))
-  const holders = count([...own.values()])
-  const right = heard.filter(
-    ({ tag, person }) => tag !== undefined && tag === own.get(person) && holders.get(tag) === 1 && (tag === 'me') === (person === 'me'),
-  ).length
+  const own = tagsOf(heard)
+  const right = heard.filter(({ tag, person }) => tag !== undefined && tag === own.get(person) && (tag === 'me') === (person === 'me')).length
   return {
     tags: new Set(written.map((line) => line.speaker)).size,
     right: share(right, heard.length),
     own: Object.fromEntries(own),
-    lost: Object.fromEntries(each.map(({ person, lines }) => [person, lost(lines)])),
+    lost: Object.fromEntries([...own.keys()].map((person) => [person, lost(heard.filter((line) => line.person === person))])),
   }
 }
 
