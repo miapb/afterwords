@@ -19,6 +19,7 @@ from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core import titles
 from meetingnotes.core.action_items import meeting_date
+from meetingnotes.core.code_match import plain_hyphens
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
@@ -740,11 +741,12 @@ ASK_SEARCH_HITS = 200
 def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
     """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
     one may be one that the person has taken away."""
+    summary = plain_hyphens(summary)
     called = " or ".join(
         f'"{name}"'
         for name in sorted(store.own_names(conn, meeting_id))
-        if name.casefold() in names.earlier
-        and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
+        if names.is_earlier(name)
+        and re.search(rf"(?<!\w){re.escape(plain_hyphens(name))}(?!\w)", summary, re.IGNORECASE)
     )
     return f"In this summary, {called} is the person who asks.\n\n" if called else ""
 
