@@ -957,6 +957,7 @@ mod tests {
         let build = include_str!("../build.rs");
         let windows = concat!(
             include_str!("../capabilities/default.json"),
+            include_str!("../capabilities/question.json"),
             include_str!("../capabilities/widget.json")
         );
         let names: Vec<_> = handler
