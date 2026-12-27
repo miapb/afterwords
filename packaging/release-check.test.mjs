@@ -21,18 +21,18 @@ const written = (language) => ({
   lost: { mic: 0, system: 0.047 },
   summary: { language, title: `Market | ${language}`, decisions: '3 of 3', tasks: '4 of 4', owners: 4 },
 })
-const five = () => Object.fromEntries(['no', 'en', 'sv', 'da', 'de'].map((language) => [`phone-${language}`, written(language)]))
+const all = () => Object.fromEntries(['no', 'en', 'sv', 'da', 'de', 'fr', 'nl'].map((language) => [`phone-${language}`, written(language)]))
 
 test('is ready when every part is green', () => {
-  assert.ok(isReady(judge(GREEN), five(), five()))
-  assert.match(page(judge(GREEN), five(), five()), /^# Ready for a release\n/)
+  assert.ok(isReady(judge(GREEN), all(), all()))
+  assert.match(page(judge(GREEN), all(), all()), /^# Ready for a release\n/)
 })
 
 test('is not ready when a job is anything but green, and links to it', () => {
   for (const conclusion of ['failure', 'cancelled', 'timed_out', 'skipped', null]) {
     const parts = judge([...GREEN, job('Test recordings / recordings (calls)', conclusion)])
-    assert.ok(!isReady(parts, five(), five()), String(conclusion))
-    const text = page(parts, five(), five())
+    assert.ok(!isReady(parts, all(), all()), String(conclusion))
+    const text = page(parts, all(), all())
     assert.match(text, /^# Not ready for a release\n/)
     assert.ok(text.includes('| Test recordings | 1 | [recordings (calls)](https://example.com/'), text)
   }
@@ -41,33 +41,33 @@ test('is not ready when a job is anything but green, and links to it', () => {
 test('is not ready when a part did not run', () => {
   for (const part of PARTS) {
     const parts = judge(GREEN.filter(({ name }) => !name.startsWith(part)))
-    assert.ok(!isReady(parts, five(), five()), part)
-    assert.ok(page(parts, five(), five()).includes(`| ${part} | 0 | **did not run** |`))
+    assert.ok(!isReady(parts, all(), all()), part)
+    assert.ok(page(parts, all(), all()).includes(`| ${part} | 0 | **did not run** |`))
   }
 })
 
 test('is not ready when a language kept no numbers, on GitHub or in the installed app', () => {
-  const four = five()
-  delete four['phone-sv']
-  assert.ok(!isReady(judge(GREEN), four, five()))
-  assert.ok(!isReady(judge(GREEN), five(), four))
+  const some = all()
+  delete some['phone-sv']
+  assert.ok(!isReady(judge(GREEN), some, all()))
+  assert.ok(!isReady(judge(GREEN), all(), some))
   assert.ok(!isReady(judge(GREEN), {}, {}))
 })
 
 test('shows every language side by side, and says what is wrong or missing', () => {
-  const recordings = five()
+  const recordings = all()
   recordings['phone-da'].language.written = 'no'
   recordings['phone-de'].people.heard = 2
   delete recordings['phone-sv'].summary
-  const windows = five()
+  const windows = all()
   delete windows['phone-en']
   const rows = calls(recordings, windows).split('\n')
-  assert.equal(rows[0], '| The same call in | Norwegian | English | Swedish | Danish | German |')
-  assert.ok(rows.includes('| Language of the transcript | no | en | sv | **no** and not da | de |'))
-  assert.ok(rows.includes('| People | 3 | 3 | 3 | 3 | **2** and not 3 |'))
-  assert.ok(rows.includes('| Words lost: microphone, computer | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % |'))
-  assert.ok(rows.includes('| Title | Market   no | Market   en | **no answer** | Market   da | Market   de |'))
-  assert.ok(rows.includes('| Installed on Windows: people | 3 | **no answer** | 3 | 3 | 3 |'))
+  assert.equal(rows[0], '| The same call in | Norwegian | English | Swedish | Danish | German | French | Dutch |')
+  assert.ok(rows.includes('| Language of the transcript | no | en | sv | **no** and not da | de | fr | nl |'))
+  assert.ok(rows.includes('| People | 3 | 3 | 3 | 3 | **2** and not 3 | 3 | 3 |'))
+  assert.ok(rows.includes('| Words lost: microphone, computer | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % | 0 %, 5 % |'))
+  assert.ok(rows.includes('| Title | Market   no | Market   en | **no answer** | Market   da | Market   de | Market   fr | Market   nl |'))
+  assert.ok(rows.includes('| Installed on Windows: people | 3 | **no answer** | 3 | 3 | 3 | 3 | 3 |'))
 })
 
 test('reads what each job kept, and nothing when no job kept anything', (t) => {

@@ -72,9 +72,15 @@ jobs:
           - name: phone-de
             tests: --grep=phone-de
             model: qwen3:14b
+          - name: phone-fr
+            tests: --grep=phone-fr
+            model: qwen3:14b
+          - name: phone-nl
+            tests: --grep=phone-nl
+            model: qwen3:14b
           # All that the others don't have, so a new test is never left out.
           - name: interrupted
-            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-(no|en|sv|da|de)
+            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-(no|en|sv|da|de|fr|nl)
     name: recordings (${{ matrix.name }})
     services:
       ollama:
