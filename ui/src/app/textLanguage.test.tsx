@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import type { MockDb } from '../mocks/data'
@@ -101,7 +101,7 @@ describe('the language of a meeting for screen readers', () => {
     expect(languageOf(screen.getAllByText(TITLE).find((el) => el.closest('a')))).toBe('no')
 
     // Also as the list to select several from.
-    const more = screen.getAllByRole('button', { name: /^More/ })[0]
+    const more = screen.getAllByRole('button', { name: /^More: / })[0]
     if (!more) throw new Error('no menu')
     await user.click(more)
     await user.click(screen.getByRole('menuitem', { name: /^Select/ }))
@@ -121,14 +121,27 @@ describe('the language of a meeting for screen readers', () => {
   })
 
   it('marks the front page and the standup log too', async () => {
-    renderApp('#/standups', (d) => {
+    const { user } = renderApp('#/standups', (d) => {
       for (const m of d.meetings) m.language = 'no'
     }, 'standup')
     const entry = (await screen.findAllByRole('listitem')).find((li) => li.querySelector('[data-part]') && !li.querySelector('li'))
     expect(languageOf(entry?.querySelector('p > span'))).toBe('no')
     expect(languageOf(entry?.querySelector('[data-part]'))).toBeUndefined()
     window.location.hash = '#/'
+    // The earlier ones are there while the side menu is away.
+    await user.click(screen.getByRole('button', { name: 'Hide the side menu' }))
     const earlier = await screen.findByRole('region', { name: 'Earlier meetings' })
     expect(within(earlier).getAllByRole('link').every((a) => a.querySelector('[lang="no"]'))).toBe(true)
+  })
+
+  it('marks the title of the latest meeting and what it was about', async () => {
+    renderApp('#/', (d) => {
+      speak(1, 'no')(d)
+      d.meetings = d.meetings.filter((m) => m.id === 1)
+    })
+    const latest = await screen.findByRole('link', { name: /Open meeting$/ })
+    await waitFor(() => expect(latest.querySelectorAll('[lang="no"]')).toHaveLength(2))
+    expect(languageOf(within(latest).getByText(TITLE))).toBe('no')
+    expect(languageOf(within(latest).getByText('Latest meeting'))).toBeUndefined()
   })
 })

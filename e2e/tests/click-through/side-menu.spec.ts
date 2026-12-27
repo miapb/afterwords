@@ -57,7 +57,7 @@ test('long lists scroll by themselves, and the window never does', async ({ app 
   for (const [place, text] of Object.entries(places)) {
     await app.go(place)
     await expect(page.getByRole('main').getByText(text).first()).toBeVisible()
-    await page.mouse.move(150, 420)
+    await page.mouse.move(150, 320)
     for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 400)
     if (place === '/') await expect(last).toBeInViewport()
     await page.mouse.move(800, 420)

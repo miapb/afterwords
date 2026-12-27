@@ -4,6 +4,7 @@ import type {
   ActionItem,
   AudioDevices,
   BackupFailure,
+  CallQuestion,
   Comparison,
   Decision,
   Disagreement,
@@ -35,6 +36,8 @@ import type {
 export type Scenario =
   | 'default'
   | 'recording'
+  | 'call'
+  | 'call-over'
   | 'nosignal'
   | 'lowdisk'
   | 'empty'
@@ -166,6 +169,8 @@ export interface MockDb {
   words: string[]
   templates: Template[]
   devices: AudioDevices
+  /** Whether a call was noticed that nobody was asked about yet. */
+  callQuestion: CallQuestion | null
   recording: {
     meetingId: number
     /** `stopped` with a saveProblem: Stop was pressed on a full disk. */
@@ -859,6 +864,8 @@ export const DEFAULT_SETTINGS: Settings = {
   audio_retention_hours: 24,
   stop_after_silence_min: 0,
   remind_to_tell_others: true,
+  notice_calls: true,
+  calls_left_alone: [],
   archive_after_days: null,
   delete_after_days: null,
   default_language: 'en',
@@ -1235,7 +1242,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     questions: [],
     jobs: [],
     jobStarted: new Map(),
-    settings: { ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, calls_left_alone: scenario === 'call' ? ['Discord', 'Google Chrome'] : [] },
     engines: createEngines(scenario),
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
@@ -1262,6 +1269,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         ? { ...DEVICES, available: false, reason: 'No microphone was found.', mic: [], system: [] }
         : { ...DEVICES },
     recording: null,
+    callQuestion: scenario.startsWith('call') ? { kind: scenario === 'call' ? 'record' : 'stop', call_id: 1, program: 'Microsoft Teams' } : null,
     nextId: 100,
     exported: new Map(),
     exportedParts: null,

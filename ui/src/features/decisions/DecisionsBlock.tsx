@@ -372,11 +372,11 @@ export function TextEditor({ text, busy, onCancel, onSave }: EditorProps) {
     <form className={styles.form} aria-label="Edit the decision" onSubmit={submit}>
       <textarea className={controls.textarea} aria-label="Decision" rows={2} maxLength={1000} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
       <div className={styles.actions}>
+        <Button size="sm" variant="ghost" className={styles.cancel} onClick={onCancel}>
+          Cancel
+        </Button>
         <Button size="sm" type="submit" variant="primary" disabled={!typed} busy={busy}>
           Save
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
         </Button>
       </div>
     </form>
@@ -424,11 +424,11 @@ export function DecisionForm({ decisions, busy, onCancel, onRecord, withDay }: F
       )}
       <div className={styles.actions}>
         <About decisions={decisions} about={choice.about} kind={choice.kind} onChange={(about, kind) => setChoice({ about, kind })} />
+        <Button size="sm" variant="ghost" className={styles.cancel} onClick={onCancel}>
+          Cancel
+        </Button>
         <Button size="sm" type="submit" variant="primary" disabled={!text.trim() || (withDay && !day)} busy={busy}>
           Add to the log
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
         </Button>
       </div>
     </form>

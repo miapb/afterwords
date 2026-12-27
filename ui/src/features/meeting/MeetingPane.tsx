@@ -539,10 +539,10 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
   )
 }
 
-/** One line under the title: what failed, why, and a retry. The transcript and notes stay usable. */
+/** A red box under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
   return (
-    <section className={styles.failure} aria-label="Status">
+    <section className={cx(styles.failure, styles.failed)} aria-label="Status">
       <p>{failureText(state, detail.meeting)}</p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
@@ -562,7 +562,7 @@ function Retry({ meetingId, engine, failedDestination }: { meetingId: number; en
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+        <Button size="sm" onClick={() => retry.mutate()} disabled={retry.isPending}>
           {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
       </div>
@@ -579,7 +579,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
+        <Button size="sm" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />

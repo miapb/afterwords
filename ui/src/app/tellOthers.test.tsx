@@ -61,7 +61,7 @@ describe('the reminder to tell the others about a recording', () => {
       'a series',
       'standup',
       async (user) => {
-        await user.click(await within(await sideMenu()).findByRole('button', { name: 'Choose a type or series to record' }))
+        await user.click(await within(await sideMenu()).findByRole('button', { name: 'More ways to start' }))
         await user.click(await screen.findByRole('menuitem', { name: /^Team standup/ }))
       },
     ],

@@ -1,10 +1,10 @@
 import { appendFileSync } from 'node:fs'
 import { isTitle, judgeSummary, languageOf, type Task } from '../../rig/judge-summary.ts'
 import { BOTH, expectWritten } from './limits.ts'
-import { expect, recordScene, test, type Meeting } from './record.ts'
+import { expect, keep, recordScene, test, type Meeting } from './record.ts'
 
 /** The languages that a person can choose in Settings. All of them have the same call and the same limits. */
-const LANGUAGES = ['no', 'en', 'sv', 'da', 'de']
+const LANGUAGES = ['no', 'en', 'sv', 'da', 'de', 'fr', 'nl']
 
 /**
  * A model in Ollama on this computer that writes the summary, such as qwen3:14b. Without it the stand-in does, and only
@@ -19,12 +19,14 @@ const MINUTES = 25
  */
 const MISSED = { tasks: 2, owners: 1, decisions: 1 }
 
-/** Adds what the model wrote to the page of the run on GitHub. */
+/** Keeps what the model wrote for the table before a release, and adds it to the page of the run on GitHub. */
 function tabulate(language: string, title: string, { tasks, decisions }: ReturnType<typeof judgeSummary>) {
+  const share = (things: { found: boolean }[]) => `${things.filter(({ found }) => found).length} of ${things.length}`
+  const summary = { language, title, decisions: share(decisions), tasks: share(tasks), owners: tasks.filter(({ right }) => right).length }
+  keep({ summary })
   const file = process.env.GITHUB_STEP_SUMMARY
   if (!file) return
-  const share = (things: { found: boolean }[]) => `${things.filter(({ found }) => found).length} of ${things.length}`
-  const row = [language, title.replaceAll('|', ' '), share(decisions), share(tasks), String(tasks.filter(({ right }) => right).length)]
+  const row = [language, title.replaceAll('|', ' '), summary.decisions, summary.tasks, String(summary.owners)]
   const head = ['Summary in', 'Title', 'Decisions', 'Action items', 'With the right person']
   appendFileSync(file, `\n| ${head.join(' | ')} |\n|${' --- |'.repeat(head.length)}\n| ${row.join(' | ')} |\n`)
 }
