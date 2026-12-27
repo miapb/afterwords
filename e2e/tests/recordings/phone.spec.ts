@@ -14,8 +14,8 @@ const MODEL = process.env.SUMMARY_MODEL
 const OLLAMA = { default_engine: 'ollama', ollama_url: 'http://127.0.0.1:11434', ollama_model: MODEL }
 const MINUTES = 25
 /**
- * How many of the four action items and the three decisions may be missing, and how many items may have the wrong person.
- * This asks whether the whole way works, not how good the model is: that is measured in quality/summaries/.
+ * How many of the four action items and the three decisions may be missing, and how many items may have the wrong person
+ * or nobody. This asks whether the whole way works, not how good the model is: that is measured in quality/summaries/.
  */
 const MISSED = { tasks: 2, owners: 1, decisions: 1 }
 
@@ -50,6 +50,6 @@ for (const language of LANGUAGES)
     const wrong = judged.tasks.filter((task) => task.found && !task.right)
     const undecided = judged.decisions.filter((decision) => !decision.found)
     expect.soft(missing.length > MISSED.tasks ? missing : [], 'action items that are missing').toEqual([])
-    expect.soft(wrong.length > MISSED.owners ? wrong : [], 'action items that somebody else has').toEqual([])
+    expect.soft(wrong.length > MISSED.owners ? wrong : [], 'action items without the right person').toEqual([])
     expect.soft(undecided.length > MISSED.decisions ? undecided : [], 'decisions that are missing').toEqual([])
   })
