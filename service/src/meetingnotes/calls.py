@@ -172,14 +172,18 @@ class CallTracker:
         recording: Recording | None = None,
     ) -> None:
         recording_id = None if recording is None else recording.id
-        for use in self._uses.values():
+        for program, use in list(self._uses.items()):
             if use.recording_id != recording_id:
-                use.recording_id, use.left, use.kept = None, False, False
+                if use.left:
+                    # Over, though its program still plays silence: the next use is another call.
+                    del self._uses[program]
+                use.recording_id, use.kept = None, False
         for program in [p for p, use in self._over.items() if use.recording_id != recording_id]:
             del self._over[program]
         for program in on_microphone:
             use = self._uses.setdefault(program, _Use(now, store.now_iso()))
             use.free_from_s = use.silent_from_s = None
+            # After a mute it is the same call, also one that the person records on after.
             use.left = False
             if use.call_id is None and now - use.from_s >= CALL_AFTER_S:
                 self._last_id += 1

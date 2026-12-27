@@ -419,6 +419,20 @@ def test_a_program_that_plays_silence_is_asked_about_after_a_quiet_minute(desk):
     assert desk.stop_question == (1, CHROME)
 
 
+def test_the_next_meeting_after_one_that_ended_in_silence_is_asked_about(desk):
+    recorded(desk, CHROME)
+    desk.microphone, desk.speakers = set(), {CHROME}
+    desk.recording = Recording(1, 300.0)
+    desk.passes(QUIET_S + 6)
+    assert desk.stop_question == (1, CHROME)
+    desk.recording = None
+    desk.watcher.step()
+    assert desk.call is None
+    desk.microphone = {CHROME}
+    desk.passes(CALL_AFTER_S + 5)
+    assert desk.question == (2, CHROME)
+
+
 def test_the_question_to_stop_goes_away_when_the_program_takes_the_microphone_again(desk):
     recorded(desk, TEAMS)
     desk.microphone = set()
