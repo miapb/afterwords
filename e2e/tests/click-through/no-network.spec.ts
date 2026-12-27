@@ -15,6 +15,7 @@ test('without a network, meetings open and changes are saved', async ({ app }) =
   const saved = page.waitForResponse((answer) => answer.request().method() === 'PATCH')
   await task().click()
   expect((await saved).ok()).toBe(true)
+  await expect(task()).toBeChecked()
   await app.restart()
   await app.go('/action-items')
   await expect(app.page.getByText('Check the contrast')).toBeVisible()
