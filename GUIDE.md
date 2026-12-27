@@ -290,12 +290,43 @@ Settings > Export has the usual folder and can export many meetings at once.
 - **Restore**, below it in the same place, goes back to a backup. Pick one from the list, or choose
   **Look in another folder** when it is somewhere else, then **Restore**. AfterWords checks the backup
   first and reloads when it is done. What you had is kept for 30 days: **Undo the restore** brings it
-  back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
-  hold your meetings but no audio, and they are on the same drive, so make backups too.
+  back. The list also has copies AfterWords makes by itself: once a day, before an upgrade and before
+  your first test version. Those hold your meetings but no audio, and they are on the same drive, so make
+  backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
   You can go on working while the update is downloaded. AfterWords then closes, installs it and opens again.
   After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows it again.
+- **Test versions** come earlier than a normal version and can have faults. To help to try them, turn on
+  **Get test versions** in Settings > Updates. They come through the same **Restart and update**. The
+  first one starts by copying your meetings, without the sound, so back up before it if you want a copy of
+  everything. When the normal version is out, you get that one too.
+- **To stop with test versions,** turn the choice off. You keep the version you have, with all your meetings,
+  until the next normal one is out. If you can't wait for that, see
+  [Go back from a test version](#go-back-from-a-test-version).
+
+## Go back from a test version
+
+What you recorded with the test version can be missing afterwards. If you can, turn **Get test versions**
+off and wait for the next normal version: then nothing is lost.
+
+1. Choose **Quit** in the tray menu.
+2. Install the normal version from the [download page](https://miapb.github.io/afterwords/) and open it.
+
+If your meetings are there, you are done. If not, the test version changed how they are stored. From version
+0.5.0 on, AfterWords then lists the copies it can go back to: choose **Restore** beside **Copy from before the
+first test version**. An older AfterWords only says that a newer version wrote the database. Put the copy back
+by hand then:
+
+1. Choose **Quit** in the tray menu.
+2. Open the folder `%LOCALAPPDATA%\MeetingNotes` (on Linux `~/.local/share/MeetingNotes`). On Windows, turn on
+   **File name extensions** under **View** (in Windows 11 under **View** > **Show**), so that you see the whole
+   names.
+3. Move `test-version.json`, and every file whose name begins with `meetingnotes.db`, to a new folder on your
+   desktop. They hold what you did with the test version, so keep them until you are sure.
+4. In the folder `backups` there, find the file whose name begins with `meetingnotes.before-test`. Copy it to the
+   folder from step 2, and call that copy `meetingnotes.db`.
+5. Open AfterWords.
 
 ## If your meetings cannot be opened
 
@@ -303,6 +334,11 @@ If the file that holds your meetings is damaged or gone, AfterWords opens a page
 the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
 backups are in another folder or on another drive, choose that folder. **Start without meetings** is for
 when there is no copy at all. The damaged file is kept for 30 days either way.
+
+The page also opens when you install an older version than the one you had, and that one cannot read your
+meetings. Install the newer version again to go on with everything, or restore a copy from before it. What you
+had in the newer version is then kept for 30 days: install that version again and choose **Undo the restore**
+in Settings > Backup.
 
 If a restore does not work, AfterWords says why and leaves everything as it was.
 

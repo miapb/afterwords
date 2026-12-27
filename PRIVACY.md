@@ -39,7 +39,8 @@ installed.
 | A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
 | A request for the speaker model file | Hugging Face | Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off |
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
-| A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates |
+| A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates or turn on Get test versions |
+| A request for the list of versions, and for the newest test version | GitHub | Only while **Get test versions** in Settings > Updates is on: when you turn it on, and together with the look above. It is off until you turn it on |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
 The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
@@ -65,7 +66,9 @@ removes its recording, transcript, notes and summaries from the app. Some copies
   summaries, but no recordings. One is made on each day that something changed, and the newest five are
   kept, so a deleted meeting stays in them until five newer ones have replaced them. A few more are made
   before an upgrade and before the rules for old meetings delete something; those stay until newer ones
-  replace them.
+  replace them. If you try test versions, there is also one from before the first of them. It stays while you
+  use test versions, and is deleted 30 days after you are back on a normal version. Versions before 0.5.0 don't
+  delete it; the next one does.
 - **What a restore set aside**, recordings included. It is deleted after 30 days, while the app is open.
 - **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, marked
   "added by hand" because the meeting they came from is gone. Remove them with the bin on each decision, or

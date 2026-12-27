@@ -605,7 +605,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Action Item
-         * @description Deletes the item. A new summary that has it again brings it back, not ticked.
+         * @description Deletes the item. It stays away while other lines of the summary are edited. A new summary
+         *     that has it again brings it back, not ticked.
          */
         delete: operations["deleteActionItem"];
         options?: never;
@@ -676,8 +677,8 @@ export interface paths {
          * Edit Summary
          * @description Save the summary as edited by hand (for autosave). The first edit of a version an engine
          *     wrote makes a new version, so that one is kept; further edits change the edited version. Its
-         *     action items are taken as for any new version. 409 when a newer version came since the edit
-         *     began.
+         *     action items are taken as for any new version, but a deleted one stays away while its line is
+         *     not changed. 409 when a newer version came since the edit began.
          */
         put: operations["editSummary"];
         post?: never;
@@ -4062,7 +4063,7 @@ export interface components {
              * Kind
              * @description Null when the app was started without meetings
              */
-            kind: ("full" | "daily" | "upgrade" | "retention" | "set_aside") | null;
+            kind: ("full" | "daily" | "upgrade" | "retention" | "before_test" | "set_aside") | null;
             /**
              * Created At
              * @description When the restored backup was made
@@ -4986,10 +4987,10 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description full: a backup in the folder; daily, upgrade, retention: the app's own copies of the database, made once a day, before an upgrade or before old meetings were deleted; set_aside: the data from before an earlier restore, which undoes it
+             * @description full: a backup in the folder; daily, upgrade, retention, before_test: the app's own copies of the database, made once a day, before an upgrade, before old meetings were deleted or before the first test version; set_aside: the data from before an earlier restore, which undoes it
              * @enum {string}
              */
-            kind: "full" | "daily" | "upgrade" | "retention" | "set_aside";
+            kind: "full" | "daily" | "upgrade" | "retention" | "before_test" | "set_aside";
             /** Created At */
             created_at: string;
             /** Bytes */
@@ -5007,7 +5008,7 @@ export interface components {
             problem: string | null;
             /**
              * Expires At
-             * @description When the app deletes it by itself, for set_aside
+             * @description When the app deletes it by itself: for set_aside, and for before_test once a normal version is in use again
              */
             expires_at: string | null;
             /**
@@ -5035,9 +5036,9 @@ export interface components {
         RestoreStatus: {
             /**
              * Reason
-             * @description Why the database could not be opened; null in a service that works
+             * @description Why the database could not be opened, newer when a newer version of the app changed it; null in a service that works
              */
-            reason: ("damaged" | "missing") | null;
+            reason: ("damaged" | "missing" | "newer") | null;
             /**
              * Folder
              * @description The folder that was looked in for full backups; empty for none

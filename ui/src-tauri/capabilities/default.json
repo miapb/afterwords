@@ -23,6 +23,8 @@
     "allow-open-page",
     "allow-check-for-update",
     "allow-pending-update",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-test-versions",
+    "allow-set-test-versions"
   ]
 }

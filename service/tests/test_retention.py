@@ -723,13 +723,17 @@ def test_preview_route_counts_and_changes_nothing(deps):
     conn.close()
 
 
-def wait_for_run(client, outcome, seconds=10.0):
+def wait_for_run(client, deps, outcome, seconds=10.0):
+    """The saved result of a run that is over: it saves the result a moment before it lets go of its lock."""
     import time
 
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         last = client.get("/retention").json()["last_run"]
         if last and last["outcome"] == outcome:
+            held = deps.retention_lock()
+            assert held.acquire(timeout=seconds), "the run never ended"
+            held.release()
             return last
         time.sleep(0.05)
     raise AssertionError(f"no {outcome} run")
@@ -755,10 +759,10 @@ def test_the_run_route_deletes_the_confirmed_number_in_the_background(deps):
         held.release()
         assert busy.status_code == 409 and "running already" in busy.json()["detail"]
         assert client.post("/retention/run", json={"allow_deletes": 10}).status_code == 202
-        last = wait_for_run(client, "skipped_too_many")
+        last = wait_for_run(client, deps, "skipped_too_many")
         assert (last["would_delete"], last["meeting_count"], last["deleted"]) == (25, 30, 0)
         assert client.post("/retention/run", json={"allow_deletes": 25}).status_code == 202
-        last = wait_for_run(client, "done")
+        last = wait_for_run(client, deps, "done")
         assert last["deleted"] == 25
         assert len(client.get("/meetings").json()) == 5
         status = client.get("/backup").json()
