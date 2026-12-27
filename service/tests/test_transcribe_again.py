@@ -264,6 +264,17 @@ def test_names_stay_when_the_voices_cannot_be_found_again(conn, tmp_path):
     assert [s for s, _ in said(conn, meeting.id)] == ["me", "Kim", "Speaker 2"]
 
 
+def test_both_parts_of_a_line_that_is_two_now_keep_its_name(conn, tmp_path, monkeypatch):
+    ctx, meeting = swedish_meeting(conn, tmp_path, label=True)
+    store.rename_speaker(conn, meeting.id, "Speaker 1", "Kim")
+    parts = [Segment(1400, 1900, "vi ses", "system"), Segment(2600, 3100, "i morgen", "system")]
+    monkeypatch.setitem(NORWEGIAN, "system", [*parts, NORWEGIAN["system"][1]])
+    ctx.diarizer.error = RuntimeError("no model")
+    jobqueue.transcribe_again(conn, meeting.id, "no")
+    runner(ctx).run_next()
+    assert said(conn, meeting.id)[1:3] == [("Kim", "vi ses"), ("Kim", "i morgen")]
+
+
 def test_the_sound_is_kept_while_it_waits_but_goes_when_it_was_to_go(conn, tmp_path):
     ctx, meeting = swedish_meeting(conn, tmp_path)
     jobqueue.transcribe_again(conn, meeting.id, "no")

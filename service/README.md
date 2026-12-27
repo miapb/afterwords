@@ -47,8 +47,11 @@ model is cached in `openvino-cache` in the data folder, which makes later starts
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
 which speaker labels and live text use, and the start of a line that the model puts too long before its first
-word; a model or device that cannot goes on without, and the log says so. For the last moment of such a talk
-the model can make up a line; one that begins after the last word is left out.
+word; a model or device that cannot goes on without, and the log says so. Without full stops the model can write
+what somebody says before and after another person's answer as one line. So a line is cut where 2 seconds or
+more pass between two of its words (`cut_at_pauses` in `core/word_times.py`), as far apart as lines have to be to
+get a time of their own in the transcript. For the last moment of a long talk the model
+can make up a line; one that begins after the last word is left out.
 
 If the `openvino` extra is not installed, the meeting fails at the transcribe step with a message that says
 what to install; `retry` runs it again. Other commands keep working. Another transcriber can be added
