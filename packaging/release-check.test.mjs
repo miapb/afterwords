@@ -24,14 +24,14 @@ const written = (language) => ({
 const five = () => Object.fromEntries(['no', 'en', 'sv', 'da', 'de'].map((language) => [`phone-${language}`, written(language)]))
 
 test('is ready when every part is green', () => {
-  assert.ok(isReady(judge(GREEN)))
+  assert.ok(isReady(judge(GREEN), five(), five()))
   assert.match(page(judge(GREEN), five(), five()), /^# Ready for a release\n/)
 })
 
-test('is not ready when a job failed, was cancelled or ran out of time, and links to it', () => {
-  for (const conclusion of ['failure', 'cancelled', 'timed_out']) {
+test('is not ready when a job is anything but green, and links to it', () => {
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', 'skipped', null]) {
     const parts = judge([...GREEN, job('Test recordings / recordings (calls)', conclusion)])
-    assert.ok(!isReady(parts), conclusion)
+    assert.ok(!isReady(parts, five(), five()), String(conclusion))
     const text = page(parts, five(), five())
     assert.match(text, /^# Not ready for a release\n/)
     assert.ok(text.includes('| Test recordings | 1 | [recordings (calls)](https://example.com/'), text)
@@ -41,10 +41,17 @@ test('is not ready when a job failed, was cancelled or ran out of time, and link
 test('is not ready when a part did not run', () => {
   for (const part of PARTS) {
     const parts = judge(GREEN.filter(({ name }) => !name.startsWith(part)))
-    assert.ok(!isReady(parts), part)
+    assert.ok(!isReady(parts, five(), five()), part)
     assert.ok(page(parts, five(), five()).includes(`| ${part} | 0 | **did not run** |`))
   }
-  assert.ok(!isReady(judge([...GREEN.slice(1), job('Linux app / appimage', 'skipped')].filter(({ conclusion, name }) => name !== 'Linux app / appimage' || conclusion === 'skipped'))))
+})
+
+test('is not ready when a language kept no numbers, on GitHub or in the installed app', () => {
+  const four = five()
+  delete four['phone-sv']
+  assert.ok(!isReady(judge(GREEN), four, five()))
+  assert.ok(!isReady(judge(GREEN), five(), four))
+  assert.ok(!isReady(judge(GREEN), {}, {}))
 })
 
 test('shows every language side by side, and says what is wrong or missing', () => {

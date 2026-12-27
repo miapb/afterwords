@@ -9,16 +9,20 @@ import { pathToFileURL } from 'node:url'
 export const PARTS = ['Installed Windows app', 'Test recordings', 'Linux app', 'Test summaries']
 const LANGUAGES = { no: 'Norwegian', en: 'English', sv: 'Swedish', da: 'Danish', de: 'German' }
 
-/** What is not green, with a link to each. `jobs` is GitHub's list of the jobs of the run. */
+/** What is not green, with a link to each. No job is skipped in a good run. `jobs` is GitHub's list of the jobs of the run. */
 export function judge(jobs) {
   return PARTS.map((part) => {
     const own = jobs.filter(({ name }) => name.startsWith(`${part} / `))
-    const red = own.filter(({ conclusion }) => conclusion !== 'success' && conclusion !== 'skipped')
-    return { part, green: own.filter(({ conclusion }) => conclusion === 'success').length, red }
+    const red = own.filter(({ conclusion }) => conclusion !== 'success')
+    return { part, green: own.length - red.length, red }
   })
 }
 
-export const isReady = (parts) => parts.every(({ green, red }) => green > 0 && red.length === 0)
+/** The languages whose call kept no numbers, so that a call that nobody starts any more is noticed. */
+export const silent = (numbers) => Object.keys(LANGUAGES).filter((language) => !numbers[`phone-${language}`])
+
+export const isReady = (parts, recordings, windows) =>
+  parts.every(({ green, red }) => green > 0 && red.length === 0) && [recordings, windows].every((numbers) => silent(numbers).length === 0)
 
 const table = (rows) => rows.map((cells, n) => `| ${cells.join(' | ')} |\n${n === 0 ? `|${' --- |'.repeat(cells.length)}\n` : ''}`).join('')
 const percent = (share) => `${Math.round(share * 100)} %`
@@ -51,13 +55,13 @@ export function calls(recordings, windows) {
 export function page(parts, recordings, windows) {
   const links = (red) => red.map(({ name, html_url }) => `[${name.split(' / ').slice(1).join(' / ')}](${html_url})`).join(', ')
   return [
-    `# ${isReady(parts) ? 'Ready for a release' : 'Not ready for a release'}\n`,
+    `# ${isReady(parts, recordings, windows) ? 'Ready for a release' : 'Not ready for a release'}\n`,
     table([
       ['Part', 'Green', 'Not green'],
       ...parts.map(({ part, green, red }) => [part, green, links(red) || (green ? '' : '**did not run**')]),
     ]),
     calls(recordings, windows),
-    'Each part has more numbers further down. How good the summaries are is only counted there, and turns nothing red.\n',
+    'The jobs have more numbers on this page. Test summaries only counts how good the summaries are, and that turns nothing red.\n',
   ].join('\n')
 }
 
@@ -72,12 +76,17 @@ export function read(folder, workflow) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [jobs, folder] = process.argv.slice(2)
   if (!jobs || !folder) throw new Error('Use: release-check.mjs <jobs.json> <folder with the numbers>')
-  const parts = judge(JSON.parse(readFileSync(jobs, 'utf8')).jobs)
-  const text = page(parts, read(folder, 'recordings'), read(folder, 'windows'))
+  const { jobs: listed, total_count: all } = JSON.parse(readFileSync(jobs, 'utf8'))
+  if (listed.length < all) throw new Error(`Only ${listed.length} of the ${all} jobs are in ${jobs}`)
+  const parts = judge(listed)
+  const [recordings, windows] = ['recordings', 'windows'].map((workflow) => read(folder, workflow))
+  const text = page(parts, recordings, windows)
   console.log(text)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text)
-  if (!isReady(parts)) {
+  if (!isReady(parts, recordings, windows)) {
     const names = parts.flatMap(({ part, green, red }) => (red.length ? red.map(({ name }) => name) : green ? [] : [`${part} (did not run)`]))
+    const calls = [...silent(recordings), ...silent(windows).map((language) => `${language} on Windows`)]
+    if (calls.length) names.push(`no numbers of the call in ${calls.join(', ')}`)
     console.log(`::error::Not ready for a release: ${names.join(', ')}`)
     process.exitCode = 1
   }

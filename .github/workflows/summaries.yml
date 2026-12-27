@@ -2,8 +2,8 @@ name: Test summaries
 
 # Writes summaries of invented and public meetings with a model on GitHub's own machines, and counts what is right
 # (quality/summaries/README.md). It takes hours and says how good the summaries are, not whether something broke, so
-# it is started by hand, for a branch that changes the instructions or the model, and before a release: Actions >
-# Test summaries > Run workflow. The table is on the run's page.
+# it is started by hand, for a branch that changes the instructions or the model: Actions > Test summaries > Run
+# workflow. Release check starts it for the meetings kept apart. The table is on the run's page.
 on:
   workflow_dispatch:
     inputs:
