@@ -5,6 +5,7 @@ import type { Series } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { ErrorState, Loading } from '../../components/States'
+import { useNameField } from '../../lib/useNameField'
 import { useSavedFlash } from '../../lib/useSavedFlash'
 import controls from '../../styles/controls.module.css'
 import { TypeSelect } from '../meetingTypes/TypeSelect'
@@ -63,30 +64,17 @@ interface RowProps {
 }
 
 function SeriesRow({ series, rename, setType }: RowProps) {
-  const [name, setName] = useState(series.name)
+  const field = useNameField(series.name, rename)
   const [confirm, setConfirm] = useState(false)
   const remove = useDeleteSeries()
-
-  const saveName = () => {
-    const typed = name.trim()
-    if (!typed) setName(series.name)
-    // A refused name gives way to the one the series still has.
-    else if (typed !== series.name) rename(typed, () => setName(series.name))
-  }
 
   return (
     <div className={`${styles.tagRow} ${styles.seriesRow}`}>
       <input
         className={controls.input}
         aria-label={`Name of series ${series.name}`}
-        value={name}
         maxLength={80}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={saveName}
-        onKeyDown={(e) => {
-          // Leaving the field saves, so Enter does not save the same name twice.
-          if (e.key === 'Enter') e.currentTarget.blur()
-        }}
+        {...field}
       />
       <TypeSelect ariaLabel={`Type of ${series.name}`} value={series.type_id} onChange={setType} />
       <span className={`${styles.tagCount} num`}>{count(series.meetings, 'meeting')}</span>
