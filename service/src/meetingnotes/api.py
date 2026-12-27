@@ -50,6 +50,7 @@ from meetingnotes import (
     speech_devices,
     standups,
     store,
+    trial_copy,
     usage,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
@@ -3649,6 +3650,7 @@ def create_app(
             return "busy"
         assert daily is not None
         restore.prune_set_aside(deps.data_dir)
+        trial_copy.prune(deps.data_dir)
         outcome = daily.look()
         if outcome == "damaged":
             state.damaged = True

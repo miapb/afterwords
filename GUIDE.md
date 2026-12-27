@@ -273,11 +273,20 @@ Settings > Export has the usual folder and can export many meetings at once.
 - **Restore**, below it in the same place, goes back to a backup. Pick one from the list, or choose
   **Look in another folder** when it is somewhere else, then **Restore**. AfterWords checks the backup
   first and reloads when it is done. What you had is kept for 30 days: **Undo the restore** brings it
-  back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
-  hold your meetings but no audio, and they are on the same drive, so make backups too.
+  back. The list also has copies AfterWords makes by itself: once a day, before an upgrade and before
+  your first test version. Those hold your meetings but no audio, and they are on the same drive, so make
+  backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
   After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows it again.
+- **Test versions** come earlier than a normal version and can have faults. To help to try them, turn on
+  **Also get test versions** in Settings > Updates. They come through the same **Restart and update**. The
+  first one starts by copying your meetings, without the sound, so back up before it if you want a copy of
+  everything. When the normal version is out, you get that one too.
+- **To stop with test versions,** turn the choice off. You keep the version you have until the next normal one
+  is out. To go back before that, choose **Quit** in the tray menu and install the normal version from the
+  [download page](https://miapb.github.io/afterwords/). If the test version changed how your meetings are
+  stored, AfterWords then lists the copies it can go back to; what you recorded after the copy is not in it.
 
 ## If your meetings cannot be opened
 
@@ -285,6 +294,10 @@ If the file that holds your meetings is damaged or gone, AfterWords opens a page
 the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
 backups are in another folder or on another drive, choose that folder. **Start without meetings** is for
 when there is no copy at all. The damaged file is kept for 30 days either way.
+
+The page also opens when you install an older version than the one you had, and that one cannot read your
+meetings. Install the newer version again to go on with everything, or restore a copy from before it. Your
+meetings of the newer version are then kept for 30 days.
 
 If a restore does not work, AfterWords says why and leaves everything as it was.
 

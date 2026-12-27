@@ -1,17 +1,36 @@
-import { useState } from "react";
+import { use, useState } from "react";
 import { errorText } from "../../api/errors";
+import { OpenSettingsContext } from "../../app/openSettings";
 import { Button } from "../../components/Button";
-import { RELEASES } from "../../lib/releaseNotes";
+import { Checkbox } from "../../components/Checkbox";
+import { isTestVersion, RELEASES, versionName } from "../../lib/releaseNotes";
+import type { TestVersions, UpdateInfo } from "../../shell/shell";
 import styles from "../settings/SettingsPage.module.css";
 import { ReleaseNotesDialog } from "./ReleaseNotes";
-import { useUpdate } from "./useUpdate";
+import { useTestVersions, useUpdate } from "./useUpdate";
 
 /** The shell answers a failed look with a plain sentence, not an Error. */
 const shellErrorText = (error: unknown) =>
   typeof error === "string" ? error : errorText(error);
 
+/** What the person has, and what is ready. */
+function stateText(info: UpdateInfo | null, choice: TestVersions | null) {
+  const current = info?.current ?? choice?.current ?? "";
+  const testing = isTestVersion(current);
+  if (info?.state === "available")
+    return `${versionName(info.version)} is ready to install. You have ${testing ? "test version " : ""}${current}.`;
+  if (testing && !choice?.on)
+    return `You have test version ${current}. The next normal version comes here when it is out.`;
+  if (info?.state !== "up_to_date") return "";
+  return testing
+    ? `You have test version ${current}, and nothing newer is out.`
+    : `AfterWords ${current} is the latest version.`;
+}
+
 export function UpdateSettings() {
   const { enabled, info, check, install } = useUpdate();
+  const { choice, choose } = useTestVersions(check);
+  const openSettings = use(OpenSettingsContext);
   const [notesOpen, setNotesOpen] = useState(false);
   const notesButton = (
     <Button variant="secondary" onClick={() => setNotesOpen(true)}>
@@ -63,12 +82,45 @@ export function UpdateSettings() {
           <p className={styles.hint} role="status">
             {check.isError
               ? shellErrorText(check.error)
-              : info?.state === "available"
-                ? `AfterWords ${info.version} is ready to install. You have ${info.current}.`
-                : info?.state === "up_to_date"
-                  ? `AfterWords ${info.current} is the latest version.`
-                  : ""}
+              : stateText(info, choice)}
           </p>
+          {choice && (
+            <div className={styles.retentionRule}>
+              <Checkbox
+                label="Also get test versions"
+                hint="Test versions come earlier and can have faults. The first one starts by copying your meetings, without the sound, so you can go back."
+                checked={choice.on}
+                disabled={choose.isPending}
+                onChange={(on) => choose.mutate(on)}
+              />
+              {choose.isError && (
+                <p className={styles.error} role="alert">
+                  {shellErrorText(choose.error)}
+                </p>
+              )}
+              {choice.on && !isTestVersion(choice.current) && (
+                <div className={styles.formActions}>
+                  <p className={styles.hint}>
+                    For a copy with the sound, back up before you update.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => openSettings("backup")}
+                  >
+                    Go to Backup
+                  </Button>
+                </div>
+              )}
+              {!choice.on && isTestVersion(choice.current) && (
+                <p className={styles.hint}>
+                  To go back before that, install the normal version from the
+                  download page. It opens your meetings, or offers the copy from
+                  before the first test version.
+                </p>
+              )}
+            </div>
+          )}
         </>
       )}
       <ReleaseNotesDialog

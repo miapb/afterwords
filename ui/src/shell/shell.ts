@@ -99,6 +99,18 @@ export const pendingUpdate = () => invoke<UpdateInfo | null>('pending_update')
 /** Downloads the update, then closes the app as Quit does (asking first when needed) and installs it. */
 export const installUpdate = () => invoke<undefined>('install_update')
 
+export interface TestVersions {
+  on: boolean
+  /** The version of the app. */
+  current: string
+}
+
+/** Whether the person also gets test versions. */
+export const getTestVersions = () => invoke<TestVersions>('test_versions')
+
+/** Saves the choice and gives the update that still waits; rejects with a sentence when it cannot be saved. */
+export const setTestVersions = (on: boolean) => invoke<UpdateInfo | null>('set_test_versions', { on })
+
 export function onUpdateAvailable(handler: (info: UpdateInfo) => void): Promise<UnlistenFn> {
   return listen<UpdateInfo>('update-available', (event) => handler(event.payload))
 }

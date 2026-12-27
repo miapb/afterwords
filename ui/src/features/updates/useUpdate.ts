@@ -3,13 +3,17 @@ import { useEffect } from "react";
 import {
   canUpdate,
   checkForUpdate,
+  getTestVersions,
   installUpdate,
   onUpdateAvailable,
   pendingUpdate,
+  setTestVersions,
+  type TestVersions,
   type UpdateInfo,
 } from "../../shell/shell";
 
 const KEY = ["app-update"] as const;
+const TEST_KEY = ["app-test-versions"] as const;
 
 /** What the shell knows about a newer release: from its daily look, a look asked for here, or its event. */
 export function useUpdate() {
@@ -34,4 +38,25 @@ export function useUpdate() {
   });
   const install = useMutation({ mutationFn: installUpdate });
   return { enabled, info: known.data ?? null, check, install };
+}
+
+/** The choice to get test versions too. Turned on, `check` looks for one at once. */
+export function useTestVersions(check: { mutate: () => void; reset: () => void }) {
+  const queryClient = useQueryClient();
+  const known = useQuery({
+    queryKey: TEST_KEY,
+    queryFn: getTestVersions,
+    enabled: canUpdate(),
+    staleTime: Infinity,
+  });
+  const choose = useMutation({
+    mutationFn: (on: boolean) => setTestVersions(on),
+    onSuccess: (waiting, on) => {
+      queryClient.setQueryData<TestVersions>(TEST_KEY, (old) => old && { ...old, on });
+      queryClient.setQueryData<UpdateInfo | null>(KEY, waiting);
+      check.reset();
+      if (on) check.mutate();
+    },
+  });
+  return { choice: known.data ?? null, choose };
 }

@@ -16,7 +16,7 @@ export function readReleases(text: string): Release[] {
     .split(/^## /m)
     .slice(1)
     .flatMap((section) => {
-      const [, version, day] = /^\[(\d+\.\d+\.\d+)\](?: - (\S+))?/.exec(section) ?? []
+      const [, version, day] = /^\[(\d+\.\d+\.\d+(?:-beta\.\d+)?)\](?: - (\S+))?/.exec(section) ?? []
       if (!version) return []
       const notes = section.slice(section.indexOf('\n') + 1).replace(/^### /gm, '#### ').trim()
       return [{ version, date: day ? parseDayKey(day) : null, notes }]
@@ -26,8 +26,21 @@ export function readReleases(text: string): Release[] {
 /** Every release up to this version of the app. It comes with the app, so nothing is fetched. */
 export const RELEASES = readReleases(changelog)
 
+/** Whether this is the number of a test version, such as 0.5.0-beta.1. */
+export const isTestVersion = (version: string) => version.includes('-')
+
+/** A version as the app talks about it at the start of a sentence. */
+export const versionName = (version: string) =>
+  isTestVersion(version) ? `Test version ${version}` : `AfterWords ${version}`
+
+/** The numbers by weight. A test version comes before the finished version with the same number. */
+function parts(version: string): number[] {
+  const [release = '', test] = version.split('-beta.')
+  return [...release.split('.').map(Number), test === undefined ? Infinity : Number(test)]
+}
+
 function isNewer(version: string, than: string): boolean {
-  const [a, b] = [version.split('.').map(Number), than.split('.').map(Number)]
+  const [a, b] = [parts(version), parts(than)]
   const at = a.findIndex((n, i) => n !== b[i])
   return (a[at] ?? 0) > (b[at] ?? 0)
 }
@@ -43,7 +56,7 @@ export const NOTES_SEEN_KEY = 'meetingnotes.notesSeen'
 export function readNotesSeen(): string | null {
   try {
     const stored = window.localStorage.getItem(NOTES_SEEN_KEY)
-    return stored && /^\d+\.\d+\.\d+$/.test(stored) ? stored : null
+    return stored && /^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(stored) ? stored : null
   } catch {
     return null
   }

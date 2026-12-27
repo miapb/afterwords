@@ -1956,6 +1956,8 @@ dependencies = [
  "getrandom 0.4.4",
  "libc",
  "log",
+ "reqwest",
+ "semver",
  "serde",
  "serde_json",
  "tauri",

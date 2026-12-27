@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "../../components/Button";
+import { versionName } from "../../lib/releaseNotes";
 import styles from "./UpdateReady.module.css";
 import { useUpdate } from "./useUpdate";
 
@@ -15,7 +16,7 @@ export function UpdateReady() {
         Update ready
       </p>
       <p className={styles.text}>
-        AfterWords {info.version} is ready to install. Your typed notes are
+        {versionName(info.version)} is ready to install. Your typed notes are
         saved first, and AfterWords asks before it stops a recording.
       </p>
       <div className={styles.actions}>

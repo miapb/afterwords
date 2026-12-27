@@ -4,7 +4,7 @@ import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { MarkdownView } from '../../components/Markdown'
 import { cx } from '../../lib/cx'
-import { readNotesSeen, RELEASES, releasesSince, storeNotesSeen, type Release } from '../../lib/releaseNotes'
+import { isTestVersion, readNotesSeen, RELEASES, releasesSince, storeNotesSeen, type Release } from '../../lib/releaseNotes'
 import { canUpdate } from '../../shell/shell'
 import styles from './ReleaseNotes.module.css'
 
@@ -51,6 +51,7 @@ function Notes({ releases }: { releases: readonly Release[] }) {
         <section key={release.version} className={styles.release}>
           <h3 className={styles.version}>
             Version {release.version}
+            {isTestVersion(release.version) && ' (test version)'}
             {release.date && <span className={styles.date}> {dateFormat.format(release.date)}</span>}
           </h3>
           <MarkdownView text={release.notes} />
