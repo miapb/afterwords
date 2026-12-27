@@ -13,10 +13,13 @@ import logging
 import threading
 import time
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import numpy as np
 
+from meetingnotes import wincom
 from meetingnotes.config import Settings
 from meetingnotes.recorder.core import DeviceLost
 from meetingnotes.recorder.devices import DeviceList
@@ -27,6 +30,7 @@ DEFAULT_CHECK_S = 2.0
 MIC_STALL_S = 2.0  # a working mic delivers continuously; loopback is silent while nothing plays
 
 _E_RENDER, _E_CAPTURE, _E_MULTIMEDIA = 0, 1, 1
+_STATE_ACTIVE = 1
 _CLSID_ENUMERATOR = "{BCDE0395-E52F-467C-8E3D-C4579291692E}"
 _IID_ENUMERATOR = "{A95664D2-9614-4F35-A746-DE8DB63617E6}"
 _PVOID = ctypes.POINTER(ctypes.c_void_p)
@@ -39,11 +43,14 @@ class PortAudioHost:
         self._pa: Any = None
         self._streams = 0
         self.generation = 0
+        # What Windows had when PortAudio read its list; None when that is not known.
+        self.listed: dict[bool, frozenset[str] | None] = {}
 
     def pyaudio(self) -> Any:
         if self._pa is None:
             import pyaudiowpatch
 
+            self.listed = {capture: _active_endpoint_ids(capture) for capture in (True, False)}
             self._pa = pyaudiowpatch.PyAudio()
         return self._pa
 
@@ -79,6 +86,8 @@ class _WasapiSource:
         self._lost_since_open = False
         self._attempt_generation: int | None = None
         self._default_id: str | None = None
+        # The chosen device is away, so the default one is recorded until it is back.
+        self._stands_in = False
         self._checked_at = 0.0
         self._last_data_at = 0.0
 
@@ -115,10 +124,13 @@ class _WasapiSource:
         if not self._stream.is_active():
             raise DeviceLost("stream stopped")
         now = time.monotonic()
-        if not self.device_name and now - self._checked_at >= DEFAULT_CHECK_S:
+        follows_default = self._stands_in or not self.device_name
+        if follows_default and now - self._checked_at >= DEFAULT_CHECK_S:
             self._checked_at = now
             if _default_endpoint_id(self.capture) != self._default_id:
                 raise DeviceLost("default device changed")
+            if self._stands_in and self._devices_changed():
+                raise DeviceLost("the chosen device may be back")
         chunks = []
         while self._chunks:
             chunks.append(self._chunks.popleft())
@@ -150,15 +162,31 @@ class _WasapiSource:
         return None, pyaudiowpatch.paContinue
 
     def _refresh_if_stale(self) -> None:
-        current = _default_endpoint_id(self.capture) if not self.device_name else None
-        # Once per loss or default change, and only if nobody refreshed since our last attempt:
+        current = _default_endpoint_id(self.capture)
+        # Once per loss or change, and only if nobody refreshed since our last attempt:
         # a refresh interrupts the other track.
         untouched = self._attempt_generation == self.host.generation
-        if untouched and (self._lost_since_open or current != self._default_id):
+        changed = current != self._default_id or (bool(self.device_name) and self._devices_changed())
+        if untouched and (self._lost_since_open or changed):
             self.host.refresh()
         self._attempt_generation = self.host.generation
         self._lost_since_open = False
         self._default_id = current
+
+    def _devices_changed(self) -> bool:
+        """Whether a device came or went since PortAudio read its list. Reading the list again would
+        interrupt the other track, so Windows is asked."""
+        before, now = self.host.listed.get(self.capture), _active_endpoint_ids(self.capture)
+        return before is not None and now is not None and now != before
+
+    def _chosen(self, pa: Any) -> dict | None:
+        found = None
+        if self.device_name:
+            found = find_device(_wasapi_devices(pa, inputs=self.capture), self.device_name)
+            if found is None:
+                log.warning("configured %s not found, using the default", type(self).__name__)
+        self._stands_in = bool(self.device_name) and found is None
+        return found
 
     def _resolve(self, pa: Any) -> dict:
         raise NotImplementedError
@@ -168,23 +196,15 @@ class MicSource(_WasapiSource):
     capture = True
 
     def _resolve(self, pa: Any) -> dict:
-        if self.device_name:
-            found = find_device(_wasapi_devices(pa, inputs=True), self.device_name)
-            if found:
-                return found
-            log.warning("configured microphone not found, using the default")
-        return pa.get_default_wasapi_device(d_in=True)
+        return self._chosen(pa) or pa.get_default_wasapi_device(d_in=True)
 
 
 class LoopbackSource(_WasapiSource):
     capture = False
 
     def _resolve(self, pa: Any) -> dict:
-        if self.device_name:
-            found = find_device(_wasapi_devices(pa, inputs=False), self.device_name)
-            if found:
-                return pa.get_wasapi_loopback_analogue_by_dict(found)
-            log.warning("configured output device not found, using the default")
+        if found := self._chosen(pa):
+            return pa.get_wasapi_loopback_analogue_by_dict(found)
         return pa.get_default_wasapi_loopback()
 
 
@@ -234,17 +254,61 @@ def _default_endpoint_id(capture: bool) -> str | None:
         return None
 
 
-def _com_call(obj: ctypes.c_void_p, index: int, argtypes: tuple, *args: Any) -> None:
-    vtable = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
-    ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *argtypes)(vtable[index])(obj, *args)
-
-
-def _release(obj: ctypes.c_void_p) -> None:
-    vtable = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
-    ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtable[2])(obj)
+def _active_endpoint_ids(capture: bool) -> frozenset[str] | None:
+    """The ids of the microphones or outputs that can be used now, live as above."""
+    try:
+        return _query_active_endpoints(_E_CAPTURE if capture else _E_RENDER)
+    except (OSError, AttributeError):
+        return None
 
 
 def _query_default_endpoint(flow: int) -> str | None:
+    with _enumerator() as (ole32, enumerator):
+        device = ctypes.c_void_p()
+        try:
+            # IMMDeviceEnumerator::GetDefaultAudioEndpoint; fails when no device of that kind exists
+            argtypes = (ctypes.c_int, ctypes.c_int, _PVOID)
+            wincom.call(enumerator, 4, argtypes, flow, _E_MULTIMEDIA, ctypes.byref(device))
+        except OSError:
+            return None
+        return _take_id(ole32, device)
+
+
+def _query_active_endpoints(flow: int) -> frozenset[str]:
+    with _enumerator() as (ole32, enumerator):
+        devices = ctypes.c_void_p()
+        # IMMDeviceEnumerator::EnumAudioEndpoints
+        argtypes = (ctypes.c_int, ctypes.c_uint32, _PVOID)
+        wincom.call(enumerator, 3, argtypes, flow, _STATE_ACTIVE, ctypes.byref(devices))
+        try:
+            count = ctypes.c_uint32()
+            # IMMDeviceCollection::GetCount and Item
+            wincom.call(devices, 3, (ctypes.POINTER(ctypes.c_uint32),), ctypes.byref(count))
+            ids = set()
+            for index in range(count.value):
+                device = ctypes.c_void_p()
+                wincom.call(devices, 4, (ctypes.c_uint32, _PVOID), index, ctypes.byref(device))
+                ids.add(_take_id(ole32, device))
+            return frozenset(ids)
+        finally:
+            wincom.release(devices)
+
+
+def _take_id(ole32: Any, device: ctypes.c_void_p) -> str:
+    """The device's id. The device is released."""
+    try:
+        raw = ctypes.c_void_p()
+        wincom.call(device, 5, (_PVOID,), ctypes.byref(raw))  # IMMDevice::GetId
+        try:
+            return ctypes.wstring_at(raw.value)
+        finally:
+            ole32.CoTaskMemFree(raw)
+    finally:
+        wincom.release(device)
+
+
+@contextmanager
+def _enumerator() -> Iterator[tuple[Any, ctypes.c_void_p]]:
     ole32 = ctypes.WinDLL("ole32")
     ole32.CoInitializeEx.restype = ctypes.c_long
     ole32.CoInitializeEx(None, 0)  # fails harmlessly if the thread already has an apartment
@@ -257,21 +321,6 @@ def _query_default_endpoint(flow: int) -> str | None:
     enumerator = ctypes.c_void_p()
     ole32.CoCreateInstance(ctypes.byref(clsid), None, 1, ctypes.byref(iid), ctypes.byref(enumerator))
     try:
-        device = ctypes.c_void_p()
-        try:
-            # IMMDeviceEnumerator::GetDefaultAudioEndpoint; fails when no device of that kind exists
-            argtypes = (ctypes.c_int, ctypes.c_int, _PVOID)
-            _com_call(enumerator, 4, argtypes, flow, _E_MULTIMEDIA, ctypes.byref(device))
-        except OSError:
-            return None
-        try:
-            raw = ctypes.c_void_p()
-            _com_call(device, 5, (_PVOID,), ctypes.byref(raw))  # IMMDevice::GetId
-            try:
-                return ctypes.wstring_at(raw.value)
-            finally:
-                ole32.CoTaskMemFree(raw)
-        finally:
-            _release(device)
+        yield ole32, enumerator
     finally:
-        _release(enumerator)
+        wincom.release(enumerator)

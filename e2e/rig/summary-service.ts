@@ -67,6 +67,8 @@ export class SummaryService {
   #answer(url: string, body: string): [number, unknown] {
     if (this.failWith !== null) return [this.failWith, { error: { message: 'invented fault' } }]
     if (url.endsWith('/models')) return [200, { data: [{ id: 'invented' }, { id: 'invented-large' }] }]
+    // As LM Studio and others do when the app asks whether they are Ollama.
+    if (!url.endsWith('/chat/completions')) return [404, { error: { message: 'no such address' } }]
     const question = JSON.parse(body) as Question
     this.asked.push(question)
     const limit = question.max_tokens ?? question.max_completion_tokens ?? Infinity

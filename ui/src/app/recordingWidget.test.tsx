@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
 import { resetClient } from '../api/client'
 import { RecordingWidget } from '../features/recording/RecordingWidget'
 import { createMockServer } from '../mocks/node'
@@ -33,7 +34,7 @@ function renderWidget(scenario: Scenario) {
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 describe('the recording widget', () => {
@@ -50,6 +51,61 @@ describe('the recording widget', () => {
     expect(db.recording?.state).toBe('recording')
   })
 
+  it('keeps the focus on the button while the service is slow, and takes one press at a time', async () => {
+    const { db, server, user } = renderWidget('recording')
+    let presses = 0
+    let answer = (): void => undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    // Without an answer of its own, the mock service answers once this lets it.
+    server.use(http.post('*/recording/pause', async () => {
+      presses += 1
+      await slow
+    }))
+    await screen.findByLabelText(/^Elapsed/)
+    const button = screen.getByRole('button', { name: 'Pause recording' })
+    button.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    // A disabled button would lose the focus in a browser.
+    expect(button).toBeEnabled()
+    await user.keyboard('{Enter}')
+    answer()
+    expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
+    expect(presses).toBe(1)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(db.recording?.state).toBe('recording'))
+  })
+
+  it('waits for the new state too, before it takes another press', async () => {
+    const { server, user } = renderWidget('recording')
+    await screen.findByLabelText(/^Elapsed/)
+    let presses = 0
+    let answer = (): void => undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    server.use(
+      http.post('*/recording/pause', () => {
+        presses += 1
+      }),
+      http.get('*/events/state', async () => {
+        if (presses > 0) await slow
+      }),
+    )
+    const button = screen.getByRole('button', { name: 'Pause recording' })
+    await user.click(button)
+    await waitFor(() => expect(presses).toBe(1))
+    // Long enough for the answer to the press itself.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await user.click(button)
+    answer()
+    expect(await screen.findByRole('button', { name: 'Resume recording' })).toBeEnabled()
+    expect(presses).toBe(1)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('says when the recording is not being saved, and can still stop it', async () => {
     const { db } = renderWidget('recording')
     await screen.findByLabelText(/^Elapsed/)
@@ -57,6 +113,16 @@ describe('the recording widget', () => {
     db.recording.saveProblem = 'disk_full'
     expect(await screen.findByRole('alert')).toHaveTextContent('Not saving: disk full')
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
+  })
+
+  it('says when it has stopped but the disk is full', async () => {
+    const { db } = renderWidget('recording')
+    await screen.findByLabelText(/^Elapsed/)
+    if (!db.recording) throw new Error('not recording')
+    db.recording.state = 'stopped'
+    db.recording.saveProblem = 'disk_full'
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stopped, but the disk is full')
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled()
   })
 
   it('stops the recording', async () => {

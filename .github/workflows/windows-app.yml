@@ -69,9 +69,12 @@ jobs:
           - name: loudspeakers
             run: --project=recordings --grep "mostly-listening|loudspeakers|both-at-once"
             sound: true
+          - name: phone
+            run: --project=recordings --grep "phone-"
+            sound: true
           - name: interrupted
-            # All that the two above leave.
-            run: --project=recordings --grep-invert "call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once"
+            # All that the three above leave.
+            run: --project=recordings --grep-invert "call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-"
             sound: true
           - name: update
             run: --project=update

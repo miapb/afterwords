@@ -19,6 +19,7 @@ from typing import IO, Literal
 
 from meetingnotes import (
     app,
+    audio_import,
     backup,
     coderepos,
     exporter,
@@ -154,6 +155,7 @@ def _maintain(deps: Deps, *, recover: bool) -> None:
             app.recover(deps, conn)
         app.delete_due_audio(deps, conn)
         app.delete_orphan_audio(deps, conn)
+        audio_import.delete_leftovers(deps.data_dir)
         restore.set_aside_unknown_audio(deps.data_dir, lambda: store.meeting_ids(conn))
         coderepos.finish_removals(conn)
     finally:
