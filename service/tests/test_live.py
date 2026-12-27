@@ -172,8 +172,99 @@ def test_silence_is_passed_over(conn, recording):
     recording.add(60)
     while live.step():
         pass
-    assert recording.done.system_ms == 58_000
+    assert recording.done.system_ms == 55_000
     assert {track for track, _, _ in live.ctx.transcriber.pieces} == {"mic", "system"}
+
+
+def hold_back(writer, seconds):
+    """A device gives nothing for so long, and the recorder puts in silence."""
+    writer.pad_to(writer.frames + round(seconds * TARGET_RATE))
+
+
+def deliver_late(writer, seconds):
+    block = np.full(round(seconds * TARGET_RATE), 0.2, dtype=np.float32)
+    writer.write(block, TARGET_RATE, end_at=writer.frames)
+
+
+def test_silence_is_not_passed_over_where_late_sound_can_still_come(conn, recording):
+    live = LiveTranscript(make_ctx(conn, FakeLive()))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    hold_back(recording.writers["system"], 30)
+    live.step()
+    deliver_late(recording.writers["system"], 3.5)
+    assert recording.done.system_ms == 25_000
+    late = read_track(recording.writers["system"].path, 25.0, 5.0)
+    assert np.flatnonzero(late)[0] == 1.5 * TARGET_RATE
+
+
+def test_a_stretch_does_not_end_after_a_silence_where_late_sound_can_still_come(conn, recording):
+    transcriber = FakeLive()
+    # The cut is where the first part of the late sound begins, or a little after it.
+    transcriber.held_back = 0.4
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    recording.add(6)
+    hold_back(recording.writers["mic"], 3.5)
+    recording.add(0.5)
+    assert live.step() is True
+    deliver_late(recording.writers["mic"], 3.5)
+    assert recording.done.mic_ms == 6_000
+    assert read_track(recording.writers["mic"].path, 6.0, 4.0).all()
+
+
+@pytest.mark.parametrize("newest", [None, [Segment(9600, 10_000, "and", "mic")]])
+def test_words_on_the_screen_go_with_a_stretch_that_ends_in_a_silence(conn, recording, newest):
+    transcriber = FakeLive()
+    lines = [said("we start", 1000)]
+    piece = LivePiece(lines, 9.6, transcribed=True, newest=newest, newest_from=9.6, heard=10)
+    transcriber.transcribe_next = lambda audio, track, **kwargs: (
+        piece if track == "mic" else LivePiece([], 0.0, transcribed=False)
+    )
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    # An earlier look took the lines on both sides of the silence for one.
+    before = [Segment(5000, 10_000, "we start and", "mic")]
+    store.set_live_newest(conn, recording.meeting.id, "mic", before, (0, 10_000), keeps_up=True)
+    recording.add(6)
+    hold_back(recording.writers["mic"], 3.5)
+    recording.add(0.5)
+    assert live.step() is True
+    assert recording.done.mic_ms == 6_000
+    assert recording.newest == [line.text for line in newest or []]
+
+
+def test_silence_is_not_passed_over_after_other_sound_came_first(conn, recording):
+    transcriber = FakeLive()
+    # Voice detection finds nobody speaking in what came first.
+    transcriber.transcribe_next = lambda audio, track, **kwargs: LivePiece(
+        [], max(0.0, len(audio) / TARGET_RATE - 2), transcribed=False
+    )
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    recording.add(20)
+    hold_back(recording.writers["mic"], 2)
+    recording.add(3)
+    live.step()
+    assert recording.done.mic_ms == 20_000
+
+
+@pytest.mark.parametrize(
+    "parts, held_back",
+    [
+        ([(3, 0.2), (2, 0.0), (5, 0.2)], 5),  # too long ago for late sound
+        ([(6, 0.2), (0.4, 0.0), (3.6, 0.2)], 3.6),  # a pause between words
+        ([(6, 0.2), (3.5, 0.0005), (0.5, 0.2)], 0.5),  # a quiet room, which the device did deliver
+    ],
+)
+def test_a_stretch_ends_after_a_silence_where_no_late_sound_can_come(conn, recording, parts, held_back):
+    transcriber = FakeLive()
+    transcriber.held_back = held_back
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    for seconds, value in parts:
+        recording.add(seconds, mic=value)
+    assert live.step() is True
+    assert recording.done.mic_ms == round((10 - held_back) * 1000)
 
 
 def test_a_quiet_track_waits_until_it_is_clear_that_it_is_quiet(conn, recording):
@@ -634,7 +725,7 @@ def test_nor_twice_where_the_transcribe_step_goes_on(conn, recording):
 def test_the_transcribe_step_goes_on_where_the_recording_ended(conn, recording):
     transcriber = FakeLive()
     live = LiveTranscript(make_ctx(conn, transcriber))
-    recording.add(25)
+    recording.add(24)
     while live.step():
         pass
     # A run that was cut off after writing its lines: they are not written twice.
@@ -656,6 +747,27 @@ def test_the_transcribe_step_goes_on_where_the_recording_ended(conn, recording):
     assert {s.speaker for s in store.get_segments(conn, recording.meeting.id)} == {"me", "others"}
     assert store.get_meeting(conn, recording.meeting.id).status == "done"
     assert recording.done is None
+
+
+@pytest.mark.parametrize("seems", ["begin in a silence", "go on in it"])
+def test_a_line_that_seems_to_be_in_a_silence_is_still_there_afterwards(conn, recording, seems):
+    transcriber = FakeLive(language="en")
+    lines, before = [said("we start", 1000), said("yes", 6000)], []
+    if seems == "go on in it":
+        # The first word was heard twice and goes. What is left begins in the silence.
+        lines, before = [said("start yes", 5800)], [said("we start", 5500)]
+    transcriber.transcribe_next = lambda audio, track, **kwargs: LivePiece(lines, 9.6, transcribed=True)
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    store.update_meeting(conn, recording.meeting.id, language="en")
+    store.add_live_segments(conn, recording.meeting.id, "mic", before, 0)
+    recording.add(6)
+    hold_back(recording.writers["mic"], 3.5)
+    recording.add(0.5)
+    assert live.step() is True
+    recording.stop()
+    make_runner(make_ctx(conn, transcriber)).run_next()
+    mic = [s.text for s in store.get_segments(conn, recording.meeting.id, track="mic")]
+    assert mic == ["we start", "yes", "after"]
 
 
 def test_a_transcriber_that_cannot_go_on_does_the_whole_recording(conn, recording):

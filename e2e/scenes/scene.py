@@ -230,7 +230,7 @@ SCENES = {
     for f in (call, quiet_microphone, mostly_listening, loudspeakers, both_at_once, one_room, one_room_far,
               one_room_far_cleaned, one_after_the_other, norwegian)
 }
-SCENES |= {f"phone-{language}": partial(phone, language) for language in ("no", "en", "sv", "da", "de")}
+SCENES |= {f"phone-{language}": partial(phone, language) for language in ("no", "en", "sv", "da", "de", "fr", "nl")}
 
 
 if __name__ == "__main__":

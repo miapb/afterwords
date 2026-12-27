@@ -1,0 +1,1 @@
+An action item such as "Jeg vil at Lena booker skolen" or "Ich will, dass Lena die Schule bucht" was given to the one who wants it done. Now it is nobody's until you choose who, also in meetings you already have.

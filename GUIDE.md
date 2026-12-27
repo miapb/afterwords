@@ -6,15 +6,16 @@ invented sample meetings.
 
 ## The window
 
-- **Side menu** on the left: New meeting, New recording, Meetings, Action items, the list of recent
+- **Side menu** on the left: New recording, Meetings, Action items, the list of recent
   meetings, tags, and Settings at the bottom. Decision log joins it once you have a meeting series, and Standup log
-  once a series is a standup. The button beside New meeting hides the menu.
-- **Front page**: shown when no meeting is open. It has your latest meeting, earlier meetings,
-  decisions to go through and your open action items.
+  once a series is a standup. The button beside New recording hides the menu.
+- **Front page**: shown when no meeting is open. It says what your latest meeting was about, and has your
+  own open action items and the decisions to go through. Earlier meetings are there too while the side menu
+  is hidden. To have your action items found, give yourself your name under **Participants**.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
   decisions. Under the title are its tags, its series, its type and who took part.
 
-![The front page with the latest meetings and open action items](docs/images/front-page.png)
+![The front page with the latest meeting, your open action items and decisions to go through](docs/images/front-page.png)
 
 ## Before the first meeting: a summary engine
 
@@ -75,8 +76,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 ## Record a meeting
 
 1. Choose **New recording** in the side menu. When the side menu is hidden, the button is at the top of
-   the window. **New meeting**, then **Record now** does the same. The arrow beside New recording starts
-   the next meeting of a series, or a meeting of one type, see "Meeting types" below.
+   the window. The arrow beside it starts the next meeting of a series, or a meeting of one type, see
+   "Meeting types" below.
    Tell the others that you record. A line on the page reminds you, and **Copy notice** there gives you a
    sentence for the call's chat. The line goes away when you press that or close it. To turn it off,
    use **Remind me to tell the others** in Settings > Recording. The same sentence is there too, for the
@@ -95,14 +96,46 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
    from its summary, or from the names of the people you talked with when the summary is unclear; click the
    title to change it.
 
+### When a call starts
+
+When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window comes up
+in the corner with **Start recording**. The cross means not now. It asks once for each call, and goes away when the call
+ends. AfterWords never starts a recording by itself. The window does not take the keyboard from your call: Alt+Tab
+reaches it.
+
+Behind the three dots, **Copy recording notice** copies a sentence for the call chat, so the others know, and **Never
+ask for ...** leaves that program alone from then on.
+
+To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
+does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
+in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
+microphone for a while, such as a voice message, can bring up the question too.
+
+**Ask when a call starts or ends** in Settings > Recording turns it off, and then nothing is looked at. The programs
+it never asks for are listed there too, and you can take them off the list.
+
+### When the call ends
+
+When the call that you record is over, the same window asks **Call over?** Choose **Stop recording**, or the cross to go on.
+It comes about 15 seconds after the program lets go of the microphone and goes silent, or when nothing has been heard
+from the computer for a minute. It does not come when you only mute yourself while others talk, and it goes away when the
+program uses the microphone again. After the cross, it does not ask about that call again. AfterWords never
+stops the recording because a call ended without asking you, and does not ask this when you record a meeting in a room
+and no program uses the microphone.
+To stop a forgotten recording by itself, use **Stop when the computer has been silent** in Settings > Recording.
+
+### After the recording
+
 Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
 or longer, more so while other heavy programs run. **Stop transcribing** on the meeting's page puts it
 off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can
 choose a faster speech model, which makes more mistakes, clearly more in Norwegian.
 
-The first recording downloads the speech model (about 830 MB) if you have not done it during the setup. **New meeting** also offers
-**Notes only**, a meeting without a recording, and **From an audio file**: a WAV, MP3, FLAC, OGG, M4A or
-MP4 file, such as a recording from your phone or a call that was saved as a film. On Linux, M4A and MP4
+The first recording downloads the speech model (about 830 MB) if you have not done it during the setup.
+
+The arrow beside **New recording** also has **Notes without a recording** and **From an audio file**: a WAV,
+MP3, FLAC, OGG, M4A or MP4 file, such as a recording from your phone or a call that was saved as a film.
+While a recording runs, they are under **Add notes or a file** in the side menu. On Linux, M4A and MP4
 need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
@@ -120,21 +153,22 @@ where you want it.
 | Combined summary | Your notes and notes from others, combined into one text. Shows once someone's notes are added, see "Compare notes with others" below. |
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
-| Code | Off until you turn it on, see "Code insights" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
 | Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
+**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. When the app
+writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
+title that you typed stays, and so does every title from before version 0.5.0.
 
 If a meeting was written in the wrong language, click the language beside the date, or choose **Change
 language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
-again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
-same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
-the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
-separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
-sooner if you chose so in Settings > Audio.
+again, and so is a title that the app wrote. Your notes, a title you typed, the tags and the tasks you ticked
+or changed stay, names you gave stay with the same voice, and the summary you had is kept as an earlier
+version. What the meeting has in the decision log or the standup log stays as it is: correct that on its
+Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
+deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
 
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
@@ -191,7 +225,7 @@ A meeting without a type is General.
    words are shown beside each one when there is a recording.
 4. Choose **Update combined summary with your choices**.
 
-**Compare notes** in the **New meeting** menu does the same without a recording, for two or more sets of
+**Compare notes** behind the arrow beside **New recording** does the same without a recording, for two or more sets of
 pasted notes.
 
 ![The combined summary of a meeting](docs/images/combined-summary.png)
@@ -244,14 +278,6 @@ A series of the type **Standup** has a standup log. Choose the type when you mak
 They go into the **Standup log** in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose **Update the log**. The log shows the series
 day by day, with the plans and blockers that keep coming back.
-
-## Code insights
-
-Under Settings > Advanced > Code you can link folders with code and turn on **Show the Code tab on
-meetings**, which is off at first. A meeting with a summary then gets a **Code** tab with the
-places in the code that match what was discussed. Nothing is sent anywhere until you press
-**Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
-switch that hides the tab.
 
 ## Search
 
