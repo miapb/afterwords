@@ -1722,23 +1722,31 @@ def rank_segments(conn: sqlite3.Connection, meeting_id: int, match: str, limit: 
 # Exports
 
 
-def get_export(conn: sqlite3.Connection, meeting_id: int, target: str, folder: str) -> ExportRecord | None:
+def get_export(
+    conn: sqlite3.Connection, meeting_id: int, target: str, folder: str, kind: str = "full"
+) -> ExportRecord | None:
     row = conn.execute(
-        "SELECT meeting_id, target, folder, rel_path, sha256, exported_at FROM exports"
-        " WHERE meeting_id = ? AND target = ? AND folder = ?",
-        (meeting_id, target, folder),
+        "SELECT meeting_id, target, folder, rel_path, sha256, exported_at, kind FROM exports"
+        " WHERE meeting_id = ? AND target = ? AND folder = ? AND kind = ?",
+        (meeting_id, target, folder, kind),
     ).fetchone()
     return ExportRecord(**dict(row)) if row else None
 
 
 def save_export(
-    conn: sqlite3.Connection, meeting_id: int, target: str, folder: str, rel_path: str, sha256: str
+    conn: sqlite3.Connection,
+    meeting_id: int,
+    target: str,
+    folder: str,
+    rel_path: str,
+    sha256: str,
+    kind: str = "full",
 ) -> None:
     conn.execute(
-        "INSERT INTO exports (meeting_id, target, folder, rel_path, sha256, exported_at)"
-        " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (meeting_id, target, folder) DO UPDATE SET"
+        "INSERT INTO exports (meeting_id, target, folder, rel_path, sha256, exported_at, kind)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (meeting_id, target, folder, kind) DO UPDATE SET"
         " rel_path = excluded.rel_path, sha256 = excluded.sha256, exported_at = excluded.exported_at",
-        (meeting_id, target, folder, rel_path, sha256, now_iso()),
+        (meeting_id, target, folder, rel_path, sha256, now_iso(), kind),
     )
 
 

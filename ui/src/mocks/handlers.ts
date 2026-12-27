@@ -1197,17 +1197,19 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     }
   }
 
-  /** Writes nothing: remembers the name, so a second export of the same meeting replaces it. */
-  const mockWrite = (m: MockMeeting, target: 'file' | 'logseq' | 'word' | 'obsidian') => {
+  /** Writes nothing: remembers the name, so a second export of the same contents replaces it. The executive
+   *  summary has a file of its own. */
+  const mockWrite = (m: MockMeeting, target: 'file' | 'logseq' | 'word' | 'obsidian', parts: string[] | null = null) => {
     const inSpace = target === 'file' || target === 'word'
-    const key = `${target}:${m.id}:${inSpace ? m.space : ''}`
+    const kind = parts?.includes('executive') ? ' (executive summary)' : ''
+    const key = `${target}:${m.id}:${inSpace ? m.space : ''}${kind}`
     const replaced = db.exported.has(key)
     const space = db.spaces.find((s) => s.key === m.space)
     const folder =
       inSpace ? (space ? spaceFolder(space) : exportFolder())
       : target === 'obsidian' ? `${db.settings.obsidian_vault_dir}\\Meetings`
       : `${db.settings.logseq_graph_dir}\\pages`
-    const path = db.exported.get(key) ?? `${folder}\\${fileName(m)}.${target === 'word' ? 'docx' : 'md'}`
+    const path = db.exported.get(key) ?? `${folder}\\${fileName(m)}${kind}.${target === 'word' ? 'docx' : 'md'}`
     db.exported.set(key, path)
     return { path, replaced }
   }
@@ -2944,7 +2946,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (unfinished(m)) return problem(409, BUSY)
       if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
       db.exportedParts = ((await request.json()) as { parts: string[] | null }).parts
-      const { path, replaced } = mockWrite(m, 'file')
+      const { path, replaced } = mockWrite(m, 'file', db.exportedParts)
       return json({ path, folder: exportFolder(), replaced })
     }),
 
@@ -2954,18 +2956,19 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       if (unfinished(m)) return problem(409, BUSY)
       if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
       db.exportedParts = ((await request.json()) as { parts: string[] | null }).parts
-      const { path, replaced } = mockWrite(m, 'word')
+      const { path, replaced } = mockWrite(m, 'word', db.exportedParts)
       return json({ path, folder: exportFolder(), replaced })
     }),
 
-    http.post(url('/meetings/:id/export/obsidian'), ({ params }) => {
+    http.post(url('/meetings/:id/export/obsidian'), async ({ params, request }) => {
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const reason = obsidianProblem()
       if (reason) return problem(409, reason)
       if (unfinished(m)) return problem(409, BUSY)
       if (db.exportFailure) return problem(db.exportFailure.status, db.exportFailure.detail)
-      const { path, replaced } = mockWrite(m, 'obsidian')
+      const { parts } = (await request.json()) as { parts: string[] | null }
+      const { path, replaced } = mockWrite(m, 'obsidian', parts)
       return json({ path, folder: db.settings.obsidian_vault_dir, replaced })
     }),
 

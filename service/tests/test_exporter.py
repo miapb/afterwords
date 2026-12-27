@@ -98,6 +98,47 @@ def test_re_export_replaces_its_own_file(conn, tmp_path):
     assert len(list(tmp_path.rglob("*.md"))) == 1
 
 
+@pytest.mark.parametrize("order", [("summary", "executive"), ("executive", "summary")])
+@pytest.mark.parametrize("write", [exporter.export_file, exporter.export_word, exporter.export_obsidian])
+def test_the_full_and_the_executive_summary_stand_side_by_side(conn, tmp_path, write, order):
+    meeting_id = add_meeting(conn)
+    store.add_summary(
+        conn, meeting_id, engine="ollama", model="m", template_id=None,
+        body_markdown="## In short\n\nShort text\n\n## Details\n\nLong text",
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    paths = {}
+    for part in order:
+        result = write(conn, meeting_id, out, [part])
+        assert not result.replaced
+        paths[part] = result.path
+    full, short = paths["summary"], paths["executive"]
+    assert full.stem.endswith(" Weekly sync")
+    assert short.name == f"{full.stem} (executive summary){full.suffix}" and short.parent == full.parent
+    before = full.read_bytes()
+
+    # The same kind again updates its own file and leaves the other alone.
+    store.update_meeting(conn, meeting_id, title="Renamed")
+    again = write(conn, meeting_id, out, ["executive"])
+    assert again.path == short and again.replaced and full.read_bytes() == before
+    assert write(conn, meeting_id, out, ["summary"]).path == full
+    assert sorted(p for p in full.parent.iterdir() if p.is_file()) == sorted([full, short])
+    if full.suffix == ".md":
+        assert "Long text" in full.read_text(encoding="utf-8")
+        assert "Short text" in short.read_text(encoding="utf-8")
+        assert "Long text" not in short.read_text(encoding="utf-8")
+
+
+def test_an_edited_executive_summary_is_kept_and_the_new_one_gets_a_number(conn, tmp_path):
+    meeting_id = add_meeting(conn)
+    first = exporter.export_file(conn, meeting_id, tmp_path, ["executive"]).path
+    first.write_text("edited by hand", encoding="utf-8")
+    second = exporter.export_file(conn, meeting_id, tmp_path, ["executive"])
+    assert first.read_text(encoding="utf-8") == "edited by hand"
+    assert second.path.stem == first.stem + " (2)" and not second.replaced
+
+
 def test_re_export_keeps_its_file_name_after_a_rename(conn, tmp_path):
     meeting_id = add_meeting(conn)
     first = exporter.export_file(conn, meeting_id, tmp_path)
