@@ -44,6 +44,8 @@ test('a call is asked about when it starts and when it is over, in a small windo
     await page.getByRole('button', { name: 'Start recording' }).click()
     await expect.poll(async () => (await app.api<{ active: boolean }>('GET', '/recording/status')).active, soon).toBe(true)
     await gone(app)
+    // Long enough for a look: a call is in the recording once its microphone was used meanwhile (#508).
+    await app.page.waitForTimeout(5_000)
 
     await call.do('leave')
     page = await asked(app)
