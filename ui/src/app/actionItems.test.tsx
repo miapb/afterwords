@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse, type RequestHandler } from 'msw'
 import { MOCK_CONNECTION } from '../api/connection'
 import { resetClient } from '../api/client'
+import { dayKey, formatDay } from '../lib/actionItems'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -50,6 +51,12 @@ function renderApp(hash: string, start: Scenario | ((db: Db) => void) = 'default
     server.close()
   }
   return { db, server, user: userEvent.setup() }
+}
+
+const SAID_FRIDAY = 'Update the release page with the new scope'
+/** The item that says "Friday", with the day the service worked out. */
+const saidFriday = (day: string) => (db: Db) => {
+  for (const i of db.actionItems.filter((i) => i.task === SAID_FRIDAY)) i.due_date = day
 }
 
 const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
@@ -309,15 +316,18 @@ describe('action items page', () => {
   })
 
   it('changes the person and the day on the row, and keeps what was said until a day is chosen', async () => {
-    const { db, user } = renderApp('#/action-items')
+    const said = SAID_FRIDAY
+    const today = new Date()
+    const { db, user } = renderApp('#/action-items', saidFriday(dayKey(today)))
     await pageTitle()
     await screen.findByRole('checkbox', { name: NO_DATE })
-    const said = 'Update the release page with the new scope'
-    // "Friday" was said: no day is set, and the words show in its place.
-    expect(within(group(/^No date/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
-    const day = screen.getByLabelText(`Due date for: ${said}. Said in the meeting: Friday`)
+    // "Friday" was said: the item is listed by that day, but no day is set and the words show in its place.
+    expect(within(group(/^This week/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
+    const meaning = `Said in the meeting: Friday. Counted as ${formatDay(dayKey(today), today)}`
+    const day = screen.getByLabelText(`Due date for: ${said}. ${meaning}`)
     expect(day).toHaveValue('')
     expect(day.previousSibling).toHaveTextContent(/^Friday$/)
+    expect(day.parentElement).toHaveAttribute('title', meaning)
 
     const person = screen.getByRole('combobox', { name: `Person for: ${said}` })
     expect(person).toHaveValue('Speaker 2')
@@ -329,6 +339,27 @@ describe('action items page', () => {
     await waitFor(() => expect(within(group(/^Later/)).getByRole('checkbox', { name: said })).toBeInTheDocument())
     expect(db.actionItems.find((i) => i.task === said)?.due_date).toBe('2031-01-15')
     await waitFor(() => expect(more(said)).toHaveFocus())
+  })
+
+  it('never calls an item late for a day that was only worked out', async () => {
+    renderApp('#/action-items', saidFriday('2026-01-02'))
+    await pageTitle()
+    const said = SAID_FRIDAY
+    await screen.findByRole('checkbox', { name: said })
+    expect(within(group(/^No date/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
+    expect(within(group(/^Overdue/)).getAllByRole('checkbox')).toHaveLength(1)
+    expect(screen.getByLabelText(new RegExp(`^Due date for: ${said}`)).getAttribute('aria-label')).not.toContain('overdue')
+  })
+
+  it('lists such an item on the start page by its day, with the words', async () => {
+    const today = new Date()
+    renderApp('#/', saidFriday(dayKey(today)))
+    const items = await screen.findByRole('region', { name: 'Action items' })
+    const boxes = await within(items).findAllByRole('checkbox')
+    // After the one that is overdue, before those without a day.
+    expect(boxes.map((b) => b.getAttribute('aria-label')).slice(0, 2)).toEqual([`Done: ${OVERDUE}`, `Done: ${SAID_FRIDAY}`])
+    const words = within(items).getByText('Friday')
+    expect(words).toHaveAttribute('title', `Said in the meeting: Friday. Counted as ${formatDay(dayKey(today), today)}`)
   })
 
   it('keeps keys on the hidden date field from changing the day', async () => {

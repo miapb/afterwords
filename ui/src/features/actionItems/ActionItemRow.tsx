@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 import { NameCombobox } from '../../components/NameCombobox'
 import { Popover } from '../../components/Popover'
-import { dueHint, formatDay, isOverdue, ownerOf, setDate, type PersonChoice } from '../../lib/actionItems'
+import { dueHint, formatDay, hintMeaning, isOverdue, ownerOf, setDate, type PersonChoice } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
@@ -291,17 +291,18 @@ interface DateProps {
 function DateField({ item, done, today, onSave }: DateProps) {
   const date = setDate(item)
   const hint = dueHint(item)
+  const meaning = hintMeaning(item, today)
   const overdue = isOverdue({ ...item, done }, today)
 
   return (
-    <span className={cx(styles.date, !date && styles.dateEmpty)} title={hint ?? undefined}>
+    <span className={cx(styles.date, !date && styles.dateEmpty)} title={meaning ?? undefined}>
       {overdue && <span className={styles.warmDot} aria-hidden="true" />}
       <span aria-hidden="true">{date ? formatDay(date, today) : (hint ?? 'Set date')}</span>
       <input
         type="date"
         className={styles.dateInput}
         value={date ?? ''}
-        aria-label={`Due date for: ${item.task}${overdue ? ' (overdue)' : ''}${hint ? `. Said in the meeting: ${hint}` : ''}`}
+        aria-label={`Due date for: ${item.task}${overdue ? ' (overdue)' : ''}${meaning ? `. ${meaning}` : ''}`}
         onClick={(e) => openPicker(e.currentTarget)}
         onKeyDown={(e) => {
           if (e.key === 'Tab' || e.key === 'Escape') return

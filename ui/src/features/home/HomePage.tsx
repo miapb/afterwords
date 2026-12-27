@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useActionItemActions, useActionItems, useMeetings, usePendingDecisions } from '../../api/queries'
-import type { Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
+import type { ActionItem, Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
 import button from '../../components/Button.module.css'
 import { Icon } from '../../components/Icon'
-import { formatDay, groupItems, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
+import { dueHint, formatDay, groupItems, hintMeaning, isOverdue, listedDay, ownerOf, setDate } from '../../lib/actionItems'
 import { cx } from '../../lib/cx'
 import { formatLength, formatTime } from '../../lib/format'
 import { useToday } from '../../lib/useToday'
@@ -30,6 +30,24 @@ function heroText(m: Meeting, open: number, overdue: number, found: number): str
     open > 0 ? `${String(open)} open ${open === 1 ? 'action item' : 'action items'}${overdue > 0 ? `, ${String(overdue)} overdue` : ''}` : null,
   ].filter(Boolean)
   return parts.length > 0 ? `${when}. ${parts.join(' and ')}.` : `${when}.`
+}
+
+/** The item's day, or the words it is listed by, such as "Friday". Words whose day has passed say nothing here. */
+function Due({ item, today }: { item: ActionItem; today: Date }) {
+  const day = setDate(item)
+  if (day) return `${formatDay(day, today)} · `
+  const hint = dueHint(item)
+  const meaning = hintMeaning(item, today)
+  if (!hint || !meaning || !listedDay(item, today)) return null
+  return (
+    <>
+      <span aria-hidden="true" title={meaning}>
+        {hint}
+      </span>
+      <span className="visually-hidden">{meaning}</span>
+      {' · '}
+    </>
+  )
 }
 
 interface Props {
@@ -176,7 +194,11 @@ export function HomePage({ query, recording }: Props) {
                     />
                     <a className={styles.text} href={`#/meetings/${String(item.meeting_id)}`}>
                       <span className={styles.task}>{item.task}</span>
-                      <span className={styles.meta}>{[ownerOf(item), setDate(item) ? formatDay(setDate(item) ?? '', today) : null, item.meeting_title].filter(Boolean).join(' · ')}</span>
+                      <span className={styles.meta}>
+                        {ownerOf(item) && `${ownerOf(item)} · `}
+                        <Due item={item} today={today} />
+                        {item.meeting_title}
+                      </span>
                     </a>
                   </li>
                 ))}
