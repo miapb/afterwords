@@ -64,6 +64,12 @@ that were said stay, the others change. The sound up to the lines around it is t
 the list, and for a loop the whole part. A list the model refuses is left out for the rest of that track. All
 of this is logged.
 
+Without a word list the model can get stuck too, and what is said meanwhile is lost (`core/loops.py`). When it
+writes a syllable or a few words over and over within a line, the line is cut where they come again, and the
+sound after that is transcribed again. The same goes for one line many times in a row. What somebody can have
+said that often stays, unless other words come out the second time. Such a row in a quiet stretch, far quieter
+than the rest of the track, is left out: nobody talks there.
+
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
 it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
@@ -198,6 +204,13 @@ to eight. Its weights (one file, 120 MB) are downloaded once, while the first me
 `models/speakers` in the data folder; after that labelling runs without the internet. The graph file
 ships with the app, as OpenVINO reads the published one without an error and then finds the wrong voices:
 `scripts/speaker_model_graph.py` says what is changed and makes it again.
+
+Before the model listens, short moments of complete silence inside speech (10 ms to half a second) are filled
+with the sound around them (`core/gaps.py`), as call apps do. Some headsets and a busy PC leave such gaps, and with
+many of them the model can take two people for one. The files and the speech model keep the gaps.
+
+A voice that says nothing but one line over and over, right after each other and much quieter than the other lines, is
+nobody: the speech model writes such rows where nobody talks (`quiet_rows` in `pipeline.py`).
 
 The model cannot be told how many people there were. When `other_voices` or `room_voices` gives a
 number (migration 022 keeps it on the meeting):
