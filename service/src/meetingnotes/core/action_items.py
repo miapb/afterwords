@@ -119,6 +119,20 @@ _INNER_HEADINGS = 4
 _DAY_IN_BRACKETS = 4
 # The first version that knows the user in "Jag bokar skolan".
 _FIRST_ME = 4
+# The first version that knows the user in "me (the one who recorded)".
+_ME_WITH_NOTE = 4
+_ME = re.compile(pattern("me_pattern"), re.IGNORECASE)
+# Only where it is all that says who it is for, or starts the line: "Book a demo with Meg (the recorder)"
+# is about her. The "me" in the note is in small letters, since "me (Meg)" can be two people.
+_WORD_WITH_NOTE = re.compile(
+    r"(?P<before>(?:^(?:\[[ xX]\])?|(?:^|\s)[-–—|]\s|(?P<open>\()|"
+    rf"(?:(?<=[\s(;,])|^)(?:{_any('owner_label')})\s*:)[\s*_]*)"
+    rf"(?P<word>[^\W\d_]{{1,4}})[*_]*\s*\([\s«»\"'“”„‘’*_]*(?:(?-i:{pattern('me_pattern')})|"
+    rf"{pattern('recorded_pattern')})[\s«»\"'“”„‘’*_]*\)[*_]*",
+    re.IGNORECASE,
+)
+_AFTER_OWNER = re.compile(r"\s*(?:\.?$|[-–—|](?:\s|$)|[,;)(:])")
+_AFTER_OWNER_IN_LIST = re.compile(r"\s*(?:(?:[,;]|[-–—|]\s)[^()]*)?\)\s*\.?$")
 _WHO_AND_WHEN = re.compile(
     r"(?P<task>.*?)(?P<dash>\s[-–—|]\s+|^)(?P<who>(?:(?!\s[-–—|]\s)[^()])+?)\s*\((?P<due>[^()]+)\)"
     r"(?:\s[-–—|]\s+(?P<last>[^()]*?))?\s*\.?"
@@ -288,7 +302,7 @@ def _section_items(
 
     def close_group() -> None:
         group = items[group_start:]
-        owner = _label_owner(label, people) if label else None
+        owner = _label_owner(label, people, version) if label else None
         if owner is None:
             return
         # "Kari gets the list" under the label "Ola" is Ola's; "Send the list - Kari - Friday" is not.
@@ -349,7 +363,7 @@ def _section_items(
             text = raw.strip()
         if is_none_line(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
-        read = _read_line(text, people, version, bool(label and _label_owner(label, people)))
+        read = _read_line(text, people, version, bool(label and _label_owner(label, people, version)))
         # A plain sentence such as "These were agreed:" is not an item.
         if read.task and (bullet or not read.sentence):
             due = parse_due(read.due, day)
@@ -494,7 +508,7 @@ def _without_place(number: re.Pattern, text: str, last: int) -> tuple[str, int]:
 def _words_said(text: str) -> Counter[str]:
     """The words of a line, without the parts that only say that something is missing and the names of the
     others, such as "Owner:"."""
-    text = " ".join(text.split())
+    text = only_me(" ".join(text.split()))
     if (inside := _LAST_BRACKET.search(text)) and len(parts := _BRACKET_SEPARATOR.split(inside[1])) > 1:
         text = " - ".join([text[: inside.start()], *parts])
     text = _DUE_IN_BRACKETS.sub("(", text)
@@ -535,10 +549,10 @@ def _label_text(raw: str) -> str:
     return _LIST_NUMBER.sub("", text)
 
 
-def _label_owner(label: str, people: frozenset[str]) -> str | None:
+def _label_owner(label: str, people: frozenset[str], version: int) -> str | None:
     """A group label ("Speaker 1") as the owner of its items; None for a generic word ("Other"), a time
     ("Next week") or anything longer than a name."""
-    label = _OWNER_LABEL.sub("", label).strip()
+    label = only_me(_OWNER_LABEL.sub("", label).strip(), version)
     simple = _simple(label)
     if simple in _GENERIC_LABELS:
         # Also when it is a name: "Andra" is "Others" in Swedish.
@@ -578,7 +592,7 @@ def _table_item(
     task = fields["task"]
     if not task or is_none_line(task, version):
         return None
-    who, due_text = fields.get("owner", ""), _present(fields.get("due", ""))
+    who, due_text = only_me(fields.get("owner", ""), version), _present(fields.get("due", ""))
     if version >= _DAY_IN_BRACKETS and due_text is None and (said := _WHO_AND_WHEN.fullmatch(who)):
         is_all = not said["dash"] and said["last"] is None
         if is_all and _is_who(said["who"], people) and _is_when(said["due"]):
@@ -631,7 +645,7 @@ def name_starts(names: Iterable[str], version: int = VERSION) -> frozenset[str]:
 
 def _read_line(text: str, people: frozenset[str], version: int, has_label: bool = False) -> _Line:
     """has_label tells that a label over the line can say who it is for."""
-    plain = plain_text(text).strip()
+    plain = only_me(plain_text(text).strip(), version)
     line = _read_parts(plain, people, version)
     if version >= _DAY_IN_BRACKETS and (apart := _day_apart(plain, people, has_label)):
         other = _read_parts(apart, people, version)
@@ -882,6 +896,24 @@ def _start(people: frozenset[str], has_first_me: bool) -> re.Pattern:
         rf"|(?P<said>(?:{several}|{speaker}(?<=\d)){does % pattern('does_pattern')}|{me}"
         rf"|(?P<first_me>{first_me}))"
     )
+
+
+def only_me(text: str, version: int = VERSION) -> str:
+    """The text with "me" for "me (the one who recorded)" and "Jeg («me»)", which say no more than that."""
+    if version < _ME_WITH_NOTE:
+        return text
+
+    def me(match: re.Match[str]) -> str:
+        word = match["word"]
+        after = _AFTER_OWNER_IN_LIST if match["open"] else _AFTER_OWNER
+        if match.start() > 0 and not after.match(text, match.end()):
+            return match[0]
+        # "Jag" and "Meg" can be names, but not with such a note. "EG" is a company.
+        if word == "Meg" or (not _ME.fullmatch(word) and not word.isupper()):
+            word = word.casefold()
+        return match["before"] + word if _ME.fullmatch(word) else match[0]
+
+    return _WORD_WITH_NOTE.sub(me, text)
 
 
 def is_known(value: str, people: frozenset[str]) -> bool:

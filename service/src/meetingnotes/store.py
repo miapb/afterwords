@@ -2667,7 +2667,8 @@ def _paired(
         key = action_items.match_key
         return said(
             read_from, key(plain_text(line)), key(item.task), key(item.first_part),
-            item.named, label, day_of(item.due.date, item.due_text), by_hand, item.maybe_owner,
+            item.named, action_items.only_me(label), day_of(item.due.date, item.due_text), by_hand,
+            item.maybe_owner,
             *action_items.without_articles(item.task), **state,
         )
 
