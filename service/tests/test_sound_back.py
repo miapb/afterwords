@@ -351,7 +351,25 @@ def test_a_copy_that_another_program_holds_goes_when_it_can(app, db, backups, mo
     assert not app.audio_dir_for(meeting.id).exists()
 
 
-@pytest.mark.parametrize("then", ["retry", "ask again", "ask with the folder"])
+def test_the_room_for_a_meeting_that_is_being_recorded_is_left_alone(app, db, backups, monkeypatch):
+    meeting, _, _ = without_sound(app, db, backups)
+    now = store.create_meeting(db, title="Now", space="work", engine="ollama")
+    assert store.get_meeting(db, now.id).status == "recording"
+    # Enough for this one, but not for hours of the other.
+    free = 300 * 1024 * 1024
+    monkeypatch.setattr(sound_back.shutil, "disk_usage", lambda path: shutil._ntuple_diskusage(10, 9, free))
+    job = again(app, db, meeting, backups)
+    assert job.state == "failed" and "is being recorded" in job.error
+    assert store.get_meeting(db, meeting.id) == meeting
+    assert not app.audio_dir_for(meeting.id).exists()
+
+    store.update_meeting(db, now.id, status="done")
+    jobqueue.retry(db, meeting.id)
+    app.job_runner(db).run_next()
+    assert store.get_meeting(db, meeting.id).language == "no"
+
+
+@pytest.mark.parametrize("then", ["retry", "ask again", "ask with the folder", "ask after a new summary"])
 def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backups, monkeypatch, then):
     meeting, _, _ = without_sound(app, db, backups)
     replace_file, unlink = sound_back.replace_file, Path.unlink
@@ -379,6 +397,9 @@ def test_sound_in_place_that_cannot_be_taken_away_keeps_its_date(app, db, backup
     if then == "retry":
         jobqueue.retry(db, meeting.id)
     else:
+        if "summary" in then:
+            jobqueue.redo_summary(db, meeting.id)
+            app.job_runner(db).run_next()
         jobqueue.transcribe_again(db, meeting.id, "no", sound_from=backups if "folder" in then else None)
     app.job_runner(db).run_next()
     assert set(sound_of(app, meeting)) == {"mic.wav", "system.wav"}
@@ -392,7 +413,7 @@ def idle(app, db):
     app.job_runner(db).run_forever(stop)
 
 
-@pytest.mark.parametrize("at", ["space", "write", "replace"])
+@pytest.mark.parametrize("at", ["space", "write", "database", "replace"])
 def test_a_full_disk_leaves_the_meeting_as_it_was(app, db, backups, monkeypatch, at):
     meeting, _, _ = without_sound(app, db, backups)
     lines = said(db, meeting.id)
@@ -401,6 +422,10 @@ def test_a_full_disk_leaves_the_meeting_as_it_was(app, db, backups, monkeypatch,
         monkeypatch.setattr(sound_back.shutil, "disk_usage", lambda path: shutil._ntuple_diskusage(10, 9, 1))
     elif at == "write":
         monkeypatch.setattr(sound_back.os, "fsync", lambda fd: (_ for _ in ()).throw(full))
+    elif at == "database":
+        no_room = sqlite3.OperationalError("database or disk is full")
+        no_room.sqlite_errorcode = sqlite3.SQLITE_FULL
+        monkeypatch.setattr(sound_back, "sound_kept_until", lambda ctx: (_ for _ in ()).throw(no_room))
     else:
         replace, done = sound_back.replace_file, []
 

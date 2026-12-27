@@ -2103,6 +2103,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         step_count: last.step_count,
         engine: last.engine,
         language: last.language,
+        from_backup: last.from_backup,
         // A retry is the person's own choice, so it goes where the engine points now.
         destination: destinationKey(db.settings, db.engines, last.engine ?? m.engine),
       })

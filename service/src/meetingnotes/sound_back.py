@@ -26,6 +26,7 @@ from meetingnotes.pipeline import (
     Progress,
     sound_kept_until,
 )
+from meetingnotes.recorder.room import BYTES_PER_MIN, LONG_MEETING_MIN
 
 log = logging.getLogger(__name__)
 
@@ -150,7 +151,7 @@ def bring_back(
             log.warning("meeting %d: the sound in a backup cannot be used", meeting.id)
             if i == 0:
                 problem = str(exc)
-        except OSError as exc:
+        except (OSError, sqlite3.Error) as exc:
             log.error("meeting %d: sound not copied back: %s", meeting.id, type(exc).__name__)
             raise SoundBackError(
                 f"The recording could not be copied back from the backup: {safety.reason(exc)}."
@@ -169,7 +170,7 @@ def _copy_back(
     store.update_job(ctx.conn, job.id, sound_copied=False)
     target.mkdir(parents=True, exist_ok=True)
     try:
-        _check_space(target, copy.size)
+        _check_space(ctx, target, copy.size)
         for file in copy.files:
             _copy_file(copy.folder / file.name, _part(target / file.name), file, on_progress)
         _put_in_place(ctx, meeting, target, copy, on_progress)
@@ -199,13 +200,19 @@ def _remove(paths: list[Path]) -> bool:
     return gone
 
 
-def _check_space(target: Path, needed: int) -> None:
+def _check_space(ctx: PipelineContext, target: Path, needed: int) -> None:
     free = shutil.disk_usage(extended(target)).free
     needed += backup.SPACE_MARGIN_BYTES
     if free < needed:
         raise SoundBackError(
             "There is not enough free space on the drive with the app's data: the recording needs about"
             f" {backup.human_size(needed)} and {backup.human_size(free)} is free."
+        )
+    # A meeting that is being recorded now cannot be had again: this one can wait.
+    if store.any_meeting_recording(ctx.conn) and free < needed + LONG_MEETING_MIN * BYTES_PER_MIN:
+        raise SoundBackError(
+            "The free space on the drive with the app's data is kept for the meeting that is being recorded."
+            " Try again when that one is done."
         )
 
 
