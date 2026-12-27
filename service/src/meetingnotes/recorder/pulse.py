@@ -128,6 +128,8 @@ class Source:
     name: str
     description: str
     monitor_of: str | None
+    # The number that streams name it by.
+    index: int = -1
 
 
 @dataclass(frozen=True)
@@ -239,7 +241,7 @@ class Connection:
         found = info.contents
         name = _text(found.name)
         monitor_of = _text(found.monitor_of_sink_name) if found.monitor_of_sink != _UNSET else None
-        self._sources.append(Source(name, _text(found.description) or name, monitor_of or None))
+        self._sources.append(Source(name, _text(found.description) or name, monitor_of or None, found.index))
 
 
 class Stream:

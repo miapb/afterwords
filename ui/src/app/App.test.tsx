@@ -1012,6 +1012,39 @@ describe('the app against the mock service', () => {
     await waitFor(() => expect(db.settings.stop_after_silence_min).toBe(10))
   })
 
+  it('turns noticing calls off', async () => {
+    const { user, db } = renderApp('default', '#/settings/recording')
+    const ask = await screen.findByRole('checkbox', { name: 'Ask when a call starts or ends' })
+    expect(ask).toBeChecked()
+    expect(screen.queryByRole('list', { name: 'Never ask for' })).toBeNull()
+    await user.click(ask)
+    await waitFor(() => expect(db.settings.notice_calls).toBe(false))
+  })
+
+  it('takes a program off the list of those it never asks for, and keeps the keyboard in the section', async () => {
+    const { user, db } = renderApp('default', '#/settings/recording')
+    db.settings.calls_left_alone = ['Discord', 'Google Chrome']
+    const list = await screen.findByRole('list', { name: 'Never ask for' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    await user.click(within(list).getByRole('button', { name: 'Ask for Discord again' }))
+    await waitFor(() => expect(db.settings.calls_left_alone).toEqual(['Google Chrome']))
+    expect(screen.getByRole('checkbox', { name: 'Ask when a call starts or ends' })).toHaveFocus()
+  })
+
+  it('shows a program that was left alone in the question window, and keeps it when another one is taken off', async () => {
+    const { user, db } = renderApp('default', '#/settings/recording')
+    db.settings.calls_left_alone = ['Discord']
+    db.callQuestion = { kind: 'record', call_id: 1, program: 'Zoom' }
+    const list = await screen.findByRole('list', { name: 'Never ask for' })
+    // What the service does with the answer. The question itself is in another window.
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    db.settings = { ...db.settings, calls_left_alone: ['Discord', 'Zoom'] }
+    db.callQuestion = null
+    expect(await within(list).findByText('Zoom', {}, { timeout: 4000 })).toBeInTheDocument()
+    await user.click(within(list).getByRole('button', { name: 'Ask for Discord again' }))
+    await waitFor(() => expect(db.settings.calls_left_alone).toEqual(['Zoom']))
+  })
+
   it('names a silent-minutes value that is not one of the choices', async () => {
     const { db } = renderApp('default', '#/settings/recording')
     db.settings.stop_after_silence_min = 45

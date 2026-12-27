@@ -388,12 +388,14 @@ Windows shows notifications as coming from PowerShell.
 - **Close and quit.** Closing the window hides it to the tray; recording and processing go on, and a
   notification says so the first time. Tray menu: Open, Start or Stop recording (with the defaults
   from the settings), Quit. Quit first asks the page to save typed notes
-  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, and if a recording runs
-  asks before stopping it through the API (so the audio is finalized) and quitting. If a meeting is
-  being processed it says that processing continues at the next start. Then the service is stopped
-  cleanly (above); the window, or the tray tooltip, says "Closing" while that runs. A second start of
-  the app shows and focuses the running one. On a Linux desktop without tray icons, such as GNOME
-  without an extension, closing the window is Quit: a hidden app could not be ended.
+  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, asks before it stops a
+  backup, and if a recording runs asks before stopping it through the API (so the audio is
+  finalized) and quitting. If that fails, as on a full disk, it says why and asks whether to quit all the
+  same: the next start finishes the recording. If a meeting is being processed it says that processing continues at the
+  next start. Then the service is stopped cleanly (above); the window, or the tray tooltip, says
+  "Closing" while that runs. A second start of the app shows and focuses the running one. On a Linux
+  desktop without tray icons, such as GNOME without an extension, closing the window is Quit: a
+  hidden app could not be ended.
 - **Service failure.** When the service cannot start or stops, the window shows what failed, where
   the log is and a Retry button. The app stays mounted behind that screen, so typed notes are kept.
 - **Notifications.** Recording started and stopped, meeting processed or failed, and a new summary

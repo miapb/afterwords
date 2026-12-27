@@ -43,6 +43,8 @@ export function expectWritten({ language, people, live, liveState, slow, wrongBy
     expect.soft(twice, `lines written twice on ${track}`).toEqual([])
   }
   for (const [person, lost] of Object.entries(people.lost)) expect.soft(lost, `lost of ${person}`).toBeLessThan(limits.person[person] ?? PERSON)
+  const nameless = Object.entries(people.own).filter(([, tag]) => tag === undefined)
+  expect.soft(nameless.map(([person]) => person), 'people without a name of their own').toEqual([])
   expect.soft(people.right, 'lines with the right name').toBeGreaterThan(limits.people)
   expect.soft(people.own.me, 'the name of the person at the microphone').toBe('me')
   expect.soft(wrongBy, 'seconds that a line stands wrong').toBeLessThan(TIME_S)

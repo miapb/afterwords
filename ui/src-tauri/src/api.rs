@@ -14,6 +14,18 @@ pub struct Snapshot {
     /// Missing from a service older than this shell.
     #[serde(default)]
     pub silence_stop: Option<SilenceStop>,
+    /// A backup is being made.
+    #[serde(default)]
+    pub backup: bool,
+    #[serde(default)]
+    pub call_question: Option<CallQuestion>,
+}
+
+/// Its window asks the service for the rest.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct CallQuestion {
+    /// "record" or "stop".
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -26,6 +38,9 @@ pub struct SilenceStop {
 pub struct Recording {
     pub active: bool,
     pub meeting_id: Option<i64>,
+    /// "stopped" while an ended recording waits to be saved.
+    #[serde(default)]
+    pub state: String,
     /// About how many minutes fit when the disk was low on space at the start.
     #[serde(default)]
     pub low_space_min: Option<i64>,
@@ -172,7 +187,13 @@ mod tests {
             "jobs": [{"id": 2, "meeting_id": 5, "step": "transcribe", "progress": 0.5}]}"#;
         let snap: Snapshot = serde_json::from_str(json).unwrap();
         assert!(snap.recording.active);
+        assert_eq!(snap.recording.state, "recording");
         assert_eq!(snap.silence_stop, None);
+        // A service older than this shell says nothing of a backup.
+        assert!(!snap.backup);
+        let newer = json.replace(r#""worker": true"#, r#""worker": true, "backup": true"#);
+        assert!(serde_json::from_str::<Snapshot>(&newer).unwrap().backup);
+        assert_eq!(snap.call_question, None);
         assert_eq!(
             snap.jobs,
             vec![JobRef {

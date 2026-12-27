@@ -4,10 +4,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { Providers } from './app/Providers'
+import { CallQuestion } from './features/recording/CallQuestion'
 import { RecordingWidget } from './features/recording/RecordingWidget'
 import { RecoveryGate } from './features/restore/RecoveryGate'
 import { ShellGate } from './shell/ShellGate'
-import { WIDGET_WINDOW } from './shell/shell'
+import { QUESTION_WINDOW, WIDGET_WINDOW } from './shell/shell'
 import { TitleBar } from './shell/TitleBar'
 import frame from './shell/TitleBar.module.css'
 import '@fontsource-variable/instrument-sans'
@@ -21,29 +22,29 @@ async function main() {
   }
   const root = document.getElementById('root')
   if (!root) throw new Error('missing #root')
-  const widget = isTauri() && getCurrentWindow().label === WIDGET_WINDOW
-  if (widget) document.documentElement.dataset.window = 'widget'
+  const label = isTauri() ? getCurrentWindow().label : ''
+  const small = label === WIDGET_WINDOW ? <RecordingWidget /> : label === QUESTION_WINDOW ? <CallQuestion /> : null
+  if (small) document.documentElement.dataset.window = label
   createRoot(root).render(
     <StrictMode>
       <Providers>
-        {widget ? (
-          <RecordingWidget />
-        ) : isTauri() ? (
-          <div className={frame.window}>
-            <TitleBar />
-            <div className={frame.body}>
-              <ShellGate>
-                <RecoveryGate>
-                  <App />
-                </RecoveryGate>
-              </ShellGate>
+        {small ??
+          (isTauri() ? (
+            <div className={frame.window}>
+              <TitleBar />
+              <div className={frame.body}>
+                <ShellGate>
+                  <RecoveryGate>
+                    <App />
+                  </RecoveryGate>
+                </ShellGate>
+              </div>
             </div>
-          </div>
-        ) : (
-          <RecoveryGate>
-            <App />
-          </RecoveryGate>
-        )}
+          ) : (
+            <RecoveryGate>
+              <App />
+            </RecoveryGate>
+          ))}
       </Providers>
     </StrictMode>,
   )
