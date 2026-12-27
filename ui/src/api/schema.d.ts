@@ -5437,6 +5437,11 @@ export interface components {
              */
             stop_after_silence_min: number;
             /**
+             * Remind To Tell Others
+             * @description Ask on the page of a running recording to tell the others about it
+             */
+            remind_to_tell_others: boolean;
+            /**
              * Notice Calls
              * @description Look at which program uses the microphone, to notice a call. Off: nothing is looked at
              */
@@ -5518,6 +5523,8 @@ export interface components {
             audio_retention_hours?: number;
             /** Stop After Silence Min */
             stop_after_silence_min?: number;
+            /** Remind To Tell Others */
+            remind_to_tell_others?: boolean;
             /** Notice Calls */
             notice_calls?: boolean;
             /** Calls Left Alone */

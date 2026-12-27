@@ -17608,6 +17608,11 @@
             "title": "Stop After Silence Min",
             "description": "Stop a recording when the computer audio of a call has been silent this many minutes; 0 is off, otherwise 5 to 120"
           },
+          "remind_to_tell_others": {
+            "type": "boolean",
+            "title": "Remind To Tell Others",
+            "description": "Ask on the page of a running recording to tell the others about it"
+          },
           "notice_calls": {
             "type": "boolean",
             "title": "Notice Calls",
@@ -17717,6 +17722,7 @@
           "code_tab",
           "audio_retention_hours",
           "stop_after_silence_min",
+          "remind_to_tell_others",
           "notice_calls",
           "calls_left_alone",
           "default_language",
@@ -17774,6 +17780,10 @@
           "stop_after_silence_min": {
             "type": "integer",
             "title": "Stop After Silence Min"
+          },
+          "remind_to_tell_others": {
+            "type": "boolean",
+            "title": "Remind To Tell Others"
           },
           "notice_calls": {
             "type": "boolean",

@@ -1068,6 +1068,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speaker_labels_max_minutes: 180,
   audio_retention_hours: 24,
   stop_after_silence_min: 0,
+  remind_to_tell_others: true,
   notice_calls: true,
   calls_left_alone: [],
   archive_after_days: null,
