@@ -177,7 +177,7 @@ function MeetingView({
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob, speechModelBytes(useSetup().data))
-  const announcement = useWorkAnnouncement(detail, state)
+  const announcement = useWorkAnnouncement(detail, state, liveJob)
   // An older service does not say.
   const canStop = (state.kind === 'processing' || state.kind === 'queued') && ((liveJob ?? meeting.job)?.can_stop ?? false)
   const left = useTimeLeft(liveJob)

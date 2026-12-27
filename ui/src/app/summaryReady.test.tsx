@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
+import type { Job } from '../api/types'
 import type { MockDb } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -123,19 +124,55 @@ describe('what a screen reader is told when the work on the open meeting ends', 
     expect(said).toEqual([])
   })
 
-  it('does not call the old summary ready when only speaker labels were added', async () => {
-    const { db, said } = renderApp('#/meetings/5')
-    await screen.findByRole('region', { name: 'Summary' })
-    const last = db.jobs.filter((j) => j.meeting_id === 5).at(-1)
-    const meeting = db.meetings.find((m) => m.id === 5)
-    if (!last || !meeting) throw new Error('no job')
-    db.jobs.push({ ...last, id: 990, kind: 'label', state: 'running', step: 'label' })
-    meeting.status = 'processing'
-    db.revision += 1
-    await processing()
-    finish(db, 5, {})
-    await waitFor(() => expect(screen.queryByRole('progressbar', { name: 'Processing progress' })).not.toBeInTheDocument())
-    await settle()
-    expect(said).toEqual([])
+  describe('for a meeting that has a summary already', () => {
+    /** Work on meeting 5 that is running when the page is opened. */
+    async function workAgain(job: Partial<Job>) {
+      const view = renderApp('#/meetings/5')
+      const { db } = view
+      const last = db.jobs.filter((j) => j.meeting_id === 5).at(-1)
+      const meeting = db.meetings.find((m) => m.id === 5)
+      if (!last || !meeting) throw new Error('no job')
+      await screen.findByRole('region', { name: 'Summary' })
+      db.jobs.push({ ...last, id: 990, state: 'running', ...job })
+      meeting.status = 'processing'
+      db.revision += 1
+      await processing()
+      return { ...view, meeting }
+    }
+    const ended = async () => {
+      await waitFor(() => expect(screen.queryByRole('progressbar', { name: 'Processing progress' })).not.toBeInTheDocument())
+      await settle()
+    }
+
+    it('says that the new summary is ready', async () => {
+      const { db, said } = await workAgain({ kind: 'redo', step: 'summarize' })
+      finish(db, 5, { summary: true })
+      await waitFor(() => expect(said).toEqual(['The summary is ready.']))
+    })
+
+    it('does not call the old one ready when only speaker labels were added', async () => {
+      const { db, said } = await workAgain({ kind: 'label', step: 'label' })
+      finish(db, 5, {})
+      await ended()
+      expect(said).toEqual([])
+    })
+
+    it('does not call the old one ready when the person stopped a new transcription', async () => {
+      const { db, said, meeting } = await workAgain({ kind: 'redo', step: 'transcribe', language: 'nb' })
+      // As the service: the job goes, and the meeting is as it was.
+      db.jobs = db.jobs.filter((j) => j.id !== 990)
+      meeting.status = 'done'
+      db.revision += 1
+      await ended()
+      expect(said).toEqual([])
+    })
+
+    it('says that a new transcription failed, also when the sound is gone', async () => {
+      const { db, said, meeting } = await workAgain({ kind: 'redo', step: 'transcribe', language: 'nb' })
+      Object.assign(meeting, { has_audio: false })
+      finish(db, 5, { error: 'The recording could not be read.', step: 'transcribe' })
+      await ended()
+      expect(said).toEqual(['This meeting could not be transcribed again. The transcript and the summary you had are still here.'])
+    })
   })
 })
