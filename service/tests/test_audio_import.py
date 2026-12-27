@@ -1,5 +1,8 @@
 import os
+import shutil
+import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -8,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from meetingnotes import audio_import, store
 from test_api import client_for, client_with_worker, wait_for_status
+from test_media_decode import MEDIA, needs_decoder
 
 
 def tone(path, *, seconds=2.0, rate=44_100, channels=2, **kwargs):
@@ -22,10 +26,29 @@ def test_route_needs_the_token(deps):
         assert TestClient(client.app).post("/meetings/import", json={"path": "C:/a.wav"}).status_code == 401
 
 
-@pytest.mark.parametrize("name", ["call.wav", "call.flac", "call.ogg", "call.mp3"])
+def sample(folder, name):
+    """A 2 s tone under this name; the kinds soundfile cannot write are copies of files in media/."""
+    path = folder / name
+    if path.suffix in (".m4a", ".mp4"):
+        return Path(shutil.copyfile(MEDIA / f"tone{path.suffix}", path))
+    return tone(path)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "call.wav",
+        "call.flac",
+        "call.ogg",
+        "call.mp3",
+        pytest.param("call.m4a", marks=needs_decoder),
+        pytest.param("call.mp4", marks=needs_decoder),
+    ],
+)
 def test_imports_a_file_as_one_16k_track_and_queues_it(deps, tmp_path, name):
-    source = tone(tmp_path / name)
-    stamp = datetime(2026, 11, 28, 10, 0, 2, tzinfo=UTC).timestamp()
+    source = sample(tmp_path, name)
+    # Half a second to spare: AAC adds up to a tenth of silence.
+    stamp = datetime(2026, 11, 28, 10, 0, 2, 500_000, tzinfo=UTC).timestamp()
     os.utime(source, (stamp, stamp))
     before = source.read_bytes()
     with client_for(deps) as client:
@@ -35,7 +58,7 @@ def test_imports_a_file_as_one_16k_track_and_queues_it(deps, tmp_path, name):
     assert meeting["title"] == "Import call" and meeting["space"] == "personal"
     assert meeting["status"] == "queued" and meeting["recorded"] is True
     assert meeting["started_at"].startswith("2026-11-28T10:00:00")
-    assert abs(meeting["duration_ms"] - 2000) < 100
+    assert abs(meeting["duration_ms"] - 2000) < 150
     track = deps.audio_dir_for(meeting["id"]) / "system.wav"
     info = sf.info(str(track))
     assert (info.samplerate, info.channels, info.subtype) == (16_000, 1, "PCM_16")
@@ -78,9 +101,18 @@ def test_an_imported_file_is_processed_like_a_recording(deps, tmp_path):
     [
         (lambda folder: folder / "missing.wav", "The file was not found."),
         (lambda folder: folder, "The file was not found."),
-        (lambda folder: _text(folder / "call.m4a"), "Only WAV, MP3, FLAC, OGG files can be imported."),
+        (
+            lambda folder: _text(folder / "call.docx"),
+            "Only WAV, MP3, FLAC, OGG, M4A, MP4 files can be imported.",
+        ),
         (lambda folder: _text(folder / "call.wav"), "The file could not be read as audio."),
         (lambda folder: tone(folder / "empty.wav", seconds=0), "The file holds no audio."),
+        (lambda folder: _text(folder / "call.mp4"), "The file could not be read as audio."),
+        (lambda folder: _cut_off(folder / "call.mp4"), "The file is not complete."),
+        (
+            lambda folder: Path(shutil.copyfile(MEDIA / "silent.mp4", folder / "f.mp4")),
+            "The file holds no audio.",
+        ),
     ],
 )
 def test_refuses_what_it_cannot_import_without_leaving_a_meeting(deps, tmp_path, make, sentence):
@@ -112,6 +144,13 @@ def test_stops_reading_at_the_cap_when_the_header_says_less(tmp_path, monkeypatc
         audio_import._convert(source, tmp_path / "out.wav")
 
 
+@needs_decoder
+def test_stops_reading_a_phone_recording_at_the_cap(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_import, "MAX_HOURS", 0)
+    with pytest.raises(audio_import.AudioImportError, match="longer than 0 hours"):
+        audio_import._convert(MEDIA / "tone.m4a", tmp_path / "out.wav")
+
+
 def test_a_failure_after_the_move_leaves_no_meeting_and_no_track(deps, tmp_path, monkeypatch):
     source = tone(tmp_path / "call.wav")
 
@@ -126,6 +165,30 @@ def test_a_failure_after_the_move_leaves_no_meeting_and_no_track(deps, tmp_path,
         assert client.get("/meetings").json() == []
     assert list((deps.data_dir / "audio").rglob("*.wav")) == []
     assert list((deps.data_dir / audio_import.TEMP_DIR).iterdir()) == []
+
+
+def test_a_phone_recording_that_is_too_long_is_refused_before_it_is_decoded(deps, tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_import, "MAX_HOURS", 0)
+    monkeypatch.setattr(audio_import, "_convert", lambda *args: pytest.fail("it was decoded"))
+    with client_for(deps) as client:
+        response = client.post("/meetings/import", json={"path": str(MEDIA / "tone.m4a")})
+    assert response.status_code == 409 and "longer than 0 hours" in response.json()["detail"]
+
+
+def test_removes_the_copy_a_stopped_import_left_but_not_one_being_made(tmp_path):
+    folder = tmp_path / audio_import.TEMP_DIR
+    audio_import.delete_leftovers(tmp_path)
+    folder.mkdir()
+    left, running = tone(folder / "left.wav"), tone(folder / "running.wav")
+    two_hours_ago = time.time() - 7200
+    os.utime(left, (two_hours_ago, two_hours_ago))
+    audio_import.delete_leftovers(tmp_path)
+    assert list(folder.iterdir()) == [running]
+
+
+def _cut_off(path):
+    path.write_bytes((MEDIA / "tone.mp4").read_bytes()[:6000])
+    return path
 
 
 def _text(path):

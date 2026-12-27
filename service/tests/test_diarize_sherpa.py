@@ -1,4 +1,4 @@
-"""The built-in speaker backend: model downloads, the sherpa-onnx diarizer and the status.
+"""Speaker labels: model downloads, the sherpa-onnx diarizer (which can be told a number) and the status.
 No network and no model: a fake transport serves the files and a fake stands in for the library."""
 
 import hashlib
@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from fakes import FakeDiarizer, make_ctx, write_wav
-from meetingnotes import app, diarize_sherpa, jobqueue, modelfiles, speakers, store
+from meetingnotes import app, diarize_nemotron, diarize_sherpa, jobqueue, modelfiles, speakers, store
 from meetingnotes.config import Settings
 from meetingnotes.modelfiles import DownloadError, ModelFile
 from meetingnotes.ports import SpeakerTurn
@@ -146,6 +146,7 @@ def test_a_longer_stream_than_pinned_is_cut_off(tmp_path):
         "http://release-assets.githubusercontent.com/asset?sig=secret",
         "https://release-assets.githubusercontent.com:8443/asset?sig=secret",
         "https://objects.githubusercontent.com.example.net/asset?sig=secret",
+        "https://us.aws.cdn.hf.co.example.net/asset?sig=secret",
         "https://user:pw@release-assets.githubusercontent.com/asset?sig=secret",
         "https://release-assets.githubusercontent.com\\@example.com/asset?sig=secret",
     ],
@@ -235,6 +236,38 @@ def test_a_damaged_archive_is_refused(tmp_path):
     with pytest.raises(DownloadError, match="damaged"):
         modelfiles.fetch([item], tmp_path, transport=Server({"pkg.tar.bz2": data}).transport)
     assert leftovers(tmp_path) == []
+
+
+def test_a_file_from_hugging_face_comes_from_its_download_host_in_any_region(tmp_path):
+    requests = []
+
+    def handler(request):
+        requests.append(request.url.host)
+        if request.url.host == "huggingface.co":
+            return httpx.Response(302, headers={"location": "https://eu.aws.cdn.hf.co/x?sig=secret"})
+        return httpx.Response(200, content=b"x")
+
+    item = model_file(b"x", url="https://huggingface.co/owner/model/resolve/1/voice.onnx")
+    modelfiles.fetch([item], tmp_path, transport=httpx.MockTransport(handler))
+    assert requests == ["huggingface.co", "eu.aws.cdn.hf.co"]
+    assert leftovers(tmp_path) == ["voice.onnx"]
+
+
+@pytest.mark.parametrize(
+    "host, source",
+    [
+        ("github.com", "GitHub"),
+        ("huggingface.co", "Hugging Face"),
+        ("cdn-lfs.huggingface.co", "Hugging Face"),
+        ("us.aws.cdn.hf.co", "Hugging Face"),
+        ("raw.github.com", None),
+        ("evilhf.co", None),
+        ("hf.co.example.net", None),
+        ("nothuggingface.co", None),
+    ],
+)
+def test_which_hosts_are_contacted(host, source):
+    assert modelfiles.source_of(host) == source
 
 
 def test_the_pinned_models_come_from_github_releases_only():
@@ -405,8 +438,8 @@ def test_threads_are_half_the_cores_within_bounds(monkeypatch, cores, threads):
 # Choosing the backend
 
 
-def test_the_app_labels_with_sherpa_onnx(tmp_path):
-    assert isinstance(app.make_diarizer(Settings(), tmp_path), diarize_sherpa.SherpaDiarizer)
+def test_the_app_labels_with_nemotron(tmp_path):
+    assert isinstance(app.make_diarizer(Settings(), tmp_path), diarize_nemotron.NemotronDiarizer)
 
 
 # Status
@@ -415,13 +448,13 @@ def test_the_app_labels_with_sherpa_onnx(tmp_path):
 def test_status_before_the_download_says_what_comes_and_needs_no_token(tmp_path):
     status = speakers.speakers_status(tmp_path)
     assert status.usable and not status.models_present
-    assert status.download_bytes == sum(f.size for f in diarize_sherpa.MODEL_FILES)
-    assert "about 33 MB, from GitHub" in status.note and "stays on this PC" in status.note
+    assert status.download_bytes == sum(f.size for f in diarize_nemotron.MODEL_FILES)
+    assert "about 120 MB, from Hugging Face" in status.note and "stays on this PC" in status.note
     assert speakers.download_pending(tmp_path)
 
 
 def test_status_with_the_models_here_needs_no_internet(tmp_path):
-    fake_fetch([])(diarize_sherpa.MODEL_FILES, diarize_sherpa.models_folder(tmp_path))
+    fake_fetch([])(diarize_nemotron.MODEL_FILES, diarize_nemotron.models_folder(tmp_path))
     status = speakers.speakers_status(tmp_path)
     assert status.usable and status.models_present and status.download_bytes == 0
     assert "without the internet" in status.note
@@ -431,7 +464,7 @@ def test_status_with_the_models_here_needs_no_internet(tmp_path):
 def test_status_without_the_library_says_what_to_install(tmp_path, monkeypatch):
     real = speakers.importlib.util.find_spec
     monkeypatch.setattr(
-        speakers.importlib.util, "find_spec", lambda name: None if name == "sherpa_onnx" else real(name)
+        speakers.importlib.util, "find_spec", lambda name: None if name == "openvino" else real(name)
     )
     status = speakers.speakers_status(tmp_path)
     assert not status.usable and "uv sync" in status.reason
@@ -444,7 +477,7 @@ def test_api_status(deps):
     with client_for(deps) as client:
         status = client.get("/speakers").json()
     assert status["usable"] is True and status["models_present"] is False
-    assert status["download_bytes"] > 30_000_000
+    assert status["download_bytes"] > 100_000_000
 
 
 def test_live_jobs_say_when_the_label_step_downloads_the_models(deps):
@@ -458,7 +491,7 @@ def test_live_jobs_say_when_the_label_step_downloads_the_models(deps):
     with client_for(deps) as client:
         (live,) = client.get("/events/state").json()["jobs"]
         assert live["activity"] == "downloading_speaker_model" and live["progress"] == 0.4
-        fake_fetch([])(diarize_sherpa.MODEL_FILES, diarize_sherpa.models_folder(deps.data_dir))
+        fake_fetch([])(diarize_nemotron.MODEL_FILES, diarize_nemotron.models_folder(deps.data_dir))
         (live,) = client.get("/events/state").json()["jobs"]
         assert live["activity"] is None
         conn = deps.connect()
@@ -529,13 +562,13 @@ def test_cli_status_and_download(deps, monkeypatch, capsys):
 
     code, out = run(deps, "speakers", "status")
     assert code == 0 and "Models on PC:   no" in out
-    assert "about 33 MB, from GitHub" in out
+    assert "about 120 MB, from Hugging Face" in out
     calls = []
     monkeypatch.setattr(modelfiles, "fetch", fake_fetch(calls))
     code, out = run(deps, "speakers", "download")
-    assert code == 0 and "33 MB" in out and calls == [2]
+    assert code == 0 and "120 MB" in out and calls == [1]
     code, out = run(deps, "speakers", "download")
-    assert code == 0 and "already on this PC" in out and calls == [2]
+    assert code == 0 and "already on this PC" in out and calls == [1]
 
 
 def test_cli_download_failure_says_why(deps, monkeypatch, capsys):
@@ -639,7 +672,7 @@ def test_tls_and_proxy_failures_say_so_plainly(tmp_path, error):
     server.fail = error
     with pytest.raises(DownloadError) as raised:
         modelfiles.fetch([model_file(b"x")], tmp_path, transport=server.transport)
-    assert str(raised.value) == modelfiles.NO_SECURE_CONNECTION
+    assert str(raised.value) == modelfiles.NO_SECURE_CONNECTION.format("GitHub")
     assert "company network or proxy" in str(raised.value)
 
 

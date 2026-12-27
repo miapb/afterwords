@@ -19,6 +19,7 @@ import { RecordButton } from '../features/recording/RecordButton'
 import { RecordingPill } from '../features/recording/RecordingPill'
 import { barFloats } from '../features/recording/recorderKind'
 import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
+import { useUpdateProgressEvents } from '../features/updates/useUpdate'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { WhatsNew } from '../features/updates/ReleaseNotes'
 import { SearchBox } from '../features/sidebar/SearchBox'
@@ -65,6 +66,7 @@ const DRAWER_OUT_MS = 200
 const nothing = () => undefined
 
 export function App() {
+  useUpdateProgressEvents()
   const [route, navigate] = useRoute()
   const [chosenFilters, setFilters] = useState<Filters>(NO_FILTERS)
   const [notice, setNotice] = useState<string | null>(null)
@@ -379,7 +381,7 @@ export function App() {
               onOpenDecisions={() => openPage({ view: 'decisions', seriesId: null })}
               standupsOpen={route.view === 'standups'}
               onOpenStandups={() => openPage({ view: 'standups' })}
-              search={sidebarOverlay ? <SearchBox {...searchProps} place="side" /> : null}
+              search={sidebarOverlay ? <SearchBox {...searchProps} place="side" onShow={sidebarOpen ? null : sidebarToggle.show} /> : null}
               query={q}
               onClearSearch={() => search('')}
               meetings={meetings}

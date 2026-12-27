@@ -43,3 +43,16 @@ export function tagText(tags: readonly { name: string }[], max = 2): string {
   const shown = tags.slice(0, max).map((t) => t.name).join(', ')
   return tags.length > max ? `${shown} +${tags.length - max}` : shown
 }
+
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
+
+/** The language of a meeting by its name: "sv" is "Swedish". Both kinds of written Norwegian are "Norwegian". */
+export function languageName(code: string): string {
+  if (code === 'nb' || code === 'nn') return 'Norwegian'
+  try {
+    return languageNames.of(code) ?? code
+  } catch {
+    // Not a language code at all.
+    return code
+  }
+}

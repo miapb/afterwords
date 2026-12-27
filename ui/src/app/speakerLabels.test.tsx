@@ -101,6 +101,43 @@ describe('speaker labels', () => {
     expect(screen.queryByRole('button', { name: 'Speaker 1 is me' })).not.toBeInTheDocument()
   })
 
+  it('adds a second voice of the user to theirs', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    const mic = meeting.segments.filter((s) => s.track === 'mic')
+    const second = mic[0]
+    if (!second) throw new Error('no line')
+    second.speaker = 'Speaker 8'
+    meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
+    const count = meeting.speakers.length
+    await user.click(await screen.findByRole('button', { name: 'Speaker 8 is me' }))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name of Speaker 8' })).not.toBeInTheDocument())
+    expect(mic.every((s) => s.speaker === 'me')).toBe(true)
+    expect(meeting.speakers).toHaveLength(count - 1)
+    // With nobody else at the microphone there is nobody who could have been taken for the user.
+    expect(screen.queryByRole('button', { name: 'Not me' })).not.toBeInTheDocument()
+  })
+
+  it('gives the lines of someone taken for the user to a new speaker', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    const [real, ...taken] = meeting.segments.filter((s) => s.track === 'mic')
+    if (!real) throw new Error('no line')
+    real.speaker = 'Speaker 8'
+    meeting.speakers.push({ label: 'Speaker 8', display_name: null, is_me: false, added: false, on_mic: true })
+    await user.click(await screen.findByRole('button', { name: 'Not me' }))
+    expect(await screen.findByRole('textbox', { name: 'Name of Speaker 3' })).toBeInTheDocument()
+    // The user is still there, with nothing to play or to give away.
+    expect(screen.getByRole('textbox', { name: 'Name of me' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Play a clip of me' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Not me' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Speaker 8 is me' }))
+    await waitFor(() => expect(real.speaker).toBe('me'))
+    expect(taken.every((s) => s.speaker === 'Speaker 3')).toBe(true)
+  })
+
   it('plays a clip of a speaker while the audio is kept', async () => {
     const started: number[] = []
     class FakeAudioContext {
@@ -145,7 +182,7 @@ describe('speaker labels', () => {
     meeting.has_audio = true
     await user.click(await screen.findByRole('button', { name: 'Add speaker labels' }))
     const dialog = screen.getByRole('dialog', { name: 'Add speaker labels?' })
-    expect(within(dialog).getByText(/about 33 MB of speaker models is downloaded once from GitHub. The audio stays on this PC./)).toBeInTheDocument()
+    expect(within(dialog).getByText(/a speaker model of about 120 MB is downloaded once from Hugging Face. The audio stays on this PC./)).toBeInTheDocument()
     stop?.()
     const next = renderApp('default', '#/meetings/5')
     next.db.speakerModelsPresent = true
@@ -159,7 +196,7 @@ describe('speaker labels', () => {
   it('shows the built-in model and asks for no token', async () => {
     renderApp('default', '#/settings/speakers')
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
-    expect(await within(section).findByText(/about 33 MB, from GitHub/)).toBeInTheDocument()
+    expect(await within(section).findByText(/about 120 MB, from Hugging Face/)).toBeInTheDocument()
     expect(within(section).queryByRole('radio')).not.toBeInTheDocument()
     expect(within(section).queryByLabelText(/token/i)).not.toBeInTheDocument()
   })
@@ -169,6 +206,6 @@ describe('speaker labels', () => {
     const section = await screen.findByRole('region', { name: 'Speaker labels' })
     await user.click(within(section).getByRole('checkbox', { name: 'Label speakers in new meetings' }))
     await within(section).findByText('Saved')
-    expect(db.settings.label_speakers_default).toBe(true)
+    expect(db.settings.label_speakers_default).toBe(false)
   })
 })

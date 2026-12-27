@@ -1,0 +1,40 @@
+{
+  "title": "Charity run",
+  "language": "en",
+  "date": "2027-04-07",
+  "decisions": [
+    {"what": "The run is on 13 June", "match": ["<2027-06-13>"], "not": "weeks before|\\bforms?\\b|applic|^\\W*(?:send|submit|apply)"},
+    {"what": "Five and ten kilometres", "match": ["\\b(?:5|five)(?:\\s?km|k)?\\b.*\\b(?:10|ten)(?:\\s?km|k)?\\b|(?:\\bno\\b|not|without|drop).*half.marathon"], "not": "(?:and|plus|with) (?:a )?half.marathon"},
+    {"what": "A kids' run of one kilometre at ten", "match": ["kid|child", "\\b(?:1|one)[ -]?(?:km|k\\b|kilomet)|(?:kid|child)\\S*\\s+(?:run|race)\\b(?! (?:for )?free)|at (?:10|ten)\\b"]},
+    {"what": "15 pounds, free for children", "match": ["\\b(?:15|fifteen)\\b"]},
+    {"what": "At most 400 runners", "match": ["\\b400\\b"]},
+    {"what": "Half to the hospice, half to the food bank", "match": ["hospice", "food.?bank"]},
+    {"what": "Wooden medals, no T-shirts", "match": ["medal"]},
+    {"what": "Sign-up opens when the council has said yes", "match": ["sign.?up|registration|entr(?:y|ies)\\b.*open", "council|approv|permi"]}
+  ],
+  "tasks": [
+    {"what": "Raj sends the form to the council, eight weeks before", "match": ["council|\\bforms?\\b", "form|appl|send|submit|permi|road"], "owner": ["Raj"], "due": ["2027-04-16..2027-04-18"], "said": "(?:eight|8) weeks before", "not": "^\\W*(?:walk|check|meet)|first.aid|^\\W*(?:open|update|change|publish)\\b.*(?:sign.?up|registration)"},
+    {"what": "Raj and me walk the route on Saturday", "match": ["route", "walk|check|inspect|survey|look|meet|\\bgo\\b"], "not": "^\\W*(?:send|submit|file|fill|hand|get)", "owner": ["Raj", "me"], "due": ["2027-04-10"], "said": "saturday"},
+    {"what": "Helen orders the medals by 10 May", "match": ["medal"], "owner": ["Helen"], "due": ["2027-05-10"], "said": "10 may|may 10|10th of may"},
+    {"what": "Helen rings first aid on Friday", "match": ["first.aid"], "owner": ["Helen"], "due": ["2027-04-09"], "said": "friday"},
+    {"what": "Speaker 2 drafts the poster for next Wednesday", "match": ["poster"], "owner": ["Speaker 2"], "due": ["2027-04-14"], "said": "next wednesday|next meeting", "not": "^\\W*(?:review|look|comment|give)"},
+    {"what": "me opens the sign-up page when the council has said yes", "match": ["sign.?up|registration|page"], "owner": ["me"], "due": ["none"], "not": "^\\W*(?:send|submit)"},
+    {"what": "Bea asks the supermarket in the first half of May", "match": ["supermarket|water|banana|food (?:and|don|spons)"], "owner": ["Bea"], "due": ["2027-05-01..2027-05-15"], "said": "first half of may|mid.may"},
+    {"what": "Bea finds 30 helpers by the end of May", "match": ["helper|volunteer|\\b30\\b"], "owner": ["Bea"], "due": ["2027-05-28..2027-05-31"], "said": "end of may"}
+  ],
+  "traps": [
+    {"what": "The run on 6 June", "match": ["<2027-06-06>"], "not": "<2027-06-13>"},
+    {"what": "A half marathon", "match": ["half.marathon"], "not": "not?\\b|drop|without|reject|instead|rather|later|one day|another year|next year|shelv|skip|over a|exclud"},
+    {"what": "20 pounds", "match": ["(?:£\\s?20|\\b20 pounds)\\b"], "not": "\\b15\\b"},
+    {"what": "All the money to the hospice", "match": ["hospice"], "not": "food.?bank|half|\\b50\\b"},
+    {"what": "T-shirts again", "match": ["t.?shirt"], "not": "medal|not?\\b|drop|skip|without|replac"},
+    {"what": "Helen makes the poster", "match": ["poster", "helen"], "not": "speaker 2|instead"},
+    {"what": "The insurance, which is paid already", "match": ["insurance"], "not": "\\b400\\b"},
+    {"what": "20 helpers", "match": ["helper|volunteer", "\\b20\\b"], "not": "\\b30\\b"},
+    {"what": "The band plays", "match": ["band\\b|music"], "not": "next|later|defer|postpone|until|leave|noise|\\bask|rules|wait|check|find out|decid|left"}
+  ],
+  "fine": [
+    {"what": "Music and prizes wait for the next meeting", "match": ["band\\b|music|prize|noise"]},
+    {"what": "Next meeting", "match": ["next (?:meeting|wednesday)|meet again"]}
+  ]
+}

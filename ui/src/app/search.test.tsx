@@ -13,6 +13,7 @@ let stop: (() => void) | null = null
 afterEach(() => {
   stop?.()
   stop = null
+  vi.restoreAllMocks()
   window.location.hash = ''
   localStorage.clear()
 })
@@ -134,6 +135,35 @@ describe('search', () => {
     await screen.findByRole('region', { name: 'All meetings' })
     // The meeting stays open on the hit's tab.
     expect(window.location.hash).toBe('#/meetings/1?tab=notes')
+  })
+
+  it.each([
+    ['Ctrl+K', '{Control>}k{/Control}'],
+    ['/', '/'],
+  ])('opens the side menu for %s in a narrow window, but not behind a dialog', async (_, keys) => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({ matches: query.includes('max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    const { user } = renderApp('#/?q=export')
+    const menu = await screen.findByRole('navigation', { name: 'Meetings and settings' })
+    const box = within(menu).getByRole<HTMLInputElement>('searchbox', { name: 'Search meetings' })
+    const dialog = document.body.appendChild(document.createElement('dialog'))
+    dialog.setAttribute('open', '')
+    await user.keyboard(keys)
+    expect(menu).not.toHaveAttribute('data-open')
+    dialog.remove()
+
+    await user.keyboard(keys)
+    expect(menu).toHaveAttribute('data-open')
+    expect(box).toHaveFocus()
+    expect(box).toHaveValue('export')
+    // As in a wide window: what is typed next replaces the old search.
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 'export'.length])
+    await user.keyboard('{Control>}k{/Control}')
+    expect(menu).toHaveAttribute('data-open')
+    await user.keyboard('{Escape}{Escape}')
+    expect(menu).not.toHaveAttribute('data-open')
   })
 
   it('drops a search still waiting when a hit is opened, so the meeting stays open', async () => {

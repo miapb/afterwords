@@ -41,9 +41,11 @@ jobs:
         run: |
           measure() { uv run --frozen --extra claude-api python ../quality/summaries/measure.py "$@" --claude --stop-at 2; }
           mapfile -t invented < <(basename -s .json ../quality/summaries/meetings/*.json)
+          mapfile -t long < <(basename -s .json ../quality/summaries/meetings/long/*.json)
           mapfile -t ami < <(basename -s .json ../quality/summaries/data/*.json)
           # A meeting that failed makes the job red, but does not hold up the others.
           measure "${invented[@]}" --name first || failed=1
+          measure "${long[@]}" --name first || failed=1
           measure "${invented[@]}" --name redo || failed=1
           measure "${ami[@]}" --name first || failed=1
           exit "${failed:-0}"

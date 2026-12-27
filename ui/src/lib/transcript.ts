@@ -42,19 +42,23 @@ export interface Paragraph {
   lines: Line[]
 }
 
-// The same rule as format_transcript in the service's core/merge.py.
+// Shorter pieces than format_transcript in the service's core/merge.py gives the summary engine: on the
+// screen the times are how a person finds their place.
 const JOIN_GAP_MS = 2000
-const MAX_CHARS = 600
+const PIECE_MS = 10_000
+const MAX_CHARS = 300
+// A quote or a bracket can close after the full stop.
+const SENTENCE_END = /[.!?…][\s"'”“’»«)\]]*$/
 
+/** The lines in pieces with one time each. What is there keeps its pieces when more is said after it. */
 export function paragraphs(lines: readonly Line[]): Paragraph[] {
   const out: Paragraph[] = []
   let chars = 0
   let end = 0
   for (const line of lines) {
     const last = out.at(-1)
-    const joins =
-      last?.speaker === line.speaker && line.start_ms - end < JOIN_GAP_MS && chars + 1 + line.text.length <= MAX_CHARS
-    if (last && joins) {
+    const talksOn = last?.speaker === line.speaker && line.start_ms - end < JOIN_GAP_MS
+    if (last && talksOn && chars + 1 + line.text.length <= MAX_CHARS && !saidEnough(last, line.start_ms)) {
       last.lines.push(line)
       chars += 1 + line.text.length
       end = Math.max(end, line.end_ms)
@@ -65,4 +69,8 @@ export function paragraphs(lines: readonly Line[]): Paragraph[] {
     }
   }
   return out
+}
+
+function saidEnough(paragraph: Paragraph, now_ms: number): boolean {
+  return now_ms - paragraph.start_ms >= PIECE_MS && SENTENCE_END.test(paragraph.lines.at(-1)?.text ?? '')
 }

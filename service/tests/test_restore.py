@@ -126,6 +126,20 @@ def test_the_backup_folder_chosen_now_stays(deps, target):
     assert (settings.backup_dir, settings.backup_every_days) == (str(target), 1)
 
 
+def test_an_older_backup_does_not_turn_speaker_labels_on_again(deps, target):
+    add_meeting(deps, "Kept")
+    # As written before 0.4.0: labels off, whether or not anyone had chosen it.
+    old = '{"label_speakers_default": false, "openai_name": "then"}'
+    (deps.data_dir / backup.SETTINGS_NAME).write_text(old, encoding="utf-8")
+    make_backup(deps, target)
+
+    deps.settings.label_speakers_default = False
+    deps.settings.save(deps.data_dir)
+    restore_now(deps, item_of(deps, "full", target))
+    settings = Settings.load(deps.data_dir)
+    assert (settings.openai_name, settings.label_speakers_default) == ("then", False)
+
+
 def test_a_backup_is_found_by_its_parent_or_its_own_folder(deps, target):
     add_meeting(deps, "Kept")
     folder = make_backup(deps, target)
