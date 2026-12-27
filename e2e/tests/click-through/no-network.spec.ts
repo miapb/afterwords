@@ -11,9 +11,9 @@ test('without a network, meetings open and changes are saved', async ({ app }) =
 
   await app.go('/action-items')
   const task = () => app.page.getByRole('checkbox', { name: /Pay the deposit/ })
-  // Ticked at once; the answer says that it is saved.
+  // The answer says that it is saved. Not check(), which can look before the page has drawn the tick.
   const saved = page.waitForResponse((answer) => answer.request().method() === 'PATCH')
-  await task().check()
+  await task().click()
   expect((await saved).ok()).toBe(true)
   await app.restart()
   await app.go('/action-items')
