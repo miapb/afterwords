@@ -8,8 +8,8 @@ apps fill what gets lost on the way.
 Long ones come before a call begins, or between its first beep and the first word. After such a silence the
 model gives somebody who says little in the first half minute the name of whoever spoke before. The one at
 the start is left out, and the others are filled with the longest quiet moment of the recording itself. But
-when more pauses are silent than not, as after a program that removes noise, silence is what a pause sounds like
-in that recording. Then it stays: with noise in it, lines of one person get the other one's name.
+when more pauses are silent than not, as after a program that removes noise, silence is what a pause sounds
+like in that recording. Then it stays: with noise in it, lines of one person get the other one's name.
 """
 
 import numpy as np
