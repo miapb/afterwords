@@ -558,8 +558,12 @@ part heading.
   joiner (U+2060) is put between the two marks, so the page shows the text as written. Inside code
   blocks only the property marks are changed. The Markdown file keeps the text as it is.
 
-Exporting the same meeting again replaces the file the app wrote before, as long as nobody changed it
-since: the database keeps the path and a hash of each export. A file the app did not write, or one
+The executive summary, and the combined summary on its own, each have a Markdown file, Word file and Obsidian
+note of their own, with ` (executive summary)` or ` (combined summary)` after the title, so they stand beside
+the full one. In a meeting without a summary, the combined notes stand in for the full one and have its name.
+
+Exporting the same kind again replaces the file the app wrote before, as long as nobody changed it
+since: the database keeps the path and a hash per meeting, kind and folder. A file the app did not write, or one
 that was edited, is never overwritten; the export gets a numbered name instead (`Title (2).md`).
 Every write stays inside its folder and goes through a temporary file, except the journal, which is
 only appended to. Without `parts`, a file of a batch export holds the summary; a meeting without one gives
