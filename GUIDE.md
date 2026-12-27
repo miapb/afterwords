@@ -120,7 +120,6 @@ where you want it.
 | Combined summary | Your notes and notes from others, combined into one text. Shows once someone's notes are added, see "Compare notes with others" below. |
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
-| Code | Off until you turn it on, see "Code insights" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
 | Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
@@ -247,14 +246,6 @@ A series of the type **Standup** has a standup log. Choose the type when you mak
 They go into the **Standup log** in the side menu by themselves when the meeting is processed;
 untick what was misheard on the Standup tab and choose **Update the log**. The log shows the series
 day by day, with the plans and blockers that keep coming back.
-
-## Code insights
-
-Under Settings > Advanced > Code you can link folders with code and turn on **Show the Code tab on
-meetings**, which is off at first. A meeting with a summary then gets a **Code** tab with the
-places in the code that match what was discussed. Nothing is sent anywhere until you press
-**Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
-switch that hides the tab.
 
 ## Search
 

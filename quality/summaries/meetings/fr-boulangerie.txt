@@ -1,0 +1,23 @@
+me: Bonjour. Il faut qu'on parle de l'ouverture de la boulangerie, et de ce qui manque encore.
+Julien: Le deuxième four n'arrive que le 12 janvier. Le fournisseur a appelé hier.
+me: Alors on ne sera pas prêts pour le 9 janvier.
+Camille: Non. Je propose qu'on ouvre le 23 janvier.
+Julien: D'accord.
+me: Bon, on ouvre donc le 23 janvier.
+Camille: Qui prévient le journal ? L'annonce a encore l'ancienne date.
+Julien: Je m'en occupe, dès demain.
+me: Merci. Est-ce qu'il nous faut quelqu'un à la caisse pour la première semaine ?
+Camille: Ma sœur pourrait nous aider.
+me: Elle est disponible ?
+Camille: Ah non, elle est en vacances en janvier. Ça ne marche pas.
+Julien: Alors Camille et moi, on tient la caisse ensemble.
+Camille: Oui, ça me va.
+me: Très bien. Et les prix ? Le pain est à 4,20 pour l'instant.
+Julien: Je monterais à 4,50. La farine a augmenté.
+Camille: Je suis d'accord avec ça.
+me: Bon, 4,50 pour le pain.
+Camille: J'imprime les nouvelles étiquettes de prix d'ici vendredi.
+me: Et moi, j'appelle l'électricien pour les lampes au-dessus du comptoir. Il faut que ce soit fait avant Noël.
+Julien: Est-ce qu'on vend aussi du café ?
+me: Je ne sais pas encore. On en reparle la prochaine fois.
+Camille: Parfait. À la semaine prochaine.

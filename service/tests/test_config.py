@@ -130,10 +130,9 @@ def test_export_folders_are_kept_trimmed(tmp_path):
     assert (s.export_dir, s.logseq_graph_dir) == (folder, "")
 
 
-def test_the_code_tab_is_off_also_where_an_older_version_saved_it_as_on(tmp_path):
-    write(tmp_path, show_code_tab=True)
+def test_a_settings_file_with_the_code_tab_still_loads_and_drops_it(tmp_path):
+    write(tmp_path, code_tab=True, default_language="no", backup_every_days=1)
     settings = Settings.load(tmp_path)
-    assert settings.code_tab is False
-    settings.code_tab = True
+    assert (settings.default_language, settings.backup_every_days) == ("no", 1)
     settings.save(tmp_path)
-    assert Settings.load(tmp_path).code_tab is True
+    assert "code_tab" not in json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))

@@ -19,7 +19,6 @@ from meetingnotes.core.action_items import (
     parse_due,
     people_in,
 )
-from meetingnotes.core.code_match import extract_topics
 from meetingnotes.db.connection import connect, known_version
 from test_api import add_meeting, client_for
 from test_compare import database_at
@@ -378,11 +377,6 @@ def test_next_weekday_could_be_this_week_or_the_next_so_it_gets_no_date():
 def test_match_key_ignores_case_marks_and_spacing():
     assert match_key("Write the **release** notes!") == match_key("write  the release notes")
     assert match_key("Write the notes") != match_key("Write the release notes")
-
-
-def test_code_topics_still_leave_owner_and_deadline_out():
-    texts = [t.text for t in extract_topics(ENGLISH) if t.kind == "action"]
-    assert "Write the TASK-A release notes" in texts
 
 
 # Matching when a summary is redone

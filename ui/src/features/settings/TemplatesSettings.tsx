@@ -9,7 +9,6 @@ type OtherKind = Exclude<Template['kind'], 'summary'>
 
 const KIND_LABEL: Record<OtherKind, string> = {
   combine: 'Compare and combine notes',
-  code_insights: 'Code insights',
   ask: 'Questions about a meeting',
   resolve: 'Update combined summary with your choices',
 }
@@ -17,8 +16,6 @@ const KIND_LABEL: Record<OtherKind, string> = {
 const KIND_TEXT: Record<OtherKind, string> = {
   combine:
     'Used when notes are compared and combined. The notes, and the transcript when there is one, are added after it; the answer format is fixed.',
-  code_insights:
-    'Used when you write code insights. The summary and the code snippets of its strongest matches are added after it; the transcript and your notes are never sent. The answer format is fixed.',
   ask: 'Used when you ask about a meeting. The summary, your notes, the transcript, earlier answers and the question are added after it; the answer format is fixed.',
   resolve:
     'Used when the combined summary is updated with your choices. The combined summary and each disagreement with your choice are added after it; the answer format is fixed.',
