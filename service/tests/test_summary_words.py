@@ -182,7 +182,9 @@ def test_every_heading_of_a_language_is_known_as_what_it_is(words):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
         # English has no article that can be "it".
-        assert empty <= {"it", "within_pattern", "ordinal_pattern", "part_of_today", "period_pattern"}
+        assert empty <= {
+            "it", "within_pattern", "ordinal_pattern", "part_of_today", "period_pattern", "first_me_pattern",
+        }  # fmt: skip
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():
