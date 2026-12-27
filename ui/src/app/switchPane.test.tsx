@@ -109,19 +109,20 @@ describe('F6 between the side menu and the page', () => {
     expect(within(menu()).getByRole('searchbox')).toHaveFocus()
   })
 
-  it('saves a name typed in the transcript panel it closes', async () => {
+  it('saves a name typed in the participants panel it closes', async () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       (query: string) =>
         ({ matches: /max-width|reduced-motion/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
     )
-    const { user } = renderApp('#/meetings/1?tab=transcript')
-    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
-    const field = await within(drawer).findByRole('textbox', { name: 'Name of Speaker 1' })
+    const { user } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: /^Participants: / }))
+    const panel = await screen.findByRole('dialog', { name: 'Participants' })
+    const field = await within(panel).findByRole('textbox', { name: 'Name of Speaker 1' })
     await user.clear(field)
     await user.type(field, 'Kari')
     await user.keyboard('{F6}')
     expect(menu()).toHaveAttribute('data-open')
-    expect(drawer).not.toBeInTheDocument()
+    expect(panel).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /^Participants: .*Kari/, hidden: true })).toBeInTheDocument()
   })
 
