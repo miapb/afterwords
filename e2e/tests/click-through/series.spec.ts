@@ -35,7 +35,7 @@ test('the search finds a meeting by its series, also under a new name', async ({
   await expect(page.getByText('No meetings match “harbour”.')).toBeVisible()
   await box.fill('lighthouse')
   await results.getByRole('button').first().click()
-  await expect(page.getByRole('button', { name: 'Series: Lighthouse club' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Series: Lighthouse club', exact: true })).toBeVisible()
 })
 
 test('a new summary follows the type chosen on the meeting', async ({ app }) => {

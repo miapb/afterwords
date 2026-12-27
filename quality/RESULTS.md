@@ -3,6 +3,80 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, a pause inside a line
+
+The speech model can write what somebody says before and after another person's answer as one line, mostly when it
+writes no full stops. The answer then stood after all of it (#527). Now a line is cut where 2 seconds or more pass
+between two of its words (`cut_at_pauses` in `core/word_times.py`). Finished transcripts from the same answers of the
+speech model, before and after the cut. "In the wrong place" are words that stand before a line of the other track which
+was over when they were said:
+
+| | Lines before | Lines now | Words in the wrong place, before | Now |
+| --- | --- | --- | --- | --- |
+| The test rig's call over a phone line, seven languages, four starts each | 410 | 424 | 288 of 5,356 | 0 |
+| 36 invented calls of a minute that break off in the middle of a sentence | 586 | 773 | 270 of 4,032 | 69 |
+| Other talk in nine languages, 85 minutes | 815 | 817 | | |
+
+- **The call over a phone line.** English had 6 such lines, German and French 4 each, and Dutch, Norwegian, Swedish and
+  Danish none. The words were 4.6 to 5.6 seconds apart there, and in no other line more than 0.7.
+- **Ordinary pauses cut next to nothing.** The other talk is three English meetings (AMI), Norwegian parliament (NPSC)
+  and read sentences (FLEURS), with good sound and over a poor line. Two lines were cut: one where somebody hesitates
+  for 3 seconds, and one where the model had left out a whole sentence in the middle.
+- **What stays.** An answer in a shorter pause than 2 seconds still stands after the line around it. A line in a language
+  that is written without spaces, such as Japanese, is not cut.
+- **Live text** leaves out the same words that were heard twice as before, in all 859 parts of its recordings (#399).
+
+## 2026-12-27, a stuck speech model, and silent gaps in the sound
+
+**Stuck inside a line (#466).** The speech model can write a syllable or a few words over and over within one line
+until it may write no more. What was said meanwhile was lost, and hundreds of letters stood there. Now that part is
+heard again (`core/loops.py`). 60 invented phone calls, 12 in each language, with holes as from noise removal, so that
+the model gets stuck often. Wrong words were never more than before:
+
+| Calls | Stuck before | Stuck now | Words too many before | Words too many now |
+| --- | --- | --- | --- | --- |
+| Norwegian | 0 | 0 | 49 | 49 |
+| Swedish | 3 | 0 | 281 | 15 |
+| Danish | 1 | 0 | 108 | 14 |
+| German | 2 | 0 | 464 | 17 |
+| English | 3 | 0 | 1,627 | 27 |
+
+The calls are so poor that most words are lost either way (5,171 of 6,684 before, 5,129 now). In two better recordings
+that get stuck every time, 26 seconds of speech are back. In 24 recordings of invented voices who really say a word
+many times, only lines of more than 800 letters changed. In the test rig's calls nothing changed (97 stretches).
+
+**Silent gaps (#461).** With complete silence inside speech now and then, the voice model takes two people for one, but
+only when the sound is as on a phone. The gaps, 10 ms to half a second, are now filled with the sound around them
+(`core/gaps.py`). Every fourth recording of `voices.py` (66), made to sound as on a phone (300 to 3,400 Hz, 8 bits, a
+hiss), with a gap about every 4 seconds, nobody saying how many people there were:
+
+| Recordings, right number of people | No gaps | 50 ms, before | 50 ms, now | 200 ms, before | 200 ms, now |
+| --- | --- | --- | --- | --- | --- |
+| English, two people | 13 of 13 | 8 | 13 | 4 | 13 |
+| English, group | 1 of 2 | 1 | 1 | 0 | 1 |
+| Norwegian, two people | 33 of 33 | 6 | 33 | 1 | 33 |
+| Norwegian, group | 4 of 4 | 0 | 4 | 0 | 4 |
+| One person | 14 of 14 | 14 | 14 | 14 | 13 |
+
+- **With good sound** the same gaps of 50 ms do no harm: the number is right in 64 of 66, without them in 63.
+- **How often real recordings have such gaps.** None of the 263 recordings of `voices.py` (13 hours) is completely
+  silent for 10 ms to a second, and the 141 minutes of NB Samtale are once. The recordings that people made with their
+  own devices for Microsoft's echo challenge often are: every 4 seconds or more often in 81 of 1,015 from the
+  microphone, from 47 of 259 devices, and in 59 of 770 of what came over the call.
+- **A gap need not be quite silent.** A phone line leaves a few steps of 16 bits in it, so it counts as one when it is
+  57 dB below the loud parts and 12 dB below the quiet moments of the recording. That finds the gaps in the calls of
+  #461 too, and two people in all five languages, before one.
+- **The other recordings are no worse.** 89 of the 263, all Norwegian, have pauses so quiet that they are filled too.
+  All 89 have the right number of people, as before, and as many right persons.
+- **Tried and not used:** a faint hiss under everything the voice model hears. It mended all invented calls, but made
+  real recordings worse: English with two people 32 of 42 right, before 37.
+
+**A word over and over where nobody talks (#352).** Such a row of lines gives no extra person any more, and is left out
+when it is far quieter than the rest (16 dB). In `one-room-far` and `one-room-far-cleaned` the person who sits far
+from the microphone is still found, with every line. The model writes such rows rarely: a voice far away after noise
+removal gave them in 3 of 43 made-up sounds, such as "I'm sorry." six times, but not as part of a whole recording. The
+tests hold the row itself.
+
 ## 2026-12-27, summaries in French and Dutch
 
 Measured with [`summaries/`](summaries/README.md) for #218: qwen3:14b on GitHub's processors, on two new invented

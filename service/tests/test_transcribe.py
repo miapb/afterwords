@@ -48,6 +48,28 @@ def test_segments_without_letters_or_numbers_are_dropped():
     assert [s.text for s in collect_segments(raw, "mic", 4.0, None)] == ["11", "C#"]
 
 
+def test_a_line_with_a_long_pause_in_it_becomes_two():
+    raw = seg(0.0, 9.0, " is it free good then")
+    raw.words = [(" is it", 0, 0.5), (" free", 0.5, 0.9), (" good", 6, 6.4), (" then", 6.4, 7)]
+    assert [(s.start_ms, s.end_ms, s.text) for s in collect_segments([raw], "mic", 9.0, None)] == [
+        (0, 900, "is it free"),
+        (6000, 9000, "good then"),
+    ]
+
+
+@pytest.mark.parametrize("rest", ["...", "Teksting av Nicolai Winther"])
+def test_what_nobody_said_after_a_long_pause_is_no_line(rest):
+    raw = seg(0.0, 9.0, f" yes {rest}")
+    raw.words = [(" yes", 0, 0.2), (f" {rest}", 6, 6.4)]
+    assert [s.text for s in collect_segments([raw], "mic", 9.0, None)] == ["yes"]
+
+
+def test_an_invented_credit_with_a_pause_in_it_is_no_line():
+    raw = seg(0.0, 9.0, " Teksting av Nicolai Winther")
+    raw.words = [(" Teksting av", 0, 0.2), (" Nicolai Winther", 6, 6.4)]
+    assert collect_segments([raw], "mic", 9.0, None) == []
+
+
 def test_progress_is_monotonic_and_ends_at_one():
     raw = [seg(0, 0.5, "a"), seg(0.4, 1.0, "b"), seg(0.9, 0.95, "c"), seg(1.0, 1.5, "d")]
     progress = []

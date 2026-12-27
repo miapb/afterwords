@@ -12,6 +12,8 @@ const WORDS: Record<string, string> = {
   da: 'og ikke af blev er på at som skal en til hvad mig jer efter uge nogen bliver igen ind uden',
   sv: 'och inte av blev är på att som ska en till vad mig er efter vecka någon igen in utan',
   de: 'und nicht von wurde ist auf zu der die das für',
+  fr: 'et pas est le la les des du une pour avec qui sera nous dans',
+  nl: 'het een van niet wordt zijn voor met naar dat ook geen we ik',
 }
 
 /** The language that most of its words are from. */
@@ -30,23 +32,24 @@ export function languageOf(text: string) {
  * is an offer that nobody answers, so it may be there or not.
  */
 const TASKS = [
-  { what: 'ask the football team to carry the tables', words: /fot(?:ball|boll)|fodbold|football|fußball|bord|table|tisch/i, person: 'kari' },
-  { what: 'buy the coffee', words: /kaff[ea]|coffee/i, person: 'ola' },
-  { what: 'make the poster and send it', words: /plakat|affisch|poster/i, person: 'me' },
-  { what: 'book the school', words: /skol|school|schule/i, person: 'me' },
+  { what: 'ask the football team to carry the tables', words: /fot(?:ball|boll)|fodbold|foot|fußball|voetbal|bord|table|tisch|tafel/i, person: 'kari' },
+  // The café that the cakes are for has the same word as the coffee in French.
+  { what: 'buy the coffee', words: /kaff[ea]|coffee|koffie|^(?!.*(?:gâteau|pâtiss)).*(?:ach[eè]t|achat|prévoi|apport|command|procur).*café/i, person: 'ola' },
+  { what: 'make the poster and send it', words: /plakat|affis?ch|poster/i, person: 'me' },
+  { what: 'book the school', words: /skol|school|schule|école/i, person: 'me' },
 ]
 const PEOPLE = ['me', 'kari', 'ola']
 /** What was agreed, and the words that say which way. */
 const DECISIONS = [
-  { what: 'the first Saturday in March', words: [/mars|marts|march|märz/i, /lørdag|lördag|saturday|samstag|sonnabend/i] },
-  { what: 'free for children', words: [/barn|børn|child|kids|kinder/i, /gratis|free|frei|\bfri(?:tt?)?\b|kostenlos|^(?=.*(?:betal|pay|zahl|eintritt|inngang|indgang|inträde|entr[éey]|adgang))(?=.*(?:slipp|kein|nicht|nothing|ing[ae]n|inget|intet|ikke|\binte\b|\bnot\b|\bno\b|n['’]t\b|without|uten|utan|uden))/i] },
-  { what: 'no music', words: [/musi[ck]/i, /ingen|ikke|\binte\b|\bno\b|\bnot\b|without|drop|skip|kein|nicht|ohne|verzicht|weg|uten|utan|uden|dropp|hopp/i] },
+  { what: 'the first Saturday in March', words: [/mars|marts|march(?!é)|märz|maart/i, /lørdag|lördag|saturday|samstag|sonnabend|samedi|zaterdag/i] },
+  { what: 'free for children', words: [/barn|børn|child|kids|kinder|enfant/i, /gratis|gratuit|libre|\bvrije?\b|free|frei|\bfri(?:tt?)?\b|kostenlos|^(?=.*(?:betal|pa[iy]|zahl|eintritt|inngang|indgang|inträde|entr[éey]|adgang|toegang))(?=.*(?:slipp|kein|nicht|nothing|ing[ae]n|inget|intet|ikke|\binte\b|\bnot\b|\bno\b|n['’]t\b|without|\buten|\butan|\buden|\brien\b|\bpas\b|sans|niets?\b|geen))/i] },
+  { what: 'no music', words: [/musi[ckq]|muziek/i, /ingen|ikke|\binte\b|\bno\b|\bnot\b|without|drop|skip|kein|nicht|ohne|verzicht|\bweg|\buten|\butan|\buden|dropp|hopp|\bpas\b|sans|aucune|abandon|renonc|laiss.*(?:tomber|côté)|annul|supprim|omis|omett|geen|niet|zonder|over(?:ge)?sla|over te slaan|\bsla.* over\b|schrap|verval|achterwege/i] },
 ]
 /** What a title about this call has in it. */
-const TITLES: Record<string, RegExp> = { no: /marked/i, en: /market/i, sv: /marknad|loppis/i, da: /marked/i, de: /markt/i }
-const ME = ['me', 'i', 'meg', 'jeg', 'mig', 'jag', 'ich', 'mich', 'mir']
+const TITLES: Record<string, RegExp> = { no: /marked/i, en: /market/i, sv: /marknad|loppis/i, da: /marked/i, de: /markt/i, fr: /brocante|marché/i, nl: /markt/i }
+const ME = ['me', 'i', 'meg', 'jeg', 'mig', 'jag', 'ich', 'mich', 'mir', 'moi', 'je', 'ik', 'mij']
 /** "I" alone is "in" in Swedish, Norwegian and Danish. */
-const SAYS_ME = "me|meg|jeg|mig|jag|ich|mich|mir|i['’]ll|i will"
+const SAYS_ME = "me|meg|jeg|mig|jag|ich|mich|mir|i['’]ll|i will|moi|je|j['’]\\p{L}+|ik|mij"
 
 /** A title in this language that says what the call was about, and not the day and the time that a recording starts with. */
 export const isTitle = (title: string, language: string) => TITLES[language]!.test(title)
