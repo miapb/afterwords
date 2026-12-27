@@ -7,9 +7,10 @@ import pytest
 from fakes import SECRET_SUMMARY, FakeEngine, FakeTranscriber, make_ctx, make_meeting
 from meetingnotes import pipeline, store
 from meetingnotes.core import titles
+from meetingnotes.db import connection
 from meetingnotes.engines.ollama import MIN_NUM_CTX, input_chars
 from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
-from meetingnotes.models import Segment
+from meetingnotes.models import Meeting, Segment
 
 DEFAULT = titles.default_title(datetime(2026, 12, 21, 9, 5))
 
@@ -270,3 +271,72 @@ def test_the_summary_is_told_the_title_only_when_the_person_gave_one(conn, tmp_p
     summarized(conn, tmp_path / "b", unnamed)
     assert "Title: Budget review\nDate: " in named.users[0]
     assert "Title:" not in unnamed.users[0] and "<meeting>\nDate: " in unnamed.users[0]
+
+
+def redone(conn, meeting_id: int, engine) -> Meeting:
+    store.enqueue_job(conn, meeting_id)
+    pipeline.summarize(make_ctx(conn, FakeTranscriber(), engine), meeting_id, lambda p: None)
+    return store.get_meeting(conn, meeting_id)
+
+
+@pytest.fixture
+def named(conn, tmp_path) -> int:
+    """A meeting that got its title from its summary."""
+    assert summarized(conn, tmp_path / "a", FakeEngine(reply=naming(lambda: "A talk"))) == "A talk"
+    meeting, = store.list_meetings(conn)
+    return meeting.id
+
+
+def test_a_new_summary_gives_a_new_title_and_is_not_told_the_old_one(conn, named):
+    engine = FakeEngine(reply=naming(lambda: "Release planning"))
+    assert redone(conn, named, engine).title == "Release planning"
+    assert "Title:" not in engine.users[0]
+    # And once more: it is still the app's.
+    assert redone(conn, named, FakeEngine(reply=naming(lambda: "Plan for March"))).title == "Plan for March"
+
+
+@pytest.mark.parametrize("title", ["Budget review", "A talk"])
+def test_a_new_summary_leaves_a_title_the_person_typed(conn, named, title):
+    """Also one with the same words as the app's."""
+    store.update_meeting(conn, named, title=title)
+    engine = FakeEngine(reply=naming(lambda: "Release planning"))
+    assert redone(conn, named, engine).title == title
+    assert f"Title: {title}\n" in engine.users[0]
+    assert all(system != titles.TITLE_SYSTEM for system, _ in engine.calls)
+
+
+def test_the_same_words_typed_while_the_engine_answers_stay(conn, named):
+    def answer():
+        store.update_meeting(conn, named, title="A talk")
+        return "Release planning"
+
+    assert redone(conn, named, FakeEngine(reply=naming(answer))).title == "A talk"
+
+
+@pytest.mark.parametrize("answer", ["NONE", "One\nTwo"])
+def test_the_title_stays_when_the_new_summary_gives_none(conn, named, answer):
+    for speaker in store.list_speakers(conn, named):
+        if not speaker.is_me:
+            store.rename_speaker(conn, named, speaker.label, "Kari")
+    assert redone(conn, named, FakeEngine(reply=naming(lambda: answer))).title == "A talk"
+    # It is still the app's, so a clearer summary can give it a better one.
+    clear = FakeEngine(reply=naming(lambda: "Release planning"))
+    assert redone(conn, named, clear).title == "Release planning"
+
+
+def test_titles_from_before_stay(tmp_path, monkeypatch):
+    path = tmp_path / "meetingnotes.db"
+    files = connection._migration_files()
+    first = next(f.name for f in files if f.name.endswith("_title_from_app.sql"))
+    with monkeypatch.context() as patch:
+        patch.setattr(connection, "_migration_files", lambda: [f for f in files if f.name < first])
+        old = connection.connect(path)
+    old.execute(
+        "INSERT INTO meetings (title, started_at, space, status, engine, created_at)"
+        " VALUES ('A talk', '2026-12-21T09:05:00+00:00', 'work', 'done', 'claude_api', 'x')"
+    )
+    old.close()
+    conn = connection.connect(path)
+    meeting, = store.list_meetings(conn)
+    assert (meeting.title, meeting.title_from_app) == ("A talk", False)
+    conn.close()
