@@ -36,7 +36,9 @@ every line has the name of the person who said it:
   only one person. Now 2 have, before #524 it was 1. Real recordings (every third of `voices.py`, 88) with everything
   30 dB below their loud parts made silent: 13 are now as before #524, with the right number of people in all. With the
   noise it was right in 12 of them, but 99.3 % of the speech had the right name, now 97.5 %. Calls with a few silences
-  are as good as in the table.
+  are as good as in the table. So are calls after 2, 5 or 9 ringing tones with silence between them, in all seven
+  languages, but for one case: after 9 tones, a call of half a minute has more silent pauses than others, and gets a
+  wrong name as before #524.
 - **In the installed Windows app** (`test (phone)`), 93 to 100 % of what is said has the right name in 14 calls in two
   runs, in seven languages, and the early line is right in all 14. Before it was 86 to 93 % in 25 calls, and the early
   line was wrong in all 25. A later line can still get the wrong name now and then: in 2 of the 14 calls, before in 8 of
