@@ -6,7 +6,7 @@ from fakes import make_deps
 from meetingnotes import backup, coderepos, exporter, store
 from meetingnotes.config import Settings
 from meetingnotes.db import safety
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from test_api import client_for
 from test_compare import database_at
 
@@ -42,7 +42,7 @@ def test_migration_15_keeps_every_row_and_adds_the_two_spaces(tmp_path, monkeypa
     old.close()
 
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     for table, rows in before.items():
         now = [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY 1")]

@@ -7,6 +7,7 @@ import sqlite3
 import pytest
 
 from meetingnotes import decisions, standups, store
+from meetingnotes.db import connection
 from meetingnotes.db.connection import connect, migrate
 from meetingnotes.models import Segment
 from test_backup import contents, old_database, version_of
@@ -77,6 +78,13 @@ def filled(path):
     return path
 
 
+@pytest.fixture
+def up_to_36(monkeypatch):
+    """The app as it was with migration 36, so that later ones don't change what these tests compare."""
+    files = connection._migration_files
+    monkeypatch.setattr(connection, "_migration_files", lambda: [f for f in files() if int(f.name[:3]) <= 36])
+
+
 def without_the_index(path):
     return [line for line in contents(path) if "segments_by_speaker" not in line]
 
@@ -96,7 +104,7 @@ def test_an_update_keeps_the_people_and_their_lines(tmp_path, monkeypatch, versi
     conn.close()
 
 
-def test_the_update_changes_nothing_but_the_index(tmp_path, monkeypatch):
+def test_the_update_changes_nothing_but_the_index(tmp_path, monkeypatch, up_to_36):
     path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, 35))
     before = contents(path)
     connect(path).close()
@@ -104,7 +112,7 @@ def test_the_update_changes_nothing_but_the_index(tmp_path, monkeypatch):
     assert without_the_index(path) == before != contents(path)
 
 
-def test_an_update_on_a_full_disk_leaves_the_old_database_and_works_later(tmp_path, monkeypatch):
+def test_an_update_on_a_full_disk_leaves_the_old_database_and_works_later(tmp_path, monkeypatch, up_to_36):
     path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, 35))
     before = contents(path)
     conn = sqlite3.connect(path, isolation_level=None)
@@ -120,7 +128,7 @@ def test_an_update_on_a_full_disk_leaves_the_old_database_and_works_later(tmp_pa
     assert version_of(path) == 36 and without_the_index(path) == before
 
 
-def test_an_update_stopped_before_it_is_stored_starts_again(tmp_path, monkeypatch):
+def test_an_update_stopped_before_it_is_stored_starts_again(tmp_path, monkeypatch, up_to_36):
     path = filled(old_database(tmp_path / "meetingnotes.db", monkeypatch, 35))
     before = contents(path)
     conn = sqlite3.connect(path, isolation_level=None)

@@ -8,7 +8,7 @@ from meetingnotes import jobqueue, store
 from meetingnotes.core import ask
 from meetingnotes.core.ask import AskError, Exchange
 from meetingnotes.core.prompts import DEFAULT_ASK_TEMPLATE
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from meetingnotes.engines import EngineError
 from meetingnotes.models import Segment
 from test_api import add_meeting, client_for
@@ -595,7 +595,7 @@ def test_migration_9_keeps_jobs_and_templates_and_allows_questions(tmp_path, mon
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     row = dict(conn.execute("SELECT * FROM jobs WHERE id = 7").fetchone())
     assert row == {

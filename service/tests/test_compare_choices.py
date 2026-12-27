@@ -8,7 +8,7 @@ from fakes import FakeEngine, make_deps
 from meetingnotes import jobqueue, store
 from meetingnotes.core import compare
 from meetingnotes.core.prompts import DEFAULT_RESOLVE_TEMPLATE
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from test_api import add_meeting, client_for
 from test_compare import database_at, notes_meeting, run_jobs, with_notes
 
@@ -791,7 +791,7 @@ def test_migration_11_keeps_a_version_10_database_and_adds_choices(tmp_path, mon
     templates = old.execute("SELECT * FROM templates ORDER BY id").fetchall()
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert [tuple(r) for r in conn.execute("SELECT * FROM templates ORDER BY id")] == templates
     assert store.get_summary(conn, 1, 1).template_id == 7
