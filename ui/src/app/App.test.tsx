@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http } from 'msw'
 import { resetClient } from '../api/client'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
@@ -33,7 +34,7 @@ function renderApp(scenario: Scenario = 'default', hash = '#/') {
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 /** Media queries as a window of this width would answer them; jsdom answers none. */
@@ -264,6 +265,53 @@ describe('the app against the mock service', () => {
     expect(db.recording?.state).toBe('paused')
   })
 
+  it('keeps the focus on Pause while the service is slow, and takes one press at a time', async () => {
+    const { db, server, user } = renderApp('recording')
+    let presses = 0
+    let answer = (): void => undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    // Without an answer of its own, the mock service answers once this lets it.
+    server.use(http.post('*/recording/pause', async () => {
+      presses += 1
+      await slow
+    }))
+    const button = await screen.findByRole('button', { name: 'Pause recording' })
+    button.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    // A disabled button would lose the focus in a browser.
+    expect(button).toBeEnabled()
+    await user.keyboard('{Enter}')
+    answer()
+    expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
+    expect(presses).toBe(1)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(db.recording?.state).toBe('recording'))
+  })
+
+  it('keeps the focus on Pause with reduced motion too', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes('prefers-reduced-motion'),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    )
+    try {
+      const { user } = renderApp('recording')
+      const button = await screen.findByRole('button', { name: 'Pause recording' })
+      button.focus()
+      await user.keyboard('{Enter}')
+      expect(await screen.findByRole('button', { name: 'Resume recording' })).toHaveFocus()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
   it('announces when a recording starts and stops', async () => {
     const { user } = renderApp('empty')
     await user.click(await sideButton('New recording'))
@@ -337,6 +385,68 @@ describe('the app against the mock service', () => {
       expect(tag?.color).toBeNull()
       expect(db.meetings.find((m) => m.id === 1)?.tagIds).toContain(tag?.id)
     })
+  })
+
+  it('closes a box under its button when the keyboard goes on, and keeps what was typed', async () => {
+    const { user, db } = renderApp('default', '#/meetings/1')
+    const tags = await screen.findByRole('button', { name: /^Tags: / })
+    await user.click(tags)
+    const box = screen.getByRole('dialog', { name: 'Tags for this meeting' })
+    await within(box).findAllByRole('checkbox')
+    within(box).getAllByRole('checkbox').at(-1)?.focus()
+    await user.tab()
+    expect(box).not.toBeInTheDocument()
+    // The focus went on, and was not pulled back.
+    expect(document.body).not.toHaveFocus()
+    expect(tags).not.toHaveFocus()
+
+    await user.click(tags)
+    tags.focus()
+    expect(screen.getByRole('dialog', { name: 'Tags for this meeting' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Tags for this meeting' })).not.toBeInTheDocument()
+    expect(tags).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: /^Participants: / }))
+    const name = within(screen.getByRole('dialog', { name: 'Participants' })).getByRole('textbox', { name: 'Name of Speaker 1' })
+    await user.clear(name)
+    await user.type(name, 'Zara')
+    tags.focus()
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.speakers.some((s) => s.display_name === 'Zara')).toBe(true))
+    expect(screen.queryByRole('dialog', { name: 'Participants' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a box open while it holds a name that is not saved yet', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const tags = await screen.findByRole('button', { name: /^Tags: / })
+    await user.click(screen.getByRole('button', { name: /^Participants: / }))
+    const box = screen.getByRole('dialog', { name: 'Participants' })
+    const add = within(box).getByRole('textbox', { name: 'Add a participant' })
+    await user.type(add, 'Zara')
+    await user.tab()
+    tags.focus()
+    await screen.findByRole('button', { name: /^Tags: / })
+    expect(add).toHaveValue('Zara')
+    expect(box).toBeInTheDocument()
+    await user.type(add, '{Enter}')
+    await waitFor(() => expect(add).toHaveValue(''))
+    tags.focus()
+    await waitFor(() => expect(box).not.toBeInTheDocument())
+  })
+
+  it('goes on to the next tag when one is taken away with the keyboard', async () => {
+    const { user } = renderApp('default', '#/meetings/1')
+    const pills = await screen.findByRole('list', { name: 'Tags' })
+    const [first, second] = within(pills).getAllByRole('button')
+    if (!first || !second) throw new Error('needs two tags')
+    first.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(first).not.toBeInTheDocument())
+    expect(second).toHaveFocus()
+    await waitFor(() => expect(second).not.toHaveAttribute('aria-disabled'))
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(second).not.toBeInTheDocument())
+    expect(await screen.findByRole('button', { name: 'Add tags' })).toHaveFocus()
   })
 
   it('shows every meeting tag as a pill under the title, and the speakers to name in place', async () => {
