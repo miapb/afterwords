@@ -105,8 +105,8 @@ What is said in these calls is in `scenes/phone.json`. When the app gets another
 ### The voices and the noise
 
 The app loses a lot of `one-room-far-cleaned`: about 40 % of the words, and 70 % of what the weak person says. Its limits
-only say that this must not get much worse, and that the two people still have a name each. When the app gets better at
-it, make them stricter.
+for lost and added words only say that this must not get much worse. The names have to be as right as everywhere, in the
+lines that were written. When the app gets better at it, make the limits stricter.
 
 The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English one learned from
 [VCTK](https://datashare.ed.ac.uk/handle/10283/3443) (CSTR, University of Edinburgh) and before that from
