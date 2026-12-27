@@ -857,11 +857,12 @@ fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
     sync_question(app, None);
     let flush = flush_notes(app, shell);
     log::info!("notes flush before quit: {flush:?}");
-    let state = match api(app, CHECK_TIMEOUT) {
-        None => Some((false, 0)),
-        Some(api) => api.state().ok().map(|s| (s.recording.active, s.jobs.len())),
+    let (state, backup) = match api(app, CHECK_TIMEOUT).map(|api| api.state()) {
+        None => (Some((false, 0)), false),
+        Some(Ok(s)) => (Some((s.recording.active, s.jobs.len())), s.backup),
+        Some(Err(_)) => (None, false),
     };
-    for confirm in lifecycle::quit_confirmations(flush, lifecycle::service_check(state)) {
+    for confirm in lifecycle::quit_confirmations(flush, lifecycle::service_check(state), backup) {
         show_main(app);
         if !dialog::ask(app, lifecycle::question(confirm)) {
             return false;
@@ -873,6 +874,7 @@ fn try_quit(app: &AppHandle, shell: &Shell) -> bool {
     true
 }
 
+/// False when it could not be finished and the person wants to stay.
 fn stop_recording(app: &AppHandle) -> bool {
     let Some(api) = api(app, STOP_RECORDING_TIMEOUT) else {
         return true;
@@ -881,12 +883,15 @@ fn stop_recording(app: &AppHandle) -> bool {
     match api.stop_recording() {
         Ok(()) => true,
         Err(e) => {
+            log::warn!("the recording could not be finished before quitting");
+            let now = self::api(app, CHECK_TIMEOUT).and_then(|api| api.recording().ok());
+            // It can have ended by itself while the question was open, such as after a long silence.
+            if now.as_ref().is_some_and(|recording| !recording.active) {
+                return true;
+            }
+            let stopped = now.is_some_and(|recording| recording.state == "stopped");
             busy(app, None);
-            dialog::error(
-                app,
-                &format!("The recording could not be stopped: {e}\n\nThe app keeps running."),
-            );
-            false
+            dialog::ask(app, &lifecycle::not_finished(stopped, &e))
         }
     }
 }

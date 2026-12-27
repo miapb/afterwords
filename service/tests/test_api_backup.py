@@ -37,8 +37,10 @@ def wait_until_done(client, seconds=10.0):
 def test_status_before_any_backup(deps):
     with client_for(deps) as client:
         body = client.get("/backup").json()
+        state = client.get("/events/state").json()
     assert body["folder"] == "" and body["folder_problem"] == "Choose a folder for backups first."
     assert body["running"] is None and body["last"] is None and body["last_failure"] is None
+    assert state["backup"] is False
     assert body["automatic_folder"] == str(deps.data_dir / "backups")
     assert (body["automatic_count"], body["automatic_keep"]) == (0, 5)
 
@@ -117,6 +119,8 @@ def test_progress_shows_while_it_runs_and_a_second_start_is_refused(deps, target
 
         real = backup.folder_problem
         monkeypatch.setattr(backup, "folder_problem", no_looking)
+        # What the shell asks before it quits.
+        assert client.get("/events/state").json()["backup"] is True
         running = client.get("/backup").json()["running"]
         monkeypatch.setattr(backup, "folder_problem", real)
         assert running["bytes_total"] > 0
