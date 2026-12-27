@@ -169,6 +169,14 @@ def test_close_frees_the_connection_and_can_be_repeated():
 # With a real sound server. Set AFTERWORDS_TEST_PULSE=1 to run it: it loads and unloads test devices.
 
 
+def with_a_sound_server(test):
+    """For every test that uses the real one: they change its defaults, so they run one at a time."""
+    test = pytest.mark.skipif(
+        not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server"
+    )(test)
+    return pytest.mark.xdist_group("sound-server")(test)
+
+
 def pactl(*args):
     return subprocess.run(["pactl", *args], check=True, capture_output=True, text=True).stdout.strip()
 
@@ -202,8 +210,7 @@ def loudest_hz(path):
     return spectrum.argmax() * rate / len(data), int(np.argmax(np.abs(data) > 0.05)) / rate
 
 
-@pytest.mark.xdist_group("sound-server")  # one at a time: they change its defaults
-@pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
+@with_a_sound_server
 def test_a_real_recording_keeps_the_tracks_apart_and_in_step(tmp_path, test_devices):
     assert "AfterWordsMic" in pulse.list_devices().mic
     seconds = np.arange(48_000 * 2) / 48_000
@@ -233,8 +240,7 @@ def read_until_lost(source):
         time.sleep(0.05)
 
 
-@pytest.mark.xdist_group("sound-server")  # one at a time: they change its defaults
-@pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
+@with_a_sound_server
 def test_a_changed_default_and_a_removed_device_are_noticed(test_devices):
     follows, chosen = MicSource(), MicSource("AfterWordsMic")
     follows.open()
@@ -250,7 +256,7 @@ def test_a_changed_default_and_a_removed_device_are_noticed(test_devices):
     chosen.close()
 
 
-@pytest.mark.skipif(not os.environ.get("AFTERWORDS_TEST_PULSE"), reason="needs a real sound server")
+@with_a_sound_server
 def test_a_chosen_device_is_used_again_when_it_is_put_back(test_devices):
     chosen = MicSource("AfterWordsHeadset")
     chosen.open()
