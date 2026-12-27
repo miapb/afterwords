@@ -8,12 +8,13 @@ import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine
-from meetingnotes import cli, jobqueue, secrets, store
+from fakes import SECRET_SPEECH, SECRET_SUMMARY, FakeEngine, make_deps, queue_wav_meeting
+from meetingnotes import cli, jobqueue, pipeline, secrets, store
 from meetingnotes.config import Settings
 from meetingnotes.core.prices import CLAUDE_PRICES
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, KeyRefused, catalog, get_engine
@@ -797,6 +798,112 @@ def test_the_claude_key_comes_from_the_environment_when_none_is_stored(fake_keyr
     status = engine_status.claude_api_status(settings)
     assert status.key_set and not status.key_from_env
     assert engine_keys.read_key("claude_api", settings) == stored
+
+
+def job_engine(deps, settings, *, engine=None):
+    """What pipeline.engine_for_job gives for a claude_api meeting, with the engines it asked for."""
+    asked = []
+    ctx = SimpleNamespace(
+        settings=settings, conn=None, engine_for=lambda name: asked.append(name) or SimpleNamespace(name=name)
+    )
+    job = SimpleNamespace(id=1, engine=engine, destination=None)
+    pipeline.engine_for_job(ctx, job, SimpleNamespace(id=1, engine="claude_api"), "summary")
+    return asked
+
+
+def test_a_key_in_the_environment_sends_nothing_before_an_engine_is_chosen(deps, fake_keyring, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    later = Settings()
+    assert engine_status.claude_api_status(later).needs_choice
+    with pytest.raises(pipeline.PipelineError) as caught:
+        job_engine(deps, later)
+    assert str(caught.value) == pipeline.KEY_NOT_CHOSEN
+    # Picked for this one summary.
+    assert job_engine(deps, later, engine="claude_api") == ["claude_api"]
+    # Chosen in the app, now or in an earlier version.
+    chosen = Settings(setup_done=True)
+    assert not engine_status.claude_api_status(chosen).needs_choice
+    assert job_engine(deps, chosen) == ["claude_api"]
+    # A key saved in the app is a choice too.
+    engine_keys.save_key("claude_api", later, OTHER_KEY)
+    assert not engine_status.claude_api_status(later).needs_choice
+    assert job_engine(deps, later) == ["claude_api"]
+
+
+def test_a_meeting_waits_with_its_transcript_and_retry_summarizes_it_once_claude_is_chosen(
+    tmp_path, fake_keyring, monkeypatch
+):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
+    engine = FakeEngine()
+    deps = make_deps(tmp_path / "data", engine=engine)
+    conn = deps.connect()
+    meeting, _ = queue_wav_meeting(deps, conn, title="Sync", space="work")
+    store.update_meeting(conn, meeting.id, engine="claude_api")
+    deps.job_runner(conn).run_next()
+    waiting = store.latest_job(conn, meeting.id)
+    assert waiting.state == "failed" and waiting.error == f"PipelineError: {pipeline.KEY_NOT_CHOSEN}"
+    assert engine.calls == [] and store.has_transcript(conn, meeting.id)
+    with client_for(deps) as client:
+        assert client.patch("/settings", json={"default_engine": "claude_api"}).status_code == 200
+        assert client.post(f"/meetings/{meeting.id}/retry").status_code < 300
+    if store.latest_job(conn, meeting.id).state == "queued":
+        deps.job_runner(conn).run_next()
+    assert store.latest_job(conn, meeting.id).state == "done"
+    assert engine.calls and store.latest_summary(conn, meeting.id) is not None
+    conn.close()
+
+
+def test_use_as_default_lets_the_environment_key_be_used(deps, fake_keyring, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    monkeypatch.setattr(engine_status, "ollama_models", lambda url: [])
+
+    def claude(client):
+        return next(e for e in client.get("/engines").json() if e["name"] == "claude_api")
+
+    with client_for(deps) as client:
+        # Claude is the default already, and an earlier meeting does not make it chosen.
+        add_meeting(deps)
+        assert claude(client)["needs_choice"] is True
+        assert client.patch("/settings", json={"default_engine": "claude_api"}).status_code == 200
+        assert claude(client)["needs_choice"] is False
+    assert job_engine(deps, Settings.load(deps.data_dir)) == ["claude_api"]
+
+
+def test_an_ollama_cloud_model_is_not_ready_on_this_pc(monkeypatch):
+    monkeypatch.setattr(engine_status, "ollama_models", lambda url: ["large:120b-cloud"])
+    monkeypatch.setattr(engine_status, "local_server_reachable", lambda url: True)
+    for status in (
+        engine_status.ollama_status(Settings(ollama_model="large:120b-cloud")),
+        engine_status.openai_status(Settings(openai_base_url=LOCAL, openai_model="large:120b-cloud")),
+    ):
+        assert not status.usable and "runs on Ollama's servers" in status.reason
+    calls = []
+    engine = openai(lambda r: calls.append(r), url=LOCAL, key=None, model="large:120b-cloud")
+    with pytest.raises(EngineError, match="runs on Ollama's servers"):
+        engine.complete("s", "u")
+    assert calls == []
+
+
+def test_a_local_openai_address_refuses_a_copy_of_an_ollama_cloud_model():
+    asked = []
+
+    def handler(request):
+        asked.append((request.url.path, "authorization" in request.headers))
+        if request.url.path == "/api/tags":
+            tags = [{"name": "mine:latest", "remote_host": "https://ollama.com:443"}, {"name": "here:latest"}]
+            return httpx.Response(200, json={"models": tags})
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "here"}, {"id": "large:120b-cloud"}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Notes"}}]})
+
+    with pytest.raises(EngineError, match="runs on Ollama's servers"):
+        openai(handler, url=LOCAL, model="mine").complete("s", "u")
+    # The list is asked for without the key, and no text was sent.
+    assert asked == [("/api/tags", False)]
+    here = openai(handler, url=LOCAL, model="here")
+    assert here.complete("s", "u") == "Notes"
+    assert [m.id for m in here.models()] == ["here"]
 
 
 def test_an_unusable_or_foreign_environment_key_is_ignored(fake_keyring, monkeypatch):
