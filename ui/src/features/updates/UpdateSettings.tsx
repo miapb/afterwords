@@ -4,6 +4,8 @@ import { Button } from "../../components/Button";
 import { RELEASES } from "../../lib/releaseNotes";
 import styles from "../settings/SettingsPage.module.css";
 import { ReleaseNotesDialog } from "./ReleaseNotes";
+import { installLabel, progressText } from "./progressText";
+import { UpdateProgress } from "./UpdateProgress";
 import { useUpdate } from "./useUpdate";
 
 /** The shell answers a failed look with a plain sentence, not an Error. */
@@ -11,7 +13,7 @@ const shellErrorText = (error: unknown) =>
   typeof error === "string" ? error : errorText(error);
 
 export function UpdateSettings() {
-  const { enabled, info, check, install } = useUpdate();
+  const { enabled, info, check, install, progress } = useUpdate();
   const [notesOpen, setNotesOpen] = useState(false);
   const notesButton = (
     <Button variant="secondary" onClick={() => setNotesOpen(true)}>
@@ -44,27 +46,30 @@ export function UpdateSettings() {
           <div className={styles.formActions}>
             <Button
               variant="secondary"
-              aria-disabled={check.isPending}
-              onClick={() => !check.isPending && check.mutate()}
+              aria-disabled={check.isPending || progress !== null}
+              onClick={() => !check.isPending && !progress && check.mutate()}
             >
               {check.isPending ? "Looking…" : "Check for updates"}
             </Button>
             {info?.state === "available" && (
               <Button
                 variant="primary"
-                aria-disabled={install.isPending}
-                onClick={() => !install.isPending && install.mutate()}
+                aria-disabled={progress !== null}
+                onClick={install}
               >
-                Restart and update
+                {installLabel(progress)}
               </Button>
             )}
             {notesButton}
           </div>
+          {progress && <UpdateProgress progress={progress} />}
           <p className={styles.hint} role="status">
-            {check.isError
-              ? shellErrorText(check.error)
-              : info?.state === "available"
-                ? `AfterWords ${info.version} is ready to install. You have ${info.current}.`
+            {info?.state === "available" && progress
+              ? progressText(progress, info.version)
+              : check.isError
+                ? shellErrorText(check.error)
+                : info?.state === "available"
+                  ? `AfterWords ${info.version} is ready to install. You have ${info.current}.`
                 : info?.state === "up_to_date"
                   ? `AfterWords ${info.current} is the latest version.`
                   : ""}

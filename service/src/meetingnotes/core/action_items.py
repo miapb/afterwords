@@ -87,6 +87,7 @@ _BRACKET_SEPARATOR = re.compile(r"\s+[-–—|]\s+|\s*[,;]\s*")
 _AND = re.compile(rf"\s*[,/]\s*|\s+[&+]\s+|\s+(?:{pattern('and_pattern')})\s+", re.IGNORECASE)
 # What a name may have in small letters after its first word: "Dr. van der Berg".
 _NAME_PARTICLES = frozenset("af al av bin da de del den der di dos du el la le ten ter van von zu".split())
+_GERMAN_THE = frozenset({"das", "den", "der"})
 _NO_WORDS = frozenset({"", "-", "--", "—", "–", "?"})
 MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
@@ -124,6 +125,9 @@ class ExtractedItem:
     read_from: str = field(default="", compare=False)
     # What the line itself has as its owner, sure or not, whatever the label over it.
     named: str | None = field(default=None, compare=False)
+    # The end of the task when it stands where the owner should: "de Vries" in "Testing - de Vries - Monday",
+    # where nobody knows the name. Empty for "Testing - not stated".
+    maybe_owner: str | None = field(default=None, compare=False)
 
     @property
     def first_part(self) -> str:
@@ -285,7 +289,8 @@ def _section_items(
             read_from = f"{label or ''}\n{text}"
             items.append(
                 ExtractedItem(
-                    read.task, read.owner, read.due, due, line.index, read_from, read.owner or read.unsure
+                    read.task, read.owner, read.due, due, line.index, read_from,
+                    read.owner or read.unsure, read.in_task,
                 )
             )
             if read.said:
@@ -431,13 +436,15 @@ def _is_first_name(name: str, whole: str) -> bool:
 
 
 def may_be_same(owner: str, other: str) -> bool:
-    """Whether two owners share a person, as far as their names tell: "Kari" and "Kari Berg", or "Ola" and
-    "Kari og Ola"."""
-    return any(
-        _is_first_name(name, whole) or _is_first_name(whole, name)
-        for name in _AND.split(owner) if name
-        for whole in _AND.split(other) if whole
+    """Whether two owners share a person, as far as their names tell: "Berg" and "Kari Berg", "Kari" and
+    "probably Kari", or "Ola" and "Kari og Ola", but not "Anne" and "Anne-Marie"."""
+    names, others = (
+        # "‐" and "‑" are hyphens too, and some models write them.
+        [set(re.findall(r"[\w'-]+", re.sub("[‐‑]", "-", name.casefold().replace("’", "'"))))
+         for name in _AND.split(who)]
+        for who in (owner, other)
     )
+    return any(one <= two or two <= one for one in names if one for two in others if two)
 
 
 def _label_text(raw: str) -> str:
@@ -507,6 +514,8 @@ class _Line:
     due: str | None = None
     # What stands where the owner should, when it is not sure that it is one.
     unsure: str | None = None
+    # The same, when it is still in the task because it can be a part of it. Empty when it says nobody.
+    in_task: str | None = None
     # Not in any of the shapes with an owner or a deadline.
     sentence: bool = False
     # The owner is only what the sentence starts with.
@@ -539,7 +548,10 @@ def _read_line(text: str, people: frozenset[str], version: int) -> _Line:
         elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people)):
             # "Kari sends the offer - Friday".
             line = replace(first, due=line.due)
-    return line or _Line(_clip(plain, MAX_TASK_CHARS), sentence=len(parts) == 1)
+    if line:
+        return line
+    in_task = "" if len(parts) == 2 and _is_missing(parts[1]) else None
+    return _Line(_clip(plain, MAX_TASK_CHARS), in_task=in_task, sentence=len(parts) == 1)
 
 
 def _was_found(owner: str, due: str, version: int) -> bool:
@@ -628,7 +640,8 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
-            return _in_order(before_last, "", last, people) if closed else None
+            line = _in_order(before_last, "", last, people) if closed else None
+            return replace(line, in_task=middle) if line and _may_be_name(middle) else line
         return _in_order(*parts, people)
     if (
         is_known(middle, people)
@@ -808,6 +821,17 @@ def _is_name(value: str) -> bool:
     return 0 < len(words) <= 3 and all(
         w[0].isupper() and re.sub(r"[.'’-]", "", w).isalpha() for w in words
     )
+
+
+def _may_be_name(value: str) -> bool:
+    """ "de Vries": a name after words that names can start with, but not "marketing", nor "der Einkauf",
+    which is German for "the purchase"."""
+    words = value.split()
+    if words and words[0] in _GERMAN_THE:
+        return False
+    while words and words[0] in _NAME_PARTICLES:
+        del words[0]
+    return bool(words) and _is_name(" ".join(words))
 
 
 def _present(value: str) -> str | None:

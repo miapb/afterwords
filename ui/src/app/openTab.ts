@@ -17,3 +17,9 @@ export async function pickShown(user: UserEvent, name: string) {
   await user.click(screen.getByRole('button', { name: /^Meetings shown: / }))
   await user.click(within(screen.getByRole('menu', { name: 'Meetings shown' })).getByText(name))
 }
+
+/** Opens the list of who was in the meeting, once the meeting has loaded. */
+export async function openParticipants(user: UserEvent) {
+  await user.click(await screen.findByRole('button', { name: /^(Participants: |Add participants$)/ }))
+  return within(screen.getByRole('dialog', { name: 'Participants' }))
+}
