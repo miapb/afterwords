@@ -152,6 +152,19 @@ describe('search', () => {
     expect(await screen.findByRole('region', { name: 'Weekly sync: release planning' })).toHaveTextContent('Archived')
   })
 
+  it('offers all meetings under the hits of a tag, as the one way to search wider', async () => {
+    const { user } = renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Planning \d/ }))
+    await user.type(searchBox(), 'the')
+    const all = await within(await findResults()).findByRole('button', { name: 'Search all meetings' })
+    const inTag = screen.getByRole('list', { name: 'Search results' }).children.length
+    expect(screen.queryByRole('button', { name: 'Also search archived meetings' })).not.toBeInTheDocument()
+    await user.click(all)
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Search results' }).children.length).toBeGreaterThan(inTag))
+    expect(screen.queryByRole('button', { name: 'Search all meetings' })).not.toBeInTheDocument()
+    expect(searchBox()).toHaveFocus()
+  })
+
   it('names the tag that hides a meeting, and searches all meetings with the same words', async () => {
     const { user } = renderApp('#/meetings/1')
     await user.click(await screen.findByRole('button', { name: /^Architecture \d/ }))
