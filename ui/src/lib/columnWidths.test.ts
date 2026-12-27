@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COLUMN_DEFAULTS, COLUMN_MAX, COLUMN_MIN, COLUMN_WIDTHS_KEY, readColumnWidths, writeColumnWidths } from './columnWidths'
+import { COLUMN_DEFAULTS, COLUMN_MAX, COLUMN_MIN, COLUMN_WIDTHS_KEY, readColumnWidths, widthForNames, writeColumnWidths } from './columnWidths'
 
 const storage = (value: string | null) => ({ getItem: (key: string) => (key === COLUMN_WIDTHS_KEY ? value : null) })
 
@@ -20,5 +20,11 @@ describe('the action item column widths', () => {
     let kept = ''
     writeColumnWidths({ setItem: (_key, value) => (kept = value) }, { owner: 150, due: 104, meeting: 300 })
     expect(readColumnWidths(storage(kept))).toEqual({ owner: 150, due: 104, meeting: 300 })
+  })
+
+  it('have room for the longest name', () => {
+    // As measured in the app: the field, its padding and the letters of the widest one.
+    expect(widthForNames(['me', 'Aleksander Christoffersen-Haugland'])).toBeGreaterThanOrEqual(259)
+    expect(widthForNames([])).toBeLessThan(COLUMN_DEFAULTS.owner)
   })
 })
