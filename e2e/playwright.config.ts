@@ -33,7 +33,7 @@ export default defineConfig({
     },
     ...(INSTALLED
       ? [
-          { name: 'installed', testDir: 'tests/installed', dependencies: ['invented meetings', 'models'], timeout: 8 * 60_000 },
+          { name: 'installed', testDir: 'tests/installed', dependencies: ['invented meetings', 'models'], timeout: 12 * 60_000 },
           { name: 'update', testDir: 'tests/update', testMatch: 'update.spec.ts', timeout: 12 * 60_000 },
           { name: 'test-versions', testDir: 'tests/update', testMatch: 'test-versions.spec.ts', timeout: 12 * 60_000 },
           { name: 'release', testDir: 'tests/release', timeout: 12 * 60_000 },

@@ -126,7 +126,7 @@ class Scene:
         self.mic += np.random.default_rng(1).normal(0, db(level), len(self.mic)).astype(np.float32)
 
     def wait(self, seconds: float) -> None:
-        """Nothing at all from the computer or the microphone before everything there is so far."""
+        """Puts so much complete silence before all the sound there is so far. Noise added later is in it too."""
         before = np.zeros(int(seconds * RATE), np.float32)
         self.mic, self.system = (np.concatenate([before, sound]) for sound in (self.mic, self.system))
         for line in self.said:
