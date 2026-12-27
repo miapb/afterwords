@@ -280,13 +280,14 @@ section, no menu items, no Archived button, and search sends no `archived` field
 
 The search box at the top of the sidebar (Ctrl+K or `/` to focus it, unless another field such as the
 notes editor has focus) searches transcripts, the latest
-summaries, your notes, notes from others and the latest combined summary once two letters are typed, a quarter second after typing stops (Enter
+summaries, your notes, notes from others, the latest combined summary, titles, series and tags once two letters are typed, a quarter second after typing stops (Enter
 searches at once). The results replace the meeting list and keep the space, tag and date filters. Up
 and Down move through them, Enter opens one, Escape in the box clears it. A transcript hit opens the
 Transcript tab scrolled to that line, which is marked; summary and note hits open their section, a hit
 in notes from others scrolls to that person's notes and a combined-summary hit to the combined summary. The query
 and the opened hit are part of the address (`#/meetings/12?q=budget&tab=transcript&line=345`), so
-back, forward and reload keep them. Highlights come from the service as plain-text parts, never HTML.
+back, forward and reload keep them. Highlights in hits come from the service as plain-text parts, never HTML; those
+in a result's title, series and tags are made here (`markWords`).
 
 ## Speaker labels
 
@@ -397,6 +398,10 @@ Windows shows notifications as coming from PowerShell.
   "Closing" while that runs. A second start of the app shows and focuses the running one. On a Linux
   desktop without tray icons, such as GNOME without an extension, closing the window is Quit: a
   hidden app could not be ended.
+- **Size.** Ctrl with +, - and 0 sets the web view's zoom (`src/shell/WindowZoom.tsx`), from 50 to 200%, and
+  the choice is kept in `meetingnotes.zoom`. The interface needs 720 px, so a window that is too narrow for the
+  chosen size shows the largest that fits, and the chosen one comes back when it grows. In a browser tab the
+  browser does this itself.
 - **Service failure.** When the service cannot start or stops, the window shows what failed, where
   the log is and a Retry button. The app stays mounted behind that screen, so typed notes are kept.
 - **Notifications.** Recording started and stopped, meeting processed or failed, and a new summary
