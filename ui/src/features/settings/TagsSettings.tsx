@@ -5,6 +5,7 @@ import type { Tag } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { ErrorState, Loading } from '../../components/States'
+import { useNameField } from '../../lib/useNameField'
 import { useSavedFlash } from '../../lib/useSavedFlash'
 import controls from '../../styles/controls.module.css'
 import { SavedStatus } from './SavedStatus'
@@ -33,7 +34,7 @@ export function TagsSettings() {
             <li key={tag.id}>
               <TagRow
                 tag={tag}
-                rename={(name, onError) => update.mutate({ id: tag.id, name }, { onSuccess: saved.show, onError })}
+                rename={(name) => update.mutateAsync({ id: tag.id, name }).then(saved.show)}
               />
             </li>
           ))}
@@ -77,8 +78,8 @@ function NewTag() {
   )
 }
 
-function TagRow({ tag, rename }: { tag: Tag; rename: (name: string, onError: () => void) => void }) {
-  const [name, setName] = useState(tag.name)
+function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => Promise<unknown> }) {
+  const field = useNameField(tag.name, rename)
   const [confirm, setConfirm] = useState(false)
   const remove = useDeleteTag()
 
@@ -88,26 +89,13 @@ function TagRow({ tag, rename }: { tag: Tag; rename: (name: string, onError: () 
     if (!remove.isPending) remove.reset()
   }
 
-  const saveName = () => {
-    const typed = name.trim()
-    if (!typed) setName(tag.name)
-    // A refused name gives way to the one the tag still has.
-    else if (typed !== tag.name) rename(typed, () => setName(tag.name))
-  }
-
   return (
     <div className={styles.tagRow}>
       <input
         className={controls.input}
         aria-label={`Name of tag ${tag.name}`}
-        value={name}
         maxLength={50}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={saveName}
-        onKeyDown={(e) => {
-          // Leaving the field saves, so Enter does not save the same name twice.
-          if (e.key === 'Enter') e.currentTarget.blur()
-        }}
+        {...field}
       />
       <span className={`${styles.tagCount} num`}>
         {tag.meeting_count} {tag.meeting_count === 1 ? 'meeting' : 'meetings'}
