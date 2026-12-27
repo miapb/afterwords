@@ -3,6 +3,46 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-27, a stuck speech model, and silent gaps in the sound
+
+**Stuck inside a line (#466).** The speech model can write a syllable or a few words over and over within one line
+until it may write no more. What was said meanwhile was lost, and hundreds of letters stood there. Now that part is
+heard again (`core/loops.py`). 60 invented phone calls, 12 in each language, with holes as from noise removal, so that
+the model gets stuck often. Wrong words were never more than before:
+
+| Calls | Stuck before | Stuck now | Words too many before | Words too many now |
+| --- | --- | --- | --- | --- |
+| Norwegian | 0 | 0 | 49 | 49 |
+| Swedish | 3 | 0 | 281 | 15 |
+| Danish | 1 | 0 | 108 | 14 |
+| German | 2 | 0 | 464 | 17 |
+| English | 3 | 0 | 1,627 | 27 |
+
+The calls are so poor that most words are lost either way (5,171 of 6,684 before, 5,129 now). In two better recordings
+that get stuck every time, 26 seconds of speech are back. In 24 recordings of invented voices who really say a word
+many times, only lines of more than 800 letters changed.
+
+**Silent gaps (#461).** With complete silence inside speech now and then, the voice model takes two people for one, but
+only when the sound is as on a phone. The gaps, 10 ms to half a second, are now filled with the sound around them
+(`core/gaps.py`). Every fourth recording of `voices.py` (66), made to sound as on a phone (300 to 3,400 Hz, 8 bits, a
+hiss), with a gap about every 4 seconds, nobody saying how many people there were:
+
+| Recordings, right number of people | No gaps | 50 ms, before | 50 ms, now | 200 ms, before | 200 ms, now |
+| --- | --- | --- | --- | --- | --- |
+| English, two people | 13 of 13 | 8 | 13 | 4 | 13 |
+| English, group | 1 of 2 | 1 | 1 | 0 | 1 |
+| Norwegian, two people | 33 of 33 | 6 | 33 | 1 | 33 |
+| Norwegian, group | 4 of 4 | 0 | 4 | 0 | 4 |
+| One person | 14 of 14 | 14 | 14 | 14 | 13 |
+
+- **With good sound** the same gaps of 50 ms do no harm: the number is right in 64 of 66, without them in 63.
+- **How often real recordings have such gaps.** None of the 263 recordings of `voices.py` (13 hours) has one, so their
+  numbers stay the same, and the 141 minutes of NB Samtale have a single one. The recordings that people made with
+  their own devices for Microsoft's echo challenge have many: a gap every 4 seconds or more often in 81 of 1,015 from
+  the microphone, from 47 of 259 devices, and in 59 of 770 of what came over the call.
+- **Tried and not used:** a faint hiss under everything the voice model hears. It mended all invented calls, but made
+  real recordings worse: English with two people 32 of 42 right, before 37.
+
 ## 2026-12-26, speech that sounds as on a phone
 
 Voice detection missed much of a voice without its bass, as on a phone or a small headset (#394). Now it listens a

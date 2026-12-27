@@ -1,34 +1,51 @@
-"""Short moments of complete silence inside speech, as a headset, a busy PC or a program that removes noise
+"""Short moments of silence inside speech, as a headset, a busy PC or a program that removes noise
 can leave them. The voice model can take two people for one when there are many, so before it listens they are
 filled with the sound around them, as call apps fill what gets lost on the way. The files and the speech
 model keep them."""
 
 import numpy as np
 
-# Not louder than the last step of 16 bits.
-SILENT = 1.5 / 32768
+from meetingnotes.core.speech_level import loud_level
+
 SHORTEST = 160
 # A longer silence, half a second or more, ends what somebody says (core/voices.py), and stays.
 LONGEST = 8000
+# Silence is the last step of 16 bits, or what is so many times quieter (57 dB) than the loud parts of the
+# recording, and also so many times quieter (12 dB) than its quiet moments: every microphone and every line
+# has some noise of its own, and that is no gap.
+SILENT = 1.5 / 32768
+QUIETER_THAN_LOUD = 700
+QUIETER_THAN_QUIET = 4
+QUIET_PERCENTILE = 10
+# The sound is looked at in blocks of so many samples. Each gap has a whole one in it.
+BLOCK = SHORTEST // 2
 # So much of the sound on each side fills the gap.
 SIDE = 320
 
 
 def silent_gaps(audio: np.ndarray) -> list[tuple[int, int]]:
     """The first sample of each short gap, and the first one after it."""
-    # Each gap has two samples of this grid or more, so most of the sound needs no closer look.
-    step = SHORTEST // 2
-    silent = np.concatenate([[False], np.abs(audio[::step]) < SILENT, [False]])
+    blocks = audio[: len(audio) // BLOCK * BLOCK].reshape(-1, BLOCK)
+    if not len(blocks):
+        return []
+    peaks = np.maximum(blocks.max(axis=1), -blocks.min(axis=1))
+    sound = peaks[peaks >= SILENT]
+    if not len(sound):
+        return []
+    quiet = float(np.percentile(sound, QUIET_PERCENTILE))
+    limit = max(SILENT, min(quiet / QUIETER_THAN_QUIET, loud_level(audio) / QUIETER_THAN_LOUD))
+    silent = np.concatenate([[False], peaks < limit, [False]])
     edges = np.flatnonzero(silent[1:] != silent[:-1])
     gaps = []
     for first, after in zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True):
         # Not at the ends of the recording: a gap has sound on both sides.
-        if first == 0 or after * step >= len(audio) or not 2 <= after - first <= LONGEST // step + 1:
+        if first == 0 or after == len(blocks) or (after - first) * BLOCK > LONGEST:
             continue
-        before = (first - 1) * step
-        sound = np.flatnonzero(np.abs(audio[before : after * step + 1]) >= SILENT) + before
-        start = int(sound[sound < first * step][-1]) + 1
-        end = int(sound[sound > first * step][0])
+        # It begins and ends within the blocks beside it, which are not silent.
+        before = np.abs(audio[(first - 1) * BLOCK : first * BLOCK]) >= limit
+        behind = np.abs(audio[after * BLOCK : (after + 1) * BLOCK]) >= limit
+        start = first * BLOCK - int(np.argmax(before[::-1]))
+        end = after * BLOCK + int(np.argmax(behind))
         if SHORTEST <= end - start <= LONGEST:
             gaps.append((start, end))
     return gaps
