@@ -2,6 +2,7 @@ import { use, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useActionItemActions, useActionItems, useMeeting, useMeetings, usePendingDecisions, usePeople } from '../../api/queries'
 import type { ActionItem, Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
+import { Button } from '../../components/Button'
 import button from '../../components/Button.module.css'
 import { Icon } from '../../components/Icon'
 import { formatDay, groupItems, isMine, isOverdue, ownerOf, setDate } from '../../lib/actionItems'
@@ -66,6 +67,7 @@ export function HomePage({ query, recording }: Props) {
   const more = useRef<HTMLAnchorElement>(null)
   const ticked = useRef<number | null>(null)
   const [said, setSaid] = useState('')
+  const [allDecisions, setAllDecisions] = useState(false)
   // The ticked row leaves the list, so focus moves to the row that took its place.
   useEffect(() => {
     if (ticked.current == null) return
@@ -204,7 +206,7 @@ export function HomePage({ query, recording }: Props) {
               Decisions to go through
             </h2>
             <ul className={styles.list}>
-              {decisions.slice(0, DECISIONS).map((d) => (
+              {decisions.slice(0, allDecisions ? undefined : DECISIONS).map((d) => (
                 <li key={d.meeting_id}>
                   <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
                     <span className={styles.text}>
@@ -218,6 +220,11 @@ export function HomePage({ query, recording }: Props) {
                 </li>
               ))}
             </ul>
+            {decisions.length > DECISIONS && (
+              <Button className={styles.more} aria-expanded={allDecisions} onClick={() => setAllDecisions(!allDecisions)}>
+                {allDecisions ? 'Show fewer' : `Show all ${String(decisions.length)} meetings`}
+              </Button>
+            )}
           </section>
         )}
       </div>

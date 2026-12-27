@@ -1,5 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { MOCK_CONNECTION } from '../api/connection'
 import { resetClient } from '../api/client'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -34,7 +36,7 @@ function renderApp(hash: string, prepare?: (db: ReturnType<typeof createMockServ
     client.clear()
     server.close()
   }
-  return { db, user: userEvent.setup() }
+  return { db, server, user: userEvent.setup() }
 }
 
 const block = () => screen.getByRole('region', { name: 'Decisions' })
@@ -68,6 +70,23 @@ describe('the decision log on a meeting', () => {
       expect(links()).toContain('#/meetings/1')
       expect(links()).not.toContain('#/meetings/1?tab=decisions')
     })
+  })
+
+  it('says how many meetings have unanswered decisions, and shows them all when asked', async () => {
+    const { user, db, server } = renderApp('#/')
+    const waiting = db.meetings
+      .filter((m) => !m.archived_at)
+      .slice(0, 6)
+      .map((m) => ({ meeting_id: m.id, title: m.title, started_at: m.started_at, series_id: null, count: 1 }))
+    server.use(http.get(`${MOCK_CONNECTION.baseUrl}/decisions/pending`, () => HttpResponse.json(waiting)))
+    const section = await screen.findByRole('region', { name: 'Decisions to go through' })
+    const button = await within(section).findByRole('button', { name: 'Show all 6 meetings' })
+    expect(within(section).getAllByRole('link')).toHaveLength(4)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await user.click(button)
+    expect(within(section).getAllByRole('link')).toHaveLength(6)
+    await user.click(within(section).getByRole('button', { name: 'Show fewer' }))
+    expect(within(section).getAllByRole('link')).toHaveLength(4)
   })
 
   it('asks for a series first, then logs the lines the person confirms', async () => {
