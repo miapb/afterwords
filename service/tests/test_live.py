@@ -749,12 +749,17 @@ def test_the_transcribe_step_goes_on_where_the_recording_ended(conn, recording):
     assert recording.done is None
 
 
-def test_a_line_that_seems_to_begin_in_a_silence_is_still_there_afterwards(conn, recording):
+@pytest.mark.parametrize("seems", ["begin in a silence", "go on in it"])
+def test_a_line_that_seems_to_be_in_a_silence_is_still_there_afterwards(conn, recording, seems):
     transcriber = FakeLive(language="en")
-    lines = [said("we start", 1000), said("yes", 6000)]
+    lines, before = [said("we start", 1000), said("yes", 6000)], []
+    if seems == "go on in it":
+        # The first word was heard twice and goes. What is left begins in the silence.
+        lines, before = [said("start yes", 5800)], [said("we start", 5500)]
     transcriber.transcribe_next = lambda audio, track, **kwargs: LivePiece(lines, 9.6, transcribed=True)
     live = LiveTranscript(make_ctx(conn, transcriber))
     store.update_meeting(conn, recording.meeting.id, language="en")
+    store.add_live_segments(conn, recording.meeting.id, "mic", before, 0)
     recording.add(6)
     hold_back(recording.writers["mic"], 3.5)
     recording.add(0.5)

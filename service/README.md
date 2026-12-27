@@ -111,13 +111,13 @@ at 25 seconds when somebody talks on; the last line is then left for the next st
 fall inside it. That line can begin a little before its time, so words that the times of the words show to be
 the end of the line before it, heard twice, are left out of it. The recorder puts in exact silence when a
 device gives no sound, and sound that comes up to 5 seconds late can still take its place. So a track is not
-done past an exact silence that new (`open_gaps`), unless a line that is written already ends more than half a
-second after it. A quiet track waits for 2 minutes of recording first: only then is it clear that it is quiet,
-and not just a microphone nobody has spoken into. The lines go into `segments`, and how far each track is done
-into `live_transcripts`; the transcribe step goes on from there, a `retry` starts from the beginning. The
-worker runs at low priority while recording. When a track is 3 minutes behind and gets no closer for 2
-minutes, or the model fails 3 times or ended the worker, live work ends for that recording. `live_transcript`
-in `GET /recording/status` says which of these it is.
+done past an exact silence that new (`open_gaps`), unless a line that is written already begins in it, or ends
+more than half a second after it. A quiet track waits for 2 minutes of recording first: only then is it clear
+that it is quiet, and not just a microphone nobody has spoken into. The lines go into `segments`, and how far
+each track is done into `live_transcripts`; the transcribe step goes on from there, a `retry` starts from the
+beginning. The worker runs at low priority while recording. When a track is 3 minutes behind and gets no
+closer for 2 minutes, or the model fails 3 times or ended the worker, live work ends for that recording.
+`live_transcript` in `GET /recording/status` says which of these it is.
 
 The language is first found from 15 seconds of speech, and heard again each time there is twice as much of the
 recording, until 5 minutes of it (`heard_language`, up to three pieces of a minute). When it is another one, the
