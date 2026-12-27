@@ -941,6 +941,7 @@ def _hub_model(repo_id: str, revision: str | None, on_progress: Progress | None 
     except Exception as exc:
         if progress is not None:
             progress.raise_error()
+        log.warning("the speech model could not be downloaded: %s", _error_names(exc))
         raise TranscriberUnavailableError(download_failed(label, exc)) from exc
     if progress is not None:
         progress.raise_error()
@@ -984,24 +985,30 @@ def download_failed(label: str, error: Exception) -> str:
     if _lost_connection(error):
         # The hub keeps each finished file in its cache; a file cut off is fetched again whole.
         return (
-            f"The speech model could not be downloaded: the connection to Hugging Face failed "
-            f"({type(error).__name__}). Check the internet connection, then retry. Files that finished "
-            "downloading are kept; an unfinished file starts again from the beginning."
+            "The speech model could not be downloaded: the connection to Hugging Face failed. Check the "
+            "internet connection, then retry. Files that finished downloading are kept; an unfinished file "
+            "starts again from the beginning."
         )
     return (
-        f"Could not download the speech model {label} ({type(error).__name__}). Check the internet "
-        "connection and retry; if it fails again, check the openvino_model and openvino_model_revision "
-        "settings."
+        f"Could not download the speech model {label}. Check the internet connection and retry; if it "
+        "fails again, check the openvino_model and openvino_model_revision settings."
     )
 
 
-def _caused_by(error: BaseException, name: str) -> bool:
+def _causes(error: BaseException) -> Iterator[BaseException]:
     cause: BaseException | None = error
     while cause is not None:
-        if type(cause).__name__ == name:
-            return True
+        yield cause
         cause = cause.__cause__ or cause.__context__
-    return False
+
+
+def _error_names(error: BaseException) -> str:
+    """For the log: the kinds of the error and of what caused it, without their texts."""
+    return " from ".join(type(cause).__name__ for cause in _causes(error))
+
+
+def _caused_by(error: BaseException, name: str) -> bool:
+    return any(type(cause).__name__ == name for cause in _causes(error))
 
 
 def _lost_connection(error: BaseException) -> bool:
@@ -1016,12 +1023,7 @@ def _lost_connection(error: BaseException) -> bool:
         kinds.append(TransportError)
     except ImportError:
         pass
-    cause: BaseException | None = error
-    while cause is not None:
-        if isinstance(cause, tuple(kinds)):
-            return True
-        cause = cause.__cause__ or cause.__context__
-    return False
+    return any(isinstance(cause, tuple(kinds)) for cause in _causes(error))
 
 
 class DownloadProgress:

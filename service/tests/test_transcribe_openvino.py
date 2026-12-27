@@ -616,14 +616,15 @@ def test_an_incomplete_cached_snapshot_is_downloaded_again(tmp_path, monkeypatch
     assert [local for _, _, local in calls] == [True, False]
 
 
-def test_a_failed_download_names_the_repo_and_hides_the_hub_error(tmp_path, monkeypatch):
+def test_a_failed_download_names_the_repo_and_hides_the_hub_error(tmp_path, monkeypatch, caplog):
     fake_hub(monkeypatch, tmp_path, cached=False, download_error=OSError("C:/Users/someone/.cache"))
     with pytest.raises(TranscriberUnavailableError) as error:
         resolve_model_path("org/model", "abc")
     message = str(error.value)
     assert "org/model at abc" in message
-    assert "OSError" in message
-    assert "someone" not in message
+    # The kind of error is for the log only.
+    assert "OSError" not in message and "OSError" in caplog.text
+    assert "someone" not in message and "someone" not in caplog.text
 
 
 def test_a_download_that_is_not_an_openvino_model_is_an_error(tmp_path, monkeypatch):
@@ -1473,7 +1474,7 @@ def test_a_dropped_connection_says_what_to_do_and_a_retry_keeps_the_finished_fil
     message = str(error.value)
     assert "Check the internet connection, then retry." in message
     assert "an unfinished file starts again from the beginning" in message
-    assert "ConnectError" in message and str(hub.cache) not in message
+    assert "Error" not in message and str(hub.cache) not in message
     folder = hub.folder
     finished = {p.name for p in folder.iterdir()} if folder.exists() else set()
     assert finished and "openvino_encoder_model.bin" not in finished
@@ -1495,8 +1496,16 @@ def test_a_hub_that_cannot_be_reached_says_what_to_do(monkeypatch, hub_cache):
 
     hub = Hub(monkeypatch, hub_cache)
     monkeypatch.setattr(hub, "list_repo_tree", unreachable)
-    with pytest.raises(TranscriberUnavailableError, match="Check the internet connection, then retry"):
+    with pytest.raises(TranscriberUnavailableError) as error:
         resolve_model_path(REPO, REVISION, lambda p: None)
+    message = str(error.value)
+    assert message.startswith(
+        "The speech model could not be downloaded: the connection to Hugging Face failed. "
+        "Check the internet connection, then retry."
+    )
+    # The kind of error is for the log only.
+    assert "Error" not in message
+    assert "ConnectError" in caplog.text and "no route" not in caplog.text
 
 
 def test_a_failure_to_store_download_progress_is_raised_after_the_download(monkeypatch, hub_cache):
