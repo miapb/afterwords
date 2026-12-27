@@ -75,7 +75,8 @@ function find(track: Track, said: Said[], written: Written[]) {
   const spoken = spokenWords(lines)
   const got = written
     .filter((line) => line.track === track)
-    .flatMap((line) => wordsOf(line.text).map((word, i, all) => ({ word, speaker: line.speaker, start: line.start, i, all: all.length })))
+    // A line can have no name.
+    .flatMap((line) => wordsOf(line.text).map((word, i, all) => ({ word, speaker: line.speaker || undefined, start: line.start, i, all: all.length })))
   const pairs = matching(spoken.map((w) => w.word), got.map((w) => w.word))
   const heard = lines.map((line, index): Heard => {
     const own = pairs.filter(([a]) => spoken[a]!.index === index)
@@ -152,7 +153,7 @@ export function judgePeople(said: Said[], written: Written[]) {
   const own = tagsOf(heard)
   const right = heard.filter(({ tag, person }) => tag !== undefined && tag === own.get(person) && (tag === 'me') === (person === 'me')).length
   return {
-    tags: new Set(written.map((line) => line.speaker)).size,
+    tags: new Set(written.map((line) => line.speaker).filter(Boolean)).size,
     right: share(right, heard.length),
     own: Object.fromEntries(own),
     lost: Object.fromEntries([...own.keys()].map((person) => [person, lost(heard.filter((line) => line.person === person))])),
