@@ -72,7 +72,7 @@ pub fn question(confirm: Confirm) -> &'static str {
             "A meeting is still being processed. It continues next time you start the app.\n\nQuit anyway?"
         }
         Confirm::StateUnknown => {
-            "Could not check whether AfterWords is busy. Quitting stops a recording, a meeting that is being processed and a backup. The first two go on next time you start the app; a stopped backup is not kept.\n\nQuit anyway?"
+            "Could not check whether AfterWords is busy. Quitting stops what it is doing. What was recorded is kept, and is processed next time you start the app; a stopped backup is not kept.\n\nQuit anyway?"
         }
     }
 }

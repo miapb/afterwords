@@ -1,5 +1,5 @@
-import { mkdirSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { powershell, type InstalledApp } from '../../rig/installed-app.ts'
 import { judgeTrack } from '../../rig/judge.ts'
@@ -71,11 +71,8 @@ test.describe('with meetings', () => {
 
   test('Quit during a backup asks first; No goes on with it, and Yes keeps nothing of it', async ({ app }) => {
     const installed = app as InstalledApp
-    const [sound, folder] = [join(app.data, 'audio', '1'), join(app.folder, 'backups')]
-    mkdirSync(sound, { recursive: true })
+    const [audio, folder] = [join(app.data, 'audio'), join(app.folder, 'backups')]
     mkdirSync(folder)
-    // So large that it takes longer than to answer.
-    powershell(`fsutil file createnew '${join(sound, 'mic.wav')}' ${4 * 1024 ** 3}`)
     await app.api('PUT', '/backup/folder', { folder })
     const backup = () => app.api<{ running: object | null; last: object | null }>('GET', '/backup')
     const quitDuringBackup = async () => {
@@ -83,18 +80,30 @@ test.describe('with meetings', () => {
       installed.desktop('tray-quit')
       await openQuestion(installed, 'A backup is being made.')
     }
-    await quitDuringBackup()
-    installed.desktop('answer', NO)
-    await expect.poll(async () => (await backup()).running, { timeout: 180_000 }).toBeNull()
-    expect((await backup()).last).not.toBeNull()
-    const kept = readdirSync(folder)
-    expect(kept).toHaveLength(1)
+    try {
+      // So much that a backup takes longer than to answer, in many files: it stops before the next one.
+      const files = Array.from({ length: 16 }, (_, i) => join(audio, String(1 + (i >> 1)), i % 2 ? 'system.wav' : 'mic.wav'))
+      for (const file of files) mkdirSync(dirname(file), { recursive: true })
+      powershell(files.map((file) => `fsutil file createnew '${file}' ${256 * 1024 ** 2}`).join('; '))
 
-    await quitDuringBackup()
-    installed.desktop('answer', YES)
-    await installed.ended()
-    expect(app.log).toContain('service stopped cleanly')
-    expect(readdirSync(folder)).toEqual(kept)
+      await quitDuringBackup()
+      installed.desktop('answer', NO)
+      await expect.poll(async () => (await backup()).running, { timeout: 180_000 }).toBeNull()
+      const { last } = await backup()
+      expect(last).not.toBeNull()
+      const kept = readdirSync(folder)
+      expect(kept).toHaveLength(1)
+
+      await quitDuringBackup()
+      installed.desktop('answer', YES)
+      await installed.ended()
+      expect(app.log).toContain('service stopped cleanly')
+      expect(readdirSync(folder)).toEqual(kept)
+      await installed.open()
+      expect((await backup()).last).toEqual(last)
+    } finally {
+      for (const large of [audio, folder]) rmSync(large, { recursive: true, force: true, maxRetries: 10, retryDelay: 1000 })
+    }
   })
 })
 
