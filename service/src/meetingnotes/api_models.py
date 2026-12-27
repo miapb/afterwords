@@ -18,10 +18,13 @@ from pydantic_core import PydanticCustomError
 
 from meetingnotes import logseq_api
 from meetingnotes.config import (
+    CALLS_LEFT_ALONE_MAX,
+    PROGRAM_NAME_MAX,
     RETENTION_MAX_DAYS,
     RETENTION_MIN_DAYS,
     SILENCE_STOP_MAX,
     SILENCE_STOP_MIN,
+    each_once,
     is_local_folder,
 )
 from meetingnotes.core import action_items, ask, compare, pictures
@@ -33,7 +36,6 @@ from meetingnotes.engines.openai_compat import check_base_url
 from meetingnotes.models import (
     ActionItemSource,
     ArchivedFilter,
-    CodeInsightState,
     JobKind,
     JobState,
     LabelsState,
@@ -54,7 +56,7 @@ EngineName = Literal["ollama", "claude_api", "openai"]
 EngineLabel = Literal["free", "fast", "custom"]
 KeyEngineName = Literal["claude_api", "openai"]
 StepName = Literal[
-    "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask", "code_insights"
+    "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"
 ]
 RecorderState = Literal["idle", "recording", "paused", "stopped"]
 LogseqContent = Literal["executive", "summary", "all"]
@@ -133,6 +135,13 @@ def _silence_minutes(value: int) -> int:
 SilenceMinutes = Annotated[int, Field(strict=True), AfterValidator(_silence_minutes)]
 
 
+ProgramName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=PROGRAM_NAME_MAX)
+]
+
+
+ProgramNames = Annotated[list[ProgramName], Field(max_length=CALLS_LEFT_ALONE_MAX), AfterValidator(each_once)]
+
 MAX_CONTEXT_TOKENS = 10_000_000
 BaseUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_base_url)]
 ContextTokens = Annotated[
@@ -173,11 +182,11 @@ class Job(BaseModel):
     step_index: int | None = Field(description="0-based position of step in the pipeline; null if unknown")
     step_count: int
     kind: JobKind = Field(
-        description="redo: a summary redo of a processed meeting; label: speaker labels added to one;"
+        description="redo: a summary redo of a processed meeting, or the whole of it transcribed again when"
+        " language is set; label: speaker labels added to one;"
         " compare: compare and combine the meeting's notes (one step, compare); ask: answer one question"
-        " about the meeting (one step, ask; it does not change the meeting's status); code_insights: write"
-        " code insights from its code matches (one step, code_insights; like ask). Only process jobs"
-        " fail the meeting; the others leave it done"
+        " about the meeting (one step, ask; it does not change the meeting's status). Only process jobs fail"
+        " the meeting; the others leave it done"
     )
     with_summary: bool = Field(description="A label job that also writes the summary again")
     state: JobState
@@ -185,7 +194,7 @@ class Job(BaseModel):
     progress_known: bool = Field(
         default=True,
         description="Whether the current step reports progress as it goes. False for steps that are one"
-        " call with nothing to measure (merge, summarize, compare, ask, code_insights): show the step"
+        " call with nothing to measure (merge, summarize, compare, ask): show the step"
         " without a percent"
         " then."
         " Always sent",
@@ -208,6 +217,15 @@ class Job(BaseModel):
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
         " scheme://host:port. Null when not known",
+    )
+    language: str | None = Field(
+        default=None,
+        description="The language the person chose for a redo job that transcribes the meeting again"
+        " (transcribeAgain). Null for other jobs. Always sent",
+    )
+    from_backup: bool = Field(
+        default=False,
+        description="Whether such a job copies the meeting's audio back from a backup first. Always sent",
     )
     can_stop: bool = Field(
         default=False, description="Whether stopTranscription can stop this job now. Always sent"
@@ -845,6 +863,43 @@ class AddSpeakerLabels(Request):
     )
 
 
+class TranscriptLanguage(BaseModel):
+    code: str
+    name: str = Field(description="In English")
+    usual: bool = Field(description="Several of the person's other meetings are in it")
+
+
+def _absolute_folder(value: str) -> str:
+    if value and not Path(value).is_absolute():
+        raise _plain("Write the folder's full path, such as D:\\Backups.")
+    return value
+
+
+BackupFolder = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
+]
+
+
+class TranscribeAgain(Request):
+    language: str = Field(description="A code from listTranscriptLanguages", max_length=20)
+    backup_folder: BackupFolder | None = Field(
+        default=None,
+        description="For a meeting without audio: the folder in which findSoundInBackups found it. The job"
+        " copies the audio back first",
+    )
+
+
+class SoundInBackup(BaseModel):
+    created_at: datetime = Field(description="When the backup was made")
+    bytes: int
+
+
+class SoundInBackups(BaseModel):
+    folder: str = Field(description="The folder looked in; empty when no backup folder is chosen")
+    folder_problem: str | None = Field(description="Why it could not be looked in, as a sentence")
+    found: SoundInBackup | None = Field(description="The newest backup there with this meeting's audio")
+
+
 class SpeakerAdd(Request):
     name: SpeakerName
 
@@ -874,7 +929,6 @@ class Space(BaseModel):
     folder: str = Field(description="Where its Markdown exports go")
     is_default: bool = Field(description="New meetings go here unless another space is chosen")
     meeting_count: int
-    repo_count: int
 
 
 class SpaceCreate(Request):
@@ -931,7 +985,8 @@ class RecordingStatus(BaseModel):
     mic_active: bool
     system_active: bool
     save_problem: Literal["disk_full", "other"] | None = Field(
-        description="Why the audio is not being saved right now; null when it is. The recorder keeps trying"
+        description="Why the recording is not being saved right now; null when it is. The service keeps"
+        " trying, also after a stop: the state is then stopped and the recording still active"
     )
     low_space_min: int | None = Field(
         default=None,
@@ -991,6 +1046,29 @@ class SilenceStop(BaseModel):
     minutes: int = Field(description="The stop_after_silence_min setting at the time")
 
 
+class Call(BaseModel):
+    id: int = Field(description="A new number for each call, from 1 at each start of the service")
+    program: str = Field(description="The program's name, such as Zoom, never the title of a window")
+    since: str = Field(description="When the program started to use the microphone")
+
+
+class CallQuestion(BaseModel):
+    kind: Literal["record", "stop"] = Field(
+        description="record: a call has started, and nothing records. stop: the call that is recorded seems"
+        " to be over"
+    )
+    call_id: int
+    program: str
+
+
+class CallAnswer(Request):
+    answer: Literal["not_now", "never", "keep_recording"] = Field(
+        description="not_now: no more questions about this call. never: its program also goes on the list"
+        " calls_left_alone. keep_recording: the call is over, and the recording goes on without more"
+        " questions about it"
+    )
+
+
 class StateSnapshot(BaseModel):
     revision: int = Field(
         description="Changes whenever meetings, jobs, summaries or tags change; refetch lists then"
@@ -1002,6 +1080,17 @@ class StateSnapshot(BaseModel):
     )
     jobs: list[Job] = Field(description="Queued and running jobs, running first")
     worker: bool
+    backup: bool = Field(description="A backup is being made; the service stops it when it ends")
+    call: Call | None = Field(
+        default=None,
+        description="A program that has used the microphone for 10 seconds or more; null while none does, and"
+        " while notice_calls is off. Known only while the call lasts: it is not saved. Always sent",
+    )
+    call_question: CallQuestion | None = Field(
+        default=None,
+        description="What to ask the person about a call, until it is answered (answerCall, or by recording)"
+        " or the call is over. Always sent",
+    )
 
 
 # Search
@@ -1077,11 +1166,19 @@ class SettingsOut(BaseModel):
     default_engine: EngineName
     label_speakers_default: bool
     speaker_labels_max_minutes: int
-    code_tab: bool = Field(description="Show the Code tab on meetings while a code folder is linked")
     audio_retention_hours: int
     stop_after_silence_min: int = Field(
         description="Stop a recording when the computer audio of a call has been silent this many"
         " minutes; 0 is off, otherwise 5 to 120"
+    )
+    remind_to_tell_others: bool = Field(
+        description="Ask on the page of a running recording to tell the others about it"
+    )
+    notice_calls: bool = Field(
+        description="Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
+    )
+    calls_left_alone: list[str] = Field(
+        description="Programs that are never taken for a call, by the names in a call's program"
     )
     archive_after_days: int | None = Field(
         default=None, description="Archive meetings older than this many days; null is off. Always sent"
@@ -1116,9 +1213,11 @@ class SettingsPatch(Request):
     default_engine: EngineName | MISSING = MISSING
     label_speakers_default: bool | MISSING = MISSING
     speaker_labels_max_minutes: Annotated[int, Field(ge=1, le=600)] | MISSING = MISSING
-    code_tab: bool | MISSING = MISSING
     audio_retention_hours: Annotated[int, Field(ge=0, le=24)] | MISSING = MISSING
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
+    remind_to_tell_others: bool | MISSING = MISSING
+    notice_calls: bool | MISSING = MISSING
+    calls_left_alone: ProgramNames | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"
     )
@@ -1270,6 +1369,11 @@ class EngineStatus(BaseModel):
     )
     key_from_env: bool | None = Field(
         default=None, description="claude_api: no key is stored and ANTHROPIC_API_KEY is used instead"
+    )
+    needs_choice: bool | None = Field(
+        default=None,
+        description="claude_api: the key in ANTHROPIC_API_KEY writes no summary by itself until the person"
+        " chooses an engine (completeSetup, or default_engine in updateSettings)",
     )
     base_url: str | None = Field(default=None, description="openai: the service's base URL, or empty")
     context_tokens: int | None = Field(
@@ -1549,186 +1653,9 @@ class ExportFolders(BaseModel):
     obsidian_problem: str | None = Field(description="Why Send to Obsidian cannot run now")
 
 
-# Where in the code
-
-RepoIndexStateName = Literal["new", "indexing", "ready", "missing", "failed"]
-CodeTopicKind = Literal["action", "decision", "question", "topic", "identifier", "file", "term"]
-
-
-def _repo_folder(value: str) -> str:
-    if not is_local_folder(value):
-        raise ValueError("must be a full path to a folder on this PC, not a relative or network path")
-    return value
-
-
-RepoFolder = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500), AfterValidator(_repo_folder)
-]
-RepoName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-
-
-class CodeRepo(BaseModel):
-    id: int
-    name: str
-    path: str = Field(description="Absolute folder path on this PC")
-    space: SpaceName = Field(description="Only meetings of this space are matched against this repo")
-    created_at: str
-    index_state: RepoIndexStateName = Field(
-        description="new: never indexed; indexing: a run is going; ready: indexed; missing: the folder"
-        " is not there (the last index is kept); failed: see index_error"
-    )
-    index_error: str | None = Field(description="Why the last run did not finish; no file names")
-    index_progress: float | None = Field(
-        default=None,
-        description="While indexing: the share of the files gone through, 0 to 1; null while the files"
-        " are still being listed, or when no run is going",
-    )
-    last_indexed_at: str | None
-    file_count: int
-    symbol_count: int
-    chunk_count: int
-    skipped_count: int = Field(
-        description="Files left out by the last run: ignored, secrets, binaries, lock files, large files"
-    )
-    truncated: bool = Field(description="The repo has more files than are indexed")
-
-
-class CodeRepoCreate(Request):
-    path: RepoFolder
-    space: SpaceName | None = Field(default=None, description="The default space when missing")
-    name: RepoName | None = Field(default=None, description="Shown name; the folder name when missing")
-    index: bool = Field(default=True, description="Start indexing at once, in the background")
-
-
-class CodeMatch(BaseModel):
-    repo_id: int
-    repo_name: str
-    path: str = Field(description="Relative to the repo folder, with forward slashes")
-    symbol: str | None = Field(description="The function, class or other name that matched; null for a file")
-    kind: str | None = Field(description="The symbol's kind, such as function, class, method, table")
-    line: int = Field(description="1-based line of the symbol, or of the first matching line")
-    score: float = Field(ge=0, le=1, description="How much of the topic the match covers")
-
-
-class CodeTopic(BaseModel):
-    index: int = Field(description="Position among the topics found in the summary")
-    text: str
-    kind: CodeTopicKind
-    matches: list[CodeMatch] = Field(description="Best first; never empty")
-
-
-class CodeMatches(BaseModel):
-    meeting_id: int
-    space: SpaceName
-    repo_count: int = Field(description="Repos linked to the meeting's space; 0 means none to search")
-    computed: bool = Field(description="False until the matches were made once")
-    computed_at: str | None
-    summary_id: int | None = Field(description="The summary version the topics came from")
-    stale: bool = Field(
-        description="The summary, the meeting's space or a repo of that space changed since; ask for"
-        " new matches with findCodeMatches"
-    )
-    topic_count: int = Field(description="Topics found in the summary, with or without a match")
-    threshold: float = Field(description="The lowest score a match needs")
-    topics: list[CodeTopic] = Field(description="Only topics with a match strong enough, in summary order")
-
-
-class CodeInsightsRequest(Request):
-    engine: EngineName | None = Field(
-        default=None, description="Engine for this run; null uses the meeting's"
-    )
-
-
-class SentFile(BaseModel):
-    repo_id: int
-    repo_name: str
-    path: str = Field(description="Relative to the repo folder, with forward slashes")
-    symbol: str | None = Field(description="The symbol the match named; null for a file")
-    start_line: int = Field(description="1-based first line sent")
-    end_line: int = Field(description="Last line sent")
-
-
-class CodeInsight(BaseModel):
-    id: int
-    meeting_id: int
-    job_id: int | None = Field(
-        description="The job that writes it, or wrote it last; null once that job is gone"
-    )
-    state: CodeInsightState = Field(
-        description="pending: queued or being written (see job_state); failed: see error"
-    )
-    job_state: Literal["queued", "running"] | None = Field(
-        None, description="While pending: queued, waiting for other work of the queue, or running"
-    )
-    body_markdown: str | None = Field(description="The answer; set when done, empty when nothing_found")
-    nothing_found: bool = Field(description="The engine found nothing in the snippets worth saying")
-    partial: bool = Field(description="Some snippets were left out to fit the engine's input limit")
-    files: list[SentFile] = Field(description="The snippets that were sent; empty until done")
-    referenced: list[str] = Field(
-        description="Paths of sent files that the answer names, in its order. Only these may be shown as"
-        " links; any other path in the answer is the model's own and stays plain text"
-    )
-    summary_changed: bool = Field(description="Written from an earlier summary than the latest")
-    error: str | None = Field(description="Why it failed, as a sentence to show; never the engine's own text")
-    note: str | None = Field(
-        None,
-        description="When done: our own sentence on matched code that was not sent, such as a folder whose"
-        " ignored files git could not check; null when everything matched was sent",
-    )
-    engine: str | None = Field(description="The engine that wrote it; null until done")
-    asked_engine: EngineName | None = Field(
-        None, description="The engine its job uses, which a retry uses again; null once that job is gone"
-    )
-    model: str | None
-    engine_display_name: str | None = Field(None, description="The engine's name when it wrote it")
-    destination: str | None = Field(
-        None, description="Where the engine sent the text when it wrote it, in words"
-    )
-    created_at: datetime
-    finished_at: datetime | None
-
-
-class CodeInsights(BaseModel):
-    meeting_id: int
-    versions: list[CodeInsight] = Field(description="Newest first")
-    has_strong_matches: bool = Field(
-        description="The stored matches hold at least one at or above threshold. False: there is nothing to"
-        " send, so no engine is asked and the interface offers no button"
-    )
-    threshold: float = Field(description="The lowest match score whose code is sent")
-    can_write: bool
-    reason: str | None = Field(description="Why code insights cannot be written now")
-    engine: EngineName = Field(description="The engine a new run would use: the meeting's")
-    label: EngineLabel
-    is_local: bool = Field(
-        description="False: the summary, the topics and code snippets from the linked folders are sent to"
-        " the engine's service; true: nothing leaves this PC. The transcript and the notes are never sent"
-    )
-    destination: str = Field(
-        description='Who would get the text, in words: "this PC", or the service and its host'
-    )
-    host: str | None = Field(
-        description="The host the text is sent to; null for Ollama"
-    )
-
-
-class CodeInsightQueued(BaseModel):
-    insight: CodeInsight
-    job: Job
-
-
 # Backup
 
 
-def _absolute_folder(value: str) -> str:
-    if value and not Path(value).is_absolute():
-        raise _plain("Write the folder's full path, such as D:\\Backups.")
-    return value
-
-
-BackupFolder = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_absolute_folder)
-]
 BackupPhase = Literal["database", "files", "finishing"]
 BackupEveryDays = Literal[0, 1, 7]
 
@@ -1812,15 +1739,15 @@ class BackupStatus(BaseModel):
 
 # Restore
 
-RestoreKind = Literal["full", "daily", "upgrade", "retention", "set_aside"]
+RestoreKind = Literal["full", "daily", "upgrade", "retention", "before_test", "set_aside"]
 
 
 class RestoreItem(BaseModel):
     id: str = Field(description="For startRestore, with the same folder")
     kind: RestoreKind = Field(
-        description="full: a backup in the folder; daily, upgrade, retention: the app's own copies of the"
-        " database, made once a day, before an upgrade or before old meetings were deleted; set_aside:"
-        " the data from before an earlier restore, which undoes it"
+        description="full: a backup in the folder; daily, upgrade, retention, before_test: the app's own"
+        " copies of the database, made once a day, before an upgrade, before old meetings were deleted or"
+        " before the first test version; set_aside: the data from before an earlier restore, which undoes it"
     )
     created_at: str
     bytes: int
@@ -1828,7 +1755,10 @@ class RestoreItem(BaseModel):
         description="everything: database, settings and audio; database: settings and audio stay"
     )
     problem: str | None = Field(description="Why it cannot be restored, as a sentence")
-    expires_at: str | None = Field(description="When the app deletes it by itself, for set_aside")
+    expires_at: str | None = Field(
+        description="When the app deletes it by itself: for set_aside, and for before_test once a normal"
+        " version is in use again"
+    )
     path: str = Field(description="Where it is")
 
 
@@ -1855,8 +1785,9 @@ class RestoreFailure(BaseModel):
 
 
 class RestoreStatus(BaseModel):
-    reason: Literal["damaged", "missing"] | None = Field(
-        description="Why the database could not be opened; null in a service that works"
+    reason: Literal["damaged", "missing", "newer"] | None = Field(
+        description="Why the database could not be opened, newer when a newer version of the app changed it;"
+        " null in a service that works"
     )
     folder: str = Field(description="The folder that was looked in for full backups; empty for none")
     folder_problem: str | None

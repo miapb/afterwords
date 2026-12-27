@@ -8,7 +8,9 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Literal
 
+from meetingnotes.core.action_items import is_action_heading
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.summary_lines import heading
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 
 Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]
@@ -36,7 +38,6 @@ _SEPARATORS = re.compile(r"[/\\|:]")
 _LOGSEQ_CHARS = re.compile(r"[\[\]#{}]")
 _SPACES = re.compile(r"\s+")
 
-_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _LIST_ITEM = re.compile(r"^([ \t]*)(?:[-*+]|(\d+[.)]))\s+(.*)$")
 _TASK = re.compile(r"^\[([ xX])\]\s+")
@@ -70,6 +71,68 @@ class MeetingExport:
     other_notes: tuple[tuple[str, str], ...] = ()
 
 
+# Over the list when it cannot take the place of the summary's own section.
+ITEMS_NOW_TITLE = "Action items now"
+# Under it when every item was deleted, so the summary's own lines are not taken for the list.
+NO_ITEMS_NOW = "None."
+_LINE_BREAK = re.compile(r"\r?\n")
+
+
+@dataclass(frozen=True)
+class ListedItem:
+    """An action item as the meeting's list has it. due is the day when one is set, else the words said."""
+
+    task: str
+    owner: str | None = None
+    due: str | None = None
+    done: bool = False
+
+
+def action_item_line(item: ListedItem) -> str:
+    """The item as a task line: "task - owner - deadline", the form a summary is asked to write them in."""
+    parts = [one_line(part) for part in (item.task, item.owner or "", item.due or "")]
+    return f"- [{'x' if item.done else ' '}] " + " - ".join(part for part in parts if part)
+
+
+def with_action_items(
+    summary: str, ranges: Sequence[tuple[int, int]], items: Sequence[ListedItem]
+) -> str:
+    """The summary with the meeting's list of action items in place of the sections the list stands in for
+    (line ranges, end exclusive, lines counted at LF and CRLF, each starting at its heading). The first of
+    them keeps its heading; with no items they are all left out. Where the list stands in for none, the
+    summary keeps its own lines and the list follows it under a heading of its own, which says so when
+    the list is empty."""
+    listed = [action_item_line(item) for item in items]
+    lines = _LINE_BREAK.split(summary)
+    if not ranges:
+        heading = f"{'#' * _items_level(lines)} {ITEMS_NOW_TITLE}"
+        return "\n".join([summary.rstrip(), "", heading, "", *(listed or [NO_ITEMS_NOW])])
+    first = min(start for start, _ in ranges)
+    out: list[str] = []
+    cut = False
+    for i, line in enumerate(lines):
+        if any(start <= i < end for start, end in ranges):
+            if i == first and listed:
+                out.extend([line, "", *listed, ""])
+            cut = True
+            continue
+        # A section that is left out leaves one empty line, not the one before it and the one after it.
+        if cut and not line.strip() and out and not out[-1].strip():
+            continue
+        cut = cut and not line.strip()
+        out.append(line)
+    return "\n".join(out).strip("\n") + ("\n" if summary.endswith("\n") else "")
+
+
+def _items_level(lines: list[str]) -> int:
+    """The level for the list's own heading: that of the summary's action items heading, else the level
+    most of its headings have."""
+    found = list(_headings(lines))
+    own = [level for level, name in found if is_action_heading(name.casefold())]
+    levels = own or [level for level, _ in found]
+    return max(set(levels), key=lambda level: (levels.count(level), -level)) if levels else 2
+
+
 def first_section(markdown: str) -> str:
     """The text up to the second heading; a heading with nothing under it yet does not count."""
     kept: list[str] = []
@@ -77,7 +140,7 @@ def first_section(markdown: str) -> str:
     for line in markdown.strip().splitlines():
         if _FENCE.match(line):
             fenced = not fenced
-        if not fenced and _HEADING.match(line):
+        if not fenced and heading(line):
             if has_text:
                 break
         elif line.strip():
@@ -124,6 +187,14 @@ def for_file(
     """The meeting and parts a file, Word or Obsidian export writes."""
     meeting, chosen = with_executive(meeting, parts)
     return meeting, FILE_PARTS if chosen is None else chosen
+
+
+def shared_parts(meeting: MeetingExport) -> tuple[Part, ...]:
+    """What a file holds when several meetings are exported at once: the summary alone, as "Full summary"
+    for one meeting. A meeting without one gives the nearest it has, as there."""
+    if (meeting.summary or "").strip():
+        return ("summary",)
+    return ("combined",) if (meeting.combined or "").strip() else ("notes", "other_notes")
 
 
 def choose_parts(parts: Iterable[str] | None) -> tuple[Part, ...]:
@@ -177,7 +248,7 @@ def _when(meeting: MeetingExport) -> str:
 def _shift_headings(body: str, top: int) -> str:
     """Moves the body's headings down so the highest is at level `top`, to sit under a part heading."""
     lines = body.strip().split("\n")
-    levels = [len(m.group(1)) for m in _headings(lines)]
+    levels = [level for level, _ in _headings(lines)]
     if not levels or min(levels) >= top:
         return "\n".join(lines)
     shift = top - min(levels)
@@ -186,20 +257,20 @@ def _shift_headings(body: str, top: int) -> str:
     for line in lines:
         if _FENCE.match(line):
             fenced = not fenced
-        match = None if fenced else _HEADING.match(line)
-        if match:
-            line = f"{'#' * min(6, len(match.group(1)) + shift)} {match.group(2)}"
+        if not fenced and (found := heading(line)):
+            level, text = found
+            line = f"{'#' * min(6, level + shift)} {text}"
         out.append(line)
     return "\n".join(out)
 
 
-def _headings(lines: list[str]) -> Iterator[re.Match[str]]:
+def _headings(lines: list[str]) -> Iterator[tuple[int, str]]:
     fenced = False
     for line in lines:
         if _FENCE.match(line):
             fenced = not fenced
-        elif not fenced and (match := _HEADING.match(line)):
-            yield match
+        elif not fenced and (found := heading(line)):
+            yield found
 
 
 # Markdown and the LLM block
@@ -320,13 +391,13 @@ def _outline(body: str, depth: int) -> list[str]:
                 indents.clear()
             fence = [line.strip()]
             continue
-        if heading := _HEADING.match(line):
-            level = len(heading.group(1))
+        if found := heading(line):
+            level, text = found
             while headings and headings[-1] >= level:
                 headings.pop()
             indents.clear()
-            if heading.group(2):
-                out.append("\t" * (depth + len(headings)) + f"- **{logseq_text(heading.group(2))}**")
+            if text:
+                out.append("\t" * (depth + len(headings)) + f"- **{logseq_text(text)}**")
             headings.append(level)
             continue
         if item := _LIST_ITEM.match(line):

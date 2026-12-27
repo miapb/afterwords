@@ -1,4 +1,5 @@
 """The processing steps of a meeting. Each step is idempotent: after a crash it runs again from its start."""
+import contextlib
 import json
 import logging
 import re
@@ -9,10 +10,11 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from meetingnotes import coderepos, decisions, meeting_types, runtime, standups, store, usage
+import soundfile as sf
+
+from meetingnotes import decisions, meeting_types, runtime, standups, store, usage
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
-from meetingnotes.core import code_insights as insights
 from meetingnotes.core import compare as compare_notes
 from meetingnotes.core import titles
 from meetingnotes.core.action_items import meeting_date
@@ -23,18 +25,22 @@ from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
     cut_at_voices,
+    drop_made_up_speakers,
     drop_minor_speakers,
     echoed_voices,
     fill_gaps,
     final_labels,
     labelled,
     own_voice,
+    rows_of_one_line,
+    without_echo,
 )
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
+from meetingnotes.core.summary_lines import plain_hyphens
+from meetingnotes.core.word_times import without_words_heard_twice
 from meetingnotes.models import (
     ASK_STEP,
-    CODE_INSIGHTS_STEP,
     COMPARE_STEP,
     ME_LABEL,
     OTHERS_LABEL,
@@ -48,6 +54,7 @@ from meetingnotes.ports import (
     FetchedDiarizer,
     LiveTranscriber,
     Progress,
+    SpeakerTurn,
     SummaryEngine,
     TrackTranscript,
     Transcriber,
@@ -58,6 +65,13 @@ log = logging.getLogger(__name__)
 TRACK_FILES: dict[Track, str] = {"mic": "mic.wav", "system": "system.wav"}
 # A track that could not be repaired after a crash, set aside so the other one is still processed.
 DAMAGED_SUFFIX = ".damaged"
+# A track on its way back from a backup.
+PART_SUFFIX = ".part"
+# One line over and over that is so many times quieter than the other lines (16 dB) is made up. Somebody far
+# from the microphone was at most 13 dB quieter in the test recordings.
+MADE_UP_QUIETER = 6
+# Half as loud is enough to give such lines no voice of their own: the words stay.
+NOBODY_QUIETER = 2
 
 
 def utc_now() -> datetime:
@@ -94,6 +108,11 @@ NO_ENGINE = (
     "press Retry. The transcript is kept."
 )
 
+KEY_NOT_CHOSEN = (
+    "The Claude key in ANTHROPIC_API_KEY is not used until you choose Claude in the app. In Settings > "
+    "Engines, choose Use as default, then press Retry here. The transcript is kept."
+)
+
 
 def destination_now(settings: Settings, engine: str) -> str:
     from meetingnotes.engines.status import destination_key
@@ -125,6 +144,12 @@ def engine_for_job(
 
         if not included(name):
             raise PipelineError(NO_ENGINE)
+    # A job that names its engine is one the person started: a redo, a question, a comparison.
+    if job is None or job.engine is None:
+        from meetingnotes.engines.status import needs_choice
+
+        if needs_choice(ctx.settings, name):
+            raise PipelineError(KEY_NOT_CHOSEN)
     fixed = job.destination if job is not None else None
     if fixed is not None and destination_now(ctx.settings, name) != fixed:
         log.warning("job %d not sent: the engine's address changed after it was queued", job.id)
@@ -171,25 +196,62 @@ def track_paths(audio_dir: str | None) -> dict[Track, Path]:
     return {track: folder / name for track, name in TRACK_FILES.items()}
 
 
+def has_sound(meeting: Meeting) -> bool:
+    return not meeting.audio_deleted_at and any(p.is_file() for p in track_paths(meeting.audio_dir).values())
+
+
+def sound_kept_until(ctx: PipelineContext) -> str:
+    """When sound that has become text now, or came back from a backup now, is deleted."""
+    return iso(ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours))
+
+
 def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     meeting = store.get_meeting(ctx.conn, meeting_id)
+    job = store.latest_job(ctx.conn, meeting_id, with_side_jobs=False)
+    if job is not None and job.sound_from and not (job.sound_copied and has_sound(meeting)):
+        # Imported here: sound_back imports this module.
+        from meetingnotes.sound_back import bring_back
+
+        bring_back(ctx, meeting, job, Path(job.sound_from), on_progress)
     existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
     ctx.transcriber.prepare(on_progress)
+    if job is not None and job.language:
+        _transcribe_again(ctx, meeting, existing, job, job.language, on_progress)
+        return
 
+    # Only a transcriber that can follow a recording can also start inside a track.
+    follows = isinstance(ctx.transcriber, LiveTranscriber)
+    known = store.known_languages(ctx.conn, meeting_id)
     language = meeting.language
     if not language:
-        language = normalize_language(ctx.transcriber.detect_meeting_language(list(existing.values())))
+        language = normalize_language(
+            ctx.transcriber.detect_meeting_language(list(existing.values()), known)
+        )
         store.update_meeting(ctx.conn, meeting_id, language=language)
+    elif follows and all(sf.info(str(path)).subtype == "PCM_16" for path in existing.values()):
+        # Found from the first words, while recording or before the transcription was stopped. A file that
+        # was brought in with another kind of samples was heard as a whole.
+        # Imported here: live imports this module.
+        from meetingnotes.live import heard_language
+
+        # The first words have no say in it: the same rule as without live text.
+        heard = heard_language(ctx.transcriber, existing, known) or language
+        # It may have been stopped meanwhile.
+        on_progress(0.0)
+        if heard != language:
+            log.info("meeting %d is in another language than its first words, written again", meeting_id)
+            # The lines from while recording stay until all of a track is written in its place.
+            store.forget_live_transcript(ctx.conn, meeting_id)
+            store.update_meeting(ctx.conn, meeting_id, language=heard)
+            language = heard
 
     if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
         # Now, so that the label step need not wait for it. By now the speech model is mostly here.
         ctx.diarizer.fetch_ahead()
 
     hotwords = store.get_words(ctx.conn)
-    # Only a transcriber that can follow a recording can also start inside a track.
-    follows = isinstance(ctx.transcriber, LiveTranscriber)
     live = store.live_transcript(ctx.conn, meeting_id) if follows else None
     done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
     count = len(existing)
@@ -201,7 +263,11 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # What was written while recording is kept. Lines from after it are of a run that was cut off.
         until = done_ms.get(track, 0)
         kept = (
-            [s for s in store.get_segments(ctx.conn, meeting_id, track=track) if s.start_ms < until]
+            [
+                s
+                for s in store.get_segments(ctx.conn, meeting_id, track=track, raw_labels=True)
+                if s.start_ms < until
+            ]
             if until
             else []
         )
@@ -209,19 +275,74 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         result = ctx.transcriber.transcribe(
             path, track, language=language, hotwords=hotwords, on_progress=track_progress, **start
         )
-        store.replace_segments(ctx.conn, meeting_id, kept + result.segments, track=track)
+        rest = without_words_heard_twice(result.segments, kept[-1] if kept else None)
+        lines = without_made_up_rows(path, kept + rest)
+        store.replace_segments(ctx.conn, meeting_id, lines, track=track)
         log.info(
             "meeting %d track %s: %d segments, %d of them from while recording",
             meeting_id,
             track,
-            len(kept) + len(result.segments),
+            len(lines),
             len(kept),
         )
 
-    delete_after = ctx.now() + timedelta(hours=ctx.settings.audio_retention_hours)
-    store.update_meeting(ctx.conn, meeting_id, audio_delete_after=iso(delete_after))
+    store.update_meeting(ctx.conn, meeting_id, audio_delete_after=sound_kept_until(ctx))
     store.forget_live_transcript(ctx.conn, meeting_id)
     on_progress(1.0)
+
+
+def _transcribe_again(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    tracks: dict[Track, Path],
+    job: Job,
+    language: str,
+    on_progress: Progress,
+) -> None:
+    """The whole recording in the language the person chose. Nothing of the meeting changes until all of it
+    is written, so a stop or a failure leaves it as it was."""
+    if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
+        ctx.diarizer.fetch_ahead()
+    hotwords = store.get_words(ctx.conn)
+    written: list[TrackTranscript] = []
+    for i, (track, path) in enumerate(tracks.items()):
+
+        def track_progress(p: float, i: int = i) -> None:
+            on_progress((i + min(max(p, 0.0), 1.0)) / len(tracks))
+
+        result = ctx.transcriber.transcribe(
+            path, track, language=language, hotwords=hotwords, on_progress=track_progress
+        )
+        written.append(replace(result, segments=without_made_up_rows(path, result.segments)))
+    with store.transaction(ctx.conn):
+        # It may have been stopped since the last word.
+        on_progress(1.0)
+        for track in written:
+            # A track whose sound is gone keeps its lines.
+            lines = _labelled_as_before(ctx.conn, meeting.id, track)
+            store.replace_segments(ctx.conn, meeting.id, lines, track=track.track)
+        store.forget_live_transcript(ctx.conn, meeting.id)
+        # The sound goes when it was to go before: the person was told until when it is kept.
+        store.update_meeting(ctx.conn, meeting.id, language=language)
+        # Together with the lines: from here on a stop would leave an old summary with a new transcript.
+        store.update_job(ctx.conn, job.id, step="label", progress=0.0)
+    count = sum(len(track.segments) for track in written)
+    log.info("meeting %d transcribed again in %s: %d segments", meeting.id, language, count)
+
+
+def _labelled_as_before(
+    conn: sqlite3.Connection, meeting_id: int, track: TrackTranscript
+) -> list[Segment]:
+    """The lines with the speakers of those that stood at the same time before. Labelling keeps a name with
+    the voice whose lines have it, so a line where nobody is known to have talked has none until the merge:
+    "me" there would make someone else's voice the person's."""
+    before = store.get_segments(conn, meeting_id, track=track.track, raw_labels=True)
+    if track.track == "mic":
+        before = without_echo(before, store.get_segments(conn, meeting_id, track="system"))
+    # A line that stood without a speaker keeps its place, so that the new one gets no neighbour's.
+    turns = [SpeakerTurn(s.start_ms, s.end_ms, s.speaker or "") for s in before]
+    speakers = assign_speakers(track.segments, turns)
+    return [replace(s, speaker=speaker or None) for s, speaker in zip(track.segments, speakers, strict=True)]
 
 
 def label(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
@@ -323,8 +444,11 @@ def _found_voices(
     turns = diarizer.diarize(path, on_progress=on_progress, speakers=count)
     pieces = cut_at_voices(segments, turns)
     found = assign_speakers(pieces, turns)
+    if count is None:
+        made_up = quiet_rows(path, pieces, NOBODY_QUIETER)
+        found = drop_minor_speakers(drop_made_up_speakers(found, made_up), _weights(pieces))
     # A number the person gave is kept: a quiet participant is not a fragment.
-    return pieces, drop_minor_speakers(found, _weights(pieces)) if count is None else found
+    return pieces, found
 
 
 def _room_voices(
@@ -354,7 +478,8 @@ def _room_voices(
     heard = [None if voice in echoes else voice for voice in found]
     in_room = fill_gaps(heard)
     loudness = voice_loudness(path, pieces, heard)
-    me = own_voice([s.speaker for s in pieces], in_room, _weights(pieces), loudness)
+    # Not from the filled lines: a line of the call is "me" too, and says nothing about the voice beside it.
+    me = own_voice([s.speaker for s in pieces], heard, _weights(pieces), loudness)
     return pieces, [
         None if voice in echoes or room_voice == me else room_voice
         for voice, room_voice in zip(found, in_room, strict=True)
@@ -388,6 +513,28 @@ def voice_loudness(path: Path, segments: list[Segment], found: list[str | None])
             sound = audio.read(frames, dtype="float32")
             lines.setdefault(voice, []).append(float(np.sqrt(np.mean(np.square(sound)))))
     return {voice: float(np.median(levels)) for voice, levels in lines.items()}
+
+
+def quiet_rows(path: Path, lines: list[Segment], quieter: float) -> set[int]:
+    """The places of the lines that come over and over, right after each other, and are so many times quieter
+    than the other lines. The speech model makes up such rows where nobody talks."""
+    rows = rows_of_one_line(lines)
+    if not rows:
+        return set()
+    names = ["talk"] * len(lines)
+    for number, row in enumerate(rows):
+        for i in row:
+            names[i] = f"row {number}"
+    loudness = voice_loudness(path, lines, names)
+    talk = loudness.get("talk", 0.0)
+    return {i for i, name in enumerate(names) if loudness.get(name, talk) * quieter < talk}
+
+
+def without_made_up_rows(path: Path, lines: list[Segment]) -> list[Segment]:
+    made_up = quiet_rows(path, lines, MADE_UP_QUIETER)
+    if made_up:
+        log.info("left out %d lines that say the same over and over in a quiet stretch", len(made_up))
+    return [line for i, line in enumerate(lines) if i not in made_up]
 
 
 def audio_minutes(path: Path) -> float:
@@ -431,8 +578,9 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting_type = meeting_types.for_meeting(ctx.conn, meeting_id)
     notes = store.get_note(ctx.conn, meeting_id)
     engine = engine_for_job(ctx, job, meeting, "summary")
+    has_own_title = not (titles.is_default(meeting.title) or meeting.title_from_app)
     about = describe_meeting(
-        None if titles.is_default(meeting.title) else meeting.title,
+        meeting.title if has_own_title else None,
         meeting_date(meeting.started_at),
         meeting.duration_ms,
     )
@@ -451,16 +599,24 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
-    if titles.is_default(meeting.title):
+    if not has_own_title:
         try:
             # No cap on the answer: a thinking model spends it before it writes, and gives no title.
             answer = engine.complete(
                 system=titles.TITLE_SYSTEM,
                 user=titles.title_message(body, engine.input_limit(), meeting.language),
             )
-            title = titles.parse(answer)
-            named = title is not None and store.replace_title(ctx.conn, meeting_id, meeting.title, title)
-            log.info("meeting %d named from its summary: %s", meeting_id, named)
+            title, source = titles.parse(answer), "its summary"
+            if title is None and titles.finds_none(answer) and not meeting.title_from_app:
+                names, more = store.others_who_spoke(ctx.conn, meeting_id)
+                title, source = titles.conversation_with(names, meeting.language, more=more), "who took part"
+            if title is None:
+                # Not the answer itself: it can tell what the meeting was about.
+                why = "nothing to name it after" if titles.finds_none(answer) else "the answer is no title"
+                log.info("meeting %d not named: %s", meeting_id, why)
+            else:
+                named = store.give_title(ctx.conn, meeting, title)
+                log.info("meeting %d named from %s: %s", meeting_id, source, named)
         except Exception as exc:
             # The summary stands; the meeting keeps the title it had.
             log.warning("meeting %d: no title: %s", meeting_id, type(exc).__name__)
@@ -618,11 +774,12 @@ ASK_SEARCH_HITS = 200
 def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
     """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
     one may be one that the person has taken away."""
+    summary = plain_hyphens(summary)
     called = " or ".join(
         f'"{name}"'
         for name in sorted(store.own_names(conn, meeting_id))
-        if name.casefold() in names.earlier
-        and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", summary, re.IGNORECASE)
+        if names.is_earlier(name)
+        and re.search(rf"(?<!\w){re.escape(plain_hyphens(name))}(?!\w)", summary, re.IGNORECASE)
     )
     return f"In this summary, {called} is the person who asks.\n\n" if called else ""
 
@@ -688,121 +845,14 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
     on_progress(1.0)
 
 
-NO_STRONG_MATCH = "no match in the code is strong enough any more; nothing was sent"
-NOTHING_READABLE = "none of the matched files could be read safely; nothing was sent"
-NOT_CHECKED = "git could not check which matched files are ignored; nothing was sent"
-
-
-def unsent_note(unchecked_folders: int, unsent_files: int) -> str | None:
-    """Our own sentence on matched code that was left out, shown with the version."""
-    if unchecked_folders:
-        folders = "one linked folder" if unchecked_folders == 1 else f"{unchecked_folders} linked folders"
-        return f"Nothing was sent from {folders}: git could not check which files are ignored."
-    if unsent_files:
-        files = "One matched file was" if unsent_files == 1 else f"{unsent_files} matched files were"
-        return f"{files} not sent: ignored, moved or not safe to read."
-    return None
-
-
-def code_insights(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    """Write code insights from the latest summary and the snippets of its strongest code matches. The
-    transcript and the notes are never sent."""
-    job = store.latest_job(ctx.conn, meeting_id)
-    insight = store.code_insight_for_job(ctx.conn, job.id) if job is not None else None
-    if insight is None or insight.state != "pending":
-        # Deleted while queued, or written before a crash.
-        log.info("meeting %d: no code insights waiting for job %s", meeting_id, job.id if job else None)
-        on_progress(1.0)
-        return
-    meeting = store.get_meeting(ctx.conn, meeting_id)
-    engine = engine_for_job(ctx, job, meeting, "code_insights")
-    run = store.get_code_match_run(ctx.conn, meeting_id)
-    if run is None or store.code_matches_stale(ctx.conn, meeting_id, run):
-        coderepos.refresh_matches(ctx.conn, meeting_id)
-    summary = store.latest_summary(ctx.conn, meeting_id)
-    if summary is None:
-        raise insights.CodeInsightError("the meeting has no summary to write code insights from")
-    picked = insights.strong_matches(store.get_code_matches(ctx.conn, meeting_id))
-    if not picked:
-        raise insights.CodeInsightError(NO_STRONG_MATCH)
-    repos = {r.id: r for r in store.list_repos(ctx.conn)}
-    keep_out = coderepos.app_folders(ctx.conn, ctx.data_dir, ctx.settings)
-    # Ignored files are checked now, one git call per folder; a folder that cannot be checked sends nothing.
-    wanted: dict[int, set[str]] = {}
-    for m in picked:
-        if m.repo_id in repos:
-            wanted.setdefault(m.repo_id, set()).add(m.path)
-    ignored = {
-        repo_id: coderepos.ignored_paths(Path(repos[repo_id].path), sorted(paths))
-        for repo_id, paths in wanted.items()
-    }
-    unchecked = sum(1 for found in ignored.values() if found is None)
-    snippets: list[insights.Snippet] = []
-    unread = 0
-    for match in picked:
-        repo = repos.get(match.repo_id)
-        found = ignored.get(match.repo_id)
-        lines = (
-            coderepos.read_indexed_file(ctx.conn, repo, match.path, keep_out=keep_out)
-            if repo is not None and found is not None and match.path not in found
-            else None
-        )
-        snippet = insights.cut_snippet(match, lines) if lines else None
-        if snippet is None:
-            unread += 1
-        else:
-            snippets.append(snippet)
-    if not snippets:
-        raise insights.CodeInsightError(NOT_CHECKED if unchecked else NOTHING_READABLE)
-    note = unsent_note(unchecked, unread)
-    _, template = store.get_template(ctx.conn, "code_insights")
-    request = insights.build_request(
-        template, summary.body_markdown, snippets, engine.input_limit(insights.ANSWER_ROOM)
-    )
-    on_progress(0.1)
-    reply = engine.complete(system=request.system, user=request.user, room=insights.ANSWER_ROOM)
-    sent = [s.sent() for s in request.sent]
-    answer = insights.parse_reply(reply, [f.path for f in sent])
-    store.finish_code_insight(
-        ctx.conn,
-        insight.id,
-        summary_id=summary.id,
-        body_markdown=answer.text,
-        nothing_found=answer.nothing_found,
-        partial=request.partial,
-        files=sent,
-        referenced=list(answer.referenced),
-        engine=engine.name,
-        model=engine.model,
-        note=note,
-        **writer(ctx.settings, engine.name),
-    )
-    log.info(
-        "meeting %d code insights %d written with %s: %d of %d snippets sent, %d unread, %d lines left"
-        " out as secrets, %d chars out, %d files named, %d references dropped, nothing found %s, %d folders"
-        " unchecked",
-        meeting_id,
-        insight.id,
-        engine.name,
-        len(request.sent),
-        len(picked),
-        unread,
-        sum(s.dropped_lines for s in request.sent),
-        len(answer.text),
-        len(answer.referenced),
-        answer.dropped,
-        answer.nothing_found,
-        unchecked,
-    )
-    on_progress(1.0)
-
-
 def delete_audio(audio_dir: str | None) -> int:
-    """Delete only the two track files, also those set aside as damaged, then the folder if it is empty.
-    Returns files deleted."""
+    """Delete only the two track files, also those set aside as damaged or half copied, then the
+    folder if it is empty. Returns files deleted."""
     deleted = 0
     for track in track_paths(audio_dir).values():
-        for path in (track, track.with_name(track.name + DAMAGED_SUFFIX)):
+        # The half copied one first: it can get the name of the whole one meanwhile, not the other way.
+        for suffix in (PART_SUFFIX, DAMAGED_SUFFIX, ""):
+            path = track.with_name(track.name + suffix)
             if path.is_file():
                 path.unlink(missing_ok=True)
                 deleted += 1
@@ -811,6 +861,24 @@ def delete_audio(audio_dir: str | None) -> int:
             Path(audio_dir).rmdir()
         except OSError:
             pass  # gone already, or holds files that are not ours
+    return deleted
+
+
+def delete_parts(data_dir: Path | None) -> int:
+    """Delete sound that was left half copied from a backup, by a process that ended or because the file
+    was held. Call it only in the worker, between its jobs. Returns files deleted."""
+    if data_dir is None:
+        return 0
+    deleted = 0
+    for part in (data_dir / "audio").glob(f"*/*{PART_SUFFIX}"):
+        try:
+            part.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("half copied sound not deleted yet: %s", type(exc).__name__)
+            continue
+        deleted += 1
+        with contextlib.suppress(OSError):
+            part.parent.rmdir()  # stays when it holds other files
     return deleted
 
 
@@ -830,26 +898,6 @@ def cleanup(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
     on_progress(1.0)
 
 
-def find_code(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    """Re-index the repos of the meeting's space and store "Where in the code" for its summary. A
-    missing repo or any other trouble here never fails the meeting: the repo records its own status."""
-    try:
-        coderepos.update_for_meeting(
-            ctx.conn, meeting_id, on_progress, coderepos.app_folders(ctx.conn, ctx.data_dir, ctx.settings)
-        )
-    except Exception as exc:
-        if ctx.conn.in_transaction:
-            ctx.conn.execute("ROLLBACK")
-        log.warning("meeting %d code matches not updated: %s", meeting_id, type(exc).__name__)
-    on_progress(1.0)
-
-
-def code_and_cleanup(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
-    # Runs in the cleanup step, so jobs keep their steps and the interface its step list.
-    find_code(ctx, meeting_id, lambda p: on_progress(p * 0.9))
-    cleanup(ctx, meeting_id, lambda p: on_progress(0.9 + p * 0.1))
-
-
 StepFunction = Callable[[PipelineContext, int, Progress], None]
 
 STEP_FUNCTIONS: dict[str, StepFunction] = {
@@ -857,8 +905,7 @@ STEP_FUNCTIONS: dict[str, StepFunction] = {
     "label": label,
     "merge": merge,
     "summarize": summarize,
-    "cleanup": code_and_cleanup,
+    "cleanup": cleanup,
     COMPARE_STEP: compare,
     ASK_STEP: ask,
-    CODE_INSIGHTS_STEP: code_insights,
 }

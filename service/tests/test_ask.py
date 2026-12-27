@@ -8,7 +8,7 @@ from meetingnotes import jobqueue, store
 from meetingnotes.core import ask
 from meetingnotes.core.ask import AskError, Exchange
 from meetingnotes.core.prompts import DEFAULT_ASK_TEMPLATE
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from meetingnotes.engines import EngineError
 from meetingnotes.models import Segment
 from test_api import add_meeting, client_for
@@ -403,6 +403,20 @@ def test_a_waiting_question_says_whether_its_job_is_queued_or_running(adeps):
     assert answered["job_state"] is None and answered["job_progress"] is None
 
 
+def test_a_question_says_who_asks_when_the_summary_has_another_hyphen(adeps, engine):
+    meeting_id = add_meeting(adeps)
+    conn = adeps.connect()
+    store.add_summary(
+        conn, meeting_id, engine="ollama", model="m", template_id=None,
+        body_markdown="## Summary\nAnne\u2011Marie offered to call.\n",
+    )
+    store.remember_own_name(conn, meeting_id, "Anne-Marie")
+    jobqueue.ask_question(conn, meeting_id, QUESTION, settings=adeps.settings)
+    adeps.job_runner(conn).run_next()
+    assert 'In this summary, "Anne-Marie" is the person who asks.' in engine.calls[-1][1]
+    conn.close()
+
+
 def test_a_question_says_which_name_in_the_summary_is_the_person_who_asks(adeps, engine):
     meeting_id = add_meeting(adeps)
     conn = adeps.connect()
@@ -595,16 +609,17 @@ def test_migration_9_keeps_jobs_and_templates_and_allows_questions(tmp_path, mon
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 35
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     row = dict(conn.execute("SELECT * FROM jobs WHERE id = 7").fetchone())
-    assert row == {
+    # Later migrations add columns.
+    kept = {
         "id": 7, "meeting_id": 1, "step": "compare", "state": "failed", "progress": 0.5,
         "error": "EngineError: x", "attempts": 2, "created_at": "t", "engine": "claude_api",
         "kind": "compare",
         "with_summary": 0, "compare_base_id": 3, "compare_base_draft": "h", "destination": "claude-code",
-        "compare_choices": None,
     }
+    assert {column: row[column] for column in kept} == kept
     assert store.get_template_by_id(conn, 4).prompt == "my words"
     assert store.get_summary(conn, 1, 2).job_id == 7
     before = store.revision(conn)

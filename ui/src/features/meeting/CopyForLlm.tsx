@@ -130,9 +130,6 @@ export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props
           </p>
         )}
         <div className={styles.actions}>
-          <Button size="sm" variant="primary" disabled={!current || chosen.length === 0 || text.isError} onClick={copy}>
-            Copy
-          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -142,6 +139,9 @@ export function CopyForLlm({ detail, anchor, trigger, onClose, onCopied }: Props
             }}
           >
             Cancel
+          </Button>
+          <Button size="sm" variant="primary" disabled={!current || chosen.length === 0 || text.isError} onClick={copy}>
+            Copy
           </Button>
         </div>
       </div>

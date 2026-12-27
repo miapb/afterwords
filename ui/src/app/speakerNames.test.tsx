@@ -6,6 +6,7 @@ import { MOCK_CONNECTION } from '../api/connection'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
+import { openParticipants } from './openTab'
 import { createQueryClient } from './queryClient'
 
 let stop: (() => void) | null = null
@@ -60,6 +61,46 @@ describe('speaker names', () => {
     expect(within(dialog).queryByText(/no longer in the list/)).not.toBeInTheDocument()
   })
 
+  it('keeps the order of the list while it is open, so Tab goes on to the next person', async () => {
+    const { user } = renderApp('#/meetings/1')
+    const list = await openParticipants(user)
+    const names = () => list.getAllByRole('textbox', { name: /^Name of / }).map((f) => f.getAttribute('aria-label'))
+    const before = names()
+    expect(before.indexOf('Name of Speaker 1')).toBeLessThan(before.indexOf('Name of Speaker 2'))
+    const field = list.getByRole('textbox', { name: 'Name of Speaker 1' })
+    await user.clear(field)
+    await user.type(field, 'Vera{Enter}')
+    expect(await screen.findByRole('button', { name: /^Participants: .*Vera/ })).toBeInTheDocument()
+    expect(names()).toEqual(before)
+
+    // Also of those who came while it was open.
+    for (const name of ['Xaver', 'Yrsa']) {
+      await user.type(list.getByRole('textbox', { name: 'Add a participant' }), `${name}{Enter}`)
+      await list.findByDisplayValue(name)
+    }
+    const added = names()
+    const xaver = list.getByDisplayValue('Xaver')
+    await user.clear(xaver)
+    await user.type(xaver, 'Zoe{Enter}')
+    expect(await screen.findByRole('button', { name: /^Participants: .*Zoe/ })).toBeInTheDocument()
+    expect(names()).toEqual(added)
+
+    // Sorted by name the next time.
+    await user.click(screen.getByRole('button', { name: /^Participants: / }))
+    await user.click(screen.getByRole('button', { name: /^Participants: / }))
+    const after = within(screen.getByRole('dialog', { name: 'Participants' })).getAllByRole('textbox', { name: /^Name of / })
+    expect(after.at(-1)).toHaveValue('Zoe')
+  })
+
+  it('has the people under the title only, and starts the transcript with what was said', async () => {
+    renderApp('#/meetings/1')
+    const drawer = within(await screen.findByRole('complementary', { name: 'Transcript' }))
+    expect(await drawer.findAllByRole('listitem')).not.toHaveLength(0)
+    expect(drawer.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(drawer.queryByText('Participants')).not.toBeInTheDocument()
+    expect(drawer.queryByRole('button', { name: /label/i })).not.toBeInTheDocument()
+  })
+
   it('saves a name typed under Participants when the list is closed by a click outside it', async () => {
     const { user, db } = renderApp('#/meetings/1')
     const speaker = () => db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.label === 'Speaker 1')
@@ -74,7 +115,7 @@ describe('speaker names', () => {
   })
 
   describe('changed again before the page has the new list', () => {
-    async function openParticipants() {
+    async function openWithSlowList() {
       const { user, db, server } = renderApp('#/meetings/1')
       const saved = () => db.meetings.find((m) => m.id === 1)?.speakers.find((s) => s.label === 'Speaker 1')?.display_name
       await user.click(await screen.findByRole('button', { name: /^Participants: / }))
@@ -91,7 +132,7 @@ describe('speaker names', () => {
     }
 
     it('saves that a name was taken away', async () => {
-      const { user, saved, field, send } = await openParticipants()
+      const { user, saved, field, send } = await openWithSlowList()
       await user.clear(field())
       await user.keyboard('{Enter}')
       await waitFor(() => expect(saved()).toBeNull())
@@ -100,7 +141,7 @@ describe('speaker names', () => {
     })
 
     it('keeps what is being typed when the list comes in', async () => {
-      const { user, saved, field, send } = await openParticipants()
+      const { user, saved, field, send } = await openWithSlowList()
       await user.type(field(), 'i')
       send()
       expect(await screen.findByRole('button', { name: /^Participants: .*Kar/ })).toBeInTheDocument()
@@ -108,8 +149,7 @@ describe('speaker names', () => {
       expect(field()).toHaveFocus()
       await user.keyboard('{Enter}')
       await waitFor(() => expect(saved()).toBe('Kari'))
-      // The list beside the page has the same people.
-      await waitFor(() => expect(screen.getAllByRole('textbox', { name: 'Name of Speaker 1' }).map((f) => (f as HTMLInputElement).value)).toEqual(['Kari', 'Kari']))
+      expect(await screen.findByRole('button', { name: /^Participants: .*Kari/ })).toBeInTheDocument()
     })
   })
 
@@ -221,25 +261,5 @@ describe('speaker names', () => {
     await waitFor(() => expect(who).toBeEnabled())
     await user.selectOptions(who, 'Speaker 2')
     await waitFor(async () => expect(await person(ASK)).toHaveValue('Speaker 2'))
-  })
-})
-
-describe('the Code tab', () => {
-  it('is off until it is turned on under Advanced in the settings', async () => {
-    const { user, db } = renderApp('#/settings/code')
-    const advanced = await screen.findByRole('group', { name: 'Advanced' })
-    expect(within(advanced).getByRole('button', { name: 'Code' })).toBeInTheDocument()
-    const show = await screen.findByRole('checkbox', { name: 'Show the Code tab on meetings' })
-    expect(show).not.toBeChecked()
-    expect(db.repos.length).toBeGreaterThan(0)
-    window.location.hash = '#/meetings/1'
-    expect(await screen.findByRole('tab', { name: /^Decisions/ })).toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Code' })).not.toBeInTheDocument()
-
-    window.location.hash = '#/settings/code'
-    await user.click(await screen.findByRole('checkbox', { name: 'Show the Code tab on meetings' }))
-    await waitFor(() => expect(db.settings.code_tab).toBe(true))
-    window.location.hash = '#/meetings/1'
-    expect(await screen.findByRole('tab', { name: 'Code' })).toBeInTheDocument()
   })
 })

@@ -4,7 +4,7 @@ import logging
 import threading
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import ValidationError
@@ -16,8 +16,9 @@ from meetingnotes.paths import plain
 
 log = logging.getLogger(__name__)
 
-Reason = Literal["damaged", "missing"]
+Reason = restore.Reason
 BUSY = "A restore is running. Wait until it is done."
+FOLDER_MISSING = "The backup folder does not exist. Connect its drive or choose another folder."
 # A restore stops between two chunks of a file; what it copied is then removed.
 STOP_TIMEOUT_S = 10.0
 _PROBLEM = {"model": m.Problem}
@@ -50,7 +51,7 @@ class Restores:
         if running is None:
             path = Path(looked_in) if looked_in else None
             if path is not None and not path.is_dir():
-                problem = "The backup folder does not exist. Connect its drive or choose another folder."
+                problem = FOLDER_MISSING
                 path = None
             items = restore.list_items(data_dir, path)
         last, failure = restore.read_records(data_dir)

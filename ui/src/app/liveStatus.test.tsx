@@ -76,6 +76,7 @@ describe('level meters in the recording pill', () => {
     const { recorder, mic } = await meters()
     const hint = await within(recorder).findByText('No sound from the microphone')
     expect(hint.closest('[aria-live="polite"]')).not.toBeNull()
+    expect(hint).toHaveClass('hint')
     expect(scales(mic).every((s) => s === REST)).toBe(true)
     await user.click(within(recorder).getByRole('button', { name: 'Pause recording' }))
     await waitFor(() => expect(within(recorder).queryByText('No sound from the microphone')).toBeNull())
@@ -95,12 +96,40 @@ describe('a recording that cannot be saved', () => {
   })
 })
 
+describe('a recording stopped on a full disk', () => {
+  // In the afternoon the recording is the latest meeting: the sample data also has one at 11:30 today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 15, 15, 0) })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('says so until there is space, and no longer that it records', async () => {
+    const { db } = renderApp('recording')
+    await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' })
+    expect(await screen.findByText('Recording now')).toBeInTheDocument()
+    if (!db.recording) throw new Error('not recording')
+    db.recording.state = 'stopped'
+    db.recording.saveProblem = 'disk_full'
+    expect(await screen.findByRole('alert')).toHaveTextContent(/has stopped, but the disk is full\. Free up some space/)
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    expect(screen.queryByText('Recording now')).toBeNull()
+    expect(screen.getByText('Stopped')).toBeInTheDocument()
+    window.location.hash = '#/'
+    expect(await screen.findByRole('link', { name: /^Recording stopped/ })).toBeInTheDocument()
+    db.recording = null
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+})
+
 describe('a recording on an almost full disk', () => {
   it('says how much fits, keeps recording, and can be dismissed', async () => {
     const { user } = renderApp('lowdisk')
     const recorder = await screen.findByRole('region', { name: 'Recorder: Microphone and computer audio' })
     const warning = await within(recorder).findByText(/almost full\. It had room for about 40 minutes/)
     expect(warning.closest('[aria-live="polite"]')).not.toBeNull()
+    expect(warning).toHaveClass('hint')
     expect(within(recorder).getByRole('button', { name: 'Stop' })).toBeEnabled()
     await user.click(within(recorder).getByRole('button', { name: 'Dismiss the disk warning' }))
     expect(within(recorder).queryByText(/almost full/)).toBeNull()

@@ -84,6 +84,16 @@
   transition: background-color var(--hover-time) ease;
 }
 
+/* Beside the page there is room for the button under the title only. */
+.side .card {
+  flex-wrap: wrap;
+  gap: 10px var(--space-4);
+}
+
+.side .card .text {
+  flex-basis: 200px;
+}
+
 .card:hover {
   background: var(--hover);
 }
@@ -137,6 +147,28 @@ a.text:hover .task {
 
 .meta {
   font-size: var(--fs-label);
+}
+
+/* The word and a dot, so it is not only a colour. */
+.overdue {
+  margin-right: 8px;
+  color: var(--warm-text);
+  font-weight: 600;
+}
+
+.overdue::before {
+  content: '';
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warm);
+}
+
+.none {
+  margin: 0;
 }
 
 .pill {
@@ -250,8 +282,15 @@ a.text:hover .task {
   -webkit-line-clamp: 2;
 }
 
+/* Two lines from the start, so nothing moves when the summary is there. */
 .heroText {
-  max-width: min(420px, calc(100% - 220px));
+  max-width: min(520px, calc(100% - 220px));
+  min-height: 2lh;
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .heroButton {

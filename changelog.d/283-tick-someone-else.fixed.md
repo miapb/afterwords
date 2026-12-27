@@ -1,0 +1,1 @@
+When two people had action items with the same words, a tick could go to a third person's new one after the summary was redone or changed. The new one is now open when it stands somewhere else in the list, and the ticked one stays, marked "No longer in the summary".

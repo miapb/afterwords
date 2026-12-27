@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useCancelRestore, useRestore, useStartEmpty, useStartRestore } from '../../api/queries'
-import type { RestoreItem } from '../../api/types'
+import type { RestoreItem, RestoreStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { ProgressBar } from '../../components/ProgressBar'
@@ -15,13 +15,13 @@ interface Props {
   choice: RestoreItem | 'empty'
   /** The folder the item was found in. */
   folder: string
-  /** The database cannot be opened, so there is nothing to save first and nothing to undo. */
-  broken?: boolean
+  /** Why the database cannot be opened, if so: there is nothing to save first and nothing to undo. */
+  broken?: NonNullable<RestoreStatus['reason']>
   onClose: () => void
 }
 
 /** Asks, shows how far the restore is, and starts the service again with the restored data. */
-export function RestoreDialog({ choice, folder, broken = false, onClose }: Props) {
+export function RestoreDialog({ choice, folder, broken, onClose }: Props) {
   const status = useRestore(folder)
   const start = useStartRestore(folder)
   const startEmpty = useStartEmpty(folder)
@@ -69,9 +69,12 @@ export function RestoreDialog({ choice, folder, broken = false, onClose }: Props
 
   const title =
     choice === 'empty' ? 'Start without meetings?' : `Restore ${whenText(choice.created_at)}?`
-  const kept = broken
-    ? 'What is left of the damaged data is kept for 30 days.'
-    : 'What you have now is kept for 30 days, so you can undo this.'
+  const kept =
+    broken === undefined
+      ? 'What you have now is kept for 30 days, so you can undo this.'
+      : broken === 'newer'
+        ? 'What you had in the newer version is kept for 30 days. To go back to it, install that version again and choose Undo the restore.'
+        : 'What is left of the damaged data is kept for 30 days.'
 
   return (
     <Dialog
@@ -95,7 +98,7 @@ export function RestoreDialog({ choice, folder, broken = false, onClose }: Props
               Cancel
             </Button>
             {!running && (
-              <Button variant="primary" aria-disabled={preparing} onClick={() => void begin(unsaved)}>
+              <Button variant={unsaved ? 'danger' : 'primary'} aria-disabled={preparing} onClick={() => void begin(unsaved)}>
                 {unsaved ? 'Restore anyway' : choice === 'empty' ? 'Start without meetings' : 'Restore'}
               </Button>
             )}

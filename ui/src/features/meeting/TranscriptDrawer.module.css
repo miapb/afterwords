@@ -117,28 +117,8 @@
   padding: 4px 10px 16px;
 }
 
-/* Who spoke, set apart from what was said. */
-.speakers {
-  display: grid;
-  gap: 8px;
-  margin: 0 10px 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.speakers:empty {
-  display: none;
-}
-
-.speakersTitle {
-  margin: 0;
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.error {
-  color: var(--danger-text);
+.scroll:focus-visible {
+  outline-offset: -3px;
 }
 
 .note {
@@ -203,4 +183,11 @@
   font-size: var(--fs-ui);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+/* The line a search hit or a citation points at, where a contrast theme takes its fill away. */
+@media (forced-colors: active) {
+  .focused {
+    outline: 2px solid Highlight;
+  }
 }

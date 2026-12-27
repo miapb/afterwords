@@ -5,6 +5,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from itertools import groupby
 
+from meetingnotes.core.loops import STUCK_LINES, words_in
 from meetingnotes.core.word_times import Word, cut, words_of
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 from meetingnotes.ports import SpeakerTurn
@@ -139,6 +140,27 @@ def drop_minor_speakers(found: Sequence[str | None], weights: Sequence[int]) -> 
     return [label if label is not None and total[label] >= floor else None for label in found]
 
 
+def drop_made_up_speakers(found: Sequence[str | None], made_up: Collection[int]) -> list[str | None]:
+    """The found speakers, with None for a voice that is only heard in lines that the speech model made up,
+    given by their places."""
+    people = {label for i, label in enumerate(found) if i not in made_up}
+    return [label if label in people else None for label in found]
+
+
+def rows_of_one_line(segments: Sequence[Segment]) -> list[list[int]]:
+    """Where one line comes STUCK_LINES times or more, right after each other: the places of those lines.
+    Somebody who listens and says yes now and then has pauses between."""
+    rows: list[list[int]] = []
+    for i, segment in enumerate(segments):
+        last = segments[i - 1] if i else None
+        near = last is not None and segment.start_ms - last.end_ms <= MAX_GAP_MS
+        if last is not None and near and words_in(segment.text) == words_in(last.text):
+            rows[-1].append(i)
+        else:
+            rows.append([i])
+    return [row for row in rows if len(row) >= STUCK_LINES]
+
+
 def fill_gaps(found: Sequence[str | None]) -> list[str | None]:
     """Each segment without a speaker takes the one before it, or the one after at the start.
 
@@ -208,10 +230,24 @@ def echoed_voices(
         if label is None:
             continue
         total[label] += segment.end_ms - segment.start_ms
-        during[label] += sum(
-            max(min(segment.end_ms, end) - max(segment.start_ms, start), 0) for start, end in spoken
-        )
+        during[label] += _during(segment, spoken)
     return {label for label, ms in total.items() if ms > 0 and during[label] >= ms * ECHO_SHARE}
+
+
+def without_echo(mic: Sequence[Segment], call: Sequence[Segment]) -> list[Segment]:
+    """The microphone's lines, those of the person that can be the call instead, coming out of the
+    loudspeakers, with no speaker: they are "me" too, and say nothing about who the person is."""
+    spoken = _joined([(s.start_ms, s.end_ms) for s in call])
+    return [
+        replace(s, speaker=None)
+        if s.speaker == ME_LABEL and _during(s, spoken) >= (s.end_ms - s.start_ms) * ECHO_SHARE
+        else s
+        for s in mic
+    ]
+
+
+def _during(segment: Segment, spans: list[tuple[int, int]]) -> int:
+    return sum(max(min(segment.end_ms, end) - max(segment.start_ms, start), 0) for start, end in spans)
 
 
 def _joined(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -233,7 +269,8 @@ def own_voice(
     """Which voice on the microphone is the person who recorded.
 
     When the microphone was told apart before, the one with most of the lines that were theirs, so a
-    correction made by hand stays. Otherwise the loudest: the microphone is on their PC.
+    correction made by hand stays: none when no line was theirs. Otherwise the loudest: the microphone is
+    on their PC.
     """
     voices = sorted({label for label in found if label is not None})
     if not voices:
@@ -243,6 +280,5 @@ def own_voice(
         for old, new, weight in zip(previous, found, weights, strict=True):
             if old == ME_LABEL and new is not None:
                 mine[new] += max(weight, 1)
-        if mine:
-            return max(voices, key=lambda label: mine[label])
+        return max(voices, key=lambda label: mine[label]) if mine else None
     return max(voices, key=lambda label: loudness.get(label, 0.0))

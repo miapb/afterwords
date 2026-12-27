@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../../api/errors'
 import {
   exportText,
@@ -30,10 +30,13 @@ import {
   movedDestination,
   WHERE_UNCHECKED,
   whereText,
+  whereTextAfterStop,
   whereUnchecked,
 } from '../../lib/engines'
-import type { MeetingState } from '../../lib/status'
-import { copyRecordingNotice } from '../../lib/recordingNotice'
+import { isProcessed, type MeetingState } from '../../lib/status'
+import { languageName } from '../../lib/format'
+import { copyRecordingNotice, NOTICE_COPIED } from '../../lib/recordingNotice'
+import { markOthersTold } from '../../lib/toldOthers'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
@@ -42,6 +45,7 @@ import { CopyForLlm } from './CopyForLlm'
 import { ExportForm, type ExportChoice } from './ExportForm'
 import { TypeSelect } from '../meetingTypes/TypeSelect'
 import { EngineMenu } from './EngineMenu'
+import { LanguageDialog } from './MeetingLanguage'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { PrintSheet } from './PrintSheet'
@@ -54,9 +58,11 @@ interface Props {
   /** A moment of status text, set here or by the page, such as after Copy path. */
   flash: Flash | null
   onFlash: (flash: Flash | null) => void
+  /** What opens beside or over the meeting, at the end of the bar. */
+  children: ReactNode
 }
 
-export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
+export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Props) {
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
   const engines = useEngines()
@@ -64,12 +70,15 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
   const unchecked = !engine && whereUnchecked(engines)
   const notice = engine ? cloudNotice(engine) : null
   // Short in the bar; the whole sentence is its title.
+  // A recording is not summarized by itself with an engine that nobody has chosen yet.
   const cloud =
-    engine && notice
+    engine && notice && !(engine.needs_choice && meeting.recorded)
       ? {
-          text: whereText(engine),
+          text: meeting.status === 'recording' ? whereTextAfterStop(engine) : whereText(engine),
           title: meeting.recorded
-            ? notice
+            ? meeting.status === 'recording'
+              ? `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(engine)} to write the summary.`
+              : notice
             : `Your notes and the notes from others are sent to ${destinationName(engine)} to combine them.`,
         }
       : null
@@ -103,6 +112,7 @@ export function MeetingTopBar({ detail, onError, flash, onFlash }: Props) {
         )}
         <SaveStatus meetingId={meeting.id} flash={flash} />
       </div>
+      {children}
     </header>
   )
 }
@@ -118,6 +128,8 @@ interface ActionsProps {
   /** Whether the ask view is open; null when it cannot be opened, as while recording. */
   askOpen: boolean | null
   onToggleAsk: () => void
+  /** Opens the form for notes someone else took; null when they have a tab of their own already. */
+  onAddOthersNotes: (() => void) | null
   /** A question is being answered, so the meeting cannot be deleted yet. */
   answering: boolean
   onDelete: () => void
@@ -125,8 +137,8 @@ interface ActionsProps {
   onFlash: (flash: Flash) => void
 }
 
-/** What opens beside or over the meeting, at the end of its tab row. */
-export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, notesBeside, onToggleNotes, askOpen, onToggleAsk, answering, onDelete, onError, onFlash }: ActionsProps) {
+/** What opens beside or over the meeting, at the end of its top bar. */
+export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, notesBeside, onToggleNotes, askOpen, onToggleAsk, onAddOthersNotes, answering, onDelete, onError, onFlash }: ActionsProps) {
   const { meeting } = detail
   return (
     <div className={styles.right}>
@@ -169,7 +181,7 @@ export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, note
           <span className={styles.transcriptText}>Transcript</span>
         </button>
       )}
-      <MoreMenu detail={detail} state={state} answering={answering} onDelete={onDelete} onError={onError} onFlash={onFlash} />
+      <MoreMenu detail={detail} state={state} onAddOthersNotes={onAddOthersNotes} answering={answering} onDelete={onDelete} onError={onError} onFlash={onFlash} />
     </div>
   )
 }
@@ -197,7 +209,7 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | nu
 
   if (status === 'failed') {
     return (
-      <span className={styles.saved}>
+      <span className={styles.saved} data-long>
         Not saved
         <Button size="sm" variant="accent" onClick={() => void drafts.flush(meetingId)}>
           Try again
@@ -207,7 +219,7 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | nu
   }
   if (flash?.path) {
     return (
-      <span className={cx(styles.saved, styles.savedPath)} title={`${flash.text} ${flash.path}`}>
+      <span className={cx(styles.saved, styles.savedPath)} data-long title={`${flash.text} ${flash.path}`}>
         {flash.text}
         <span className={styles.savedPathText}>
           <bdi>{flash.path}</bdi>
@@ -216,12 +228,13 @@ function SaveStatus({ meetingId, flash }: { meetingId: number; flash: Flash | nu
     )
   }
   const text = flash?.text ?? (saved.visible ? 'Saved' : null)
-  return text ? <span className={styles.saved}>{text}</span> : null
+  return text ? <span className={styles.saved} data-long={flash ? true : undefined}>{text}</span> : null
 }
 
 function MoreMenu({
   detail,
   state,
+  onAddOthersNotes,
   answering,
   onDelete,
   onError,
@@ -229,13 +242,14 @@ function MoreMenu({
 }: {
   detail: MeetingDetail
   state: MeetingState
+  onAddOthersNotes: (() => void) | null
   answering: boolean
   onDelete: () => void
   onError: (message: string | null) => void
   onFlash: (flash: Flash) => void
 }) {
   const { meeting } = detail
-  const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | 'export' | null>(null)
+  const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | 'language' | 'export' | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const drafts = useNoteDrafts()
@@ -256,6 +270,7 @@ function MoreMenu({
   const engines = useEngines().data
   const logseqProblem = folders.data && !folders.data.logseq_ready ? (folders.data.logseq_problem ?? '') : null
 
+  const language = meeting.recorded && meeting.language ? languageName(meeting.language) : null
   const comparing = state.kind === 'comparing'
   const blocked =
     state.kind === 'recording' ? 'Stop the recording first'
@@ -398,7 +413,10 @@ function MoreMenu({
       hint: 'A sentence to tell the others',
       onSelect: () => {
         copyRecordingNotice().then(
-          () => onFlash({ text: 'Recording notice copied' }),
+          () => {
+            onFlash({ text: NOTICE_COPIED })
+            if (state.kind === 'recording') markOthersTold(meeting.id)
+          },
           () => onError('Not copied: the clipboard could not be written.'),
         )
       },
@@ -425,6 +443,17 @@ function MoreMenu({
       disabled: busy,
       onSelect: () => setOpen('redo'),
     })
+  }
+  if (onAddOthersNotes) {
+    items.push({
+      key: 'others',
+      label: 'Add someone’s notes',
+      hint: 'To compare them with yours',
+      onSelect: onAddOthersNotes,
+    })
+  }
+  if (language && isProcessed(state)) {
+    items.push({ key: 'language', label: 'Change language', onSelect: () => setOpen('language') })
   }
   // An older service has neither field: no archive or keep then.
   if ('archived' in meeting && 'keep' in meeting) {
@@ -538,6 +567,17 @@ function MoreMenu({
           />
         </Popover>
       )}
+      {language && (
+        <LanguageDialog
+          meeting={meeting}
+          name={language}
+          open={open === 'language'}
+          onClose={() => {
+            setOpen(null)
+            trigger.current?.focus()
+          }}
+        />
+      )}
       {open === 'delete' && (
         <Popover label="Delete this meeting?" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
           <div className={styles.confirm}>
@@ -617,7 +657,7 @@ function RedoForm({ current, currentType, onCancel, onRedo }: RedoFormProps) {
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" variant="accent" type="submit" disabled={unusable} data-autofocus={unusable ? undefined : true}>
+        <Button size="sm" variant="primary" type="submit" disabled={unusable} data-autofocus={unusable ? undefined : true}>
           Redo
         </Button>
       </div>
