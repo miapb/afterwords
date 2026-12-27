@@ -53,9 +53,14 @@ class SpeakerNames:
         """A field that holds a person: also "me", which in running text is only a word."""
         if name.strip().casefold() in self.earlier:
             return self.me or ME_LABEL
-        if self.me and _ME.fullmatch(name.strip()):
+        if self.me and self.is_me(name):
             return self.me
         return self.in_text(name)
+
+    @staticmethod
+    def is_me(name: str) -> bool:
+        """Whether it is a word for the user in a language of the summaries: "me", or "jeg"."""
+        return bool(_ME.fullmatch(name.strip()))
 
     def key(self, key: str) -> str:
         """A match_key as it is with the names put in, so a line is the same before and after naming."""
