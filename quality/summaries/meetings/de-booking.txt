@@ -1,0 +1,46 @@
+me: Hallo zusammen, dann legen wir los. Wir haben heute drei Themen: den Start der Buchungslösung, den Anbieter für die Karte und das Sommerfest.
+Tor: Ich kann mit dem Start anfangen. Wir hatten ja den 1. Februar gesagt, aber ich bin nicht sicher, ob wir das schaffen.
+Amina: Das Testen dauert länger, als wir dachten. Wir haben immer noch 14 offene Fehler, und zwei davon sind schwerwiegend.
+me: Was braucht ihr, um fertig zu werden?
+Amina: Realistisch gesehen noch zwei Wochen. Die Bezahlung schlägt fehl, wenn die Karte aus dem Ausland ist.
+Tor: Dann schlage ich vor, dass wir auf den 15. Februar verschieben.
+Lars: Können wir nicht erst einmal ohne Bezahlung starten und sie danach ergänzen?
+Amina: Nein, ich glaube, das verwirrt die Kunden.
+me: Ich stimme Amina zu. Lars, ist das in Ordnung für dich?
+Lars: Ja, passt. Das war nur so ein Gedanke.
+me: Gut, dann sagen wir 15. Februar für den Start, mit Bezahlung.
+Tor: Gut. Dann muss jemand dem Kundencenter das neue Datum mitteilen.
+Lars: Das kann ich machen. Ich schicke ihnen morgen eine E-Mail.
+Amina: Und Tor und ich übernehmen die zwei schwerwiegenden Fehler zusammen. Die müssen in Kalenderwoche 3 behoben sein.
+Tor: Ja, das machen wir.
+me: Super. Das nächste Thema ist die Karte. Wir haben uns zwei Anbieter angesehen, den offenen Dienst von Kartverket und einen, der Nordkart heißt.
+Lars: Nordkart kostet 42.000 im Jahr. Kartverket ist kostenlos, hat aber keine Satellitenbilder.
+Tor: Brauchen wir Satellitenbilder?
+Amina: Die Kunden haben danach gefragt, aber nur zwei oder drei.
+me: Dann finde ich, wir fangen mit Kartverket an und schauen im Herbst noch einmal.
+Tor: Einverstanden.
+Lars: Einverstanden. Soll ich Nordkart absagen?
+me: Ja, mach das, aber halte die Tür offen. Sag, dass wir vielleicht zurückkommen.
+Lars: In Ordnung, ich rufe sie vor Weihnachten an.
+Amina: Was ist mit der Barrierefreiheit der Karte? Sie muss ja mit der Tastatur bedienbar sein.
+Tor: Guter Punkt. Ich weiß nicht, ob die von Kartverket das unterstützt.
+me: Das müssen wir herausfinden. Kann sich das jemand ansehen?
+Amina: Ich habe erst nach Neujahr Zeit.
+Tor: Dann nehmen wir es ins nächste Treffen.
+me: Okay, dann lassen wir das bis zum nächsten Treffen liegen. Letztes Thema, das Sommerfest. Es ist etwas früh, aber der Raum muss gebucht werden.
+Lars: Letztes Jahr waren wir im Sjøbua. Das war schön, aber teuer.
+Amina: Was hat es gekostet?
+Lars: 35.000, glaube ich. Nein, warte, es waren 45.000 mit Essen.
+Tor: Wir könnten es in der Kantine machen und Geld sparen.
+Amina: Oh nein, nicht wieder die Kantine.
+me: Wir haben 50.000 im Budget. Ich finde, wir nehmen noch einmal das Sjøbua, wenn es frei ist.
+Tor: Okay, von mir aus gern.
+me: Ich prüfe, ob es am letzten Freitag im Mai frei ist, und buche es, wenn ja.
+Amina: Wunderbar. Können wir sagen, dass die Anmeldung im April endet?
+me: Ja, das klären wir, wenn wir wissen, dass der Raum sicher ist.
+Tor: Übrigens, ich habe etwas vergessen. Wir müssen das Zertifikat auf dem Testserver erneuern, es läuft am 20. Januar ab.
+me: Kannst du das übernehmen?
+Tor: Da bin ich im Urlaub. Kannst du, Lars?
+Lars: Ja, ich mache das im Laufe der nächsten Woche.
+me: Prima. Dann sind wir, glaube ich, fertig. Das nächste Treffen ist am Donnerstag, dem 7. Januar, um 10 Uhr.
+Amina: Super, macht es gut.

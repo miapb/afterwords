@@ -1,0 +1,46 @@
+me: Hej alle sammen, så er vi i gang. Vi har tre ting i dag: lanceringen af bookingløsningen, leverandør af kort, og sommerfesten.
+Tor: Jeg kan begynde med lanceringen. Vi sagde jo 1. februar, men jeg er usikker på, om vi når det.
+Amina: Testningen tager længere tid, end vi troede. Vi har stadig 14 åbne fejl, og to af dem er alvorlige.
+me: Hvad har I brug for for at blive færdige?
+Amina: Realistisk set to uger mere. Betalingen fejler, når kortet er udenlandsk.
+Tor: Så foreslår jeg, at vi flytter til 15. februar.
+Lars: Kan vi ikke bare lancere uden betaling først og tilføje det bagefter?
+Amina: Nej, det tror jeg bliver forvirrende for kunderne.
+me: Jeg er enig med Amina. Lars, er det okay med dig?
+Lars: Ja, fint. Det var bare en tanke.
+me: Godt, så siger vi 15. februar for lanceringen, med betaling.
+Tor: Godt. Så skal nogen give kundecentret besked om den nye dato.
+Lars: Det kan jeg gøre. Jeg sender dem en mail i morgen.
+Amina: Og Tor og jeg tager de to alvorlige fejl sammen. De skal være rettet i uge 3.
+Tor: Ja, det gør vi.
+me: Super. Næste punkt er kortet. Vi har set på to leverandører, Kartverkets åbne tjeneste og en, der hedder Nordkart.
+Lars: Nordkart koster 42.000 om året. Kartverket er gratis, men har ikke satellitbilleder.
+Tor: Har vi brug for satellitbilleder?
+Amina: Kunderne har spurgt om det, men kun to eller tre stykker.
+me: Så synes jeg, vi starter med Kartverket, og så ser vi på det igen til efteråret.
+Tor: Enig.
+Lars: Enig. Skal jeg sige nej til Nordkart?
+me: Ja, gør det, men hold døren åben. Sig, at vi måske kommer tilbage.
+Lars: Det er i orden, jeg ringer til dem før jul.
+Amina: Hvad med tilgængelighed på kortet? Det skal jo kunne bruges med tastatur.
+Tor: God pointe. Jeg ved ikke, om Kartverkets understøtter det.
+me: Det må vi finde ud af. Kan nogen se på det?
+Amina: Jeg har ikke tid før efter nytår.
+Tor: Lad os tage det på næste møde, så.
+me: Okay, så lader vi det ligge til næste møde. Sidste punkt, sommerfesten. Det er lidt tidligt, men lokalet skal bestilles.
+Lars: Sidste år var vi på Sjøbua. Den var jo fin, men dyr.
+Amina: Hvad kostede den?
+Lars: 35.000, tror jeg. Nej, vent, det var 45.000 med mad.
+Tor: Vi kunne holde den i kantinen og spare penge.
+Amina: Åh nej, ikke kantinen igen.
+me: Vi har 50.000 i budgettet. Jeg synes, vi tager Sjøbua en gang til, hvis den er ledig.
+Tor: Okay, det er fint for mig.
+me: Jeg tjekker, om den er ledig den sidste fredag i maj, og bestiller, hvis den er det.
+Amina: Skønt. Kan vi sige, at tilmeldingen lukker i april?
+me: Ja, det tager vi, når vi ved, at lokalet er på plads.
+Tor: Forresten, jeg glemte en ting. Vi skal forny certifikatet på testserveren, det udløber 20. januar.
+me: Kan du tage det?
+Tor: Jeg er på ferie der. Kan du, Lars?
+Lars: Ja, jeg tager det i løbet af næste uge.
+me: Flot. Så tror jeg, vi er færdige. Næste møde er torsdag den 7. januar klokken 10.
+Amina: Super, hav det godt.

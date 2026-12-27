@@ -1,0 +1,46 @@
+me: Hi everyone, let's get started. We have three things today: the launch of the booking system, the map provider, and the summer party.
+Tor: I can start with the launch. We did say 1 February, but I'm not sure we'll make it.
+Amina: Testing is taking longer than we thought. We still have 14 open bugs, and two of them are serious.
+me: What do you need to finish?
+Amina: Realistically two more weeks. The payment fails when the card is foreign.
+Tor: Then I suggest we move it to 15 February.
+Lars: Can't we just launch without payment first, and add it afterwards?
+Amina: No, I think that will be confusing for the customers.
+me: I agree with Amina. Lars, is that okay with you?
+Lars: Yes, fine. It was just a thought.
+me: Good, then we say 15 February for the launch, with payment.
+Tor: Great. Then someone has to tell the customer centre about the new date.
+Lars: I can do that. I'll send them an email tomorrow.
+Amina: And Tor and I will take the two serious bugs together. They have to be fixed in week 3.
+Tor: Yes, we'll do that.
+me: Super. Next is the map. We have looked at two providers, the open service from Kartverket and one called Nordkart.
+Lars: Nordkart costs 42,000 a year. Kartverket is free, but has no satellite images.
+Tor: Do we need satellite images?
+Amina: Customers have asked for it, but only two or three.
+me: Then I think we start with Kartverket, and look at it again in the autumn.
+Tor: Agreed.
+Lars: Agreed. Should I say no to Nordkart?
+me: Yes, do that, but keep the door open. Say that we may come back.
+Lars: That's fine, I'll call them before Christmas.
+Amina: What about accessibility on the map? It has to work with a keyboard.
+Tor: Good point. I don't know if Kartverket's supports that.
+me: We have to find out. Can someone look at it?
+Amina: I don't have time until after New Year.
+Tor: Let's take it at the next meeting, then.
+me: Okay, we leave it for the next meeting. Last item, the summer party. It's a bit early, but the venue has to be booked.
+Lars: Last year we were at Sjøbua. It was nice, but expensive.
+Amina: What did it cost?
+Lars: 35,000, I think. No, wait, it was 45,000 with food.
+Tor: We could have it in the canteen and save money.
+Amina: Oh no, not the canteen again.
+me: We have 50,000 in the budget. I think we take Sjøbua once more if it's free.
+Tor: Okay, that's fine by me.
+me: I'll check if it's free on the last Friday in May, and book it if it is.
+Amina: Wonderful. Can we say that sign-up closes in April?
+me: Yes, we'll take that when we know the venue is settled.
+Tor: By the way, I forgot one thing. We have to renew the certificate on the test server, it expires on 20 January.
+me: Can you take it?
+Tor: I'm on holiday then. Can you, Lars?
+Lars: Yes, I'll do it during next week.
+me: Great. Then I think we're done. The next meeting is Thursday 7 January at 10.
+Amina: Super, bye.

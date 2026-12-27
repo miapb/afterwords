@@ -1,0 +1,46 @@
+me: Hej allihop, då är vi igång. Vi har tre saker i dag: lanseringen av bokningslösningen, leverantör av karta, och sommarfesten.
+Tor: Jag kan börja med lanseringen. Vi sa ju 1 februari, men jag är osäker på om vi hinner.
+Amina: Testningen tar längre tid än vi trodde. Vi har fortfarande 14 öppna fel, och två av dem är allvarliga.
+me: Vad behöver ni för att bli klara?
+Amina: Realistiskt sett två veckor till. Betalningen misslyckas när kortet är utländskt.
+Tor: Då föreslår jag att vi flyttar till 15 februari.
+Lars: Kan vi inte bara lansera utan betalning först, och lägga till det efteråt?
+Amina: Nej, det tror jag blir förvirrande för kunderna.
+me: Jag håller med Amina. Lars, är det okej för dig?
+Lars: Ja, det går bra. Det var bara en tanke.
+me: Bra, då säger vi 15 februari för lanseringen, med betalning.
+Tor: Bra. Då måste någon meddela kundcentret om det nya datumet.
+Lars: Det kan jag göra. Jag skickar ett mejl till dem i morgon.
+Amina: Och jag och Tor tar de två allvarliga felen tillsammans. De måste vara fixade i vecka 3.
+Tor: Ja, det gör vi.
+me: Toppen. Nästa sak är kartan. Vi har tittat på två leverantörer, Kartverkets öppna tjänst och en som heter Nordkart.
+Lars: Nordkart kostar 42 000 om året. Kartverket är gratis, men har inga satellitbilder.
+Tor: Behöver vi satellitbilder?
+Amina: Kunderna har frågat om det, men bara två eller tre stycken.
+me: Då tycker jag att vi börjar med Kartverket, och så tittar vi på det igen till hösten.
+Tor: Håller med.
+Lars: Håller med. Ska jag säga nej till Nordkart?
+me: Ja, gör det, men håll dörren öppen. Säg att vi kanske kommer tillbaka.
+Lars: Det är okej, jag ringer dem före jul.
+Amina: Hur är det med tillgängligheten på kartan? Den måste ju gå att använda med tangentbord.
+Tor: Bra poäng. Jag vet inte om Kartverkets stöder det.
+me: Det måste vi ta reda på. Kan någon titta på det?
+Amina: Jag har inte tid förrän efter nyår.
+Tor: Vi tar det på nästa möte, då.
+me: Okej, då låter vi det ligga till nästa möte. Sista saken, sommarfesten. Det är lite tidigt, men lokalen måste bokas.
+Lars: I fjol var vi på Sjøbua. Den var ju fin, men dyr.
+Amina: Vad kostade den?
+Lars: 35 000, tror jag. Nej, vänta, det var 45 000 med mat.
+Tor: Vi kunde ha den i matsalen och spara pengar.
+Amina: Åh nej, inte matsalen igen.
+me: Vi har 50 000 i budgeten. Jag tycker att vi tar Sjøbua en gång till om den är ledig.
+Tor: Okej, för min del går det bra.
+me: Jag kollar om den är ledig sista fredagen i maj, och bokar om den är det.
+Amina: Jättebra. Kan vi säga att anmälan stänger i april?
+me: Ja, det tar vi när vi vet att lokalen är klar.
+Tor: Förresten, jag glömde en sak. Vi måste förnya certifikatet på testservern, det går ut 20 januari.
+me: Kan du ta det?
+Tor: Jag är på semester då. Kan du, Lars?
+Lars: Ja, jag tar det under nästa vecka.
+me: Fint. Då tror jag att vi är klara. Nästa möte är torsdag 7 januari klockan 10.
+Amina: Toppen, ha det bra.
