@@ -24,6 +24,7 @@ import { CLAUDE_GUIDE, findService, ollamaGuide, SERVICES, type Service } from '
 import { KeyField } from './KeyField'
 import { ModelField } from './ModelField'
 import { ServiceGuide } from './ServiceGuide'
+import { useTypedValue, type TypedValue } from './useTypedValue'
 import styles from './Engines.module.css'
 
 /** Where the text goes and whether the engine is ready, in words. */
@@ -91,17 +92,35 @@ export function EngineSetup({ status, onChecking }: {
   const [notChosen, setNotChosen] = useState<string | null>(null)
   const next = useRef<Service | null>(null)
   const saving = useRef(false)
-  // What has not been answered yet: the saves of the fields, and that of a key with its check. Each says whether it
-  // was saved. A key waits for the fields, and Test for both.
+  // Whether that save is on its way, and not waiting for another one.
+  const choiceSent = useRef(false)
+  // Counts the services chosen from the buttons, see `useTypedValue`.
+  const choices = useRef(0)
+  // What has not been answered yet: the saves of the fields, that of a key with its check, and that of a chosen
+  // service. Each says whether it was saved. A service waits for the fields, a key for both, and Test for all.
   const saves = useRef<Pending>(new Set())
   const keySaves = useRef<Pending>(new Set())
+  const choiceSaves = useRef<Pending>(new Set())
   const root = useRef<HTMLDivElement>(null)
   const addressInput = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
+  /** The status after the last answer, which can come before the page shows it. */
+  const latest = () => queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === status.name) ?? status
+
+  const trackSave = (answer: Promise<boolean>) => track(saves.current, answer)
+  // Kept here and not in their fields, which can move to another place on the page when the address is saved.
+  const address = useTypedValue({ saved: status.base_url ?? '', track: trackSave, choices })
+  const ownName = useTypedValue({ saved: ownDisplayName(status), track: trackSave, choices })
+
+  /** For a save that no field follows. */
+  const followed = (answer: Promise<string | null>) => {
+    trackSave(answer.then((problem) => problem === null))
+    return answer
+  }
 
   /** Resolves to what is wrong with the value, for the field to show, or null when it is saved. */
   const save = (field: FieldName, sent: Promise<unknown>) => {
-    const answer = sent.then(
+    return sent.then(
       () => {
         announce('Saved.')
         return null
@@ -112,8 +131,6 @@ export function EngineSetup({ status, onChecking }: {
         return error
       },
     )
-    track(saves.current, answer.then((error) => error === null))
-    return answer
   }
 
   /** Saves one field, with what follows from it. */
@@ -131,46 +148,82 @@ export function EngineSetup({ status, onChecking }: {
     return saveEngine('context_tokens', { context_tokens: number })
   }
 
-  const chooseService = async (service: Service) => {
+  const chooseService = (service: Service) => {
     setAnother(false)
     setNotChosen(null)
-    if (status.base_url === service.url && !saving.current) return
+    // Its address takes the place of the one that was typed, which may be on its way already.
+    const typedSent = address.isSending()
+    address.drop()
+    if (status.base_url === service.url && !saving.current && !typedSent) {
+      if (other) ownName.forget()
+      return
+    }
+    choices.current++
+    ownName.drop()
     setChoosing(service)
     next.current = service
     // One at a time, so that a slow answer never comes after, and replaces, that of a later choice.
     if (saving.current) return
     saving.current = true
+    track(choiceSaves.current, saveChoices())
+  }
+
+  const takeNext = () => {
+    const service = next.current
+    next.current = null
+    return service
+  }
+
+  /** Saves the service chosen last. Says whether it was saved. */
+  const saveChoices = async () => {
     let error: string | null = null
     while (next.current) {
-      const { url, name } = next.current
-      next.current = null
+      // What is still being saved belongs to the service before; its answer would show that one again.
+      await allSaved([saves.current])
+      const chosen = takeNext()
+      // "Another service" was pressed meanwhile.
+      if (!chosen) break
+      const { url, name } = chosen
+      // Back to the one that is saved, as the address typed meanwhile was refused.
+      if (latest().base_url === url) {
+        error = null
+        continue
+      }
+      choiceSent.current = true
       // The old service's model means nothing at the new one.
-      error = await saveEngine('base_url', { base_url: url, display_name: name, model: '' })
+      error = await followed(saveEngine('base_url', { base_url: url, display_name: name, model: '' }))
+      choiceSent.current = false
     }
     saving.current = false
     setChoosing(null)
     setNotChosen(error)
+    return error === null
   }
 
   const chooseAnother = () => {
     next.current = null
     setChoosing(null)
+    // The fields go to another place on the page, and an error about the service before does not follow them.
+    if (!other) {
+      address.forget()
+      ownName.forget()
+    }
     setAnother(true)
   }
 
-  const saveAddress = async (address: string) => {
+  const saveAddress = async (url: string) => {
     // Away from a known service, also one that is still being saved: its name and model do not go along.
-    const leaving = service ?? saving.current
+    const leaving = choiceSent.current || findService(latest())
     setNotChosen(null)
-    const error = await saveEngine('base_url', { base_url: address, ...(leaving && { display_name: '', model: '' }) })
-    // `status` is still the one before, and without this the fields of an own service would go away until the new one
-    // comes. The address is stored without a slash at the end, so what was typed does not tell.
-    const stored = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === status.name)
-    if (error === null && (!stored?.base_url || findService(stored))) setAnother(false)
+    const error = await saveEngine('base_url', { base_url: url, ...(leaving && { display_name: '', model: '' }) })
+    // Without this the fields of an own service would go away until the new status is shown. The address is stored
+    // without a slash at the end, so what was typed does not tell.
+    const stored = latest()
+    if (error === null && (!stored.base_url || findService(stored))) setAnother(false)
     return error
   }
 
-  const saveModel = (name: string, model: EngineModel | undefined, of = status) => {
+  const saveModel = (name: string, model: EngineModel | undefined, of = latest()) => {
     // A server on this PC has the context size it was started with, whatever the model could do.
     const sized = model && of.name === 'openai' && !of.is_local
     const tokens = Math.min(model?.context_tokens ?? DEFAULT_CONTEXT_TOKENS, MAX_CONTEXT_TOKENS)
@@ -180,7 +233,7 @@ export function EngineSetup({ status, onChecking }: {
   /** The key is for the address on the screen now. The service refuses it when that one is not saved. */
   const saveKey = (name: KeyEngineName, key: string) => {
     const shown = addressInput.current?.value
-    const sent = allSaved([saves.current]).then(() => saveEngineKey(name, key, shown))
+    const sent = allSaved([saves.current, choiceSaves.current]).then(() => saveEngineKey(name, key, shown))
     const checked = sent.then(
       async (saved) => {
         const now = queryClient.getQueryData<EngineStatus[]>(keys.engines)?.find((e) => e.name === name)
@@ -219,7 +272,7 @@ export function EngineSetup({ status, onChecking }: {
       // Another service was chosen while this one answered.
       if (now && now.base_url !== saved.base_url) return
       const suggested = saved.model ? undefined : list.models.find((m) => m.recommended)
-      if (suggested && (await saveModel(suggested.id, suggested, saved)) === null) {
+      if (suggested && (await followed(saveModel(suggested.id, suggested, saved))) === null) {
         announce(`The key works. ${suggested.name} is chosen as the model.`)
       } else announce(saved.model ? 'The key works.' : 'The key works. Now choose a model.')
     } catch (e) {
@@ -242,7 +295,7 @@ export function EngineSetup({ status, onChecking }: {
     announce(waiting)
     try {
       // It tests what was just chosen, and neither a late "Saved." nor the check of a key takes the place of its result.
-      const saved = await allSaved([saves.current, keySaves.current])
+      const saved = await allSaved([saves.current, keySaves.current, choiceSaves.current])
       // Every field that shows a refused value is marked as such, and what is saved is another one.
       if (!saved || root.current?.querySelector('[aria-invalid="true"]')) {
         announce('Not tested: something above is not saved.', true)
@@ -262,7 +315,7 @@ export function EngineSetup({ status, onChecking }: {
     }
   }
 
-  const model = <ModelField status={status} onSave={saveModel} />
+  const model = <ModelField status={status} onSave={saveModel} track={trackSave} choices={choices} />
   const keyEngine = status.name === 'claude_api' || status.name === 'openai' ? status.name : null
   const key = keyEngine && (
     <KeyField
@@ -275,6 +328,10 @@ export function EngineSetup({ status, onChecking }: {
   )
   const service = choosing ?? (status.name === 'openai' ? findService(status) : undefined)
   const other = another || (!service && Boolean(status.base_url))
+  // An own address has its fields above the steps, a known one under Advanced. They stay where they are while the
+  // address or the name is typed or saved: moving takes the focus away.
+  const [above, setAbove] = useState(other)
+  if (above !== other && address.draft === null && ownName.draft === null) setAbove(other)
   const guide =
     status.name === 'claude_api' ? CLAUDE_GUIDE : status.name === 'ollama' ? ollamaGuide() : other ? undefined : service?.guide
   // The status is still that of the service before while another is being chosen.
@@ -292,21 +349,23 @@ export function EngineSetup({ status, onChecking }: {
     )
   }
 
-  const address = (
-    <EngineField
+  const addressField = (
+    <EngineInput
       label="Address"
       hint="Any address that answers like OpenAI; the service calls it the base URL. Plain http only on this PC."
       saved={status.base_url ?? ''}
+      typed={address}
       placeholder="https://"
       input={addressInput}
       onSave={saveAddress}
     />
   )
   const displayName = (
-    <EngineField
+    <EngineInput
       label="Display name"
       hint="Shown instead of the host name. Optional."
       saved={ownDisplayName(status)}
+      typed={ownName}
       onSave={(v) => saveEngine('display_name', { display_name: v })}
     />
   )
@@ -324,7 +383,7 @@ export function EngineSetup({ status, onChecking }: {
                 size="sm"
                 variant="secondary"
                 aria-pressed={!other && s === service}
-                onClick={() => void chooseService(s)}
+                onClick={() => chooseService(s)}
               >
                 {s.name === 'LM Studio' ? 'LM Studio (this PC)' : s.name}
               </Button>
@@ -340,9 +399,9 @@ export function EngineSetup({ status, onChecking }: {
           {!other && notChosen && <p className={styles.error}>Not saved: {notChosen}</p>}
         </div>
       )}
-      {other && (
+      {above && (
         <div className={styles.grid}>
-          {address}
+          {addressField}
           {displayName}
         </div>
       )}
@@ -358,12 +417,14 @@ export function EngineSetup({ status, onChecking }: {
           {model}
           {status.name === 'openai' && (
             <Advanced>
-              {!other && address}
-              {!other && displayName}
+              {!above && addressField}
+              {!above && displayName}
               <EngineField
                 label="Context size (tokens)"
                 hint="How much the model reads at once, at least 4096. Filled in when you pick a model, if the service says it."
                 saved={String(status.context_tokens ?? '')}
+                track={trackSave}
+                choices={choices}
                 inputMode="numeric"
                 onSave={saveContext}
               />
@@ -375,6 +436,8 @@ export function EngineSetup({ status, onChecking }: {
                 label="Ollama address"
                 hint="Must be on this PC."
                 saved={settings.data.ollama_url}
+                track={trackSave}
+                choices={choices}
                 onSave={saveOllamaUrl}
               />
             </Advanced>
@@ -407,10 +470,11 @@ export function EngineSetup({ status, onChecking }: {
   )
 }
 
-interface FieldProps {
+interface InputProps {
   label: string
   hint: string
   saved: string
+  typed: TypedValue
   placeholder?: string
   inputMode?: 'numeric'
   input?: RefObject<HTMLInputElement | null>
@@ -418,27 +482,18 @@ interface FieldProps {
   onSave: (value: string) => Promise<string | null>
 }
 
+type FieldProps = Omit<InputProps, 'typed'> & Parameters<typeof useTypedValue>[0]
+
+function EngineField({ track, choices, ...input }: FieldProps) {
+  const typed = useTypedValue({ saved: input.saved, track, choices })
+  return <EngineInput {...input} typed={typed} />
+}
+
 /** Saved when left or on Enter; an error from the service shows under the field. */
-function EngineField({ label, hint, saved, placeholder, inputMode, input, onSave }: FieldProps) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const [refused, setRefused] = useState<string | null>(null)
-  // It is about what was typed, and a saved value never has one.
-  const error = draft === null || draft.trim() === saved.trim() ? null : refused
-  // Enter and the blur after it would otherwise send the same value twice.
-  const sending = useRef(false)
-  const commit = async () => {
-    if (draft === null || sending.current) return
-    const value = draft.trim()
-    setRefused(null)
-    if (value === saved.trim()) {
-      setDraft(null)
-      return
-    }
-    sending.current = true
-    const problem = await onSave(value)
-    sending.current = false
-    setRefused(problem)
-    if (problem === null) setDraft(null)
+function EngineInput({ label, hint, saved, typed, placeholder, inputMode, input, onSave }: InputProps) {
+  const { draft, error } = typed
+  const commit = () => {
+    if (draft !== null) typed.commit(draft, onSave)
   }
   return (
     <Field label={label} hint={hint}>
@@ -456,19 +511,15 @@ function EngineField({ label, hint, saved, placeholder, inputMode, input, onSave
             maxLength={300}
             spellCheck={false}
             autoComplete="off"
-            onChange={(e) => {
-              setDraft(e.target.value)
-              // Now, not when the field is left: a click on a button below misses when the button moves up.
-              setRefused(null)
-            }}
+            onChange={(e) => typed.type(e.target.value)}
             onBlur={() => {
               // A refused value is sent again on Enter only, so that nothing moves under a click elsewhere.
-              if (!error) void commit()
+              if (!error) commit()
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                void commit()
+                commit()
               }
             }}
           />
