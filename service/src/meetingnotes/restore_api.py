@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from meetingnotes import api_models as m
 from meetingnotes import restore
 from meetingnotes.app import Deps
+from meetingnotes.engines.status import destination, went_to
 from meetingnotes.paths import plain
 
 log = logging.getLogger(__name__)
@@ -77,11 +78,15 @@ class Restores:
             return m.RestoreRunning(phase="ready", bytes_done=0, bytes_total=0, progress=1.0)
         return None
 
-    @staticmethod
-    def _last(record: dict[str, Any] | None, items: list[restore.Item]) -> m.LastRestore | None:
+    def _last(self, record: dict[str, Any] | None, items: list[restore.Item]) -> m.LastRestore | None:
         last = _record(m.LastRestore, record)
         if last is not None and last.undo_id not in {i.id for i in items if i.problem is None}:
             last.undo_id = None  # used already, or deleted after its time
+        if last is not None and last.now_sent_to is not None:
+            settings = self._deps.settings
+            where, host = destination(settings, settings.default_engine)
+            # Another service was chosen since then.
+            last.now_sent_to = where if host and went_to(last.now_sent_to, host) else None
         return last
 
     def start(self, item_id: str, folder: str) -> None:

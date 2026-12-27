@@ -43,6 +43,12 @@ export function RestoreSettings({ disabled }: { disabled: boolean }) {
           in Old meetings.
         </p>
       )}
+      {last?.now_sent_to && (
+        <p className={styles.hint}>
+          This restore also changed where new summaries go: {last.now_sent_to}. You can choose another service in
+          Engines.
+        </p>
+      )}
       {undo && (
         <div className={styles.formActions}>
           <Button disabled={disabled} onClick={() => setChoice(undo)}>

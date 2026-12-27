@@ -156,8 +156,18 @@ describe('restore in settings', () => {
     const { user } = renderApp('restored')
     const s = await section()
     expect(await within(s).findByText(/The rule that deletes old meetings was turned off/)).toBeInTheDocument()
+    expect(within(s).getByText(/changed where new summaries go: Example service \(api\.example\.com\)/)).toBeInTheDocument()
     await user.click(within(s).getByRole('button', { name: 'Undo the restore' }))
     expect(await screen.findByRole('dialog', { name: /^Restore / })).toBeInTheDocument()
+  })
+
+  it('says nothing of the summary service when the restore did not change it', async () => {
+    renderApp('restored', (db) => {
+      if (db.restore.last) db.restore.last.now_sent_to = null
+    })
+    const s = await section()
+    expect(await within(s).findByRole('button', { name: 'Undo the restore' })).toBeInTheDocument()
+    expect(within(s).queryByText(/where new summaries go/)).not.toBeInTheDocument()
   })
 })
 

@@ -13088,6 +13088,18 @@
             "title": "Delete Rule Off",
             "description": "The rule that deletes old meetings was on and was turned off"
           },
+          "now_sent_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now Sent To",
+            "description": "The service that new summaries go to, when the restored settings name another one than before and it is not on this PC"
+          },
           "undo_id": {
             "anyOf": [
               {

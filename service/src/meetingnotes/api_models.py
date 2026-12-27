@@ -1782,6 +1782,11 @@ class LastRestore(BaseModel):
     kind: RestoreKind | None = Field(description="Null when the app was started without meetings")
     created_at: str | None = Field(description="When the restored backup was made")
     delete_rule_off: bool = Field(description="The rule that deletes old meetings was on and was turned off")
+    now_sent_to: str | None = Field(
+        default=None,
+        description="The service that new summaries go to, when the restored settings name another one than"
+        " before and it is not on this PC",
+    )
     undo_id: str | None = Field(description="The item that undoes it, while that is still kept")
 
 
