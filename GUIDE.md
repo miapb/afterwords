@@ -95,6 +95,36 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
    from its summary, or from the names of the people you talked with when the summary is unclear; click the
    title to change it.
 
+### When a call starts
+
+When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window comes up
+in the corner with **Start recording**. The cross means not now. It asks once for each call, and goes away when the call
+ends. AfterWords never starts a recording by itself. The window does not take the keyboard from your call: Alt+Tab
+reaches it.
+
+Behind the three dots, **Copy recording notice** copies a sentence for the call chat, so the others know, and **Never
+ask for ...** leaves that program alone from then on.
+
+To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
+does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
+in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
+microphone for a while, such as a voice message, can bring up the question too.
+
+**Ask when a call starts or ends** in Settings > Recording turns it off, and then nothing is looked at. The programs
+it never asks for are listed there too, and you can take them off the list.
+
+### When the call ends
+
+When the call that you record is over, the same window asks **Call over?** Choose **Stop recording**, or the cross to go on.
+It comes about 15 seconds after the program lets go of the microphone and goes silent, or when nothing has been heard
+from the computer for a minute. It does not come when you only mute yourself while others talk, and it goes away when the
+program uses the microphone again. After the cross, it does not ask about that call again. AfterWords never
+stops the recording because a call ended without asking you, and does not ask this when you record a meeting in a room
+and no program uses the microphone.
+To stop a forgotten recording by itself, use **Stop when the computer has been silent** in Settings > Recording.
+
+### After the recording
+
 Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
 or longer, more so while other heavy programs run. **Stop transcribing** on the meeting's page puts it
 off: the recording is kept, and **Transcribe now** starts it again. In Settings > Transcription you can
@@ -120,21 +150,22 @@ where you want it.
 | Combined summary | Your notes and notes from others, combined into one text. Shows once someone's notes are added, see "Compare notes with others" below. |
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
-| Code | Off until you turn it on, see "Code insights" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
 | Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
-**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
+**Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. When the app
+writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
+title that you typed stays, and so does every title from before version 0.5.0.
 
 If a meeting was written in the wrong language, click the language beside the date, or choose **Change
 language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
-again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
-same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
-the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
-separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
-sooner if you chose so in Settings > Audio.
+again, and so is a title that the app wrote. Your notes, a title you typed, the tags and the tasks you ticked
+or changed stay, names you gave stay with the same voice, and the summary you had is kept as an earlier
+version. What the meeting has in the decision log or the standup log stays as it is: correct that on its
+Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
+deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
 
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
@@ -245,18 +276,13 @@ They go into the **Standup log** in the side menu by themselves when the meeting
 untick what was misheard on the Standup tab and choose **Update the log**. The log shows the series
 day by day, with the plans and blockers that keep coming back.
 
-## Code insights
-
-Under Settings > Advanced > Code you can link folders with code and turn on **Show the Code tab on
-meetings**, which is off at first. A meeting with a summary then gets a **Code** tab with the
-places in the code that match what was discussed. Nothing is sent anywhere until you press
-**Write code insights**, which sends those pieces of code and the summary to your engine. The same page has a
-switch that hides the tab.
-
 ## Search
 
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
 meetings. A hit opens the meeting at that place.
+
+**With the keyboard:** F6 goes from the list of meetings to the open meeting, and back. The arrow keys move in
+the list, and Enter opens a meeting.
 
 ## Share a meeting
 

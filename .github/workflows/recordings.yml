@@ -8,13 +8,16 @@ on:
   schedule:
     - cron: "41 1 * * *"
   workflow_dispatch:
+  # From Release check.
+  workflow_call:
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: recordings-${{ github.ref }}
+  # With the name of the workflow, so that a run of its own does not stop a release check.
+  group: ${{ github.workflow }}-recordings-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -127,6 +130,13 @@ jobs:
         env:
           TESTS: ${{ matrix.tests }}
           SUMMARY_MODEL: ${{ matrix.model && 'with-a-seed' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-recordings-${{ matrix.name }}
+          path: e2e/out/numbers
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:

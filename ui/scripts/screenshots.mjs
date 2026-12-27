@@ -326,67 +326,6 @@ const SHOTS = [
     path: '/?scenario=backupfailed#/settings',
     act: (page) => scrollSettingsTo(page, '#backup'),
   },
-  {
-    name: 'settings-code-refused',
-    path: '/#/settings',
-    act: async (page) => {
-      await scrollSettingsTo(page, '#code')
-      const section = page.getByRole('region', { name: 'Code' })
-      await section.getByRole('textbox', { name: 'Folder' }).fill('C:\\code\\release-tools')
-      await section.getByRole('button', { name: 'Link folder' }).click()
-      await section.getByText('This folder is linked already.').waitFor()
-    },
-  },
-  {
-    name: 'meeting-code',
-    path: '/#/meetings/1',
-    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Where in the code' })),
-  },
-  {
-    name: 'meeting-code-stale',
-    path: '/#/meetings/4',
-    act: async (page) => {
-      await closeDrawer(page)
-      await scrollPageTo(page.getByRole('heading', { name: 'Where in the code' }))
-    },
-  },
-  {
-    name: 'code-insights',
-    path: '/#/meetings/1',
-    act: async (page) => {
-      await closeDrawer(page)
-      await scrollPageTo(page.getByRole('heading', { name: 'Where in the code' }))
-    },
-  },
-  {
-    name: 'code-insights-cloud-notice',
-    path: '/#/meetings/1',
-    act: async (page) => {
-      await closeDrawer(page)
-      await scrollPageTo(page.getByRole('heading', { name: 'Where in the code' }))
-      await page.getByRole('button', { name: 'Write code insights' }).click()
-      await page.getByRole('dialog', { name: /^Ask / }).waitFor()
-    },
-  },
-  {
-    name: 'code-insights-no-strong-match',
-    path: '/#/meetings/4',
-    act: async (page) => {
-      await closeDrawer(page)
-      await scrollPageTo(page.getByText('No match is strong enough to write code insights from.'))
-    },
-  },
-  {
-    name: 'code-insights-template',
-    path: '/#/settings/templates',
-    act: (page) => page.getByRole('textbox', { name: /^Code insights/ }).evaluate((el) => el.scrollIntoView({ block: 'center' })),
-  },
-  {
-    name: 'narrow-720-code-insights',
-    path: '/#/meetings/1',
-    size: { width: 720, height: 900 },
-    act: (page) => scrollPageTo(page.getByRole('heading', { name: 'Code insights' })),
-  },
   { name: 'notes-only-empty', path: '/#/meetings/12' },
   {
     name: 'notes-add-form',

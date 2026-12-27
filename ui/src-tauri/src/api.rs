@@ -17,6 +17,15 @@ pub struct Snapshot {
     /// A backup is being made.
     #[serde(default)]
     pub backup: bool,
+    #[serde(default)]
+    pub call_question: Option<CallQuestion>,
+}
+
+/// Its window asks the service for the rest.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct CallQuestion {
+    /// "record" or "stop".
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -180,6 +189,7 @@ mod tests {
         assert!(!snap.backup);
         let newer = json.replace(r#""worker": true"#, r#""worker": true, "backup": true"#);
         assert!(serde_json::from_str::<Snapshot>(&newer).unwrap().backup);
+        assert_eq!(snap.call_question, None);
         assert_eq!(
             snap.jobs,
             vec![JobRef {

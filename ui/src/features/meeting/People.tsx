@@ -169,6 +169,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
       className={cx(styles.name, speaker.is_me && styles.me)}
       aria-label={`Name of ${speaker.label}`}
       value={draft}
+      // The field cuts long names off when there is no room.
+      title={name}
       maxLength={100}
       spellCheck={false}
       onChange={(e) => {
@@ -177,7 +179,8 @@ function NameField({ speaker, saving, onSave }: NameFieldProps) {
       }}
       onBlur={save}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
+        // Saved with the keyboard still in the field, so it keeps its place in the list.
+        if (e.key === 'Enter') save()
         const before = saved ?? speaker.label
         if (e.key === 'Escape' && draft !== before) {
           // Undoes the typing first; the next Escape closes the panel or drawer.
