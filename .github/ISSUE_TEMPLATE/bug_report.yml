@@ -1,6 +1,6 @@
 name: Bug report
 description: Something in AfterWords gives a wrong result, an error or a crash
-labels: [bug]
+type: Bug
 body:
   - type: markdown
     attributes:
