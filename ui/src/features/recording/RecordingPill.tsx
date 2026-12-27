@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { barScales, noSignalText } from '../../lib/levels'
-import { lowSpaceText, recordedTracks, saveProblemText } from '../../lib/status'
+import { lowSpaceText, recordedTracks, saveProblemText, stopProblemText } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
 import { barFloats, isRecording, recorderKind, type RecorderKind } from './recorderKind'
@@ -28,6 +28,7 @@ export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: 
   const shown = barFloats(live)
   const announcement = useAnnouncement(kind)
   useWindowTitle(kind, wasRecording)
+  const unfinished = live.link === 'fresh' ? stopProblemText(recording) : null
   const active = (kind === 'recording' || kind === 'paused') && recording
 
   // The button that started or stopped the recording is gone by now.
@@ -67,6 +68,11 @@ export function RecordingPill({ live, onFocusLost }: { live: Live; onFocusLost: 
             </div>
           )}
         </div>
+      )}
+      {unfinished && (
+        <p className={cx(styles.error, styles.alone)} role="alert">
+          {unfinished.full}
+        </p>
       )}
       <span className="visually-hidden" role="status">
         {announcement}

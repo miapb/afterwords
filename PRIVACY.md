@@ -6,7 +6,8 @@ nothing from it: no meetings, no statistics, no crash reports.
 ## Stays on your PC
 
 - The recording (your microphone and the computer's audio), until it is deleted. By default that is
-  24 hours after it has been transcribed.
+  24 hours after it has been transcribed. If you change the language of a meeting whose recording is
+  deleted, that recording is copied back from your backup, and deleted again after the same time.
 - Turning speech into text. This runs on your PC.
 - Telling speakers apart ("Label speakers"). This runs on your PC. It only separates the voices in one
   meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
@@ -65,6 +66,9 @@ removes its recording, transcript, notes and summaries from the app. Some copies
   before an upgrade and before the rules for old meetings delete something; those stay until newer ones
   replace them.
 - **What a restore set aside**, recordings included. It is deleted after 30 days, while the app is open.
+- **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, marked
+  "added by hand" because the meeting they came from is gone. Remove them with the bin on each decision, or
+  delete the series, which deletes its whole log.
 - **Backups and exports you made.** Restoring a backup also brings back meetings you deleted after it was
   made. Delete them again if they should be gone.
 
