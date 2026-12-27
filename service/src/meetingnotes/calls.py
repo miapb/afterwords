@@ -108,6 +108,8 @@ class _Use:
     call_id: int | None = None
     free_from_s: float | None = None
     silent_from_s: float | None = None
+    # The person was asked about this call and answered, or recorded some of it.
+    answered: bool = False
 
     def over(self, now: float) -> bool:
         return (self.free_from_s is not None and now - self.free_from_s >= AWAY_S) or (
@@ -134,7 +136,9 @@ class CallTracker:
         """Whether the next update needs to know who plays sound: a call has let go of the microphone."""
         return any(use.call_id is not None and p not in on_microphone for p, use in self._uses.items())
 
-    def update(self, now: float, on_microphone: Collection[str], playing: Collection[str]) -> None:
+    def update(
+        self, now: float, on_microphone: Collection[str], playing: Collection[str], recording: bool = False
+    ) -> None:
         for program in on_microphone:
             use = self._uses.setdefault(program, _Use(now, store.now_iso()))
             use.free_from_s = use.silent_from_s = None
@@ -152,15 +156,33 @@ class CallTracker:
                 use.silent_from_s = now
             if use.call_id is None or use.over(now):
                 del self._uses[program]
+        if recording:
+            for use in self._uses.values():
+                use.answered = use.answered or use.call_id is not None
 
     def current(self) -> Call | None:
         """The call that has lasted longest."""
-        calls = [
+        return min(self._calls(), key=lambda call: call.id, default=None)
+
+    def unanswered(self) -> Call | None:
+        """The latest call that nobody was asked about yet."""
+        calls = [c for c in self._calls() if not self._uses[c.program].answered]
+        return max(calls, key=lambda call: call.id, default=None)
+
+    def answer(self, call_id: int) -> Call | None:
+        """Takes the call as answered. None when it is over."""
+        for call in self._calls():
+            if call.id == call_id:
+                self._uses[call.program].answered = True
+                return call
+        return None
+
+    def _calls(self) -> list[Call]:
+        return [
             Call(use.call_id, program, use.since)
             for program, use in self._uses.items()
             if use.call_id is not None
         ]
-        return min(calls, key=lambda call: call.id, default=None)
 
 
 class Look(Protocol):
@@ -194,11 +216,13 @@ class CallWatcher:
         self,
         enabled: Callable[[], bool],
         left_alone: Callable[[], Collection[str]],
+        recording: Callable[[], bool] = lambda: False,
         *,
         open_look: Callable[[], Look] = open_look,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._enabled, self._left_alone = enabled, left_alone
+        self._recording = recording
         self._open_look, self._clock = open_look, clock
         self._tracker = CallTracker()
         self._lock = threading.Lock()
@@ -218,12 +242,25 @@ class CallWatcher:
             self._thread.join(timeout)
 
     def current(self) -> Call | None:
+        """The call that goes on now."""
+        return self._ask(CallTracker.current)
+
+    def to_record(self) -> Call | None:
+        """The call to ask about: whether to record it."""
+        return None if self._recording() else self._ask(CallTracker.unanswered)
+
+    def answer(self, call_id: int) -> Call | None:
+        """Never asks about this call again. None when it is over."""
+        with self._lock:
+            return self._tracker.answer(call_id)
+
+    def _ask(self, question: Callable[[CallTracker], Call | None]) -> Call | None:
         if not self._enabled():
             return None
         with self._lock:
             # A program can be put on the list between two looks.
             self._tracker.forget(self._left_alone())
-            return self._tracker.current()
+            return question(self._tracker)
 
     def step(self) -> None:
         """One look. Never raises: without an answer the app works as if nobody were on a call."""
@@ -248,7 +285,7 @@ class CallWatcher:
             return
         self._failures = 0
         with self._lock:
-            self._tracker.update(self._clock(), on_microphone, playing)
+            self._tracker.update(self._clock(), on_microphone, playing, self._recording())
 
     def _failed(self, exc: Exception) -> None:
         self._close()

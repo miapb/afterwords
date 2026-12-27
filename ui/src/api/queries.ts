@@ -15,6 +15,7 @@ import type {
   BackupStatus,
   RestoreStatus,
   BatchExportRequest,
+  CallAnswer,
   DecisionKind,
   Comparison,
   Disagreement,
@@ -137,6 +138,14 @@ export function useLiveState(): Live {
     if (seen.current !== undefined && seen.current !== revision) invalidateContent(queryClient)
     seen.current = revision
   }, [revision, queryClient])
+
+  // The question is in a window of its own, and "Never ask for" there changes the settings.
+  const asked = query.data?.call_question?.call_id
+  const wasAsked = useRef(asked)
+  useEffect(() => {
+    if (wasAsked.current !== undefined && wasAsked.current !== asked) void queryClient.invalidateQueries({ queryKey: keys.settings })
+    wasAsked.current = asked
+  }, [asked, queryClient])
 
   const failing = query.isError
   const answered = query.isSuccess
@@ -1266,6 +1275,16 @@ export function useRecordingControls() {
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
   const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
   return { start, pause, resume, stop }
+}
+
+/** A no to the question about a call. The yes is starting a recording. */
+export function useAnswerCall() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ callId, answer }: { callId: number; answer: CallAnswer['answer'] }) =>
+      api((c) => c.POST('/calls/{call_id}/answer', { params: { path: { call_id: callId } }, body: { answer } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.state }),
+  })
 }
 
 interface FileExport {

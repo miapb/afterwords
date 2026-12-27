@@ -9773,6 +9773,72 @@
         }
       }
     },
+    "/calls/{call_id}/answer": {
+      "post": {
+        "tags": [
+          "recording"
+        ],
+        "summary": "Answer Call",
+        "description": "Answers the question about a call with no. To say yes, start a recording.",
+        "operationId": "answerCall",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Call Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -10910,6 +10976,50 @@
           "since"
         ],
         "title": "Call"
+      },
+      "CallAnswer": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "not_now",
+              "never"
+            ],
+            "title": "Answer",
+            "description": "not_now: no more questions about this call. never: its program also goes on the list calls_left_alone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "CallAnswer"
+      },
+      "CallQuestion": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "record",
+            "title": "Kind",
+            "description": "record: a call has started, and nothing records"
+          },
+          "call_id": {
+            "type": "integer",
+            "title": "Call Id"
+          },
+          "program": {
+            "type": "string",
+            "title": "Program"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "call_id",
+          "program"
+        ],
+        "title": "CallQuestion"
       },
       "ChoiceBody": {
         "properties": {
@@ -17148,6 +17258,17 @@
               }
             ],
             "description": "A program that has used the microphone for 10 seconds or more; null while none does, and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent"
+          },
+          "call_question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CallQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to ask the person about a call, until it is answered (answerCall, or by recording) or the call is over. Always sent"
           }
         },
         "type": "object",

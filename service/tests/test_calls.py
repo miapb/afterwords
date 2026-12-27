@@ -24,12 +24,13 @@ class Desk:
         self.now = 1000.0
         self.microphone, self.speakers = set(), set()
         self.asked = []
-        self.fails = False
+        self.fails = self.recording = False
         self.opened = self.closed = 0
         self.settings = Settings()
         self.watcher = CallWatcher(
             enabled=lambda: self.settings.notice_calls,
             left_alone=lambda: self.settings.calls_left_alone,
+            recording=lambda: self.recording,
             open_look=self.open,
             clock=lambda: self.now,
         )
@@ -57,6 +58,11 @@ class Desk:
         for _ in range(int(seconds // calls.LOOK_EVERY_S) + 1):
             self.watcher.step()
             self.now += calls.LOOK_EVERY_S
+
+    @property
+    def question(self):
+        found = self.watcher.to_record()
+        return found and (found.id, found.program)
 
     @property
     def call(self):
@@ -209,6 +215,54 @@ def test_without_a_sound_server_it_tries_again_now_and_then(desk, caplog):
     assert desk.call == (1, TEAMS)
 
 
+def test_the_question_comes_once_for_each_call(desk):
+    desk.microphone = {TEAMS}
+    desk.passes(6)
+    assert desk.question is None
+    desk.passes(9)
+    # It stays while nobody answers.
+    assert desk.question == (1, TEAMS)
+    desk.passes(300)
+    assert desk.question == (1, TEAMS)
+    assert desk.watcher.answer(1).program == TEAMS
+    assert desk.question is None and desk.call == (1, TEAMS)
+    # Muted, and back again: still the same call.
+    desk.microphone, desk.speakers = set(), {TEAMS}
+    desk.passes(60)
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    assert desk.question is None
+    # The next one.
+    desk.microphone, desk.speakers = set(), set()
+    desk.passes(30)
+    desk.microphone = {TEAMS}
+    desk.passes(15)
+    assert desk.question == (2, TEAMS)
+
+
+def test_the_question_goes_away_when_the_call_ends(desk):
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    desk.microphone = set()
+    desk.passes(SILENT_S + 3)
+    assert desk.question is None
+    assert desk.watcher.answer(1) is None
+
+
+def test_a_call_that_was_recorded_is_not_asked_about(desk):
+    desk.recording = True
+    desk.microphone = {TEAMS}
+    desk.passes(30)
+    assert desk.question is None
+    # Stopped in the middle of the call, which was a choice.
+    desk.recording = False
+    desk.passes(30)
+    assert desk.question is None
+    desk.microphone = {TEAMS, CHROME}
+    desk.passes(15)
+    assert desk.question == (2, CHROME)
+
+
 def test_the_name_of_a_program_is_never_logged(desk, caplog):
     caplog.set_level(logging.DEBUG)
     desk.microphone = {TEAMS}
@@ -321,6 +375,13 @@ class FakeCalls:
     def current(self):
         return self.call
 
+    def to_record(self):
+        return self.call
+
+    def answer(self, call_id):
+        answered, self.call = self.call, None
+        return answered if answered and answered.id == call_id else None
+
 
 def client_for(deps, **kwargs):
     app = api.create_app(deps, TOKEN, run_jobs=False, **kwargs)
@@ -337,6 +398,33 @@ def test_the_state_says_which_program_is_on_a_call(tmp_path):
         found.call = None
         assert client.get("/events/state").json()["call"] is None
     assert found.stopped
+
+
+def test_the_question_is_answered_with_no_or_never(tmp_path):
+    zoom = Call(4, "Zoom", "2026-03-02T09:00:00+00:00")
+    found = FakeCalls(zoom)
+    deps = make_deps(tmp_path, settings=Settings(setup_done=True))
+    with client_for(deps, calls=found) as client:
+
+        def question():
+            return client.get("/events/state").json()["call_question"]
+
+        assert question() == {"kind": "record", "call_id": 4, "program": "Zoom"}
+        assert client.post("/calls/4/answer", json={"answer": "not_now"}).status_code == 204
+        assert question() is None
+        assert client.post("/calls/4/answer", json={"answer": "not_now"}).status_code == 404
+        assert client.get("/settings").json()["calls_left_alone"] == []
+        for _ in range(2):
+            found.call = zoom
+            assert client.post("/calls/4/answer", json={"answer": "never"}).status_code == 204
+        assert client.get("/settings").json()["calls_left_alone"] == ["Zoom"]
+        assert client.post("/calls/4/answer", json={"answer": "yes"}).status_code == 422
+
+
+def test_nobody_is_asked_before_the_app_is_set_up(tmp_path):
+    found = FakeCalls(Call(1, "Zoom", "2026-03-02T09:00:00+00:00"))
+    with client_for(make_deps(tmp_path, settings=Settings(setup_done=False)), calls=found) as client:
+        assert client.get("/events/state").json()["call_question"] is None
 
 
 def test_the_choices_are_settings(tmp_path):

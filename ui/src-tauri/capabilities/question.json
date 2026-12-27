@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "question",
+  "description": "The question about a call: reaching the service, being as high as its text, and being dragged.",
+  "windows": ["question"],
+  "local": true,
+  "permissions": ["core:window:allow-start-dragging", "allow-connection", "allow-fit-question"]
+}

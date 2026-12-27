@@ -6,6 +6,7 @@ import { createHandlers } from './handlers'
 const SCENARIOS: readonly Scenario[] = [
   'default',
   'recording',
+  'call',
   'nosignal',
   'lowdisk',
   'empty',
