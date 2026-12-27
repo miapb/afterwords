@@ -650,6 +650,44 @@ export function useAddSpeakerLabels(id: number) {
   })
 }
 
+export function useTranscriptLanguages(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['transcript-languages', id],
+    queryFn: () =>
+      api((c) => c.GET('/meetings/{meeting_id}/transcript-languages', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+/** Whether a backup still has the sound of a meeting that has none any more; '' is the backup folder. */
+export function useSoundInBackups(id: number, folder: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['sound-in-backups', id, folder],
+    queryFn: () =>
+      api((c) =>
+        c.GET('/meetings/{meeting_id}/sound-in-backups', { params: { path: { meeting_id: id }, query: { folder } } }),
+      ),
+    enabled,
+    // A drive can have been connected, or a backup deleted, since the last look.
+    gcTime: 0,
+  })
+}
+
+export function useTranscribeAgain(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    /** `backupFolder`: where a backup with the sound is, when the meeting has none itself any more. */
+    mutationFn: ({ language, backupFolder }: { language: string; backupFolder: string | null }) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/transcribe-again', {
+          params: { path: { meeting_id: id } },
+          body: { language, backup_folder: backupFolder },
+        }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
 export function useRemoveSpeakerLabels(id: number) {
   const queryClient = useQueryClient()
   return useMutation({

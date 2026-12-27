@@ -115,6 +115,8 @@ class OpenAICompatibleEngine:
         self.base_url = endpoint.url
         self.host = endpoint.host
         self.is_local = endpoint.is_local
+        self._origin = endpoint.origin
+        self._cloud_check = catalog.CloudCheck()
         self.provider = display_name.strip() or self.host
         self.model = model.strip()
         self.context_tokens = context_tokens
@@ -140,6 +142,9 @@ class OpenAICompatibleEngine:
         fits = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > fits:
             raise EngineError(f"Input is {size} chars, over this engine's limit of {fits}")
+        if self.is_local:
+            # Ollama answers at an OpenAI-style address too.
+            self._cloud_check.refuse(self._client, self._origin, self.model)
         body: dict = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -219,7 +224,8 @@ class OpenAICompatibleEngine:
         items = data.get("data") if isinstance(data, dict) else data
         if not isinstance(items, list):
             raise EngineError(f"{self.provider} sent an unexpected response")
-        return catalog.from_openai_list(items, self.host)
+        models = catalog.from_openai_list(items, self.host)
+        return [m for m in models if not (self.is_local and catalog.is_ollama_cloud(m.id))]
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json"}
