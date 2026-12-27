@@ -29,20 +29,25 @@ SENTENCES = {
             "vil ha Lena til å booke skolen", "vil helst ha Lena og Ola til å booke skolen",
             "vil ha Lena Berg og Ola Hansen til å booke skolen", "vil ha noen til å booke skolen",
             "skulle gjerne hatt Lena til å booke skolen", "skulle ønske at Lena booker skolen",
-            "ser gjerne at Lena booker skolen",
+            "ser gjerne at Lena booker skolen", "skulle gjerne sett at Lena booker skolen",
+            "vil ha alle til å booke skolen", "vil ha designteamet til å booke skolen",
+            "vil ha hele teamet til å booke skolen", "vil ha noen andre til å booke skolen",
+            "vil ha noen av dere til å booke skolen", "vil ha Lena fra salg til å booke skolen",
+            "vil ha Lena van der Berg til å booke skolen", "vil ha Anne-Marie til å booke skolen",
         ],
         [
             "vil booke skolen", "vil gjerne booke skolen", "vil ha hjelp til å booke skolen",
             "vil ha litt mer tid til å lese kontrakten", "vil ha rapporten klar til å sendes fredag",
             "vil ha tilgang til å redigere siden", "vil sjekke at Lena booker skolen", "vil ha en skole",
-            "ser på skolen",
+            "ser på skolen", "vil ha VPN-tilgang til å jobbe hjemmefra",
         ],
     ),
     "nn": (
         "Eg", [
             "vil at Lena bookar skulen", "vil gjerne at Lena bookar skulen", "vil òg at Lena bookar skulen",
             "vil ha Lena til å booke skulen", "vil ha nokon til å booke skulen",
-            "skulle ønskje at Lena bookar skulen",
+            "skulle ønskje at Lena bookar skulen", "vil ha alle saman til å booke skulen",
+            "vil ha heile teamet til å booke skulen", "vil ha nokon andre til å booke skulen",
         ],
         [
             "vil booke skulen", "vil ha litt meir tid til å lese avtalen", "vil ha tilgang til å endre sida",
@@ -54,6 +59,8 @@ SENTENCES = {
             "vill att Lena bokar skolan", "vill gärna att Lena bokar skolan",
             "vill väldigt gärna att Lena bokar skolan", "vill ha Lena till att boka skolan",
             "vill ha Lena Berg och Ola Hansen till att boka skolan",
+            "vill ha alla till att boka skolan", "vill ha hela teamet till att boka skolan",
+            "vill ha någon annan till att boka skolan", "ser gärna att Lena bokar skolan",
         ],
         [
             "vill boka skolan", "vill gärna boka skolan", "vill ha lite mer tid till att läsa avtalet",
@@ -67,7 +74,9 @@ SENTENCES = {
             "vil have, at Lena booker skolen", "vil gerne have at Lena booker skolen",
             "vil meget gerne have, at Lena booker skolen", "vil godt have, at Lena booker skolen",
             "vil gerne, at Lena booker skolen", "vil, at Lena booker skolen",
-            "ser gerne, at Lena booker skolen",
+            "ser gerne, at Lena booker skolen", "skulle gerne se, at Lena booker skolen",
+            "vil gerne have alle til at booke skolen", "vil have hele teamet til at booke skolen",
+            "vil have nogen af jer til at booke skolen",
         ],
         [
             "vil booke skolen", "vil gerne booke skolen", "vil have hjælp til at booke skolen",
@@ -155,6 +164,7 @@ def test_an_older_item_under_a_name_stays_with_that_person(conn):
 @pytest.mark.parametrize(("line", "who"), [
     ("Kari vil at Lena booker skolen", "Kari"), ("Kari og Ola vil at Lena booker skolen", "Kari og Ola"),
     ("Kari vill att Lena bokar skolan", "Kari"), ("Kari skulle gärna vilja att Lena bokar skolan", "Kari"),
+    ("Kari skulle gärna se att Lena bokar skolan", "Kari"),
     ("Kari vil gerne have, at Lena booker skolen", "Kari"), ("Kari will, dass Lena die Schule bucht", "Kari"),
 ])
 def test_an_older_wish_of_somebody_is_nobodys_too(conn, line, who):

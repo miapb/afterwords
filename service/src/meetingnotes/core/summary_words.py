@@ -16,9 +16,16 @@ import re
 from dataclasses import dataclass
 from functools import cached_property
 
-# Names between "vil ha" and "til å", a few of them: "Lena Berg og Ola Hansen", "Speaker 1".
-_NAME = r"(?-i:[A-ZÀ-ÖØ-Þ])\S*"
-_NAMES = rf"{_NAME}(?:\s+(?:{_NAME}|\d+|og|och|eller)){{0,8}}"
+# Who can stand between "vil ha" and "til å": "Lena Berg og Ola Hansen", "Speaker 1", "Lena fra salg", "hele
+# teamet", but not "VPN-tilgang".
+_NAME = r"(?-i:[A-ZÀ-ÖØ-Þ](?!\S*-[a-zß-ÿ]))\S*"
+_NAMES = rf"{_NAME}(?:\s+(?:{_NAME}|\d+|og|och|eller|van|von|der|de)){{0,8}}"
+_OTHERS = (
+    rf"{_NAMES}(?:\s+(?:fra|frå|från|i|på)\s+\S+)?|alle(?:\s+(?:sammen|saman))?|alla|"
+    r"(?:noen|nokon|nogen|någon|några)(?:\s+(?:andre|andra|annan|anden|av\s+\S+|af\s+\S+))?|"
+    r"(?:hele\s+|heile\s+|hela\s+)?(?:\w+\s+)?"
+    r"\w*(?:team|teamet|teama|gruppen|gruppa|avdelingen|avdelinga|avdelningen|afdelingen)"
+)
 
 
 @dataclass(frozen=True)
@@ -211,8 +218,8 @@ NORWEGIAN = Words(
     wants_pattern=(
         r"(?:vil|skulle|ser)"
         r"(?:\s+(?:veldig|svært|gjerne|helst|heller|også|òg|nå|no|jo|bare|berre|fortsatt|framleis|absolutt))*"
-        r"\s+(?:(?:(?:ønske|ønskje|ynskje)\s+)?at|"
-        rf"ha(?:tt)?\s+(?:noen|nokon|deg|dykk|dere|ham|han|henne|ho|dem|dei|{_NAMES})\s+til\s+å)"
+        r"\s+(?:(?:(?:ønske|ønskje|ynskje|sett)\s+)?at|"
+        rf"ha(?:tt)?\s+(?:deg|dykk|dere|ham|han|henne|ho|dem|dei|{_OTHERS})\s+til\s+å)"
     ),
     group="annet | andre | generelt | diverse | øvrig | øvrige | resten | alle | felles | teamet",
     not_owner_pattern="før|etter|innen|til|fra|når|under|denne|neste",
@@ -347,7 +354,7 @@ SWEDISH = Words(
     wants_pattern=(
         r"(?:vill|skulle|ser)"
         r"(?:\s+(?:väldigt|mycket|gärna|helst|hellre|också|även|nu|ju|bara|fortfarande|absolut|vilja))*"
-        rf"\s+(?:att|ha\s+(?:någon|dig|er|honom|henne|dem|{_NAMES})\s+till\s+att)"
+        rf"\s+(?:(?:(?<=gärna )se\s+)?att|ha\s+(?:dig|er|honom|henne|dem|{_OTHERS})\s+till\s+att)"
     ),
     group="""övrigt | övriga | annat | andra | allmänt | diverse | blandat | alla | resten | gemensamt |
         teamet | gruppen""",
@@ -433,8 +440,8 @@ DANISH = Words(
     wants_pattern=(
         r"(?:vil|skulle|ser)"
         r"(?:\s+(?:meget|rigtig|gerne|godt|helst|hellere|også|nu|jo|bare|stadig|absolut))*"
-        r"(?:(?:\s+(?:have|ønske))?,?\s+at|"
-        rf"\s+(?:have|haft)\s+(?:nogen|dig|jer|ham|hende|dem|{_NAMES})\s+til\s+at)"
+        r"(?:(?:\s+(?:have|ønske|(?<=gerne )se))?,?\s+at|"
+        rf"\s+(?:have|haft)\s+(?:dig|jer|ham|hende|dem|{_OTHERS})\s+til\s+at)"
     ),
     group="""andet | andre | øvrigt | øvrige | generelt | diverse | alle | resten | fælles | teamet |
         gruppen""",
