@@ -361,6 +361,7 @@ class ActionItem:
     meeting_title: str
     meeting_started_at: str
     meeting_space: str
+    meeting_language: str | None
     # Everyone in owner, each alone.
     owners: list[str] = field(default_factory=list)
     # They are all in the meeting's list of participants, so surely names.

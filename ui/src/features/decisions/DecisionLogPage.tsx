@@ -291,7 +291,7 @@ function DecisionCard({ decision, actions, done, onRemoved, onDelete }: Outcomes
       >
         <span className={styles.number}>D-{decision.number}</span>
         <span className={styles.cardBody}>
-          <span className={styles.cardText}>{latest.text}</span>
+          <span lang={latest.meeting_language ?? undefined} className={styles.cardText}>{latest.text}</span>
           <span className={styles.cardMeta}>
             <span className={styles.pill} data-kind={dropped ? 'dropped' : changes > 0 ? 'changed' : 'agreed'}>
               {state}
@@ -334,7 +334,7 @@ function DecisionCard({ decision, actions, done, onRemoved, onDelete }: Outcomes
                 {v === latest && decision.versions.length > 1 && <span className={styles.muted}>latest</span>}
               </div>
               <p className={styles.entryText}>
-                {v.text}
+                <span lang={v.meeting_language ?? undefined}>{v.text}</span>
                 {v.person && <span className={styles.muted}> ({v.person})</span>}
               </p>
               {/* The source once, on the newest line it is true for. */}
@@ -353,7 +353,7 @@ function VersionSource({ version }: { version: DecisionVersion }) {
   if (version.meeting_id == null) return <span className={styles.logLink}>Added by hand</span>
   return (
     <a className={styles.logLink} href={`#/meetings/${String(version.meeting_id)}?tab=decisions`}>
-      {version.meeting_title ?? 'Open meeting'}
+      {version.meeting_title ? <span lang={version.meeting_language ?? undefined}>{version.meeting_title}</span> : 'Open meeting'}
     </a>
   )
 }
@@ -459,7 +459,7 @@ function Day({ day, versions, newest, first, later, actions, done, placeOf }: Da
         {dayText(day)}
         {meetings.length === 1 && versions.every((v) => v.meeting_id != null) && (
           <a className={styles.logLink} href={`#/meetings/${String(meetings[0])}`}>
-            {versions[0]?.meeting_title ?? 'Open meeting'}
+            {versions[0]?.meeting_title ? <span lang={versions[0].meeting_language ?? undefined}>{versions[0].meeting_title}</span> : 'Open meeting'}
           </a>
         )}
       </h2>
@@ -469,7 +469,7 @@ function Day({ day, versions, newest, first, later, actions, done, placeOf }: Da
             <span className={styles.number}>D-{v.number}</span>
             <KindMenu version={v} first={first.has(v.id)} alone={!later.has(v.decision_id)} actions={actions} done={done} onRemoved={placeOf(v.id)} />
             <p className={styles.entryText}>
-              {v.text}
+              <span lang={v.meeting_language ?? undefined}>{v.text}</span>
               {v.person && <span className={styles.muted}> ({v.person})</span>}
               {!newest.has(v.id) && <span className={styles.replaced}>Replaced later</span>}
             </p>

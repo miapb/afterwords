@@ -10204,6 +10204,18 @@
             "pattern": "^[a-z0-9-]{1,40}$",
             "title": "Meeting Space"
           },
+          "meeting_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Language",
+            "description": "A code such as no; null while it is not known"
+          },
           "position": {
             "type": "integer",
             "title": "Position",
@@ -10334,6 +10346,7 @@
           "meeting_title",
           "meeting_started_at",
           "meeting_space",
+          "meeting_language",
           "position",
           "task",
           "owner",
@@ -11790,6 +11803,18 @@
             ],
             "title": "Meeting Title",
             "description": "null without a meeting"
+          },
+          "meeting_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Language",
+            "description": "null without a meeting, or while it is not known"
           }
         },
         "type": "object",
@@ -14278,6 +14303,18 @@
             "type": "string",
             "title": "Title"
           },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "A code such as no; null while it is not known"
+          },
           "started_at": {
             "type": "string",
             "format": "date-time",
@@ -14306,6 +14343,7 @@
         "required": [
           "meeting_id",
           "title",
+          "language",
           "started_at",
           "series_id",
           "count"
@@ -16977,6 +17015,18 @@
             "type": "string",
             "title": "Meeting Title"
           },
+          "meeting_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Language",
+            "description": "A code such as no; null while it is not known"
+          },
           "said_on": {
             "type": "string",
             "format": "date",
@@ -17014,6 +17064,7 @@
           "id",
           "meeting_id",
           "meeting_title",
+          "meeting_language",
           "said_on",
           "person",
           "part",

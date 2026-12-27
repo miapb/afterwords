@@ -113,6 +113,7 @@ def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
         conn = deps.connect()
         try:
             standups.set_found(conn, first, standup.parse(ANSWER))
+            store.update_meeting(conn, first, language="no")
         finally:
             conn.close()
         found = client.get(f"/meetings/{first}/standup").json()
@@ -136,6 +137,7 @@ def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
             ("2026-12-01", "Ola", "blocker"),
             ("2026-12-01", "Kari", "done"),
         ]
+        assert [e["meeting_language"] for e in entries] == [None, None, "no", "no"]
         # A finished task said twice is not a repeat; a blocker is.
         assert [e["also_on"] for e in entries] == [["2026-12-01"], [], [], []]
 

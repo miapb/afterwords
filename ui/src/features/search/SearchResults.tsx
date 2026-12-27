@@ -190,7 +190,7 @@ function Result({ result, phrases, seriesName, now, selected, selectedFocus, onO
         aria-current={meetingCurrent ? 'true' : undefined}
         onClick={() => onOpen(meeting.id, null)}
       >
-        <span id={headingId} className={styles.title}>
+        <span id={headingId} lang={meeting.language ?? undefined} className={styles.title}>
           <Marked parts={markWords(meeting.title, phrases)} />
         </span>
         <span className={cx(styles.meta, 'num')}>
@@ -232,7 +232,7 @@ function Result({ result, phrases, seriesName, now, selected, selectedFocus, onO
                   onClick={() => onOpen(meeting.id, focus)}
                 >
                   <HitSource hit={hit} />
-                  <span className={styles.snippet}>
+                  <span lang={meeting.language ?? undefined} className={styles.snippet}>
                     <Marked parts={hit.snippet} />
                   </span>
                 </button>

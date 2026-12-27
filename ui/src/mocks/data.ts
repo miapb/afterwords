@@ -120,7 +120,7 @@ export interface MockMeeting {
 }
 
 /** An action item as stored; the meeting's title, start and space are joined in when it is sent. */
-export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space'>
+export type MockActionItem = Omit<ActionItem, 'owners' | 'meeting_title' | 'meeting_started_at' | 'meeting_space' | 'meeting_language'>
 
 export type MockSpace = Pick<SpaceInfo, 'key' | 'name' | 'export_dir'>
 
