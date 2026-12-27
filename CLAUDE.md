@@ -77,8 +77,8 @@ Every pull request costs Mia attention and a turn for `dev`, so small jobs in th
   `<type>/<few-words>`. Describe a chore without an issue in one line in the description.
 - Stop at about five jobs, or sooner when the changes no longer read easily in one go.
 - When one job holds up the rest, take it out, with its `Closes #` line, and give it its own pull request.
-- One session has the pull request. Before you start a small job, look for an open draft in the same area. If it is
-  someone else's, ask the coordinator who takes the job; without one, ask Mia.
+- One session has the pull request. Before you start a small job, look for an open draft with small jobs in the same
+  area. If it is someone else's, ask the coordinator who takes the job; without one, ask Mia.
 - The review comes after the last job. Once it has started, add no more jobs.
 
 People from outside may go on sending one pull request for each change.
