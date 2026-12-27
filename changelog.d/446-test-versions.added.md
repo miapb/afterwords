@@ -1,0 +1,1 @@
+**Get test versions**, in Settings > Updates, for people who want to help to try new versions early. It is off until you turn it on. Test versions come through the same Restart and update and can have faults, so the first one copies your meetings before it opens them.

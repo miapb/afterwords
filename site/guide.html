@@ -68,6 +68,7 @@
             <li><a href="#search">Search</a></li>
             <li><a href="#share-a-meeting">Share a meeting</a></li>
             <li><a href="#keep-things-tidy">Keep things tidy</a></li>
+            <li><a href="#go-back-from-a-test-version">Go back from a test version</a></li>
             <li><a href="#if-your-meetings-cannot-be-opened">If your meetings cannot be opened</a></li>
             <li><a href="#good-to-know">Good to know</a></li>
           </ul>
@@ -154,8 +155,10 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 <li>Choose <strong>New recording</strong> in the side menu. When the side menu is hidden, the button is at the top of
 the window. <strong>New meeting</strong>, then <strong>Record now</strong> does the same. The arrow beside New recording starts
 the next meeting of a series, or a meeting of one type, see &quot;Meeting types&quot; below.
-Tell the others that you record: Settings &gt; Recording has a sentence to copy into the invitation
-or the chat, and so does <strong>Copy recording notice</strong> in a recorded meeting&#x27;s … menu.</li>
+Tell the others that you record. A line on the page reminds you, and <strong>Copy notice</strong> there gives you a
+sentence for the call&#x27;s chat. The line goes away when you press that or close it. To turn it off,
+use <strong>Remind me to tell the others</strong> in Settings &gt; Recording. The same sentence is there too, for the
+invitation, and under <strong>Copy recording notice</strong> in a recorded meeting&#x27;s … menu.</li>
 <li>Type notes while the meeting runs if you want. They are saved as you type. Paste a screenshot
 to keep a picture with them.</li>
 <li>Read along in the transcript panel if you want. The words show up a few seconds after they are said,
@@ -319,18 +322,52 @@ menu reminds you.</li>
 <li><strong>Restore</strong>, below it in the same place, goes back to a backup. Pick one from the list, or choose
 <strong>Look in another folder</strong> when it is somewhere else, then <strong>Restore</strong>. AfterWords checks the backup
 first and reloads when it is done. What you had is kept for 30 days: <strong>Undo the restore</strong> brings it
-back. The list also has copies AfterWords makes by itself, once a day and before an upgrade. Those
-hold your meetings but no audio, and they are on the same drive, so make backups too.</li>
+back. The list also has copies AfterWords makes by itself: once a day, before an upgrade and before
+your first test version. Those hold your meetings but no audio, and they are on the same drive, so make
+backups too.</li>
 <li><strong>Updates:</strong> AfterWords looks for a new version once a day. When one is ready, the side menu says
 <strong>Update ready</strong>; choose <strong>Restart and update</strong> when it suits you. Settings &gt; Updates can look now.
 You can go on working while the update is downloaded. AfterWords then closes, installs it and opens again.
 After an update, AfterWords shows what is new. <strong>Release notes</strong> in Settings &gt; Updates shows it again.</li>
+<li><strong>Test versions</strong> come earlier than a normal version and can have faults. To help to try them, turn on
+<strong>Get test versions</strong> in Settings &gt; Updates. They come through the same <strong>Restart and update</strong>. The
+first one starts by copying your meetings, without the sound, so back up before it if you want a copy of
+everything. When the normal version is out, you get that one too.</li>
+<li><strong>To stop with test versions,</strong> turn the choice off. You keep the version you have, with all your meetings,
+until the next normal one is out. If you can&#x27;t wait for that, see
+<a href="#go-back-from-a-test-version">Go back from a test version</a>.</li>
 </ul>
+<h2 id="go-back-from-a-test-version">Go back from a test version</h2>
+<p>What you recorded with the test version can be missing afterwards. If you can, turn <strong>Get test versions</strong>
+off and wait for the next normal version: then nothing is lost.</p>
+<ol>
+<li>Choose <strong>Quit</strong> in the tray menu.</li>
+<li>Install the normal version from the <a href="https://miapb.github.io/afterwords/">download page</a> and open it.</li>
+</ol>
+<p>If your meetings are there, you are done. If not, the test version changed how they are stored. From version
+0.5.0 on, AfterWords then lists the copies it can go back to: choose <strong>Restore</strong> beside <strong>Copy from before the
+first test version</strong>. An older AfterWords only says that a newer version wrote the database. Put the copy back
+by hand then:</p>
+<ol>
+<li>Choose <strong>Quit</strong> in the tray menu.</li>
+<li>Open the folder <code>%LOCALAPPDATA%\MeetingNotes</code> (on Linux <code>~/.local/share/MeetingNotes</code>). On Windows, turn on
+<strong>File name extensions</strong> under <strong>View</strong> (in Windows 11 under <strong>View</strong> &gt; <strong>Show</strong>), so that you see the whole
+names.</li>
+<li>Move <code>test-version.json</code>, and every file whose name begins with <code>meetingnotes.db</code>, to a new folder on your
+desktop. They hold what you did with the test version, so keep them until you are sure.</li>
+<li>In the folder <code>backups</code> there, find the file whose name begins with <code>meetingnotes.before-test</code>. Copy it to the
+folder from step 2, and call that copy <code>meetingnotes.db</code>.</li>
+<li>Open AfterWords.</li>
+</ol>
 <h2 id="if-your-meetings-cannot-be-opened">If your meetings cannot be opened</h2>
 <p>If the file that holds your meetings is damaged or gone, AfterWords opens a page that says so and lists
 the copies it can find. Restore the newest one; if that does not work, try the one after it. If your
 backups are in another folder or on another drive, choose that folder. <strong>Start without meetings</strong> is for
 when there is no copy at all. The damaged file is kept for 30 days either way.</p>
+<p>The page also opens when you install an older version than the one you had, and that one cannot read your
+meetings. Install the newer version again to go on with everything, or restore a copy from before it. What you
+had in the newer version is then kept for 30 days: install that version again and choose <strong>Undo the restore</strong>
+in Settings &gt; Backup.</p>
 <p>If a restore does not work, AfterWords says why and leaves everything as it was.</p>
 <h2 id="good-to-know">Good to know</h2>
 <ul>
