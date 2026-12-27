@@ -3,15 +3,19 @@ import { useEffect } from "react";
 import {
   canUpdate,
   checkForUpdate,
+  getTestVersions,
   installUpdate,
   onUpdateAvailable,
   onUpdateProgress,
   pendingUpdate,
+  setTestVersions,
+  type TestVersions,
   type UpdateInfo,
   type UpdateProgress,
 } from "../../shell/shell";
 
 const KEY = ["app-update"] as const;
+const TEST_KEY = ["app-test-versions"] as const;
 const PROGRESS_KEY = ["app-update-progress"] as const;
 
 /**
@@ -70,4 +74,25 @@ export function useUpdate() {
     if (!progress) start.mutate();
   };
   return { enabled, info: known.data ?? null, check, install, progress };
+}
+
+/** The choice to get test versions too. Turned on, `check` looks for one at once. */
+export function useTestVersions(check: { mutate: () => void; reset: () => void }) {
+  const queryClient = useQueryClient();
+  const known = useQuery({
+    queryKey: TEST_KEY,
+    queryFn: getTestVersions,
+    enabled: canUpdate(),
+    staleTime: Infinity,
+  });
+  const choose = useMutation({
+    mutationFn: (on: boolean) => setTestVersions(on),
+    onSuccess: (waiting, on) => {
+      queryClient.setQueryData<TestVersions>(TEST_KEY, (old) => old && { ...old, on });
+      queryClient.setQueryData<UpdateInfo | null>(KEY, waiting);
+      check.reset();
+      if (on) check.mutate();
+    },
+  });
+  return { choice: known.data ?? null, failed: known.isError, choose };
 }

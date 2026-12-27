@@ -725,28 +725,35 @@ the name). All words that action items and decisions are recognised by are in
 `core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
 language is. Each bullet, numbered line or table row with a task column is one item; a line such as
 `None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
-out.
+out. A whole sentence such as `No action items were assigned during the meeting` means it too, but
+only with the words that `NONE_SENTENCES` has for it, in their order. Anything more makes it an
+item, as in `No release without a test` and `No new tasks`, and so does a single one (`No decision
+yet`). Decisions go by the same. Beside other items, such a sentence keeps the section shown.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
-task when the last two parts are an owner and a deadline. `not stated`, `ikke oppgitt` and empty
-count as missing. The other shapes are `task (Owner: x, Deadline: y)`, `task - deadline`, and these,
-which need someone the app knows: a participant of any meeting, `me` or `Speaker 1`. They are `Kari
-- Send the list - Friday`, `Send the list - Friday - Kari`, `Send the list - Kari`, `Send the list
-(Kari, Friday)`, `Kari: send the list` and `Kari sends the list`, the last only with a word from
-`does_pattern` after the name; these two may end with ` - Friday` too. A dash within a span (`10 -
-12 January`, `Monday - Friday`, `week 2 - week 4`, `50 - 100 people`) splits nothing, unless the
-second day comes before the first (`28 December - 3 January` does not). A line of any other shape is
-all task: nothing is guessed. An owner is a name, several (`Ola og Kari`, `Ola/Kari`, each of them
-in `owners`) or a team (`designteamet`); an unsure one (`Kari?`, `Ola or Kari`) or anything else is
-left out.
+task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
+`-` and which some models write in `2026‑12‑18`, are read as `-`, and the item has that one. `not
+stated`, `ikke oppgitt` and empty count as missing. The other shapes are `task (Owner: x, Deadline:
+y)`, `task - deadline`, and these, which need someone the app knows: a participant of any meeting,
+`me` or `Speaker 1`. They are `Kari - Send the list - Friday`, `Send the list - Friday - Kari`,
+`Send the list - Kari`, `Send the list (Kari, Friday)`, `Kari: send the list` and `Kari sends the
+list`, the last only with a word from `does_pattern` after the name; these two may end with ` -
+Friday` too. A dash within a span (`10 - 12 January`, `Monday - Friday`, `week 2 - week 4`, `50 -
+100 people`) splits nothing, unless the second day comes before the first (`28 December - 3 January`
+does not). A line of any other shape is all task: nothing is guessed. An owner is a name, several
+(`Ola og Kari`, `Ola/Kari`, each of them in `owners`) or a team (`designteamet`); an unsure one
+(`Kari?`, `Ola or Kari`) or anything else is left out.
 
 The section runs to the next heading as high as its own, or to a known section such as `Decisions`;
-a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). Such a
-label becomes the owner of the items under it when it is an owner as above, not a generic word
-(`Other`, `Annet`) or a time (`Next week`), and none of the items is someone else's. When the app
-knows the person on the label, the items that name nobody are theirs in any case. `Kari gets the
-list` under `Ola` is Ola's when the app knows an Ola; under a topic such as `Budget` it is Kari's. A
-label is never made a task.
+a lower heading or a bold line inside it groups the items, often by owner (`### Speaker 1`). A lower
+heading that says action items once more (`### Follow-up`) is a part of the section too, and no
+one's label: its items have no owner from it. When the section's own heading is a `#` title, it ends
+the section. Right under a higher label (`### Kari`, `To-dos:`), or as a lower `#` heading after its
+items, it is still about that person. Any other label becomes the owner of the items under it when
+it is an owner as above, not a generic word (`Other`, `Annet`) or a time (`Next week`), and none of
+the items is someone else's. When the app knows the person on the label, the items that name nobody
+are theirs in any case. `Kari gets the list` under `Ola` is Ola's when the app knows an Ola; under a
+topic such as `Budget` it is Kari's. A label is never made a task.
 
 The deadline is kept as written. It becomes a date only when that is clear: an ISO date, a day and
 month in any of the languages (a day already a month past at the meeting is next year's), `31.12`,
@@ -762,17 +769,22 @@ text such as `next month`, gets no date.
 When a summary is redone, its items are matched to the stored ones (`core/same_items.py`): first
 those from the very same line under the same label, and then those with the same task text (case,
 marks of punctuation and spacing aside). Among several of these the ones that have the most in
-common go together: the owner or the label, which count most, the deadline, the rest of the line,
-and the place among them when there are as many as before. "Kari" and "Kari Berg" can be the same,
-and an owner that the app is not sure of counts too; what neither of them says does not. When
-several are as likely, their order decides if there are as many items as tasks. Otherwise an item
-that is done or edited is matched to none of them, since a tick on the wrong task is worse than one
-too few. One that is no longer in the summary comes back when its task does, but among others with
-that task only if the owner or the label is the same too. A matched item keeps its tick and takes
-the new task, owner and deadline. An item that is gone is removed when it was open and kept with
-`in_summary: false` when it was done. Items added by hand, and items whose task, owner or deadline
-was edited, are never changed or removed by a redo; an edited one still matches its old task, so it
-is not added twice. Moving a meeting to another start time reads the relative deadlines again.
+common go together: the owner or the label, which count most, the day, the rest of the line, and the
+place among them when there are as many as before. "Kari" and "Kari Berg" can be the same, and an
+owner that the app is not sure of counts too; what neither of them says does not. When several are
+as likely, their order decides if there are as many items as tasks. Otherwise an item that is done
+or edited is matched to none of them, since a tick on the wrong task is worse than one too few. Nor
+does it go to a task of someone else when several items had its words, unless that task stands in
+its place. "Testing - de Vries - Monday" and "Testing - not stated" are compared as the task
+"Testing", since a name that the app does not know can also be a part of the task; two different
+ones after the same word stay two tasks. "Send the report" and "Send a report" are the same when the
+person and the day are too, and that person has it only once among those that are left. One that is
+no longer in the summary comes back when its task does, but among others with that task only if the
+owner or the label is the same too. A matched item keeps its tick and takes the new task, owner and
+deadline. An item that is gone is removed when it was open and kept with `in_summary: false` when it
+was done. Items added by hand, and items whose task, owner or deadline was edited, are never changed
+or removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
+meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
@@ -786,14 +798,22 @@ read now. A line that is there again, after a redo or an edit, keeps what its it
 also an owner from the label over a group that another line has made a topic since. The item only
 takes what the app reads better now, such as the owner once the person has a name.
 
+The line of an item that the person deleted is remembered too (`deleted_action_items`), so that the item
+stays away while they edit other lines of the summary. It comes back when they change that line, or put
+it under someone else's name, and when the summary is made again. In the comparison it counts as one of
+the items, or its task could take the tick of someone else with the same words, but the items that are
+left get their tasks first.
+
 The run also says which version of the words it went by. When the app reads more than that, the
 summary is read once more at the next start, both as that version did and as the app does now. An
-item that the earlier reading did not have is added. One that it had gets the task, owner and
-deadline that the app reads now, unless the person changed it or it would then say less than before;
-when it is gone, the person deleted it, and it stays away. An owner it had is replaced only by one
-that the line itself names. Nothing is removed, and ticks stay. When several lines gave the same
-task and it can't be told which of them was deleted, the meeting is left as it is, and its summary
-goes on showing its own lines.
+item that the earlier reading did not have is matched to the stored ones as after a redo, and added
+if it is none of them. One that it had gets the task, owner and deadline that the app reads now,
+unless the person changed it or it would then say less than before; when it is gone, the person
+deleted it, and it stays away. An owner it had is replaced only by one that the line itself or the
+label over it names. An item that was made of a sentence that says there are none is removed when it
+is not ticked or changed. Nothing else is, and ticks stay. When several lines gave the same task and
+it can't be told which of them was deleted, the meeting is left as it is, and its summary goes on
+showing its own lines.
 
 A summary's `action_item_lines` names the lines (0-based, end exclusive, lines split on LF or CRLF)
 of each action item section that the list can stand in for, so the interface can show the items in
@@ -801,15 +821,15 @@ place of that section. The rule is one: every word, number and sign on a section
 item of that line as the page shows it, and the label over a group is the owner of each of them.
 Otherwise the section is shown, since a task that is there twice is better than one that is lost. An
 unsure owner, a note in the heading, `before 15 January` (the page shows the day alone), a table
-column the app does not know, a link's address and an item that the person has changed or deleted
-all make it shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
+column the app does not know, a link's address and an item that the person has changed all make it
+shown. Only layout marks, the place in a list, names of parts such as `Owner:` and what
 stands for a missing owner or deadline count for nothing. The lines are decided when the items are
 taken and stored with the run (`listed_lines`), so naming someone or changing or deleting an item
 afterwards does not bring the section back. They are decided anew when a summary is edited, redone
-or, after an update, read once more; then a section with an item that the person changed or deleted
-is shown. Until that is done there are none. Action items are not searched or exported on their own;
-the summary text they come from is. They are in the database, so backups hold them. Logs hold ids
-and counts only.
+or, after an update, read once more; then a section with an item that the person changed is shown,
+but the line of one that they deleted still counts as on the page. Until that is done there are
+none. Action items are not searched or exported on their own; the summary text they come from is.
+They are in the database, so backups hold them. Logs hold ids and counts only.
 
 ## Where in the code
 
@@ -909,8 +929,8 @@ meeting deletes its versions. Not part of export.
 
 Everything is in one folder: the database `meetingnotes.db`, `settings.json`, audio under
 `audio/<meeting id>/` until it is deleted after transcription, `backups/` with the database copies
-made once a day, before upgrades and before old meetings are deleted, `before-restore/` with what
-restores set aside, `last-restore.json` with the result of the last one (and `restore-incoming/` and
+made once a day, before upgrades, before old meetings are deleted and before a first test version (noted in
+`test-version.json`), `before-restore/` with what restores set aside, `last-restore.json` with the result of the last one (and `restore-incoming/` and
 `restore-pending.json` while one is under way), `last-backup.json` with the result of the last backup, and the lock files `worker.lock`, `recorder.lock`, `backup.lock` and `retention.lock` that keep
 two processes from running jobs, recording, backing up or running the rules for old meetings at once. By default the
 folder is the user's app data folder (`%LOCALAPPDATA%\MeetingNotes` on Windows; `meetingnotes
@@ -922,7 +942,7 @@ and set `MEETINGNOTES_DATA_DIR` to the new path.
 ## Backup and restore
 
 Everything a person has is in the data folder on their own PC, so losing that folder loses
-everything. Three kinds of copies protect it.
+everything. These copies protect it.
 
 **Before an upgrade.** When this version opens a database at an older schema version, it first
 copies it with SQLite's online backup API to `backups/meetingnotes.v<old version>.<UTC time>.db` in
@@ -930,9 +950,9 @@ the data folder, opens the copy and runs SQLite's quick check on it, and only th
 copy cannot be made or does not check out (for example the disk is full), the app does not start and
 says why in one sentence; the database is left as it was. The newest 5 copies are kept and older ones
 of this name are deleted. A new database and one that is up to date get no copy, so a normal start
-does no extra work. A database written by a newer version than this one is refused with a sentence
-("This database was written by a newer version of the app ..."), never opened or downgraded; the
-desktop app shows that sentence on its error screen. `meetingnotes backup --list` lists the copies.
+does no extra work. A database written by a newer version than this one is never opened or downgraded:
+`serve` then only offers a restore (see below), and other commands refuse it with a sentence ("This database
+was written by a newer version of the app ..."). `meetingnotes backup --list` lists the copies.
 A run of the rules for old meetings that will delete meetings makes the same kind of copy first, in
 the same folder but with its own name and limit of 3 (see Old meetings); `backup --list` lists those
 apart, and `GET /backup` counts them apart (`retention_count`).
@@ -944,6 +964,13 @@ their own limit, so they never push out the copies made before upgrades. "Change
 with the newest one, page by page. It waits while a meeting records or a restore runs. A copy that fails
 its check is thrown away, so a damaged database never replaces good copies; Settings then says that the
 database is damaged. The copies hold no audio and are on the same drive.
+
+**Before a test version.** The desktop app gives the service its version in `MEETINGNOTES_APP_VERSION`. The
+first time that is a test version, such as `0.5.0-beta.1`, the service makes the same kind of checked copy as
+`backups/meetingnotes.before-test.v<version>.<UTC time>.db` before it opens the database (`trial_copy.py`),
+also when nothing in it has to be upgraded. When that fails the app does not start, as for an upgrade.
+`test-version.json` in the data folder notes that a test version is in use, so the next ones keep that copy, and
+when a normal version has opened the database again. The copy is deleted 30 days after that.
 
 **Back up everything** (Settings > Backup, `POST /backup` or `meetingnotes backup`) writes a new
 folder `AfterWords backup <local date> <time>` inside the chosen folder:
@@ -1003,8 +1030,8 @@ What was set aside is kept for 30 days and can be restored in the same way, whic
 - A restore needs free space for the whole backup plus 64 MB, and does not start during a recording or a
   backup.
 
-**When the database cannot be opened.** If it is damaged, or gone or empty while there are copies of it or
-it was backed up before, `meetingnotes serve` starts with only `GET /health` (`status: "recovery"`),
+**When the database cannot be opened.** If it is damaged, written by a newer version of the app, or gone or
+empty while there are copies of it or it was backed up before, `meetingnotes serve` starts with only `GET /health` (`status: "recovery"`),
 `GET /events/state` and the restore routes, and the app shows what can be restored. Nothing writes to the
 damaged data. `POST /restore/empty` starts without meetings. Other commands refuse to make an empty
 database in place of a lost one. Any other error, such as a full disk, is reported as before.
@@ -1034,6 +1061,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
+| `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |

@@ -9,8 +9,13 @@ import { INSTALLED, REPO } from './paths.ts'
 
 /** Higher than any release, so the app wants it whatever its own version is. */
 export const VERSION = '99.0.0'
+/** A test version that is higher than any version. */
+export const TEST_VERSION = '99.0.0-beta.1'
+/** Lower than any release: with this one as the last release, the app has nothing to update to. */
+const OLD = '0.0.1'
 const PASSWORD = 'throwaway'
-const DOWNLOAD = '/miapb/afterwords/releases/download/test/setup.exe'
+const RELEASES = '/miapb/afterwords/releases'
+const DOWNLOAD = `${RELEASES}/download/test/setup.exe`
 
 const signer = (...args: string[]) =>
   execFileSync(process.execPath, [join(REPO, 'packaging', 'signer', 'node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'signer', ...args], { encoding: 'utf8' })
@@ -28,8 +33,10 @@ export const trustsReleases = () => readFileSync(join(INSTALLED, 'afterwords.exe
  * Makes the installed app take `setup` as its next update. The app is a release and runs its own updater; what
  * is changed is only whom it trusts: its public key is replaced by a new one, and github.com, reached through the
  * proxy in `env`, is this server with a certificate made here.
+ *
+ * As `VERSION` it is the last release. As `TEST_VERSION` it is a test version, and the last release is an old one.
  */
-export async function offerUpdate(setup: string, folder: string) {
+export async function offerUpdate(setup: string, folder: string, version = VERSION) {
   const [key, pfx] = [join(folder, 'update.key'), join(folder, 'github.pfx')]
   const [exe, real] = [join(INSTALLED, 'afterwords.exe'), appKey()]
   let own = ''
@@ -44,7 +51,7 @@ export async function offerUpdate(setup: string, folder: string) {
   if (at < 0) throw new Error('The installed app does not hold the key of tauri.conf.json')
   program.write(own, at, 'latin1')
   writeFileSync(exe, program)
-  signer('sign', '-f', key, '-p', PASSWORD, '--app-version', VERSION, setup)
+  signer('sign', '-f', key, '-p', PASSWORD, '--app-version', version, setup)
   const signature = readFileSync(`${setup}.sig`, 'utf8').trim()
 
   powershell(`$own = New-SelfSignedCertificate -DnsName 'github.com' -CertStoreLocation Cert:\\LocalMachine\\My
@@ -52,10 +59,22 @@ export async function offerUpdate(setup: string, folder: string) {
     Export-Certificate -Cert $own -FilePath '${pfx}.cer' | Out-Null
     Import-Certificate -FilePath '${pfx}.cer' -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null`)
   let downloads = 0
+  let looksForTests = 0
+  const testing = version !== VERSION
+  const files = (named: string) =>
+    JSON.stringify({
+      version: named,
+      notes: 'A test',
+      pub_date: new Date().toISOString(),
+      platforms: { 'windows-x86_64': { signature, url: `https://github.com${DOWNLOAD}` } },
+    })
   const github = createServer({ pfx: readFileSync(pfx), passphrase: PASSWORD }, (request, response) => {
-    if (request.url?.endsWith('/latest.json')) {
-      const url = `https://github.com${DOWNLOAD}`
-      response.end(JSON.stringify({ version: VERSION, notes: 'A test', pub_date: new Date().toISOString(), platforms: { 'windows-x86_64': { signature, url } } }))
+    if (request.url === `${RELEASES}/latest/download/latest.json`) response.end(files(testing ? OLD : version))
+    else if (testing && request.url === `${RELEASES}/download/v${version}/latest-test.json`) response.end(files(version))
+    else if (request.url === `${RELEASES}.atom`) {
+      looksForTests++
+      const ids = [...(testing ? [version] : []), OLD].map((one) => `<entry><id>tag:github.com,2008:Repository/1/v${one}</id></entry>`)
+      response.end(`<?xml version="1.0" encoding="UTF-8"?><feed>${ids.join('')}</feed>`)
     } else if (request.url === DOWNLOAD) {
       downloads++
       response.end(readFileSync(setup))
@@ -75,6 +94,10 @@ export async function offerUpdate(setup: string, folder: string) {
   return {
     get downloads() {
       return downloads
+    },
+    /** How often the app asked GitHub for the feed that has the test versions. */
+    get looksForTests() {
+      return looksForTests
     },
     env: { HTTPS_PROXY: address, NO_PROXY: '127.0.0.1,localhost' },
     stop: () => {

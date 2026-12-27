@@ -45,6 +45,7 @@ import { liveJobsByMeeting } from '../lib/status'
 import { useLeaving } from '../lib/useLeaving'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
+import { forgetOthersTold } from '../lib/toldOthers'
 import { cx } from '../lib/cx'
 import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
@@ -120,6 +121,10 @@ export function App() {
   const meetings = useMeetings(query)
   const liveJobs = useMemo(() => liveJobsByMeeting(live.snapshot?.jobs), [live.snapshot?.jobs])
   const recording = live.snapshot?.recording
+  const idle = recording?.active === false
+  useEffect(() => {
+    if (idle) forgetOthersTold()
+  }, [idle])
 
   // A meeting waiting to be deleted stays hidden, also when Back leads to it.
   const routeId = route.view === 'meetings' ? route.meetingId : null
