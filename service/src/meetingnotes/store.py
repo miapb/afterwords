@@ -2579,20 +2579,19 @@ def _paired(
     lines are read now."""
     known = {name.casefold() for name in people} | names.earlier
 
-    def words_for_me(found: Iterable[action_items.ExtractedItem], *owners: str | None) -> set[str]:
-        """What these items call the user: "me", or "jeg"."""
-        for item in found:
-            owners += item.named, item.maybe_owner, item.read_from.partition("\n")[0]
-        people_of = (action_items.people_in(owner, known) for owner in owners if owner)
-        said = {name.strip().casefold() for name in itertools.chain.from_iterable(people_of)}
-        return {name for name in said if names.is_me(name) and (name == ME_LABEL or name not in known)}
+    def people_of(name: str | None) -> list[str]:
+        return action_items.people_in(name or "", known)
 
     def person(name: str | None) -> str:
         """The same for each way to write the same people, of whom the user can be one."""
-        return action_items.each_person(name or "", one, known).casefold()
+        return ", ".join(sorted({one(who).casefold() for who in people_of(name)}))
 
     def one(name: str) -> str:
-        return ME_LABEL if name.strip().casefold() in mine and not names.me else names.person(name)
+        is_user = not may_be_names and names.is_me(name) and not is_participant(name)
+        return ME_LABEL if is_user and not names.me else names.person(name)
+
+    def is_participant(name: str) -> bool:
+        return name.casefold() in known - {ME_LABEL}
 
     def day_of(due_date: date | str | None, due_text: str | None) -> str:
         """The day, or else the words for it: "Friday" and "18 December" can be the same."""
@@ -2628,9 +2627,14 @@ def _paired(
 
     lines = [row["read_from"] for row in rows]
     read = [action_items.read_again(line, day, people) if line else None for line in lines]
-    words = [words_for_me(filter(None, read), *(row["owner"] for row in rows)), words_for_me(items)]
-    # "Meg" is a name too: a summary that has it beside "me" can mean two people.
-    mine = set().union(*words) if max(map(len, words)) == 1 else set()
+    owners = [row["owner"] for row in rows]
+    for item in (*filter(None, read), *items):
+        owners += item.named, item.maybe_owner, item.read_from.partition("\n")[0]
+    # Where someone can be called Meg or Jag, nobody knows whether that is the user.
+    may_be_names = any(
+        names.may_be_me_or_a_name(name) and not is_participant(name)
+        for owner in owners for name in people_of(owner)
+    )
     before = []
     for row, read_from, item in zip(rows, lines, read, strict=True):
         state = {name: bool(row[name]) for name in ("done", "edited", "in_summary")}
