@@ -376,6 +376,10 @@ async function main() {
   const kept = await run.api('GET', `/meetings/${id}`)
   check(kept.meeting.title === MEETING.title, `The meeting is now called "${kept.meeting.title}"`)
   check(kept.note === NOTE, 'The meeting lost its notes in the update')
+  if (newVersion.includes('-')) {
+    const copies = (await run.api('GET', '/restore')).items.filter((i) => i.kind === 'before_test')
+    check(copies.length === 1 && !copies[0].problem, `The test version did not copy the meetings first: ${JSON.stringify(copies)}`)
+  }
   await shows(MEETING.title)
   await picture('updated')
   scenario = 'restored'

@@ -1,5 +1,5 @@
-//! Opens the pages where a person gets a key for a summary engine in their own browser. The page asks
-//! for one by address, so only https addresses on these hosts are opened.
+//! Opens the pages where a person gets a key for a summary engine, and those of this project, in their own
+//! browser. The page asks for one by address, so only https addresses on these hosts are opened.
 
 use tauri::Url;
 
@@ -15,6 +15,9 @@ const HOSTS: [&str; 9] = [
     "platform.claude.com",
     "platform.openai.com",
 ];
+
+/// This project on GitHub, for the guide of a test version.
+const PROJECT: &str = "/miapb/afterwords/";
 
 pub fn open(page: &str) -> Result<(), String> {
     let Some(url) = known(page) else {
@@ -33,7 +36,8 @@ fn known(page: &str) -> Option<Url> {
     let url = Url::parse(page).ok()?;
     let plain = url.username().is_empty() && url.password().is_none() && url.port().is_none();
     let host = url.host_str()?;
-    (url.scheme() == "https" && plain && HOSTS.contains(&host)).then_some(url)
+    let listed = HOSTS.contains(&host) || (host == "github.com" && url.path().starts_with(PROJECT));
+    (url.scheme() == "https" && plain && listed).then_some(url)
 }
 
 #[cfg(windows)]
@@ -98,10 +102,15 @@ mod tests {
     #[test]
     fn opens_only_https_pages_of_the_listed_hosts() {
         assert!(known("https://platform.claude.com/keys/api-keys").is_some());
+        assert!(
+            known("https://github.com/miapb/afterwords/blob/v0.5.0-beta.1/GUIDE.md#x").is_some()
+        );
         for page in [
             "http://platform.claude.com/",
             "https://example.com/",
             "https://platform.claude.com.example.com/",
+            "https://github.com/example/afterwords/blob/main/GUIDE.md",
+            "https://github.com/miapb/afterwords/../../example/",
             "https://platform.claude.com@example.com/",
             "https://user@platform.claude.com/",
             "https://platform.claude.com:8443/",
