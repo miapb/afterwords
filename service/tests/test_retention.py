@@ -9,7 +9,7 @@ from fakes import make_deps
 from meetingnotes import cli, retention, store
 from meetingnotes.config import Settings
 from meetingnotes.db import safety
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from meetingnotes.models import RetentionRun
 from test_api import add_meeting, client_for
 from test_compare import database_at
@@ -339,8 +339,8 @@ def test_a_copy_is_made_before_deleting_and_kept_from_pruning(deps):
     ran_before(conn)
     assert run(deps, conn, delete=365).deleted == 1
     copies = safety.list_auto_backups(deps.data_dir, safety.RETENTION_PREFIX)
-    mine = [b for b in copies if b.version == 37]
-    assert len(mine) == 1 and mine[0].path.name.startswith("meetingnotes.retention.v37.")
+    mine = [b for b in copies if b.version == known_version()]
+    assert len(mine) == 1 and mine[0].path.name.startswith(f"meetingnotes.retention.v{known_version()}.")
     copy = sqlite3.connect(mine[0].path)
     assert copy.execute("SELECT COUNT(*) FROM meetings").fetchone()[0] == 1
     copy.close()
@@ -877,7 +877,7 @@ def test_migration_12_adds_archive_and_keep_to_a_version_11_database(tmp_path, m
     )
     old.close()
     conn = connect(path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 37
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     meeting = store.get_meeting(conn, 1)
     assert (meeting.archived_at, meeting.unarchived_at, meeting.keep) == (None, None, False)

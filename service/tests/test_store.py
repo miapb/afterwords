@@ -6,7 +6,7 @@ import pytest
 
 from meetingnotes import store
 from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, EARLIER_SUMMARY_DEFAULTS
-from meetingnotes.db.connection import _split, connect, migrate
+from meetingnotes.db.connection import _split, connect, known_version, migrate
 from meetingnotes.models import Segment
 
 
@@ -404,8 +404,26 @@ INSERT INTO a VALUES (';')"""
     assert parts[2] == "INSERT INTO a VALUES (';');"
 
 
-def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 37
+def test_the_migrations_are_numbered_from_one_without_a_gap_or_a_double():
+    names = [f.name for f in resources.files("meetingnotes.db.migrations").iterdir()]
+    numbers = sorted(int(name.split("_")[0]) for name in names if name.endswith(".sql"))
+    assert numbers == list(range(1, len(numbers) + 1))
+    assert known_version() == numbers[-1]
+
+
+def test_an_old_database_ends_at_the_latest_migration(tmp_path):
+    old = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
+    first = resources.files("meetingnotes.db.migrations").joinpath("001_initial.sql")
+    old.executescript(first.read_text(encoding="utf-8"))
+    old.execute("PRAGMA user_version = 1")
+    old.close()
+    conn = connect(tmp_path / "a.db")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
+    conn.close()
+
+
+def test_a_new_database_is_at_the_latest_migration(conn):
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 
