@@ -148,7 +148,9 @@ def cut_at_pauses(segment: Segment) -> list[Segment]:
         # The model can place a word outside its line, and cut moves it inside. A piece that begins at the end
         # would be a later line for the transcribe step.
         pause_ms = word.start_ms - max(before.end_ms, segment.start_ms)
-        if pause_ms >= JOIN_GAP_MS and word.start_ms < segment.end_ms:
+        # The model gives "l'été" and "to-day" as two words each.
+        new_word = segment.text[before.until : before.until + 1].isspace()
+        if pause_ms >= JOIN_GAP_MS and word.start_ms < segment.end_ms and new_word:
             pauses.append(at)
     return cut(segment, pauses) if pauses else [segment]
 
