@@ -51,8 +51,20 @@
   margin: 0;
 }
 
-/* In the lowest windows the title and the button are enough, so the meetings keep some room. */
-@media (max-height: 640px) {
+/* The quiet reminder needs only its title and button, so the meetings and tags keep their room. What went wrong stays. */
+@media (max-height: 960px) {
+  .reminder {
+    gap: var(--space-1);
+    margin-bottom: 0;
+  }
+
+  .reminder:not(.failed) .text:not([role='alert']) {
+    display: none;
+  }
+}
+
+/* In a low window that goes for every reminder. */
+@media (max-height: 720px) {
   .text {
     display: none;
   }

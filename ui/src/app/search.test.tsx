@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import { SEARCH_DEBOUNCE_MS } from '../lib/search'
+import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { pickShown } from './openTab'
@@ -18,8 +19,8 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function renderApp(hash = '#/') {
-  const { server, db } = createMockServer('default')
+function renderApp(hash = '#/', scenario: Scenario = 'default') {
+  const { server, db } = createMockServer(scenario)
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
   window.location.hash = hash
@@ -85,6 +86,37 @@ describe('search', () => {
     expect(transcriptHit).toHaveAttribute('aria-current', 'true')
   })
 
+  it('finds a meeting by its title, its series and its tags, and marks why', async () => {
+    const { user, db } = renderApp()
+    const meeting = db.meetings.find((m) => m.title === 'Vendor demo: document search')
+    if (!meeting) throw new Error('no meeting')
+    db.series.push({ id: 90, name: 'Harbour club', kind: 'other' })
+    db.tags.push(...['Apples', 'Bread', 'Quarterly'].map((name, i) => ({ id: 901 + i, name, color: null })))
+    Object.assign(meeting, { series_id: 90, tagIds: [901, 902, 903] })
+    const found = async (query: string) => {
+      await user.clear(searchBox())
+      await user.type(searchBox(), query)
+      await waitFor(() => expect(window.location.hash).toContain(new URLSearchParams({ q: query }).toString()))
+      const group = await screen.findByRole('region', { name: /^Vendor\s*demo: document search$/ })
+      return { group, marked: () => [...group.querySelectorAll('mark')].map((m) => m.textContent) }
+    }
+    const bySeries = await found('harbour vend')
+    await waitFor(() => expect(bySeries.marked()).toEqual(['Vendor', 'Harbour']))
+    expect(within(bySeries.group).getByText('Series:', { exact: false })).toHaveTextContent('Series: Harbour club')
+    const byTag = await found('quarter')
+    await waitFor(() => expect(byTag.marked()).toEqual(['Quarterly']))
+    // The tag that matches is never one of those only counted.
+    expect(byTag.group).toHaveTextContent('Quarterly, Apples +1')
+    expect(byTag.group).not.toHaveTextContent('Series:')
+    await user.click(within(byTag.group).getByRole('button'))
+    expect(window.location.hash).toBe('#/meetings/3?q=quarter')
+    // Words in two tags are not a phrase: only the note has it.
+    meeting.note = 'Apples bread'
+    const byText = await found('"apples bread"')
+    await waitFor(() => expect(byText.marked()).toEqual(['Apples', 'bread']))
+    expect(byText.group).toHaveTextContent('Apples, Bread +1')
+  })
+
   it('opens a note hit at your notes', async () => {
     const { user } = renderApp('#/?q=dry%20run')
     const group = await screen.findByRole('region', { name: 'Weekly sync: release planning' })
@@ -106,8 +138,81 @@ describe('search', () => {
     const { user } = renderApp('#/?q=migration')
     await screen.findByRole('region', { name: 'Weekly sync: release planning' })
     await pickShown(user, 'Archived')
-    expect(await within(await findResults()).findByText('No meetings match “migration”.')).toBeInTheDocument()
-    expect(within(await findResults()).getByText('Only this filter was searched.')).toBeInTheDocument()
+    expect(await within(await findResults()).findByText('No meetings in the archive match “migration”.')).toBeInTheDocument()
+  })
+
+  it('searches the archive too after “Search all meetings”', async () => {
+    const { user, db } = renderApp('#/')
+    const old = db.meetings.find((m) => m.title === 'Weekly sync: release planning')
+    if (!old) throw new Error('no meeting')
+    old.archived_at = '2026-12-01T09:00:00Z'
+    await user.click(await screen.findByRole('button', { name: /^Architecture \d/ }))
+    await user.type(searchBox(), 'migration')
+    await user.click(await within(await findResults()).findByRole('button', { name: 'Search all meetings' }))
+    expect(await screen.findByRole('region', { name: 'Weekly sync: release planning' })).toHaveTextContent('Archived')
+  })
+
+  it('offers all meetings under the hits of a tag, as the one way to search wider', async () => {
+    const { user } = renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Planning \d/ }))
+    await user.type(searchBox(), 'the')
+    const all = await within(await findResults()).findByRole('button', { name: 'Search all meetings' })
+    const inTag = screen.getByRole('list', { name: 'Search results' }).children.length
+    expect(screen.queryByRole('button', { name: 'Also search archived meetings' })).not.toBeInTheDocument()
+    await user.click(all)
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Search results' }).children.length).toBeGreaterThan(inTag))
+    expect(screen.queryByRole('button', { name: 'Search all meetings' })).not.toBeInTheDocument()
+    expect(searchBox()).toHaveFocus()
+  })
+
+  it('names the tag that hides a meeting, and searches all meetings with the same words', async () => {
+    const { user } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: /^Architecture \d/ }))
+    expect(searchBox()).toHaveAttribute('placeholder', 'Search with the tag “Architecture”')
+    await user.type(searchBox(), 'migration')
+    expect(await within(await findResults()).findByText(/^No meetings with the tag “Architecture” match/)).toBeInTheDocument()
+    await user.click(within(await findResults()).getByRole('button', { name: 'Search all meetings' }))
+    expect(await screen.findByRole('region', { name: 'Weekly sync: release planning' })).toBeInTheDocument()
+    expect(searchBox()).toHaveValue('migration')
+    expect(searchBox()).toHaveFocus()
+    expect(searchBox()).toHaveAttribute('placeholder', 'Search all meetings')
+  })
+
+  it('keeps the front page while searching, and folds the tags for the hits', async () => {
+    localStorage.setItem('meetingnotes.tagsFolded', '1')
+    const { user } = renderApp()
+    await screen.findByRole('link', { name: /^Latest meeting/ })
+    const heading = () => screen.getByRole('button', { name: 'Tags' })
+    await user.click(heading())
+    expect(heading()).toHaveAttribute('aria-expanded', 'true')
+    await user.type(searchBox(), 'migration')
+    await screen.findByRole('list', { name: 'Search results' })
+    expect(screen.getByRole('link', { name: /^Latest meeting/ })).toBeInTheDocument()
+    expect(heading()).toHaveAttribute('aria-expanded', 'false')
+    // Opened by hand it stays open for this search, and the search leaves the usual choice alone.
+    await user.click(heading())
+    expect(heading()).toHaveAttribute('aria-expanded', 'true')
+    await user.clear(searchBox())
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Search' })).not.toBeInTheDocument())
+    expect(heading()).toHaveAttribute('aria-expanded', 'true')
+
+    // The other way round: tags that are always folded are folded again after a search.
+    await user.click(heading())
+    await user.type(searchBox(), 'migration')
+    await screen.findByRole('list', { name: 'Search results' })
+    await user.click(heading())
+    expect(heading()).toHaveAttribute('aria-expanded', 'true')
+    await user.clear(searchBox())
+    await waitFor(() => expect(heading()).toHaveAttribute('aria-expanded', 'false'))
+    expect(localStorage.getItem('meetingnotes.tagsFolded')).toBe('1')
+  })
+
+  it('keeps the welcome page while searching before there is a meeting', async () => {
+    const { user } = renderApp('#/', 'empty')
+    await screen.findByRole('heading', { name: 'Record your first meeting' })
+    await user.type(searchBox(), 'zebra')
+    expect(await within(await findResults()).findByText('No meetings match “zebra”.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Record your first meeting' })).toBeInTheDocument()
   })
 
   it('asks for more letters, and treats search syntax as plain words', async () => {

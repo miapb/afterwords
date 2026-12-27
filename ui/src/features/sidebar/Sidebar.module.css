@@ -1,13 +1,36 @@
-/* All text starts 8 px inside the padding; filled rows and pills hang 4 px past it on both sides. */
 .sidebar {
   display: flex;
-  flex-direction: column;
   flex: none;
-  gap: 18px;
   width: var(--sidebar-width);
   min-height: 0;
-  padding: 22px 16px 12px 14px;
   background: var(--side);
+}
+
+/* All text starts 8 px inside the padding; filled rows and pills hang 4 px past it on both sides.
+   The lists give way first. When that is not enough, as in a low window or at a large size, the whole menu scrolls. */
+.content {
+  --side-gap: 18px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--side-gap);
+  min-width: 0;
+  padding: 22px 16px 12px 14px;
+  overflow-y: auto;
+}
+
+/* Up to the height of an ordinary window on a laptop, the parts stand closer, so the meetings and tags get the room. */
+@media (max-height: 960px) {
+  .content {
+    --side-gap: 10px;
+    padding-block: 14px 8px;
+  }
+}
+
+/* Tags dragged to a height keep it; the meetings then only hold on to LIST_MIN in tagsHeight.ts. */
+.content:has(.tagsSized) {
+  --list-room: 120px;
 }
 
 @media (max-width: 819px) {
@@ -129,13 +152,35 @@
 
 .tags {
   display: flex;
-  /* In a low window the tags and the list give way together. */
-  flex: 0 1 auto;
+  /* Without room for all, the tags give way before the list, until each has its least height. */
+  flex: 0 8 auto;
   min-height: 30px;
   flex-direction: column;
   gap: 2px;
   margin: -8px -4px;
   overflow: hidden;
+}
+
+@media (max-height: 960px) {
+  .tags {
+    margin-block: -2px -4px;
+  }
+}
+
+/* TAGS_OPEN_MIN in tagsHeight.ts: the heading and one tag. */
+.tagsOpen {
+  min-height: 62px;
+}
+
+.tagsOpen:has(.tagsMore) {
+  min-height: 94px;
+}
+
+/* Three tags, where the list still keeps most of its room beside them. */
+@media (min-height: 760px) {
+  .tagsOpen:has(.tagsMore) {
+    min-height: 156px;
+  }
 }
 
 .tagsTitle {
@@ -355,7 +400,7 @@
 .settingsRow::before {
   content: '';
   position: absolute;
-  inset: -9px 4px auto;
+  inset: calc(var(--side-gap) / -2) 4px auto;
   height: 1px;
   background: var(--divider);
 }

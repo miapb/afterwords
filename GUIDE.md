@@ -14,6 +14,9 @@ invented sample meetings.
   is hidden. To have your action items found, give yourself your name under **Participants**.
 - **Meeting page**: one meeting, with tabs for its summary, action items, combined summary and
   decisions. Under the title are its tags, its series, its type and who took part.
+- **Size**: press Ctrl and + to make everything in the window bigger, Ctrl and - to make it smaller, and
+  Ctrl and 0 for the normal size. AfterWords remembers the size. In a narrow window it only gets as big as there
+  is room for.
 
 ![The front page with the latest meeting, your open action items and decisions to go through](docs/images/front-page.png)
 
@@ -286,7 +289,10 @@ day by day, with the plans and blockers that keep coming back.
 ## Search
 
 The search box at the top of the window (Ctrl+K) searches transcripts, summaries and notes in all
-meetings. A hit opens the meeting at that place.
+meetings. A hit opens the meeting at that place. It also finds meetings by their title, series and tags.
+
+With a tag chosen in the side menu, or the archive open, only those meetings are searched. The field says so,
+and **Search all meetings** under the results looks in the rest too, with the same words.
 
 **With the keyboard:** F6 goes from the list of meetings to the open meeting, and back. The arrow keys move in
 the list, and Enter opens a meeting.
