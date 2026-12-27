@@ -9,14 +9,28 @@
 /* All text starts 8 px inside the padding; filled rows and pills hang 4 px past it on both sides.
    The lists give way first. When that is not enough, as in a low window or at a large size, the whole menu scrolls. */
 .content {
+  --side-gap: 18px;
   position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--side-gap);
   min-width: 0;
   padding: 22px 16px 12px 14px;
   overflow-y: auto;
+}
+
+/* Up to the height of an ordinary window on a laptop, the parts stand closer, so the meetings and tags get the room. */
+@media (max-height: 960px) {
+  .content {
+    --side-gap: 10px;
+    padding-block: 14px 8px;
+  }
+}
+
+/* Tags dragged to a height keep it; the meetings then only hold on to LIST_MIN in tagsHeight.ts. */
+.content:has(.tagsSized) {
+  --list-room: 120px;
 }
 
 @media (max-width: 819px) {
@@ -147,6 +161,12 @@
   overflow: hidden;
 }
 
+@media (max-height: 960px) {
+  .tags {
+    margin-block: -6px;
+  }
+}
+
 /* TAGS_OPEN_MIN in tagsHeight.ts: the heading and one tag. */
 .tagsOpen {
   min-height: 62px;
@@ -191,7 +211,8 @@
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  max-height: 30vh;
+  /* At least four tags and part of the next, which shows that there are more. */
+  max-height: max(146px, 50vh - 300px);
   margin: -4px;
   padding: 4px;
   overflow-y: auto;
@@ -373,7 +394,7 @@
 .settingsRow::before {
   content: '';
   position: absolute;
-  inset: -9px 4px auto;
+  inset: calc(var(--side-gap) / -2) 4px auto;
   height: 1px;
   background: var(--divider);
 }
