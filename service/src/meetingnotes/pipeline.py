@@ -39,6 +39,7 @@ from meetingnotes.core.speakers import (
 )
 from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
+from meetingnotes.core.word_times import without_words_heard_twice
 from meetingnotes.models import (
     ASK_STEP,
     CODE_INSIGHTS_STEP,
@@ -274,7 +275,8 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         result = ctx.transcriber.transcribe(
             path, track, language=language, hotwords=hotwords, on_progress=track_progress, **start
         )
-        lines = without_made_up_rows(path, kept + result.segments)
+        rest = without_words_heard_twice(result.segments, kept[-1] if kept else None)
+        lines = without_made_up_rows(path, kept + rest)
         store.replace_segments(ctx.conn, meeting_id, lines, track=track)
         log.info(
             "meeting %d track %s: %d segments, %d of them from while recording",

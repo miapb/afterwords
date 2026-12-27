@@ -361,6 +361,8 @@ jobs:
             {
               echo "**This is a test version.** It comes earlier than a release and can have faults. If you don't"
               echo "want to test, take the [latest release](https://github.com/$GH_REPO/releases/latest) instead."
+              echo "To go back to a release later, read [how](https://github.com/$GH_REPO/blob/$tag/GUIDE.md#go-back-from-a-test-version)"
+              echo "first: what you recorded with the test version can be missing then."
               echo
               cat notes.md
             } > test-notes.md
