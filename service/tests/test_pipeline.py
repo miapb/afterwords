@@ -177,7 +177,12 @@ def test_a_summary_asked_for_in_another_language_is_not_in_the_meetings(conn, tm
     assert store.get_meeting(conn, meeting.id).text_language == "no"
     assert store.backfill_other_language(conn) == 1
     assert store.get_meeting(conn, meeting.id) == after
+    # Later starts have nothing to write, and must not keep others from writing.
+    asked = []
+    conn.set_trace_callback(asked.append)
     assert store.backfill_other_language(conn) == 0
+    conn.set_trace_callback(None)
+    assert [sql.split()[0] for sql in asked] == ["SELECT"]
 
 
 def test_summarize_without_speech_stores_nothing(conn, tmp_path):

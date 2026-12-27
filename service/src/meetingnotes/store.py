@@ -2853,6 +2853,8 @@ def backfill_other_language(conn: sqlite3.Connection) -> int:
         " WHERE g.other_language IS NULL AND g.language IS NOT NULL",
         (EDITED_ENGINE,),
     ).fetchall()
+    if not rows:  # Every later start: nothing else has to wait for a write that changes nothing.
+        return 0
     # Worked out before the write, which nothing else can do meanwhile.
     pairs = {(r["prompt"], r["language"]) for r in rows}
     other = {pair: int(names_another_language(*pair)) for pair in pairs}
