@@ -22,3 +22,10 @@
   margin: 0;
   font-size: var(--fs-label);
 }
+
+/* A low window, as on a small screen made bigger. The rows still have a line each, so they are easy to tell apart. */
+@media (max-height: 620px) {
+  .rows {
+    margin-top: 6px;
+  }
+}
