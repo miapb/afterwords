@@ -24,6 +24,7 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// For the whole download: long enough for a slow line, short enough that a stalled one ends.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 pub const EVENT: &str = "update-available";
+pub const PROGRESS_EVENT: &str = "update-progress";
 const REPOSITORY: &str = "miapb/afterwords";
 /// What names a test version's files and signatures. A release has a latest.json, which this must never be.
 const TEST_FILE: &str = "latest-test.json";
@@ -49,6 +50,16 @@ pub enum UpdateInfo {
         version: String,
         notes: Option<String>,
     },
+}
+
+/// How far an update that the person asked for has come.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Progress {
+    /// `percent` is null while GitHub has not said how big the file is.
+    Downloading { percent: Option<u8> },
+    /// Downloaded: notes are saved and questions asked before the app closes.
+    Closing,
 }
 
 impl UpdateInfo {
@@ -231,12 +242,40 @@ pub fn pending(updates: &State<'_, Updates>) -> Option<Update> {
     lock(&updates.pending).clone()
 }
 
-/// Downloads the update and checks its signature. Err is a sentence for the person.
-pub async fn download(update: &Update) -> Result<Vec<u8>, String> {
+/// Tells the window how far the update has come; None when it was given up.
+pub fn show_progress(app: &AppHandle, progress: Option<Progress>) {
+    let _ = app.emit_to(crate::MAIN, PROGRESS_EVENT, progress);
+}
+
+/// Adds up the pieces of a download, and gives the percentage each time it has changed.
+#[derive(Default)]
+struct Counter {
+    received: u64,
+    shown: Option<u8>,
+}
+
+impl Counter {
+    fn add(&mut self, piece: usize, total: Option<u64>) -> Option<u8> {
+        self.received = self.received.saturating_add(piece as u64);
+        let total = total.filter(|t| *t > 0)?;
+        let percent = (u128::from(self.received) * 100 / u128::from(total)).min(100) as u8;
+        (self.shown.replace(percent) != Some(percent)).then_some(percent)
+    }
+}
+
+/// Downloads the update and checks its signature, and tells `progress` each new percentage. Err is a sentence
+/// for the person.
+pub async fn download(update: &Update, progress: impl Fn(u8)) -> Result<Vec<u8>, String> {
     let mut update = update.clone();
     // The check's timeout does not carry over to the download.
     update.timeout = Some(DOWNLOAD_TIMEOUT);
-    update.download(|_, _| {}, || {}).await.map_err(|e| {
+    let mut counter = Counter::default();
+    let on_piece = |piece, total| {
+        if let Some(percent) = counter.add(piece, total) {
+            progress(percent);
+        }
+    };
+    update.download(on_piece, || {}).await.map_err(|e| {
         log::warn!("update download failed: {e}");
         if refused(&e) {
             REFUSED.to_string()
@@ -373,5 +412,30 @@ mod tests {
         assert_eq!(pick(Ok(None), failed("t")), failed("t"));
         assert_eq!(pick(failed("r"), Ok(None)), failed("r"));
         assert_eq!(pick(Ok(None), Ok(None)), Ok(None));
+    }
+
+    #[test]
+    fn progress_is_tagged_for_the_page() {
+        assert_eq!(
+            serde_json::to_value(Progress::Downloading { percent: Some(42) }).unwrap(),
+            serde_json::json!({"state": "downloading", "percent": 42})
+        );
+        assert_eq!(
+            serde_json::to_value(Progress::Closing).unwrap(),
+            serde_json::json!({"state": "closing"})
+        );
+    }
+
+    #[test]
+    fn a_download_gives_each_percentage_once() {
+        let mut counter = Counter::default();
+        let told: Vec<u8> = (0..1000)
+            .filter_map(|_| counter.add(1, Some(1000)))
+            .collect();
+        assert_eq!(told, (0..=100).collect::<Vec<u8>>());
+        // More than was promised, and a size that is not known.
+        assert_eq!(counter.add(500, Some(1000)), None);
+        assert_eq!(Counter::default().add(10, None), None);
+        assert_eq!(Counter::default().add(10, Some(0)), None);
     }
 }

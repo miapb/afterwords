@@ -35,7 +35,7 @@ secrets = ["keyring==25.7.0"]
 meetingnotes = "meetingnotes.cli:main"
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.7"]
+dev = ["pytest==9.2.0", "pytest-xdist==3.9.0", "ruff==0.17.7"]
 
 [build-system]
 requires = ["hatchling==1.33.0"]

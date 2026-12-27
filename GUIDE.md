@@ -125,6 +125,18 @@ where you want it.
 
 **Redo summary** in the ··· menu writes a new summary, with the same or another type and engine.
 
+If a meeting was written in the wrong language, click the language beside the date, or choose **Change
+language** in the ··· menu, and pick the one that was spoken. The transcript and the summary are written
+again. Your notes, the title, the tags and the tasks you ticked or changed stay, names you gave stay with the
+same voice, and the summary you had is kept as an earlier version. What the meeting has in the decision log or
+the standup log stays as it is: correct that on its Decisions or Standup tab. Voices you made one can become
+separate again. This needs the recording, which is deleted 24 hours after the meeting was first transcribed, or
+sooner if you chose so in Settings > Audio.
+
+If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
+another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
+than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
+
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
 "About" means an estimate from the service's public prices, before tax; the service's own bill is what
@@ -278,6 +290,7 @@ Settings > Export has the usual folder and can export many meetings at once.
   backups too.
 - **Updates:** AfterWords looks for a new version once a day. When one is ready, the side menu says
   **Update ready**; choose **Restart and update** when it suits you. Settings > Updates can look now.
+  You can go on working while the update is downloaded. AfterWords then closes, installs it and opens again.
   After an update, AfterWords shows what is new. **Release notes** in Settings > Updates shows it again.
 - **Test versions** come earlier than a normal version and can have faults. To help to try them, turn on
   **Also get test versions** in Settings > Updates. They come through the same **Restart and update**. The

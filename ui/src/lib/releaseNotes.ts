@@ -29,9 +29,9 @@ export const RELEASES = readReleases(changelog)
 /** Whether this is the number of a test version, such as 0.5.0-beta.1. */
 export const isTestVersion = (version: string) => version.includes('-')
 
-/** A version as the app talks about it at the start of a sentence. */
-export const versionName = (version: string) =>
-  isTestVersion(version) ? `Test version ${version}` : `AfterWords ${version}`
+/** A version as the app talks about it, at the start of a sentence or inside one. */
+export const versionName = (version: string, place: 'start' | 'inside' = 'start') =>
+  isTestVersion(version) ? `${place === 'start' ? 'Test' : 'test'} version ${version}` : `AfterWords ${version}`
 
 /** The numbers by weight. A test version comes before the finished version with the same number. */
 function parts(version: string): number[] {

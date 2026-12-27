@@ -111,6 +111,14 @@ export const getTestVersions = () => invoke<TestVersions>('test_versions')
 /** Saves the choice and gives the update that still waits; rejects with a sentence when it cannot be saved. */
 export const setTestVersions = (on: boolean) => invoke<UpdateInfo | null>('set_test_versions', { on })
 
+/** An update on its way: `percent` is null until the size of the download is known. */
+export type UpdateProgress = { state: 'downloading'; percent: number | null } | { state: 'closing' }
+
+/** How far the update has come, from the press until the app closes; null when it was given up. */
+export function onUpdateProgress(handler: (progress: UpdateProgress | null) => void): Promise<UnlistenFn> {
+  return listen<UpdateProgress | null>('update-progress', (event) => handler(event.payload))
+}
+
 export function onUpdateAvailable(handler: (info: UpdateInfo) => void): Promise<UnlistenFn> {
   return listen<UpdateInfo>('update-available', (event) => handler(event.payload))
 }

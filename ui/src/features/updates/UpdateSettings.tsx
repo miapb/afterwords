@@ -8,6 +8,8 @@ import type { TestVersions, UpdateInfo } from "../../shell/shell";
 import { PageLink } from "../engines/ServiceGuide";
 import styles from "../settings/SettingsPage.module.css";
 import { ReleaseNotesDialog } from "./ReleaseNotes";
+import { installLabel, progressText } from "./progressText";
+import { UpdateProgress } from "./UpdateProgress";
 import { useTestVersions, useUpdate } from "./useUpdate";
 
 /** The shell answers a failed look with a plain sentence, not an Error. */
@@ -33,7 +35,7 @@ function stateText(info: UpdateInfo | null, choice: TestVersions | null) {
 }
 
 export function UpdateSettings() {
-  const { enabled, info, check, install } = useUpdate();
+  const { enabled, info, check, install, progress } = useUpdate();
   const { choice, failed, choose } = useTestVersions(check);
   const openSettings = use(OpenSettingsContext);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -68,26 +70,29 @@ export function UpdateSettings() {
           <div className={styles.formActions}>
             <Button
               variant="secondary"
-              aria-disabled={check.isPending}
-              onClick={() => !check.isPending && check.mutate()}
+              aria-disabled={check.isPending || progress !== null}
+              onClick={() => !check.isPending && !progress && check.mutate()}
             >
               {check.isPending ? "Looking…" : "Check for updates"}
             </Button>
             {info?.state === "available" && (
               <Button
                 variant="primary"
-                aria-disabled={install.isPending}
-                onClick={() => !install.isPending && install.mutate()}
+                aria-disabled={progress !== null}
+                onClick={install}
               >
-                Restart and update
+                {installLabel(progress)}
               </Button>
             )}
             {notesButton}
           </div>
+          {progress && <UpdateProgress progress={progress} />}
           <p className={styles.hint} role="status">
-            {check.isError
-              ? shellErrorText(check.error)
-              : stateText(info, choice)}
+            {info?.state === "available" && progress
+              ? progressText(progress, info.version)
+              : check.isError
+                ? shellErrorText(check.error)
+                : stateText(info, choice)}
           </p>
           {failed && (
             <p className={styles.error} role="alert">
@@ -101,7 +106,7 @@ export function UpdateSettings() {
                 label="Also get test versions"
                 hint="Test versions come earlier and can have faults. The first one starts by copying your meetings, without the sound, so you can go back."
                 checked={choice.on}
-                disabled={choose.isPending}
+                disabled={choose.isPending || progress !== null}
                 onChange={(on) => choose.mutate(on)}
               />
               {choose.isError && (
