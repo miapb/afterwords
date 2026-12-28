@@ -192,7 +192,7 @@ class LiveTranscript:
         self._drafted = {}
         done = store.live_transcript(self.ctx.conn, meeting.id)
         if done is not None and done.busy:
-            # The worker restarts only a few times, and the finished recording needs it.
+            # It would end the worker again. The recording is written after Stop.
             self._give_up(meeting.id, "the speech model ended the worker")
 
     def _step(self, transcriber: LiveTranscriber, meeting: Meeting) -> bool:
