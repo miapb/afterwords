@@ -66,7 +66,9 @@ call chat. For work meetings, and for meetings
 with people outside your organisation, follow your employer's rules, both for recording and for
 sending text to a service outside your PC. The people
 you record can ask you what you hold about them and ask you to delete it; deleting a meeting in the app
-removes its recording, transcript, notes and summaries from the app. Some copies can still hold it:
+removes its recording, transcript, notes and summaries from the app. Within about a minute their text is
+overwritten in the database file too. If the app is stopped before that, it happens after the next start.
+What was in a deleted meeting can still be in these places:
 
 - **The app's own copies of the database**, in its data folder. They hold transcripts, notes and
   summaries, but no recordings. One is made on each day that something changed, and the newest five are
@@ -81,6 +83,9 @@ removes its recording, transcript, notes and summaries from the app. Some copies
   delete the series, which deletes its whole log.
 - **Backups and exports you made.** Restoring a backup also brings back meetings you deleted after it was
   made. Delete them again if they should be gone.
+- **Your system's list of notifications.** It can still show the title of a meeting; clear it there.
+- **The disk itself.** As with any deleted file, special tools can sometimes find old contents until the
+  space is used again. Disk encryption, as described above, protects them.
 
 To remove a meeting from the app's own copies at once, close the app and delete the `backups` and
 `before-restore` folders in `%LOCALAPPDATA%\MeetingNotes`.
