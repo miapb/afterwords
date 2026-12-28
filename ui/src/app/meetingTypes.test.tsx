@@ -73,6 +73,16 @@ describe('meeting types', () => {
     expect(names()).toHaveLength(4)
   })
 
+  it('has the choices of a meeting in groups', async () => {
+    const { user } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    const groups = within(screen.getByRole('menu', { name: 'More actions' })).getAllByRole('group')
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Share', 'Change', 'Put away'])
+    const first = (g: HTMLElement | undefined) => g && within(g).getAllByRole('menuitem').map((i) => i.textContent)
+    expect(first(groups[0])).toEqual(expect.arrayContaining(['Copy']))
+    expect(first(groups[2])).toEqual(expect.arrayContaining(['Archive', 'Delete']))
+  })
+
   it('lists the types by name, after General', async () => {
     const { user } = renderApp('#/')
     await user.click(await screen.findByRole('button', { name: 'More ways to start' }))

@@ -36,11 +36,13 @@ export function StartMenu({ buttonClassName, wordsClassName, className, triggerR
   const [all, setAll] = useState(false)
   // One more than the limit costs the same line as the button that would hide it.
   const few = series.length <= LATEST + 1
-  const meetings = useMeetings({}, records && opened && !few).data
+  const { data: meetings, isError } = useMeetings({ archived: 'include' }, records && opened && !few)
   // The general type goes without saying.
   const typeLabel = (id: number | null) => types.slice(1).find((t) => t.id === id)?.label
   const lastMet = (id: number) => meetings?.find((m) => m.series_id === id)?.started_at ?? ''
-  const listed = few || all ? series : [...series].sort((a, b) => lastMet(b.id).localeCompare(lastMet(a.id))).slice(0, LATEST)
+  const latest = () => [...series].sort((a, b) => lastMet(b.id).localeCompare(lastMet(a.id))).slice(0, LATEST)
+  // None before the meetings are there: a series that changes places under the pointer could record in the wrong one.
+  const listed = few || all || isError ? series : meetings ? latest() : []
   const recordings: MenuItem[] = [
     ...listed.map((s) => ({
       key: `series-${String(s.id)}`,
