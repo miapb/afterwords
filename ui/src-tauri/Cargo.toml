@@ -31,7 +31,7 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["native-t
 semver = "=1.0.28"
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # To ask whether the desktop shows tray icons; the same version the notification plugin brings.
