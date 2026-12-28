@@ -15,7 +15,9 @@ mod update;
 mod watch;
 mod widget;
 
-use std::path::PathBuf;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -375,6 +377,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         widget_at: Mutex::new(None),
         state_file: config_dir.join("shell-state.json"),
     });
+    drop_page_cache(&app.path().app_local_data_dir()?);
     build_window(app)?;
     let tray = tray::build(app, on_menu, show_main)?;
     app.manage(tray);
@@ -480,6 +483,28 @@ fn update_and_restart(app: &AppHandle) {
     }
 }
 
+/// Removes what the window has kept on the disk of the service's answers and of what was typed, since a
+/// meeting may be deleted by now. Its settings are beside these and stay.
+fn drop_page_cache(window_data: &Path) {
+    let windows = window_data.join("EBWebView").join("Default");
+    let removed = [
+        fs::remove_dir_all(windows.join("Cache")),
+        fs::remove_file(windows.join("Web Data")),
+        fs::remove_file(windows.join("Web Data-journal")),
+        // The page's addresses have the words searched for, and these two keep them.
+        fs::remove_file(windows.join("History")),
+        fs::remove_file(windows.join("History-journal")),
+        fs::remove_file(windows.join("Favicons")),
+        fs::remove_file(windows.join("Favicons-journal")),
+        fs::remove_dir_all(window_data.join("WebKitCache")), // on Linux
+    ];
+    for error in removed.into_iter().filter_map(Result::err) {
+        if error.kind() != ErrorKind::NotFound {
+            log::warn!("the window's cache was not removed: {}", error.kind());
+        }
+    }
+}
+
 fn build_window(app: &AppHandle) -> tauri::Result<()> {
     app_window(app, MAIN)
         .inner_size(1280.0, 820.0)
@@ -493,6 +518,8 @@ fn app_window<'a>(app: &'a AppHandle, label: &str) -> WebviewWindowBuilder<'a, W
     WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("AfterWords")
         .decorations(false)
+        // On Windows it would remember what is typed, such as titles and names of people.
+        .general_autofill_enabled(false)
         .on_navigation(|url| {
             let allowed = is_app_url(url, tauri::is_dev());
             if !allowed {
@@ -941,6 +968,32 @@ mod tests {
         assert!(!is_app_url(&url("http://tauri.localhost:8080/"), false));
         assert!(!is_app_url(&url("http://127.0.0.1:47615/meetings"), false));
         assert!(!is_app_url(&url("file:///C:/Windows/"), false));
+    }
+
+    #[test]
+    fn drops_the_page_cache_and_keeps_the_settings_beside_it() {
+        let dir = std::env::temp_dir().join(format!("afterwords-cache-{}", std::process::id()));
+        let caches = [
+            "EBWebView/Default/Cache/Cache_Data",
+            "WebKitCache/Version 17",
+        ];
+        let settings = dir.join("EBWebView/Default/Local Storage");
+        fs::create_dir_all(&settings).unwrap();
+        for cache in caches {
+            fs::create_dir_all(dir.join(cache)).unwrap();
+            fs::write(dir.join(cache).join("f_000001"), "an answer").unwrap();
+        }
+        let typed = ["Web Data", "History", "Favicons"]
+            .map(|file| dir.join("EBWebView/Default").join(file));
+        for file in &typed {
+            fs::write(file, "a title").unwrap();
+        }
+        drop_page_cache(&dir);
+        drop_page_cache(&dir); // nothing there
+        assert!(typed.iter().all(|file| !file.exists()));
+        assert!(caches.iter().all(|cache| !dir.join(cache).exists()));
+        assert!(settings.exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

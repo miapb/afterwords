@@ -344,10 +344,19 @@ def test_a_copy_from_an_older_version_is_brought_up_to_date_before_the_swap(deps
     folder = safety.auto_folder(deps.data_dir)
     folder.mkdir()
     old_database(folder / "meetingnotes.v3.20260301T080000Z.db", monkeypatch)
+    overwrites, migrate = [], restore.migrate
+
+    def watched(conn, **options):
+        overwrites.append(conn.execute("PRAGMA secure_delete").fetchone()[0])
+        return migrate(conn, **options)
+
+    monkeypatch.setattr(restore, "migrate", watched)
     restore_now(deps, item_of(deps, "upgrade"))
     assert titles(deps) == ["Budget"]
     conn = sqlite3.connect(deps.db_path)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
+    # It is written anew at the next start.
+    assert overwrites == [1] and conn.execute("SELECT rewrite FROM tidy").fetchone()[0] == 1
     conn.close()
 
 

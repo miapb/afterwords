@@ -429,7 +429,9 @@ Transcript lines, the latest summary of each meeting, my notes, notes from other
 combined draft are searchable. The database keeps
 one full-text index (SQLite FTS5) per source, and triggers update it in the same transaction as the
 change, whichever process writes: the worker as it transcribes or summarizes, the API as notes are
-saved. Deleting a meeting removes its rows too. Earlier summary versions stay in the index but are
+saved. Deleting a meeting removes its rows too. FTS5 keeps the words of deleted rows until it merges, so
+`tidy.py` cleans the indexes, and the write-ahead log, soon after a delete; `connect()` turns on
+`secure_delete` for the rest. Earlier summary versions stay in the index but are
 never shown as hits. Renaming a speaker changes nothing in the index; hits show the current name.
 
 A meeting is also found by its title, the name of its series and its tags, when these have all the words

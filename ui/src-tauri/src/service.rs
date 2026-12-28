@@ -25,7 +25,8 @@ pub const VERSION_ENV: &str = "MEETINGNOTES_APP_VERSION";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(300);
 const STDERR_TAIL: usize = 8;
 const DEV_ORIGIN: &str = "http://127.0.0.1:5173";
-/// Covers uvicorn's 5 s graceful shutdown plus the worker's 10 s stop limit, with room to spare.
+/// Covers uvicorn's 5 s graceful shutdown, 5 s for a sound server that does not answer, the worker's 10 s
+/// stop limit and the last 3 s, in which the text of a meeting deleted just before is removed.
 pub const STOP_WAIT: Duration = Duration::from_secs(25);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

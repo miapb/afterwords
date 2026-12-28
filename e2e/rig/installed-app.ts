@@ -9,7 +9,8 @@ import type { SummaryService } from './summary-service.ts'
 
 /** Where install.ps1 opens the app's window to the tests. */
 const WINDOW = 'http://127.0.0.1:9333'
-const OWN = join(process.env.LOCALAPPDATA ?? '', 'app.afterwords.desktop')
+/** Where the shell and its web view keep their files. */
+export const OWN = join(process.env.LOCALAPPDATA ?? '', 'app.afterwords.desktop')
 const LOG = join(OWN, 'logs', 'meetingnotes.log')
 /** What the window remembers, such as the width of the side menu. */
 const PROFILE = join(OWN, 'EBWebView')
