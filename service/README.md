@@ -38,7 +38,9 @@ Whisper large-v3-turbo runs through OpenVINO, on the integrated graphics of the 
 `GPU`). No separate graphics card is needed; "GPU" is OpenVINO's name for the graphics built into Intel
 Core Ultra and similar processors. If the model cannot be loaded on that device, the CPU is used instead
 and the log says so. If the device fails during a run (a driver reset, out of memory), that part is done
-again on the CPU and the next track tries the device again. Voice detection (the Silero VAD model, shipped
+again on the CPU and the next track tries the device again. If the device's driver ends the whole process
+twice, the last attempt at the job uses the CPU, and so does all later work of that process: the driver
+would end it again. Voice detection (the Silero VAD model, shipped
 with the package and run by OpenVINO on the CPU) finds the speech first and only speech goes to the model,
 so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
 phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
@@ -343,7 +345,7 @@ when no usable audio is left. A meeting another process is still recording is le
 
 A job that was running when its process died is resumed at its step. After 3 attempts at the same
 job it is marked `failed` instead, so one meeting cannot block the queue; `retry` starts the count
-again. Stopping the worker with Ctrl+C does not count as an attempt.
+again. The third attempt transcribes on the CPU. Stopping the worker with Ctrl+C does not count as an attempt.
 
 The app also imports M4A and MP4 (`POST /meetings/import`). Windows reads them with its own decoder, which
 Windows N has only after installing the Media Feature Pack. Linux needs `ffmpeg` on the PATH.
@@ -417,8 +419,8 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
-started and stopped with the API, restarted with a growing pause if it dies (at most 5 times in a
-row), and stops by itself when the API's process is gone. If it died because the processor refused an
+started and stopped with the API, always restarted if it dies, after a pause that
+grows from a second to a minute, and stops by itself when the API's process is gone. If it died because the processor refused an
 instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
 API ends. `GET /health` shows whether it runs.
 

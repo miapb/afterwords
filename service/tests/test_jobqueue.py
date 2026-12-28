@@ -411,6 +411,22 @@ def test_a_job_that_kept_killing_the_process_is_failed_and_the_queue_moves_on(co
     assert store.get_job(conn, stuck_job.id).state == "done"
 
 
+@pytest.mark.parametrize("ended_before", [0, 1, 2])
+def test_only_the_last_try_leaves_the_graphics_card_alone(conn, tmp_path, ended_before):
+    class OnGraphics(FakeTranscriber):
+        used = "graphics"
+
+        def use_processor(self):
+            self.used = "processor"
+
+    transcriber = OnGraphics()
+    _, job = queue_meeting(conn, tmp_path / "a")
+    store.update_job(conn, job.id, state="running", attempts=ended_before)
+    runner(make_ctx(conn, transcriber)).run_next()
+    assert store.get_job(conn, job.id).state == "done"
+    assert transcriber.used == ("processor" if ended_before == 2 else "graphics")
+
+
 def test_an_interrupted_step_gives_its_attempt_back_and_resumes(conn, tmp_path):
     def interrupt(track):
         raise KeyboardInterrupt
