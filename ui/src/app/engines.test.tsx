@@ -7,7 +7,6 @@ import { MOCK_CONNECTION } from '../api/connection'
 import { engineStatuses, type MockDb, type Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
-import { openTab } from './openTab'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
@@ -1452,16 +1451,6 @@ describe('first-run setup, more', () => {
     await screen.findByRole('heading', { name: 'Choose a summary engine', level: 1 })
     watch.disconnect()
     expect(flashed).toBe(false)
-  })
-
-  it('asks before a retry when where the text goes could not be checked', async () => {
-    const { user, db } = renderApp('default', '#/meetings/13', http.get(url('/engines'), () => HttpResponse.json({ detail: 'broken' }, { status: 500 })))
-    const failed = db.jobs.find((j) => j.meeting_id === 13 && j.kind === 'compare')
-    if (failed) failed.engine = 'openai'
-    await openTab(user, /^Combined summary/)
-    await user.click(await screen.findByRole('button', { name: 'Retry' }))
-    expect(screen.getByRole('dialog', { name: /^Compare with/ })).toHaveTextContent(/are sent to the cloud to write the comparison/)
-    expect(db.jobs.filter((j) => j.meeting_id === 13 && j.kind === 'compare')).toHaveLength(1)
   })
 
   it('says on the meeting that where the text goes could not be checked', async () => {

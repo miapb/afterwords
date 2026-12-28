@@ -20,11 +20,11 @@ def written(conn, meeting_id, engine="openai", destination=LOCAL):
     )
 
 
-def used(conn, meeting_id, destination, basis="unknown"):
+def used(conn, meeting_id, destination):
     conn.execute(
         "INSERT INTO engine_usage (created_at, meeting_id, run, purpose, engine, model, cost_basis,"
-        " destination) VALUES ('2026-03-02T10:00:00+00:00', ?, 'r', 'ask', 'openai', 'm', ?, ?)",
-        (meeting_id, basis, destination),
+        " destination) VALUES ('2026-03-02T10:00:00+00:00', ?, 'r', 'ask', 'openai', 'm', 'unknown', ?)",
+        (meeting_id, destination),
     )
 
 
@@ -34,17 +34,17 @@ def meeting_id(conn, tmp_path):
 
 
 def hosts(conn, meeting_id):
-    return [s.host for s in sent.of_meeting(conn, meeting_id).services]
+    return [s.host for s in sent.of_meeting(conn, meeting_id)]
 
 
 def test_nothing_was_sent_before_an_answer(conn, meeting_id):
-    assert sent.of_meeting(conn, meeting_id) == sent.Sent([], [])
+    assert sent.of_meeting(conn, meeting_id) == []
 
 
 @pytest.mark.parametrize("where", ["this PC", LOCAL, "this PC (127.0.0.1)", "this PC (::1)"])
-def test_a_meeting_read_on_this_pc_was_kept_there(conn, meeting_id, where):
+def test_a_meeting_read_on_this_pc_was_not_sent(conn, meeting_id, where):
     written(conn, meeting_id, destination=where)
-    assert sent.of_meeting(conn, meeting_id) == sent.Sent([], ["openai"])
+    assert sent.of_meeting(conn, meeting_id) == []
 
 
 @pytest.mark.parametrize(
@@ -57,16 +57,16 @@ def test_a_meeting_read_on_this_pc_was_kept_there(conn, meeting_id, where):
         ("Ours (Oslo) (ai.example.com)", "ai.example.com"),
     ],
 )
-def test_a_service_outside_is_named_and_the_meeting_was_not_kept_here(conn, meeting_id, where, host):
+def test_a_service_outside_is_named_by_its_host(conn, meeting_id, where, host):
     written(conn, meeting_id)
     written(conn, meeting_id, destination=where)
-    assert sent.of_meeting(conn, meeting_id) == sent.Sent([sent.Service(where, host)], [])
+    assert sent.of_meeting(conn, meeting_id) == [sent.Service(where, host)]
 
 
 def test_a_service_counts_once_and_the_first_comes_first(conn, meeting_id):
     for where in ("One (one.example.com)", CLAUDE, "Renamed (one.example.com)"):
         written(conn, meeting_id, destination=where)
-    found = sent.of_meeting(conn, meeting_id).services
+    found = sent.of_meeting(conn, meeting_id)
     assert [s.destination for s in found] == ["Renamed (one.example.com)", CLAUDE]
 
 
@@ -86,18 +86,16 @@ def test_a_comparison_and_an_answer_count_too(conn, meeting_id):
 def test_summaries_from_before_the_destination_was_kept(conn, meeting_id):
     written(conn, meeting_id, "ollama", None)
     written(conn, meeting_id, store.EDITED_ENGINE, None)
-    assert sent.of_meeting(conn, meeting_id) == sent.Sent([], ["ollama"])
+    assert sent.of_meeting(conn, meeting_id) == []
     written(conn, meeting_id, "claude_api", None)
     assert hosts(conn, meeting_id) == ["api.anthropic.com"]
 
 
-def test_older_usage_without_a_destination(conn, meeting_id):
-    written(conn, meeting_id)
-    used(conn, meeting_id, None, "local")
-    assert sent.of_meeting(conn, meeting_id).kept_engines == ["openai"]
-    # It left this PC, and nobody can say where to.
+def test_older_usage_without_a_destination_names_nobody(conn, meeting_id):
     used(conn, meeting_id, None)
-    assert sent.of_meeting(conn, meeting_id) == sent.Sent([], [])
+    assert sent.of_meeting(conn, meeting_id) == []
+    used(conn, meeting_id, "ai.example.com")
+    assert hosts(conn, meeting_id) == ["ai.example.com"]
 
 
 def test_an_answer_that_was_not_kept_still_says_where_the_text_went(conn, tmp_path):
@@ -123,6 +121,4 @@ def test_the_meeting_says_where_its_text_went_not_where_the_next_goes(deps):
     with client_for(deps) as client:
         detail = client.get(f"/meetings/{meeting_id}").json()
         assert detail["sent_to"] == [{"destination": CLAUDE, "host": "api.anthropic.com"}]
-        assert detail["kept_engines"] == []
-        detail = client.get(f"/meetings/{kept}").json()
-        assert (detail["sent_to"], detail["kept_engines"]) == ([], ["ollama"])
+        assert client.get(f"/meetings/{kept}").json()["sent_to"] == []

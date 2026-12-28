@@ -50,11 +50,11 @@ installed.
 The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
 anywhere either.
 
-A meeting shows which services its text was sent to, whatever engine you choose later, and where it goes
-while a recording or a summary is under way. For questions and comparisons the app also asks you once before
-text goes to an address it has not been sent to before, and asks about a meeting on its own when that engine
-made every summary and answer for it on your PC. Retry on a failed summary does not ask: the button names the
-service when its address has changed since. What the service at that address does with the text is set by that
+A meeting shows which services have answered with its text, whatever engine you choose later, and where the
+text goes while a recording or a summary is under way. For questions and comparisons the app also asks you
+once before text goes to an address you have not agreed to before. The yes then holds for all your meetings,
+also for those an engine on your PC has read so far. Retry on a failed summary or comparison does not ask: its
+button names the service when the address has changed. What the service at that address does with the text is set by that
 service's own terms and by your agreement with it, not by this app.
 
 ## Your part

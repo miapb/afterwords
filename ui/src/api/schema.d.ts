@@ -3939,11 +3939,6 @@ export interface components {
              * @description The services outside this PC that answered with text of this meeting, whatever engine is chosen now. Always sent
              */
             sent_to?: components["schemas"]["SentTo"][];
-            /**
-             * Kept Engines
-             * @description The engines that have read this meeting on this PC, while no service outside it has. Always sent
-             */
-            kept_engines?: ("ollama" | "claude_api" | "openai")[];
         };
         /** MeetingPatch */
         MeetingPatch: {

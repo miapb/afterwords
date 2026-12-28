@@ -13794,19 +13794,6 @@
             "type": "array",
             "title": "Sent To",
             "description": "The services outside this PC that answered with text of this meeting, whatever engine is chosen now. Always sent"
-          },
-          "kept_engines": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "ollama",
-                "claude_api",
-                "openai"
-              ]
-            },
-            "type": "array",
-            "title": "Kept Engines",
-            "description": "The engines that have read this meeting on this PC, while no service outside it has. Always sent"
           }
         },
         "type": "object",

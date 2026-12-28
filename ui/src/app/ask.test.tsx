@@ -232,29 +232,6 @@ describe('ask about a meeting', () => {
     await waitFor(() => expect(db.questions.some((q) => q.meeting_id === 4 && q.question === 'Who owns the list?')).toBe(true))
   })
 
-  it('asks once more for a meeting the engine has only read on this PC, until the text has left', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['llm.example.test']))
-    const { user, db } = renderApp('#/meetings/4?tab=ask')
-    const meeting = db.meetings.find((m) => m.id === 4)
-    if (meeting) meeting.engine = 'openai'
-    db.summaries = db.summaries.map((s) => (s.meeting_id === 4 ? { ...s, engine: 'openai', destination: 'this PC (localhost)' } : s))
-    await askView()
-    await user.type(field(), 'Who owns the list?{Enter}')
-    const notice = await screen.findByRole('dialog', { name: 'Ask llm.example.test?' })
-    expect(notice).toHaveTextContent(/every summary and answer for this meeting was made on this PC\. The question, .* are sent to llm\.example\.test/)
-    expect(db.questions.some((q) => q.meeting_id === 4)).toBe(false)
-    await user.click(within(notice).getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(db.jobs.some((j) => j.meeting_id === 4 && j.kind === 'ask')).toBe(true))
-    const job = db.jobs.find((j) => j.meeting_id === 4 && j.kind === 'ask')
-    if (job) db.jobStarted.set(job.id, Date.now() - 60_000)
-    await waitFor(() => expect(screen.getByText('Answer ready.')).toBeInTheDocument())
-    expect(await screen.findByText('Sent to llm.example.test')).toBeInTheDocument()
-
-    await user.type(field(), 'And the next one?{Enter}')
-    await waitFor(() => expect(db.questions.filter((q) => q.meeting_id === 4)).toHaveLength(2))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-
   it('makes a new line with Shift+Enter and sends nothing empty', async () => {
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['api.anthropic.com']))
     const { user, db } = renderApp('#/meetings/4?tab=ask')

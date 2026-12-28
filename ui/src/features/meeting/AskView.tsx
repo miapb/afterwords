@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { errorText } from '../../api/errors'
-import { useEngines, useMeeting, useQuestionActions, useQuestions } from '../../api/queries'
+import { useEngines, useQuestionActions, useQuestions } from '../../api/queries'
 import type { EngineName, EngineStatus, Question, QuestionThread } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon'
 import { MarkdownView } from '../../components/Markdown'
 import { Popover } from '../../components/Popover'
 import { ErrorState, Loading } from '../../components/States'
-import { acceptHost, hostKey, KEPT_UNTIL_NOW, mustAsk, storedHosts } from '../../lib/cloudHosts'
+import { acceptHost, hostKey, storedHosts } from '../../lib/cloudHosts'
 import { reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { engineName, findEngine } from '../../lib/engines'
@@ -45,7 +45,6 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
   const thread = useQuestions(meetingId, true)
   const { ask, retry, remove } = useQuestionActions(meetingId)
   const engines = useEngines().data
-  const kept = useMeeting(meetingId).data?.kept_engines ?? []
   const [text, setTyped] = useState(() => unsentQuestions.get(meetingId) ?? '')
   const setText = (next: string | ((now: string) => string)) =>
     setTyped((now) => {
@@ -103,7 +102,7 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
 
   const submit = (acknowledged = false) => {
     if (blocked) return
-    if (!acknowledged && needsConsent(threadTarget(data, engines), acceptedHosts, kept)) {
+    if (!acknowledged && needsConsent(threadTarget(data, engines), acceptedHosts)) {
       setConfirming('ask')
       return
     }
@@ -120,7 +119,7 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
 
   const askAgain = (q: Question, acknowledged = false) => {
     if (!data) return
-    if (!acknowledged && needsConsent(retryTarget(q, data, engines), acceptedHosts, kept)) {
+    if (!acknowledged && needsConsent(retryTarget(q, data, engines), acceptedHosts)) {
       setConfirming(q.id)
       return
     }
@@ -139,7 +138,7 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
     const shown = retryTarget(q, data, engines)
     return {
       name: shown.name,
-      notice: sentText(data, shown, kept),
+      notice: sentText(data, shown.destination),
       onContinue: () => {
         accept(shown.host)
         askAgain(q, true)
@@ -278,7 +277,7 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
                   >
                     <CloudConsent
                       name={target.name}
-                      notice={sentText(data, target, kept)}
+                      notice={sentText(data, target.destination)}
                       onCancel={() => {
                         setConfirming(null)
                         field.current?.focus()
@@ -415,7 +414,7 @@ interface Consent {
   onContinue: () => void
 }
 
-/** Asks before a question leaves the PC: once per host, and once more for a meeting kept here so far. */
+/** Asks once per host before a question leaves the PC. */
 function CloudConsent({ name, notice, onCancel, onContinue }: Consent & { onCancel: () => void }) {
   return (
     <div className={bar.confirm}>
@@ -476,7 +475,6 @@ function Elapsed() {
 
 /** Where a question would go: the engine's name, where its text goes, and the host to agree to. */
 interface Target {
-  engine: EngineName
   isLocal: boolean
   host: string
   name: string
@@ -484,7 +482,7 @@ interface Target {
 }
 
 function threadTarget(data: QuestionThread, engines: readonly EngineStatus[] | undefined): Target {
-  return { engine: data.engine, isLocal: data.is_local, host: hostKey(data), name: engineName(data.engine, findEngine(engines, data.engine)), destination: data.destination }
+  return { isLocal: data.is_local, host: hostKey(data), name: engineName(data.engine, findEngine(engines, data.engine)), destination: data.destination }
 }
 
 /** A retry asks the engine of the failed try again, which can differ from the meeting's engine now. */
@@ -494,7 +492,6 @@ function retryTarget(q: Question, data: QuestionThread, engines: readonly Engine
   const status = findEngine(engines, engine)
   // Until the engines have loaded, where it goes is unknown, so it counts as the cloud.
   return {
-    engine,
     isLocal: status?.is_local ?? false,
     host: hostKey({ host: status?.host, engine }),
     name: engineName(engine, status),
@@ -502,17 +499,15 @@ function retryTarget(q: Question, data: QuestionThread, engines: readonly Engine
   }
 }
 
-const needsConsent = (target: Target, accepted: readonly string[], kept: readonly string[]) =>
-  !target.isLocal && mustAsk(target.host, target.engine, accepted, kept)
+const needsConsent = (target: Target, accepted: readonly string[]) => !target.isLocal && !accepted.includes(target.host)
 
 /** What leaves the PC, in words: only the parts a question would really send. */
-function sentText(data: QuestionThread, { engine, destination }: Target, kept: readonly string[]): string {
+function sentText(data: QuestionThread, destination: string | null): string {
   const parts = ['the question', data.own_note ? 'your notes' : null, data.has_summary ? 'the summary' : null, data.has_transcript ? 'the transcript' : null].filter(
     (p) => p != null,
   )
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}` : (parts[0] ?? '')
-  const before = kept.includes(engine) ? `${KEPT_UNTIL_NOW} ` : ''
-  return `${before}${list.charAt(0).toUpperCase()}${list.slice(1)} are sent to ${destination ?? 'the engine\'s service'} to answer it.`
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} are sent to ${destination ?? 'the engine\'s service'} to answer it.`
 }
 
 /** Says once, politely, that an answer arrived or failed; never the answer itself, which can be long. */

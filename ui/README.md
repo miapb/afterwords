@@ -218,7 +218,7 @@ the engine that wrote it, and has Copy and Delete; a failed one shows the reason
 answer is announced once to screen readers, and focus stays in the field. An empty thread offers
 example questions that fill the field. A question typed but not sent is kept for that meeting while the app is open, so closing the view does not lose it. Before the first question (or a retry, which uses the engine of
 the failed try) goes to a cloud engine the view asks once per host; a host accepted when comparing is not asked again (both keep it in
-`meetingnotes.compareCloudHosts`), except for a meeting this engine has only read on this PC (`kept_engines`). The view says why when a question cannot be asked now. See Ask about
+`meetingnotes.compareCloudHosts`). The view says why when a question cannot be asked now. See Ask about
 a meeting in `../service/README.md`.
 
 ## Action items

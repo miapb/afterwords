@@ -488,11 +488,6 @@ class MeetingDetail(BaseModel):
         description="The services outside this PC that answered with text of this meeting, whatever engine is"
         " chosen now. Always sent",
     )
-    kept_engines: list[EngineName] = Field(
-        default_factory=list,
-        description="The engines that have read this meeting on this PC, while no service outside it has."
-        " Always sent",
-    )
 
 
 class Segment(BaseModel):

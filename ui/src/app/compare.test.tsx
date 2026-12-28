@@ -289,22 +289,6 @@ describe('compare and combine', () => {
     expect(within(notice).getByText(/are sent to llm\.example\.test to write the comparison/)).toBeInTheDocument()
   })
 
-  it('asks once more for a meeting the engine has only read on this PC', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['llm.example.test']))
-    const { user, db } = renderApp('#/meetings/11')
-    const meeting = db.meetings.find((m) => m.id === 11)
-    if (meeting) meeting.engine = 'openai'
-    const read = db.summaries[0]
-    if (read) db.summaries.push({ ...read, id: 9_999, meeting_id: 11, engine: 'openai', destination: 'this PC (localhost)' })
-    await openTab(user, /^Combined summary/)
-    const compare = await screen.findByRole('button', { name: 'Compare and combine' })
-    await waitFor(() => expect(compare).not.toHaveAttribute('aria-disabled'))
-    await user.click(compare)
-    const notice = screen.getByRole('dialog', { name: 'Compare with llm.example.test?' })
-    expect(notice).toHaveTextContent(/every summary and answer for this meeting was made on this PC\. .* are sent to llm\.example\.test/)
-    expect(db.jobs.some((j) => j.meeting_id === 11)).toBe(false)
-  })
-
   it('asks again for a host it was not asked about, and keeps only host names', async () => {
     localStorage.setItem('meetingnotes.compareCloudAcknowledged', 'true')
     localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['llm.example.test']))
@@ -372,29 +356,6 @@ describe('compare and combine', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
     expect(db.jobs.filter((j) => j.meeting_id === 13 && j.kind === 'compare')).toHaveLength(2)
-  })
-
-  it('asks before a retry of a meeting the engine has only read on this PC', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['llm.example.test']))
-    const { user, db } = renderApp('#/meetings/13')
-    const failed = db.jobs.find((j) => j.meeting_id === 13 && j.kind === 'compare')
-    const read = db.summaries[0]
-    if (!failed || !read) throw new Error('no failed run')
-    Object.assign(failed, { engine: 'openai', destination: 'http://localhost:1234' })
-    db.summaries.push({ ...read, id: 9_999, meeting_id: 13, engine: 'openai', destination: 'this PC (localhost)' })
-    db.comparisons = db.comparisons.filter((c) => c.meeting_id !== 13)
-    await openTab(user, /^Combined summary/)
-    const retry = await screen.findByRole('button', { name: 'Retry with llm.example.test' })
-    await user.click(retry)
-    const notice = screen.getByRole('dialog', { name: 'Compare with llm.example.test?' })
-    expect(notice).toHaveTextContent(/every summary and answer for this meeting was made on this PC\. .* are sent to llm\.example\.test/)
-    await user.click(within(notice).getByRole('button', { name: 'Cancel' }))
-    expect(retry).toHaveFocus()
-    expect(db.jobs.filter((j) => j.meeting_id === 13 && j.kind === 'compare')).toHaveLength(1)
-
-    await user.click(retry)
-    await user.click(within(screen.getByRole('dialog', { name: 'Compare with llm.example.test?' })).getByRole('button', { name: 'Continue' }))
-    expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
   })
 
   it('explains why it cannot compare yet', async () => {
@@ -821,22 +782,6 @@ describe('the comparison view', () => {
     expect(within(view()).getByText('3 left to choose. The recording suggests an answer for 2 of them.')).toBeInTheDocument()
     for (const radio of within(view()).getAllByRole('radio')) expect(radio).not.toBeChecked()
     await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.disagreements.every((d) => d.choice == null)).toBe(true))
-  })
-
-  it('asks before an update of a meeting the engine has only read on this PC', async () => {
-    localStorage.setItem(CLOUD_HOSTS_KEY, JSON.stringify(['llm.example.test']))
-    const { user, db } = renderApp('#/meetings/10?tab=comparison')
-    const meeting = db.meetings.find((m) => m.id === 10)
-    if (meeting) meeting.engine = 'openai'
-    const here = { engine: 'openai' as const, destination: 'this PC (localhost)' }
-    db.summaries = db.summaries.map((s) => (s.meeting_id === 10 ? { ...s, ...here } : s))
-    db.comparisons = db.comparisons.map((c) => (c.meeting_id === 10 ? { ...c, ...here } : c))
-    await screen.findByRole('region', { name: 'Differences' })
-    await user.click(within(view()).getByRole('button', { name: 'Accept suggestions' }))
-    const update = within(view()).getByRole('button', { name: 'Update combined summary with your choices' })
-    await waitFor(() => expect(update).not.toHaveAttribute('aria-disabled'))
-    await user.click(update)
-    expect(screen.getByRole('dialog')).toHaveTextContent(/every summary and answer for this meeting was made on this PC\. .* are sent to llm\.example\.test/)
   })
 
   it('updates the combined summary with the choices once there is something to update', async () => {
