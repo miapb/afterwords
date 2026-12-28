@@ -27,5 +27,8 @@ jobs:
           python-version: "3.14"
       - run: pip install --quiet uv==0.12.7
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
-      - run: uv run --frozen --no-sync meetingnotes speech-model download
-      - run: uv run --frozen --no-sync meetingnotes speech-model status
+      # Its input stays open, as when the app starts it.
+      - run: |
+          code=0
+          uv run --frozen --no-sync python -c "import subprocess,sys; p=subprocess.Popen([sys.executable,'-m','meetingnotes','speech-model'],stdin=subprocess.PIPE,stdout=open('said.txt','w')); sys.exit(p.wait())" || code=$?
+          tail -3 said.txt; du -sh ~/.cache/huggingface/hub/models--* || true; echo "exit $code"; exit $code
