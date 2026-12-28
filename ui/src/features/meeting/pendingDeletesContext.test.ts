@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { resetClient } from '../../api/client'
 import { keys } from '../../api/queries'
+import { NoteDrafts } from '../../lib/noteDrafts'
 import { createMockServer } from '../../mocks/node'
 import { createPendingDeletes } from './pendingDeletesContext'
 import { quickCompares } from './quickCompares'
@@ -21,6 +22,7 @@ const ofMeeting = (id: number) => [
   keys.questions(id),
   keys.earlierMeetings(id),
   keys.meetingUsage(id),
+  keys.actionItems({ meeting_id: id }),
 ]
 
 describe('deleting a meeting', () => {
@@ -30,8 +32,9 @@ describe('deleting a meeting', () => {
   })
 
   // The service gives the id of the last meeting, once deleted, to the next one.
-  it('keeps nothing of it for the next meeting with its id, and leaves the others alone', async () => {
-    const { server } = createMockServer('default')
+  it.each(['here', 'elsewhere already'])('keeps nothing of one deleted %s for the next meeting with its id, and leaves the others alone', async (where) => {
+    const { server, db } = createMockServer('default')
+    if (where !== 'here') db.meetings = db.meetings.filter((meeting) => meeting.id !== 1)
     server.listen()
     resetClient()
     const client = new QueryClient()
@@ -40,7 +43,9 @@ describe('deleting a meeting', () => {
       unsentQuestions.set(id, 'Who books the room?')
       quickCompares.add(id)
     }
-    const deletes = createPendingDeletes(client)
+    const drafts = new NoteDrafts({ save: () => Promise.reject(new Error('not now')), delayMs: 60_000 })
+    for (const id of [1, 2]) drafts.edit(id, 'Bring the plan')
+    const deletes = createPendingDeletes(client, [drafts])
     deletes.schedule(1, 'Trial')
 
     expect(await deletes.flushAll()).toBe(true)
@@ -49,6 +54,8 @@ describe('deleting a meeting', () => {
     expect(ofMeeting(2).filter((key) => client.getQueryData(key) === undefined)).toEqual([])
     expect([...unsentQuestions.keys()]).toEqual([2])
     expect([...quickCompares]).toEqual([2])
+    expect([1, 2].map((id) => drafts.get(id)?.text)).toEqual([undefined, 'Bring the plan'])
+    drafts.discard(2)
     server.close()
   })
 })
