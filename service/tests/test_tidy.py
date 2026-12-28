@@ -101,6 +101,14 @@ def nothing_left(path):
     return not any(left(path).values())
 
 
+def nothing_left_while_open(path):
+    """Windows does not let a file be read while the app holds a lock in it. Then this look does not count."""
+    try:
+        return nothing_left(path)
+    except PermissionError:
+        return False
+
+
 def content(conn, like=None):
     """Every row, except how far this work is and what only counts changes. With like, which can be of an
     older version, only the columns that it has."""
@@ -421,9 +429,9 @@ def test_a_meeting_deleted_in_the_app_is_gone_from_the_files(deps, monkeypatch, 
         assert client.delete(f"/meetings/{ids[1]}").status_code == 204
         if not quit_at_once:
             until = datetime.now(UTC) + timedelta(seconds=20)
-            while not nothing_left(deps.db_path) and datetime.now(UTC) < until:
+            while not (gone := nothing_left_while_open(deps.db_path)) and datetime.now(UTC) < until:
                 client.get("/health")
-            assert nothing_left(deps.db_path)
+            assert gone
     assert nothing_left(deps.db_path)
     assert any(left(deps.db_path, KEPT).values())
 
