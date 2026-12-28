@@ -27,6 +27,7 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - Ctrl and + makes everything in the window bigger, Ctrl and - smaller, and Ctrl and 0 sets it back.
 - A click outside a dialog closes it, unless you have typed or changed something in it.
 - F6 goes from the list of meetings to the open meeting, and back.
+- Right-click a meeting in the side menu to open, archive or delete it.
 - **Get test versions**, in Settings > Updates, for people who want to try new versions early. It is off until
   you turn it on. Test versions can have faults, so the first one copies your meetings, without the sound, before it
   opens them.
@@ -37,10 +38,12 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   late ones marked, beside the decisions to go through.
 - The side menu has one button to start from, **New recording**. The arrow beside it has notes without a
   recording, an audio file, and comparing notes. While a recording runs, the button is **Add notes or a file**.
-- Notes, Ask and Transcript stand at the top of a meeting with their names on them. Participants are listed in
-  one place, under the title, where speakers are labelled again too.
-- The **Combined summary** tab shows once someone else's notes are added to a meeting. Add them with "Add
-  someone's notes" in the ··· menu.
+  With five or more series, the arrow shows the three you used last, and a line that shows them all.
+- **Notes**, **Ask** and **Transcript** stand at the top of a meeting with their names on them, and all three open
+  in the panel on the right. Participants are listed in one place, under the title, where speakers are labelled
+  again too.
+- The **Combined summary** tab shows once someone else's notes are added to a meeting. Add them with
+  **Add someone's notes**, below your own notes or in the ··· menu.
 - The **Decisions** tab shows each decision once, so the ones that wait for your answer are easy to see. Repeats
   and lines you left out are at the bottom, with Undo.
 - Action items due "Friday" or "next week" stand under "This week" or "Later" by the day they mean, until that day
@@ -52,6 +55,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   written. On battery it sleeps as before, and the work goes on when it wakes.
 - Red is for what failed or can be lost. The reminder to back up is a quiet box.
 - Every small window has Cancel first and one filled button to the right. It is red when something is deleted.
+- Meeting types stand by name, and the meetings in the filter of **Action items** stand under their month. The ···
+  menu of a meeting is in groups.
 - In a low window, the top of a meeting takes less room, so the summary starts in view.
 - **Restart and update** shows at once that it was pressed, and how much of the update has been downloaded.
 - When you go back to an older version that can't read your meetings any more, AfterWords lists the copies it
@@ -125,6 +130,7 @@ The rest of the app:
   there is room.
 - A date has its year when it is from another year, and one such as "4. januar" at the start of a line in a
   summary is no longer shown as a numbered list.
+- The cursor in your notes and in the combined summary no longer jumps to the end when they save.
 - With the keyboard, your place is kept after you change a title, a name, a tag or a decision, and after Pause.
   Small boxes close when you go on with Tab, and Undo waits while the keyboard is on it.
 - A screen reader says when the summary is ready or has failed, and reads a meeting with a voice for its own
