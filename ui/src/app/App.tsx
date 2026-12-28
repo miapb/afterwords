@@ -652,7 +652,7 @@ export function App() {
                 overlay={drawerOverlay}
                 onAddOthersNotes={() => {
                   // The form is on the page, below the notes.
-                  if (drawerOverlay) setNotesOpen(false)
+                  if (drawerOverlay) closeNotes()
                   setAddOthersAsked(addOthersAsked + 1)
                 }}
               />

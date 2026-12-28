@@ -144,4 +144,14 @@ describe('your notes beside the page', () => {
     expect(await screen.findByRole('form', { name: 'Notes from person 1' })).toBeInTheDocument()
     expect(await toggle()).toHaveAttribute('aria-pressed', 'false')
   })
+
+  it('stay closed in a narrow window for a meeting with notes from others to read', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({ matches: query.includes('max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    renderApp('#/meetings/11')
+    expect(await screen.findByRole('tab', { name: /^Combined summary/ })).toBeInTheDocument()
+    expect(await toggle()).toHaveAttribute('aria-pressed', 'false')
+  })
 })

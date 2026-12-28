@@ -23,6 +23,11 @@
   min-height: 50vh;
 }
 
+/* Pictures follow the text at once. */
+.scroll textarea:has(+ * li) {
+  min-height: 3.2em;
+}
+
 .others {
   display: flex;
   flex-wrap: wrap;
