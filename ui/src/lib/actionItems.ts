@@ -203,6 +203,7 @@ export function peoplePicker(people: readonly KnownPerson[], items: readonly Act
 export interface MeetingChoice {
   id: number
   label: string
+  startedAt: string
 }
 
 /** The meetings the items come from, latest first. */
@@ -210,7 +211,7 @@ export function meetingsOf(items: readonly ActionItem[], today?: Date): MeetingC
   const found = new Map(items.map((i) => [i.meeting_id, i]))
   return [...found.values()]
     .sort((a, b) => b.meeting_started_at.localeCompare(a.meeting_started_at) || b.meeting_id - a.meeting_id)
-    .map((i) => ({ id: i.meeting_id, label: meetingLabel(i.meeting_title, i.meeting_started_at, today) }))
+    .map((i) => ({ id: i.meeting_id, label: meetingLabel(i.meeting_title, i.meeting_started_at, today), startedAt: i.meeting_started_at }))
 }
 
 export function openCount(items: readonly ActionItem[] | undefined): number {

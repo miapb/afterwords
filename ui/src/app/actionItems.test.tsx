@@ -212,6 +212,11 @@ describe('action items page', () => {
     const meeting = screen.getByRole('combobox', { name: 'Meeting' })
     const options = (menu: HTMLElement) => within(menu).getAllByRole('option').map((o) => o.textContent)
 
+    // Newest first, under their months.
+    const months = within(meeting).getAllByRole('group')
+    expect(months.length).toBeGreaterThan(0)
+    expect(months.flatMap((m) => options(m))).toEqual(options(meeting).slice(1))
+
     await user.selectOptions(meeting, '1')
     expect(box(NO_DATE)).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: OVERDUE })).not.toBeInTheDocument()

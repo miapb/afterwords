@@ -540,7 +540,7 @@ function MoreMenu({
         buttonLabel="More actions"
         buttonClassName={styles.iconButton}
         align="end"
-        items={items}
+        items={inGroups(items)}
         triggerRef={trigger}
         onOpen={() => setOpen(null)}
       />
@@ -651,6 +651,19 @@ function MoreMenu({
       )}
     </div>
   )
+}
+
+const GROUPS: { label: string; keys: string[] }[] = [
+  { label: 'Share', keys: ['copy-llm', 'export', 'notice'] },
+  { label: 'Change', keys: ['others', 'language', 'retry', 'redo'] },
+  { label: 'Put away', keys: ['keep', 'archive', 'delete'] },
+]
+
+function inGroups(items: readonly MenuItem[]): MenuItem[] {
+  const placed = GROUPS.flatMap(({ label, keys }) =>
+    keys.flatMap((key) => items.filter((item) => item.key === key).map((item) => ({ ...item, group: label }))),
+  )
+  return [...placed, ...items.filter((item) => !GROUPS.some(({ keys }) => keys.includes(item.key)))]
 }
 
 interface RedoFormProps {
