@@ -1,4 +1,4 @@
-import { useEffect, useId, type Ref } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { usePictureActions } from '../../api/queries'
 import { cx } from '../../lib/cx'
@@ -16,12 +16,38 @@ interface Props {
   ref?: Ref<HTMLElement>
 }
 
+/** Where somebody was writing when the notes left the page, for the notes that take their place at once. */
+let writing: { meetingId: number; start: number; end: number } | null = null
+
+/** After Stop the notes move from the page to the panel beside it, under the hands of the one who writes. */
+function useKeptCaret(meetingId: number) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const text = ref.current
+    if (!text) return
+    if (writing?.meetingId === meetingId) {
+      text.focus({ preventScroll: true })
+      text.setSelectionRange(writing.start, writing.end)
+      writing = null
+    }
+    return () => {
+      if (document.activeElement !== text) return
+      writing = { meetingId, start: text.selectionStart, end: text.selectionEnd }
+      queueMicrotask(() => {
+        writing = null
+      })
+    }
+  }, [meetingId])
+  return ref
+}
+
 export function NotesSection({ meetingId, saved, recording, ref }: Props) {
   const drafts = useNoteDrafts()
   const draft = useNoteDraft(meetingId)
   const status = draft?.status ?? 'saved'
   const announcement = useSaveAnnouncement(status)
   const headingId = useId()
+  const editor = useKeptCaret(meetingId)
   const pictures = usePictureActions(meetingId)
 
   // Leaving the meeting saves at once; the draft keeps saving in the background.
@@ -33,6 +59,7 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
         Your notes
       </h2>
       <textarea
+        ref={editor}
         className={styles.editor}
         aria-labelledby={headingId}
         value={draft?.text ?? saved}

@@ -159,7 +159,7 @@ where you want it.
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
-| Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
+| Notes | Opens your own notes beside the page, in the place of the transcript. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
@@ -225,9 +225,9 @@ A meeting without a type is General.
 
 ## Compare notes with others
 
-1. Choose **Add someone's notes** in the meeting's ··· menu and paste the notes someone else took, or open
-   them from a Markdown or text file. They get a tab of their own, **Combined summary**, where **Add notes**
-   adds more.
+1. Choose **Add someone's notes** in the meeting's ··· menu or below your own notes, and paste the notes
+   someone else took, or open them from a Markdown or text file. They get a tab of their own,
+   **Combined summary**, where **Add notes** adds more.
 2. Choose **Compare and combine**. You get one combined summary and a list of differences.
 3. Under **Differences**, pick which version is right where the notes disagree. The recording's own
    words are shown beside each one when there is a recording.

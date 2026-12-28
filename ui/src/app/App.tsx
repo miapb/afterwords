@@ -12,6 +12,8 @@ import { DeleteToast } from '../features/meeting/DeleteToast'
 import { AskPanel } from '../features/meeting/AskView'
 import type { SetupNote } from '../features/home/FirstHome'
 import { MeetingPane } from '../features/meeting/MeetingPane'
+import { useNoteDrafts } from '../features/meeting/noteDraftsContext'
+import { NotesPanel } from '../features/meeting/NotesPanel'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
 import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
 import { quickCompares } from '../features/meeting/quickCompares'
@@ -57,6 +59,7 @@ import { useRoute } from './useRoute'
 import { useTheme } from './useTheme'
 
 export const DRAWER_KEY = 'meetingnotes.transcriptOpen'
+const NOTES_KEY = 'meetingnotes.notesBeside'
 const MAIN_ID = 'main'
 
 const focusMain = () => document.getElementById(MAIN_ID)?.focus()
@@ -83,6 +86,11 @@ export function App() {
   const sidebarOverlay = useMediaQuery(SIDEBAR_OVERLAY_QUERY)
   const [storedDrawer, setStoredDrawer] = useStoredFlag(DRAWER_KEY, true)
   const [overlayDrawer, setOverlayDrawer] = useState(false)
+  const [storedNotes, setStoredNotes] = useStoredFlag(NOTES_KEY, false)
+  // For the meeting shown, until another one is: chosen there, or because of how it was opened.
+  const [notesHere, setNotesHere] = useState<{ meetingId: number | null; open: boolean; live?: boolean } | null>(null)
+  const [addOthersAsked, setAddOthersAsked] = useState(0)
+  const noteDrafts = useNoteDrafts()
   const drawerOpen = drawerOverlay ? overlayDrawer : storedDrawer
   const [sidebarWanted, setSidebarOpen] = useState(false)
   const sidebarOpen = sidebarWanted && sidebarOverlay
@@ -137,7 +145,8 @@ export function App() {
   const focus = route.view === 'meetings' ? route.focus : null
   const searching = q.trim() !== ''
   const searchPhrases = useMemo(() => parsePhrases(q), [q])
-  const selected = useMeeting(selectedId).data?.meeting ?? meetings.data?.find((m) => m.id === selectedId)
+  const detail = useMeeting(selectedId).data
+  const selected = detail?.meeting ?? meetings.data?.find((m) => m.id === selectedId)
   // A meeting without a recording has no transcript to show.
   const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen && selected?.recorded !== false
   const listEmpty = meetings.data?.length === 0 && filters === NO_FILTERS
@@ -158,9 +167,26 @@ export function App() {
   // Ask has the transcript's place while it is open.
   const askShown =
     route.view === 'meetings' && selectedId != null && focus?.tab === 'ask' && focus.line == null && selected != null && selected.status !== 'recording'
-  const transcriptShown = drawerShown && !askShown
-  const drawerBeside = (askShown || drawerShown) && !drawerOverlay
-  const leavingPanel = useLeaving(askShown ? 'ask' : transcriptShown ? 'transcript' : null, `${route.view} ${selectedId}`, DRAWER_OUT_MS)
+  const setNotesOpen = (open: boolean) => setNotesHere({ meetingId: selectedId, open })
+  if (notesHere && notesHere.meetingId !== selectedId) setNotesHere(null)
+  // Set once, so that a summary that arrives later does not close the notes being written.
+  else if (detail && (!notesHere || notesHere.live)) {
+    const { recorded, status } = detail.meeting
+    const written = (noteDrafts.get(detail.meeting.id)?.text ?? detail.note).trim() !== ''
+    if (status === 'recording') {
+      if (!notesHere) setNotesHere({ meetingId: selectedId, open: false, live: true })
+    }
+    // After Stop the notes stay on the screen, where somebody may be writing.
+    else if (notesHere) setNotesOpen(written || !drawerOverlay)
+    // Over the page, in a narrow window, only a search hit opens them.
+    else setNotesOpen(focus?.tab === 'notes' || (!drawerOverlay && (storedNotes || (!detail.summary && (written || !recorded)))))
+  }
+  const notesOpen = notesHere?.meetingId === selectedId && notesHere.open
+  // Notes, Ask and the transcript have one place, so one of them is open at a time.
+  const notesShown = route.view === 'meetings' && selectedId != null && selected != null && selected.status !== 'recording' && notesOpen && !askShown
+  const transcriptShown = drawerShown && !askShown && !notesShown
+  const drawerBeside = (askShown || notesShown || drawerShown) && !drawerOverlay
+  const leavingPanel = useLeaving(askShown ? 'ask' : notesShown ? 'notes' : transcriptShown ? 'transcript' : null, `${route.view} ${selectedId}`, DRAWER_OUT_MS)
   const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(
     !sidebarOverlay && !folded,
     // The panel keeps its width while it moves out.
@@ -173,7 +199,10 @@ export function App() {
   const [openedFor, setOpenedFor] = useState<string | null>(null)
   if (transcriptHit !== openedFor) {
     setOpenedFor(transcriptHit)
-    if (transcriptHit && !drawerOpen) setDrawerOpen(true)
+    if (transcriptHit) {
+      setNotesOpen(false)
+      if (!drawerOpen) setDrawerOpen(true)
+    }
   }
 
   // The overlay sidebar takes focus when it opens and gives it back when it closes; a page that
@@ -196,6 +225,8 @@ export function App() {
   }, [sidebarOpen, overlayDrawer])
   // A time in an answer swaps the Ask panel for the transcript; focus would otherwise be lost with the panel.
   const focusTranscript = useRef(false)
+  // Set by the Notes button: notes that open by themselves leave the focus where it is.
+  const focusNotes = useRef(false)
   useEffect(() => {
     if (!transcriptShown || !focusTranscript.current) return
     focusTranscript.current = false
@@ -235,6 +266,7 @@ export function App() {
       }
       sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setOverlayDrawer(false)
+      setNotesOpen(false)
       if (askShown) showView(null)
       setSidebarOpen(true)
     },
@@ -289,7 +321,11 @@ export function App() {
     setNotice(null)
     setSidebarOpen(false)
     // Also when the same hit is chosen again after the drawer was closed.
-    if (hit?.tab === 'transcript' || (opensLine(hit?.tab) && hit.line != null)) setDrawerOpen(true)
+    if (hit?.tab === 'transcript' || (opensLine(hit?.tab) && hit.line != null)) {
+      setNotesHere({ meetingId: id, open: false })
+      setDrawerOpen(true)
+    }
+    if (hit?.tab === 'notes') setNotesHere({ meetingId: id, open: true })
     navigate(meetingsRoute(id, q, hit))
   }
   const leaveMeeting = (message: string | null) => {
@@ -530,11 +566,23 @@ export function App() {
                     deletes.schedule(id, title)
                     leaveMeeting(null)
                   }}
-                  drawerOpen={drawerOpen && !askShown}
+                  drawerOpen={drawerOpen && !askShown && !notesShown}
                   onToggleDrawer={() => {
                     if (askShown) showView(null)
-                    setDrawerOpen(askShown || !drawerOpen)
+                    setNotesOpen(false)
+                    setStoredNotes(false)
+                    setDrawerOpen(askShown || notesShown || !drawerOpen)
                   }}
+                  notesOpen={notesShown}
+                  onToggleNotes={() => {
+                    if (askShown) showView(null)
+                    // As with Ask, a transcript beside the page comes back when the notes close.
+                    setOverlayDrawer(false)
+                    setNotesOpen(!notesShown)
+                    if (!drawerOverlay) setStoredNotes(!notesShown)
+                    if (!notesShown) focusNotes.current = true
+                  }}
+                  addOthersAsked={addOthersAsked}
                   onOpenLine={(view, line) => openMeeting(selectedId, { tab: view, line })}
                   onShowView={showView}
                 />
@@ -558,7 +606,7 @@ export function App() {
             />
             {drawerBeside && (
               <ResizeHandle
-                label="Resize transcript"
+                label={notesShown ? 'Resize notes' : 'Resize transcript'}
                 growsTo="left"
                 {...paneBounds.drawer}
                 initial={PANE_LIMITS.drawer.initial}
@@ -579,6 +627,19 @@ export function App() {
                   focusTranscript.current = true
                   openMeeting(selectedId, { tab: 'transcript', line })
                 }}
+              />
+            )}
+            {(notesShown || leavingPanel === 'notes') && selectedId != null && (
+              <NotesPanel
+                key={selectedId}
+                meetingId={selectedId}
+                leaving={leavingPanel === 'notes'}
+                focusFirstRef={focusNotes}
+                onClose={leavingPanel === 'notes' ? nothing : () => {
+                  setNotesOpen(false)
+                  if (!drawerOverlay) setStoredNotes(false)
+                }}
+                onAddOthersNotes={() => setAddOthersAsked(addOthersAsked + 1)}
               />
             )}
             {(transcriptShown || leavingPanel === 'transcript') && selectedId != null && (

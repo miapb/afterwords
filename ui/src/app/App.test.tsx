@@ -112,7 +112,7 @@ describe('the app against the mock service', () => {
 
   it('opens a meeting without a summary with your notes beside', async () => {
     renderApp('default', '#/meetings/12')
-    expect(await screen.findByRole('button', { name: 'Your notes beside' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: 'Notes' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('textbox', { name: 'Your notes' })).toBeVisible()
     expect(screen.queryByRole('tab', { name: 'Summary' })).not.toBeInTheDocument()
   })
@@ -629,17 +629,22 @@ describe('the app against the mock service', () => {
     expect(await screen.findByText('Recent meetings')).toBeInTheDocument()
   })
 
-  it('shows your notes beside another part, and remembers it', async () => {
+  it('shows your notes in the place of the transcript, and remembers it', async () => {
     const { user } = renderApp('default', '#/meetings/1')
-    const toggle = await screen.findByRole('button', { name: 'Your notes beside' })
-    expect(screen.getByRole('heading', { name: 'Your notes', hidden: true })).not.toBeVisible()
+    const toggle = await screen.findByRole('button', { name: 'Notes' })
+    expect(await screen.findByRole('complementary', { name: 'Transcript' })).toBeVisible()
+    expect(screen.queryByRole('textbox', { name: 'Your notes' })).toBeNull()
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { name: 'Summary' })).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Your notes' })).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'Your notes' })).toHaveFocus()
+    expect(screen.queryByRole('complementary', { name: 'Transcript' })).toBeNull()
     expect(localStorage.getItem('meetingnotes.notesBeside')).toBe('true')
-    await user.click(toggle)
-    expect(screen.getByRole('heading', { name: 'Your notes', hidden: true })).not.toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(toggle).toHaveFocus()
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(await screen.findByRole('complementary', { name: 'Transcript' })).toBeVisible()
+    expect(localStorage.getItem('meetingnotes.notesBeside')).toBe('false')
   })
 
   it('closes a menu with Escape and gives focus back to its button', async () => {

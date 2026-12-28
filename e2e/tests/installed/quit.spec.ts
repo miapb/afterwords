@@ -25,7 +25,7 @@ test.describe('with meetings', () => {
   test('Quit in the tray menu saves what was typed a moment before', async ({ app }) => {
     const installed = app as InstalledApp
     await app.go('/meetings/2')
-    await app.page.getByRole('button', { name: 'Your notes beside' }).click()
+    await app.page.getByRole('button', { name: 'Notes', exact: true }).click()
     await holdBackSaving(app.page)
     await app.page.getByRole('textbox', { name: 'Your notes' }).fill(NOTE)
     await wait(2)
