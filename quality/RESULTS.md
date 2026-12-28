@@ -3,6 +3,37 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-28, silence around a call
+
+**A late line with the wrong name, and still an early one now and then (#542).** The voice model gets the recording
+without the silence before the call since #524, but that was cut off in whole tenths of a second. What was left of it,
+70 to 100 ms, could still give the early line the wrong name. And after a silence behind the call, one of its last
+lines could get the other person's name. Now both are left out to the hundredth of a second (`core/gaps.py`).
+
+The invented call of the test rig in seven languages, each with 50 different lengths of silence before it (up to 2.5
+seconds) and after it (up to 2.5 seconds). Calls with a wrong name:
+
+| | Norwegian | English | Swedish | Danish | German | French | Dutch |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Before | 2 of 50 | 14 | 0 | 1 | 0 | 0 | 0 |
+| Now | 0 of 50 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- **The calls of #524 with a beep before them, and with silences in them** (252 calls): right in all but 7, the same ones
+  as before. The test rig's call begins with a second of silence since #530, so a beep is now followed by a second
+  more than in the table below.
+- **A room after noise removal** (`one-room-far-cleaned`), with ten lengths of silence before it: all names right. With
+  only 20 to 90 % of its pauses silent, 2 of 30 recordings have a wrong name or one person too few, as before.
+- **Real recordings as they are** (all 263 of `voices.py`): 116, all Norwegian, begin or end with some silence that is now
+  cut off differently. All have the right number of people. In one, 2 % of the speech has a wrong name that it did not
+  have before. In the other 115 nothing changes.
+- **Real recordings with silence put before and after them** (every fourth, 66): the number of people is right in 64, as
+  before, and 98.7 instead of 98.9 % of the speech has the right name. One English recording makes the difference, where
+  the model hears a third person who isn't there, before and now. Made to sound as on a phone, the names are right for
+  97.6 instead of 97.2 %, and the number of people in 62, as before.
+- **Real recordings with silent pauses** (66, everything 30 or 40 dB below the loud parts made silent): as before, and one
+  recording has 6 % more right names.
+- **A recording without silence** at its start or its end is not touched.
+
 ## 2026-12-27, silence before a call
 
 **An early short line with the wrong name (#524).** Before a call begins there is often complete silence in the
