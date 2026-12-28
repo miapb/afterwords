@@ -61,6 +61,7 @@ interface Props {
   selectedId: number | null
   selectedFocus: HitFocus | null
   onOpen: (id: number, focus?: HitFocus | null) => void
+  onDelete: (id: number, title: string) => void
 }
 
 export function Sidebar(props: Props) {
@@ -218,6 +219,7 @@ export function Sidebar(props: Props) {
             recording={props.recording}
             selectedId={props.selectedId}
             onSelect={(id) => props.onOpen(id)}
+            onDelete={props.onDelete}
           />
         )}
 

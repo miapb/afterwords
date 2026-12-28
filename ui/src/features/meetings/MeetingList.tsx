@@ -10,6 +10,7 @@ import type { Filters } from '../../lib/filters'
 import { useToday } from '../../lib/useToday'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { MeetingItem } from './MeetingItem'
+import { MeetingMenu, type MenuPlace } from './MeetingMenu'
 import styles from './MeetingList.module.css'
 
 interface Props {
@@ -21,9 +22,10 @@ interface Props {
   recording: RecordingStatus | undefined
   selectedId: number | null
   onSelect: (id: number) => void
+  onDelete: (id: number, title: string) => void
 }
 
-export function MeetingList({ meetings, archivedCount, onShowArchived, filters, liveJobs, recording, selectedId, onSelect }: Props) {
+export function MeetingList({ meetings, archivedCount, onShowArchived, filters, liveJobs, recording, selectedId, onSelect, onDelete }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const title = filters.archived ? 'Archived meetings' : 'All meetings'
   const { pending } = usePendingDeletesState()
@@ -38,6 +40,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
   const [focusedId, setFocusedId] = useState<number | null>(null)
   // Days folded away, until the app starts again.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const [menu, setMenu] = useState<MenuPlace | null>(null)
   const toggleDay = (key: string) => {
     const next = new Set(folded)
     if (!next.delete(key)) next.add(key)
@@ -119,6 +122,7 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
                     selected={meeting.id === selectedId}
                     tabStop={meeting.id === tabStop}
                     onSelect={() => onSelect(meeting.id)}
+                    onMenu={(x, y) => setMenu({ meeting, x, y })}
                     onFocus={() => setFocusedId(meeting.id)}
                   />
                 </li>
@@ -127,6 +131,19 @@ export function MeetingList({ meetings, archivedCount, onShowArchived, filters, 
           </section>
         ))}
       </div>
+      {menu && (
+        <MeetingMenu
+          key={menu.meeting.id}
+          {...menu}
+          liveJob={liveJobs.get(menu.meeting.id)}
+          onOpen={() => onSelect(menu.meeting.id)}
+          onDelete={() => onDelete(menu.meeting.id, menu.meeting.title)}
+          onClose={(returnFocus) => {
+            setMenu(null)
+            if (returnFocus) listRef.current?.querySelector<HTMLElement>(`[data-meeting="${String(menu.meeting.id)}"]`)?.focus()
+          }}
+        />
+      )}
     </section>
   )
 }

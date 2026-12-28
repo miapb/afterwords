@@ -23,6 +23,17 @@ test('a tag filters the meetings, and the filter can be taken away', async ({ ap
   await expect(app.page.locator('#sidebar').getByText('Bakery opening plan')).toBeVisible()
 })
 
+test('a right click on a meeting deletes it, and the delete can be undone', async ({ app }) => {
+  const { page } = app
+  const meeting = page.locator('#sidebar').getByText('Bakery opening plan')
+  await meeting.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: 'Delete this meeting?' }).getByRole('button', { name: 'Delete' }).click()
+  await expect(meeting).toBeHidden()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(meeting).toBeVisible()
+})
+
 test('the width is dragged, and Enter on the edge sets it back', async ({ app }) => {
   const { page } = app
   await expect(page.getByText('Latest meeting')).toBeVisible()

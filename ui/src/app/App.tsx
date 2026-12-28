@@ -419,6 +419,10 @@ export function App() {
             <Sidebar
               open={sidebarOpen}
               leaving={leaving}
+              onDelete={(id, title) => {
+                deletes.schedule(id, title)
+                if (id === selectedId) leaveMeeting(null)
+              }}
               onClose={() => setSidebarOpen(false)}
               onFold={sidebarOverlay || inBar ? null : () => fold(true, SIDEBAR_SHOW_ID)}
               recordButton={menuAway ? null : recordButton('side')}

@@ -1,0 +1,6 @@
+/* Where the pointer was, over everything: inside the list it would be cut off at the list's edges. */
+.menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 160px;
+}

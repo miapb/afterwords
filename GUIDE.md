@@ -163,6 +163,8 @@ where you want it.
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
 
+Right-click a meeting in the side menu to open, archive or delete it.
+
 **Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. When the app
 writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
 title that you typed stays, and so does every title from before version 0.5.0.
