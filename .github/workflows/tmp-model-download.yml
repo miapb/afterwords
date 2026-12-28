@@ -30,5 +30,5 @@ jobs:
       # Its input stays open, as when the app starts it.
       - run: |
           code=0
-          uv run --frozen --no-sync python -c "import subprocess,sys; p=subprocess.Popen([sys.executable,'-m','meetingnotes','speech-model'],stdin=subprocess.PIPE,stdout=open('said.txt','w')); sys.exit(p.wait())" || code=$?
+          uv run --frozen --no-sync python -c "import subprocess,sys; p=subprocess.Popen([sys.executable,'-c','import sys; from meetingnotes.cli import main; sys.exit(main())','speech-model'],stdin=subprocess.PIPE,stdout=open('said.txt','w')); sys.exit(p.wait())" || code=$?
           tail -3 said.txt; du -sh ~/.cache/huggingface/hub/models--* || true; echo "exit $code"; exit $code
