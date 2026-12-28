@@ -26,12 +26,13 @@ def new_databases_are_copies(monkeypatch, an_empty_database):
     there already is migrated as in the app, and so is a new one in a test with migrations of its own. On
     Windows a new one also doesn't wait for the disk, which only matters when the power goes: tests that run
     side by side would wait for each other."""
-    migrate, files = connection.migrate, connection._migration_files
+    migrate = connection.migrate
+    files = connection._migration_files, connection.resources.files
 
     def copy_or_migrate(conn, **kwargs):
         [tables] = conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
         [version] = conn.execute("PRAGMA user_version").fetchone()
-        if tables or version or connection._migration_files is not files:
+        if tables or version or (connection._migration_files, connection.resources.files) != files:
             return migrate(conn, **kwargs)
         if sys.platform == "win32":
             conn.execute("PRAGMA synchronous = OFF")

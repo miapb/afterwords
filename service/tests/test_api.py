@@ -27,6 +27,7 @@ from meetingnotes.recorder import room
 TOKEN = "test-token-0123456789abcdef"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
+
 def client_for(deps, **kwargs):
     kwargs.setdefault("run_jobs", False)
     return TestClient(api.create_app(deps, TOKEN, **kwargs), headers=AUTH)

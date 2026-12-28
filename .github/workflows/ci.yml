@@ -49,9 +49,9 @@ jobs:
 
   # Leaves out the checks of the parts that a pull request can't change (packaging/changed-parts.mjs). A job that is
   # left out counts as green, also where a rule asks for it. Without an answer from here every check runs, as it
-  # does for main, for a release and after each merge into dev.
+  # does for a pull request into another branch than dev and after each merge.
   changes:
-    if: github.event_name == 'pull_request' && github.base_ref != 'main'
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

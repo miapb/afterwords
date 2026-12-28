@@ -3,7 +3,10 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-/** What none of the checks read. Not here, so that they count for all: ci.yml, .github/actions/ and this script. */
+/**
+ * What none of the checks that can be left out read. Not here, so that they count for all: ci.yml, .github/actions/
+ * and this script.
+ */
 const NOWHERE =
   /^(changelog\.d|docs|packaging(?!\/changed-parts\.)|phase0|\.claude|\.github\/ISSUE_TEMPLATE)\/|^\.github\/workflows\/(?!ci\.yml$)|^(CLAUDE|CODE_OF_CONDUCT|CONTRIBUTING|PRIVACY|README|SECURITY|THIRD_PARTY)\.md$/
 
