@@ -1,3 +1,4 @@
+import gc
 import sys
 import threading
 import time
@@ -823,6 +824,23 @@ def test_an_unexpected_error_does_not_end_the_recording_thread(tmp_path, monkeyp
     rec.start()
     assert recovered.wait(5)
     rec.stop()
+
+
+def test_the_garbage_collector_does_not_hold_up_a_recording(tmp_path):
+    """It goes through everything that exists, and no sound is taken in meanwhile (#547)."""
+    before = gc.get_freeze_count()
+    existing = [[] for _ in range(1000)]
+    rec = Recorder(tmp_path / "rec", FakeSource(), FakeSource(), poll_interval=0.001)
+    polled = threading.Event()
+    rec._poll = lambda now: polled.set()
+    rec.start()
+    try:
+        assert polled.wait(5)
+        assert not {id(o) for o in gc.get_objects()} & {id(o) for o in existing}
+    finally:
+        rec.stop()
+    assert gc.get_freeze_count() == before
+    assert {id(o) for o in existing} <= {id(o) for o in gc.get_objects()}
 
 
 def test_time_the_pc_slept_is_left_out_of_the_recording(tmp_path):
