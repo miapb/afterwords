@@ -517,10 +517,21 @@ export function useUpdateMeeting(id: number) {
   })
 }
 
-/** Deletes a meeting, then waits until the lists no longer have it. */
+/** What is kept of one meeting, each as [kind, meeting id, ...]. */
+const ONE_MEETING = [
+  'meeting', 'transcript', 'summaries', 'summary', 'export', 'pictures', 'pictureData', 'compareInfo', 'comparisons',
+  'comparison', 'questions',
+]
+
+/**
+ * Deletes a meeting, then waits until the lists no longer have it. Nothing of it may stay: the service gives the id
+ * of a deleted meeting to the next one.
+ */
 export async function deleteMeeting(queryClient: QueryClient, id: number) {
   await api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } }))
-  queryClient.removeQueries({ queryKey: keys.meeting(id) })
+  for (const kind of ONE_MEETING) queryClient.removeQueries({ queryKey: [kind, id] })
+  queryClient.removeQueries({ queryKey: keys.earlierMeetings(id) })
+  queryClient.removeQueries({ queryKey: keys.meetingUsage(id) })
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: keys.meetings() }),
     queryClient.invalidateQueries({ queryKey: ['search'] }),
