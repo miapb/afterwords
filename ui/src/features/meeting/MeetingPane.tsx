@@ -444,7 +444,7 @@ function MeetingView({
                       paused={state.kind === 'comparing'}
                     />
                   )}
-                  <OtherNotesSection key={addingOthers} ref={othersRef} detail={detail} liveJob={liveJob} startAdding={addingOthers > 0} />
+                  <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} addAsked={addingOthers} />
                 </div>
               </>
             )}

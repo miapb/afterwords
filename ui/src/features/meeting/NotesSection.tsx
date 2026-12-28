@@ -28,6 +28,9 @@ function useKeptCaret(meetingId: number) {
     if (writing?.meetingId === meetingId) {
       text.focus({ preventScroll: true })
       text.setSelectionRange(writing.start, writing.end)
+      // Long notes start at their top there. About where the cursor is, in the middle.
+      const panel = text.closest('[data-notes-scroll]')
+      if (panel) panel.scrollTop = (writing.end / Math.max(1, text.value.length)) * text.offsetHeight - panel.clientHeight / 2
       writing = null
     }
     return () => {

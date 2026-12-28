@@ -168,18 +168,22 @@ export function App() {
   const askShown =
     route.view === 'meetings' && selectedId != null && focus?.tab === 'ask' && focus.line == null && selected != null && selected.status !== 'recording'
   const setNotesOpen = (open: boolean) => setNotesHere({ meetingId: selectedId, open })
+  const closeNotes = () => {
+    setNotesOpen(false)
+    if (!drawerOverlay) setStoredNotes(false)
+  }
   if (notesHere && notesHere.meetingId !== selectedId) setNotesHere(null)
   // Set once, so that a summary that arrives later does not close the notes being written.
-  else if (detail && (!notesHere || notesHere.live)) {
+  else if (detail && (!notesHere || notesHere.live || detail.meeting.status === 'recording')) {
     const { recorded, status } = detail.meeting
     const written = (noteDrafts.get(detail.meeting.id)?.text ?? detail.note).trim() !== ''
     if (status === 'recording') {
-      if (!notesHere) setNotesHere({ meetingId: selectedId, open: false, live: true })
+      if (!notesHere?.live) setNotesHere({ meetingId: selectedId, open: false, live: true })
     }
     // After Stop the notes stay on the screen, where somebody may be writing.
     else if (notesHere) setNotesOpen(written || !drawerOverlay)
-    // Over the page, in a narrow window, only a search hit opens them.
-    else setNotesOpen(focus?.tab === 'notes' || (!drawerOverlay && (storedNotes || (!detail.summary && (written || !recorded)))))
+    // Over the page, in a narrow window, only for a search hit, or where there is nothing but notes.
+    else setNotesOpen(focus?.tab === 'notes' || (!detail.summary && !recorded) || (!drawerOverlay && (storedNotes || (!detail.summary && written))))
   }
   const notesOpen = notesHere?.meetingId === selectedId && notesHere.open
   // Notes, Ask and the transcript have one place, so one of them is open at a time.
@@ -397,8 +401,9 @@ export function App() {
         .catch(() => setImportFile(''))
   }
   const showView = (view: 'comparison' | 'ask' | null) => {
-    // Ask and the overlay transcript share a place: neither comes back when the other closes.
+    // Ask, the notes and the overlay transcript share a place: none comes back when the other closes.
     if (view === 'ask' || askShown) setOverlayDrawer(false)
+    if (view === 'ask' && drawerOverlay) setNotesOpen(false)
     navigate(meetingsRoute(selectedId, q, view ? { tab: view, line: null } : null))
   }
   const openMeetings = () => {
@@ -574,8 +579,7 @@ export function App() {
                   drawerOpen={drawerOpen && !askShown && !notesShown}
                   onToggleDrawer={() => {
                     if (askShown) showView(null)
-                    setNotesOpen(false)
-                    setStoredNotes(false)
+                    closeNotes()
                     setDrawerOpen(askShown || notesShown || !drawerOpen)
                   }}
                   notesOpen={notesShown}
@@ -641,11 +645,13 @@ export function App() {
                 meetingId={selectedId}
                 leaving={leavingPanel === 'notes'}
                 focusFirstRef={focusNotes}
-                onClose={leavingPanel === 'notes' ? nothing : () => {
-                  setNotesOpen(false)
-                  if (!drawerOverlay) setStoredNotes(false)
+                onClose={leavingPanel === 'notes' ? nothing : closeNotes}
+                overlay={drawerOverlay}
+                onAddOthersNotes={() => {
+                  // The form is on the page, below the notes.
+                  if (drawerOverlay) setNotesOpen(false)
+                  setAddOthersAsked(addOthersAsked + 1)
                 }}
-                onAddOthersNotes={() => setAddOthersAsked(addOthersAsked + 1)}
               />
             )}
             {(transcriptShown || leavingPanel === 'transcript') && selectedId != null && (

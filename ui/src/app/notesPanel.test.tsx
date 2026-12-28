@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetClient } from '../api/client'
 import type { Scenario } from '../mocks/data'
@@ -14,6 +14,7 @@ afterEach(() => {
   stop = null
   window.location.hash = ''
   localStorage.clear()
+  vi.restoreAllMocks()
 })
 
 function renderApp(hash: string, scenario: Scenario = 'default') {
@@ -81,5 +82,52 @@ describe('your notes beside the page', () => {
     await user.click(await toggle())
     await user.click(screen.getByRole('button', { name: 'Add someone’s notes' }))
     expect(await screen.findByRole('tab', { name: /^(Combined|Others)/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('stay after Stop, also when the transcript was opened or closed before it', async () => {
+    const { db, user } = renderApp('#/meetings/9', 'recording')
+    await user.click(await screen.findByRole('button', { name: 'Transcript' }))
+    await user.type(await editor(), 'Ask about the oven')
+    const meeting = db.meetings.find((m) => m.status === 'recording')
+    if (!meeting) throw new Error('nothing records')
+    meeting.status = 'queued'
+    db.revision += 1
+    expect(await toggle()).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(async () => expect(await editor()).toHaveFocus())
+  })
+
+  it('leave a half-filled form for the notes of someone else as it is', async () => {
+    const { user } = renderApp('#/meetings/4')
+    await user.click(await toggle())
+    const add = screen.getByRole('button', { name: 'Add someone’s notes' })
+    await user.click(add)
+    const form = within(await screen.findByRole('form', { name: 'Add notes' }))
+    const [name] = form.getAllByRole('textbox')
+    if (!name) throw new Error('no field')
+    await user.type(name, 'Kari')
+    await user.click(add)
+    expect(form.getAllByRole('textbox')[0]).toBe(name)
+    expect(name).toHaveValue('Kari')
+    expect(name).toHaveFocus()
+  })
+
+  it('start open in a narrow window only for a meeting that has nothing else, and close with Escape there', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({ matches: query.includes('max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    const { db, user } = renderApp('#/meetings/1')
+    expect(await toggle()).toHaveAttribute('aria-pressed', 'false')
+    window.location.hash = `#/meetings/${String(db.meetings.find((m) => !m.recorded)?.id)}`
+    await user.click(await editor())
+    // Escape on a picture shown large is for the picture.
+    const picture = document.createElement('dialog')
+    ;(await editor()).closest('aside')?.append(picture)
+    fireEvent.keyDown(picture, { key: 'Escape' })
+    picture.remove()
+    expect(await toggle()).toHaveAttribute('aria-pressed', 'true')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Your notes' })).toBeNull())
+    expect(await toggle()).toHaveFocus()
   })
 })

@@ -640,7 +640,7 @@ describe('the app against the mock service', () => {
     expect(screen.getByRole('textbox', { name: 'Your notes' })).toHaveFocus()
     expect(screen.queryByRole('complementary', { name: 'Transcript' })).toBeNull()
     expect(localStorage.getItem('meetingnotes.notesBeside')).toBe('true')
-    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Close notes' }))
     expect(toggle).toHaveFocus()
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(await screen.findByRole('complementary', { name: 'Transcript' })).toBeVisible()
