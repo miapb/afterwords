@@ -43,6 +43,19 @@ if os.environ.get("TWEAK"):  # only a trial on this branch
         "Give a deadline\n  only when one was said, in the words that were used, as in \"Friday\", \"week 3\" or "
         "\"before\n  Christmas\". Do not work out the date yourself.\n"
     )
+    _OWN = {
+        # B: only that they count
+        "B": """\
+  What "me" says they will do is an action item too, with "me" as the owner.
+""",
+        # A: also tasks that hang on something, or that stand among the decisions
+        "A": """\
+  Look at each speaker in turn, and at "me" too: what "me" says they will do is an action item like
+  any other, with "me" as the owner. So is a task that hangs on something, as in "I'll ask the
+  printer, and order if the price is right", also when the same thing stands among the decisions.
+""",
+    }
+    _ACTION_ITEMS += _OWN.get(os.environ["TWEAK"], "")
 # Small models copied the word "task" from the line above into the summary. The general type keeps its
 # words, so that a stored default still counts as unedited.
 _TYPE_ACTION_ITEMS = _ACTION_ITEMS.replace(

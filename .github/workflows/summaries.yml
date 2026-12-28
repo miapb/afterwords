@@ -1,29 +1,104 @@
-name: Summary benchmark
-on: workflow_dispatch
+name: Test summaries
+
+# Writes summaries of invented and public meetings with a model on GitHub's own machines, and counts what is right
+# (quality/summaries/README.md). It takes hours and says how good the summaries are, not whether something broke, so
+# it is started by hand, for a branch that changes the instructions or the model, and before a release: Actions >
+# Test summaries > Run workflow. The table is on the run's page.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Models in Ollama, a JSON list
+        required: true
+      groups:
+        description: Groups of meetings, a JSON list
+        required: true
+      seed:
+        default: "1"
+      parallel:
+        default: "6"
+      tweak:
+        default: ""
+      evidence:
+        description: A folder with answers, whose items are looked up
+        default: ""
+
 permissions:
   contents: read
+
+env:
+  UV_PYTHON: "3.13"
+
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 120
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+        meetings: ${{ fromJSON(inputs.groups) }}
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+        ports: ["11434:11434"]
+    env:
+      MODEL: ${{ matrix.model }}
+      MEETINGS: ${{ matrix.meetings }}
+      SEED: ${{ inputs.seed }}
+      TWEAK: ${{ inputs.tweak }}
+      EVIDENCE: ${{ inputs.evidence }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The engine's checksum
-        shell: pwsh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen
+        working-directory: service
+      - run: uv run --frozen python ../quality/summaries/fetch_ami.py
+        if: contains(matrix.meetings, '00')
+        working-directory: service
+      - name: Download the model
+        if: "!startsWith(matrix.model, 'https')"
         run: |
-          curl.exe -sL --fail -o e.zip https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-vulkan-x64.zip
-          $h = (Get-FileHash e.zip).Hash.ToLower(); "ENGINEHASH $h"
-          (Get-Content packaging/trial/gemma-trial.ps1 -Raw).Replace("'UNKNOWN'", "'$h'") | Set-Content trial.ps1
-      - name: The trial, in the PowerShell that Windows has
-        shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File trial.ps1 -Folder "C:\gemma trial" -Meetings 2
-      - name: What came out
+          lscpu | grep "Model name"; free -m; df -h /
+          jq -n --arg model "$MODEL" '{model: $model, stream: false}' > model.json
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d @model.json
+      - name: Write the summaries
+        if: "!startsWith(matrix.model, 'https')"
+        run: |
+          (while sleep 5; do ps -eo rss,comm --sort=-rss | grep -m1 llama >> "$RUNNER_TEMP/rss" || true; done) &
+          # shellcheck disable=SC2086 # Several names.
+          uv run --frozen python ../quality/summaries/measure.py $MEETINGS --name first --model "$MODEL" --seed "$SEED"
+          sort -n "$RUNNER_TEMP/rss" | tail -1
+        working-directory: service
+      - name: Write the summaries without Ollama, which reads the whole model into memory
+        if: startsWith(matrix.model, 'https')
+        run: |
+          lscpu | grep "Model name"; free -m; df -h /
+          docker cp "${{ job.services.ollama.id }}:/usr/lib/ollama" "$RUNNER_TEMP/ollama"
+          curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/model.gguf" "${MODEL%%#*}"
+          LD_LIBRARY_PATH="$RUNNER_TEMP/ollama" "$RUNNER_TEMP/ollama/llama-server" -m "$RUNNER_TEMP/model.gguf" --port 8099 --swa-full \
+            --host 127.0.0.1 --offline -c 8192 -np 1 --jinja --no-repack --cache-ram 0 --reasoning-budget 0 > server.log 2>&1 &
+          for _ in $(seq 120); do curl -sf http://127.0.0.1:8099/health && break; sleep 5; done
+          # shellcheck disable=SC2086 # Several names.
+          if [ -n "$EVIDENCE" ]; then
+            mkdir -p ../quality/summaries/out; cp -r "../quality/summaries/$EVIDENCE" ../quality/summaries/out/first
+            uv run --frozen python ../quality/summaries/evidence.py http://127.0.0.1:8099/v1 g out/first $MEETINGS
+            uv run --frozen python ../quality/summaries/evidence.py http://127.0.0.1:8099/v1 g out/first $MEETINGS --spoil
+            rm -r ../quality/summaries/out/first
+          else
+            uv run --frozen python ../quality/summaries/with_llama_server.py first "$SEED" $MEETINGS
+          fi
+          grep -E "tokens per second" server.log | tail -4
+          ps -eo rss,comm --sort=-rss | grep -m1 llama
+        working-directory: service
+      - run: |
+          curl -s http://127.0.0.1:11434/api/ps
+          tail -v -n +1 out/*/*
         if: always()
-        shell: pwsh
-        run: |
-          Get-Content 'C:\gemma trial\result\*.txt'
-          Get-ChildItem 'C:\gemma trial\result' | Format-Table Name, Length
-          Get-ChildItem 'C:\gemma trial\result\engine-*.log' | ForEach-Object { "== $_"; Get-Content $_ -Tail 12 }
-          Get-ChildItem 'C:\gemma trial\result\*.json' | ForEach-Object { "==> $($_.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($_)) }
+        working-directory: quality/summaries
