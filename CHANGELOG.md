@@ -98,7 +98,8 @@ Action items and decisions, also in meetings you already have unless it says oth
 
 - Action items are found under many more headings in all seven languages, also when the summary uses one of its own
   choice, such as "Points à faire", and in groups that come after "Follow-up" or "Next steps". Names and dates
-  with other kinds of hyphens are read too.
+  with other kinds of hyphens are read too. Renaming "Action items" in a summary no longer hides them;
+  delete them in the list instead.
 - More of them have the right owner and deadline: "Print the labels - Lena (Friday)", "Kari (with help from
   Ola)", "me (the one who recorded)" and, in Swedish, "Jag". "I want Lena to book it" is no longer given to the
   one who wants it done.
