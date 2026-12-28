@@ -9,35 +9,37 @@ import { MenuItems, type MenuItem } from '../../components/Menu'
 import { useOutsideClose } from '../../components/useOutsideClose'
 import { cx } from '../../lib/cx'
 import { moveInMenu } from '../../lib/moveInMenu'
-import { meetingState } from '../../lib/status'
+import { meetingState, whyNotDeleted } from '../../lib/status'
 import bar from '../meeting/MeetingTopBar.module.css'
 import styles from './MeetingMenu.module.css'
 
 export interface MenuPlace {
-  meeting: Meeting
   x: number
   y: number
 }
 
 interface Props extends MenuPlace {
+  meeting: Meeting
   liveJob: Job | undefined
+  /** A question about it is being answered. */
+  answering: boolean
   onOpen: () => void
   onDelete: () => void
-  onClose: (returnFocus: boolean) => void
+  /** Focus goes to its row, to the one after it when it leaves the list, or stays where it went. */
+  onClose: (focus: 'row' | 'next' | null) => void
 }
 
 /** What a right click on a meeting in the side menu offers; Shift+F10 and the menu key open it too. */
-export function MeetingMenu({ meeting, x, y, liveJob, onOpen, onDelete, onClose }: Props) {
+export function MeetingMenu({ meeting, x, y, liveJob, answering, onOpen, onDelete, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const [asking, setAsking] = useState(false)
   const update = useUpdateMeeting(meeting.id)
-  const state = meetingState(meeting, liveJob)
-  const blocked =
-    state.kind === 'recording' ? 'Stop the recording first'
-    : state.kind === 'processing' ? 'Wait until processing is done'
-    : state.kind === 'comparing' && !state.queued ? 'Wait until the comparison is done'
-    : null
-  useOutsideClose(true, root, () => onClose(false))
+  const blocked = whyNotDeleted(meetingState(meeting, liveJob), answering)
+  // Until the archive has answered, so that a no is seen.
+  const close = () => {
+    if (!update.isPending) onClose(null)
+  }
+  useOutsideClose(true, root, close)
 
   // Kept inside the window, also when the confirmation is larger than the menu was.
   useLayoutEffect(() => {
@@ -56,7 +58,7 @@ export function MeetingMenu({ meeting, x, y, liveJob, onOpen, onDelete, onClose 
       key: 'archive',
       label: meeting.archived ? 'Unarchive' : 'Archive',
       staysOpen: true,
-      onSelect: () => update.mutate({ archived: !meeting.archived }, { onSuccess: () => onClose(true) }),
+      onSelect: () => update.mutate({ archived: !meeting.archived }, { onSuccess: () => onClose('next') }),
     },
     { key: 'delete', label: 'Delete', danger: true, staysOpen: true, disabled: blocked != null, hint: blocked ?? undefined, onSelect: () => setAsking(true) },
   ]
@@ -71,8 +73,13 @@ export function MeetingMenu({ meeting, x, y, liveJob, onOpen, onDelete, onClose 
         if (event.key === 'Escape' || (event.key === 'Tab' && !asking)) {
           event.preventDefault()
           event.stopPropagation()
-          onClose(true)
+          onClose('row')
         } else if (!asking) moveInMenu(event, root.current)
+      }}
+      // A click on its text keeps the keyboard in it.
+      tabIndex={-1}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close()
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -86,11 +93,11 @@ export function MeetingMenu({ meeting, x, y, liveJob, onOpen, onDelete, onClose 
             You can undo for a few seconds.
           </p>
           <div className={bar.confirmActions}>
-            <Button size="sm" variant="ghost" data-autofocus onClick={() => onClose(true)}>
+            <Button size="sm" variant="ghost" data-autofocus onClick={() => onClose('row')}>
               Cancel
             </Button>
             <Button size="sm" variant="danger" onClick={() => {
-              onClose(false)
+              onClose(null)
               onDelete()
             }}>
               Delete
@@ -101,7 +108,7 @@ export function MeetingMenu({ meeting, x, y, liveJob, onOpen, onDelete, onClose 
         <MenuItems
           items={items}
           onPick={(item) => {
-            if (!item.staysOpen) onClose(false)
+            if (!item.staysOpen) onClose('row')
             item.onSelect()
           }}
         />

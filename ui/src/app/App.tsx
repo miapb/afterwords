@@ -189,7 +189,8 @@ export function App() {
       if (switchingTo.current === 'page') focusPage(MAIN_ID)
       else if (heading) heading.focus()
       else if (trigger?.isConnected) trigger.focus()
-      else if (!overlayDrawer) focusMain()
+      // After a delete, Undo has it already.
+      else if (!overlayDrawer && !document.getElementById(MAIN_ID)?.contains(document.activeElement)) focusMain()
     }
     sidebarWasOpen.current = sidebarOpen
     switchingTo.current = null
@@ -420,6 +421,9 @@ export function App() {
               open={sidebarOpen}
               leaving={leaving}
               onDelete={(id, title) => {
+                // Undo is on the page, out of reach below the menu.
+                if (sidebarOpen) sidebarTrigger.current = null
+                setSidebarOpen(false)
                 deletes.schedule(id, title)
                 if (id === selectedId) leaveMeeting(null)
               }}
@@ -464,6 +468,7 @@ export function App() {
               meetings={meetings}
               archivedCount={listEmpty ? (archivedCount ?? 0) : 0}
               liveJobs={liveJobs}
+              queue={live.snapshot?.jobs}
               recording={recording}
               selectedId={selectedId}
               selectedFocus={focus}
@@ -552,7 +557,8 @@ export function App() {
             <WhatsNew />
             <DeleteToast
               onUndone={(ids) => {
-                if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])
+                // Another one that is open, or another page, stays where it is.
+                if (ids.length === 1 && ids[0] != null && route.view === 'meetings' && selectedId == null) openMeeting(ids[0])
               }}
               focusAfter={focusMain}
             />
