@@ -27,7 +27,7 @@ jobs:
       # Each change has its own file, which the release gathers into CHANGELOG.md.
       - name: Check the changelog entries
         run: |
-          node --test packaging/changelog.test.mjs packaging/release-check.test.mjs packaging/test-version.test.mjs
+          node --test packaging/changelog.test.mjs packaging/changed-parts.test.mjs packaging/release-check.test.mjs packaging/test-version.test.mjs
           node packaging/changelog.mjs check
       # The release's sign job installs the Tauri CLI from packaging/signer; it must be the CLI that
       # ui/ builds with, down to the hash, and must install.
@@ -47,7 +47,31 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node_modules/.bin/tauri --version
 
+  # Leaves out the checks of the parts that a pull request can't change (packaging/changed-parts.mjs). A job that is
+  # left out counts as green, also where a rule asks for it. Without an answer from here every check runs, as it
+  # does for main, for a release and after each merge into dev.
+  changes:
+    if: github.event_name == 'pull_request' && github.base_ref != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      service: ${{ steps.parts.outputs.service }}
+      ui: ${{ steps.parts.outputs.ui }}
+      shell: ${{ steps.parts.outputs.shell }}
+      app: ${{ steps.parts.outputs.app }}
+    steps:
+      # The pull request merged into its target, and the target, to compare the two.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: parts
+        shell: bash
+        run: git diff --name-only --no-renames HEAD^1 HEAD | node packaging/changed-parts.mjs | tee -a "$GITHUB_OUTPUT"
+
   ui:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.ui != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -72,6 +96,8 @@ jobs:
 
   # The shell has its own code for Windows and for Linux, so it is compiled on both.
   tauri:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.shell != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -91,6 +117,8 @@ jobs:
       - run: cargo test --locked
 
   tauri-linux:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.shell != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -112,6 +140,8 @@ jobs:
 
   # Paths, audio and the credential store differ by system, so the service is tested on both.
   service:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.service != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -130,10 +160,16 @@ jobs:
       - run: pip install --quiet uv==0.12.7
       - run: uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen ruff check src tests
-      # Four at a time, as the machine has four cores. Tests in one xdist_group never run together.
+      # Four at a time, as the machine has four cores. Tests in one xdist_group never run together. Their files go to
+      # the machine's second disk: on its first, where TEMP is, they took more than twice as long.
       - run: uv run --frozen pytest -q -p no:cacheprovider -n 4 --dist loadgroup
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
 
   service-linux:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.service != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -163,6 +199,8 @@ jobs:
 
   # The built interface with the real service, used as a person uses it. e2e/README.md says what it covers.
   app:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
