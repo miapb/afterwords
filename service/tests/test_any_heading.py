@@ -76,8 +76,9 @@ def test_lines_as_the_template_asks_for_them_are_read_under_any_heading(name, li
 
 # "Not stated" as the template has it, in each language.
 NOT_STATED = [
-    "not stated", "ikke oppgitt", "ikkje oppgitt", "ej angivet", "ikke angivet", "nicht angegeben",
-    "non précisé", "niet vermeld",
+    "not stated", "ikke oppgitt", "ikkje oppgitt", "ej angivet", "ej angett", "ikke angivet",
+    "nicht angegeben", "non précisé", "niet vermeld", "not mentioned", "ikke nevnt", "ikkje nemnt",
+    "ej nämnt", "ikke nævnt", "nicht erwähnt", "non mentionné", "niet genoemd",
 ]
 
 
@@ -92,8 +93,10 @@ def test_a_table_with_who_and_when_is_read_under_any_heading():
     head = f"## Zebras\n| Task | Owner | Deadline |\n{rule}"
     assert tasks(f"{head}\n| Bake the cake | Lena | Friday |") == ["Bake the cake"]
     assert tasks(f"{head}\n| Bake the cake | Nora | not stated |") == ["Bake the cake"]
+    empty = "| Buy | | |\n| Clean | | |"
+    assert tasks(f"{head}\n| Bake the cake | Lena | Friday |\n{empty}") == ["Bake the cake", "Buy", "Clean"]
     for other in (
-        head, f"{head}\n| Bake the cake | Nora | Friday |",
+        head, f"{head}\n{empty}", f"{head}\n| Bake the cake | Nora | Friday |",
         f"```\n{head}\n| Bake the cake | Lena | Friday |\n```",
         f"## Zebras\n| Animal | Zoo | Day |\n{rule}\n| Bake the cake | Lena | Friday |",
         f"## Zebras\n| What | Who | When |\n{rule}\n| Welcome | Kari | first |\n| Songs | everyone | then |",
@@ -165,6 +168,32 @@ def test_a_section_about_something_else_is_never_read(name):
         assert extract(f"## Zebras\n- Rain\n### {heading.strip('#* ')}\n{lines}", DAY, KNOWN).sections == []
 
 
+STILL_OPEN = {
+    "en": [
+        "What should be done", "Things to get done", "Must be done by Friday", "Not done yet",
+        "Tasks for the event", "Action items with owners and deadlines", "Before the holidays", "Planning",
+        "Website update", "Cake delivery", "Cake stand", "Database schema", "Next semester", "Klara",
+    ],
+    "nb": [
+        "Ikke ferdig", "Skal være ferdig før jul", "Ansvar og frister", "Oppgaver før ferien",
+        "Før ferien",
+    ],
+    "nn": ["Ikkje ferdig", "Må vere ferdig før jul", "Oppgåver før ferien", "Ansvar og fristar"],
+    "sv": ["Inte klart", "Ska vara klart före jul", "Uppgifter före semestern", "Ansvar och tidsfrister"],
+    "da": ["Ikke færdig", "Skal være færdigt før jul", "Opgaver til næste gang", "Ansvar og frister"],
+    "de": [
+        "Noch nicht erledigt", "Wer erledigt was", "Noch fertigzustellen", "Aufgaben bis zum nächsten Mal",
+    ],
+    "fr": ["Ce qui doit être fait", "Pas encore fait", "Tâches avant les vacances", "Avant les vacances"],
+    "nl": ["Nog niet klaar", "Moet klaar zijn voor de kerst", "Taken voor de vakantie", "Voor de vakantie"],
+}
+
+
+@pytest.mark.parametrize("name", sorted({name for names in STILL_OPEN.values() for name in names}))
+def test_a_name_with_such_a_word_can_still_be_of_action_items(name):
+    assert tasks(f"## {name}\n- Bake the cake - Kari - Friday") == ["Bake the cake"]
+
+
 @pytest.mark.parametrize("name", ["Action items", "Tiltak", "Tâches", "Tasks to complete"])
 def test_a_known_heading_goes_before_all_others(name):
     other = "- Buy a cake - Kari - not stated"
@@ -206,22 +235,22 @@ NAMES = {
     ],
     "nb": [
         "Punkter å gjøre", "Ting å følge opp", "Saker som må følges opp", "Hva må gjøres",
-        "Hva vi skal gjøre", "Tiltak å gjennomføre", "Oppgaver/tiltak", "Oppgaver & ansvar",
+        "Hva vi må gjøre", "Tiltak å gjennomføre", "Oppgaver/tiltak", "Oppgaver & ansvar",
         "Tiltak og frister", "Handlepunkter",
     ],
     "nn": [
         "Punkt å gjere", "Ting å følgje opp", "Saker som må følgjast opp", "Kva må gjerast",
-        "Kva vi skal gjere", "Tiltak å gjennomføre", "Oppgåver/tiltak", "Oppgåver & ansvar",
+        "Kva vi må gjere", "Tiltak å gjennomføre", "Oppgåver/tiltak", "Oppgåver & ansvar",
         "Tiltak og fristar", "Handlingsoppgåver",
     ],
     "sv": [
         "Punkter att göra", "Saker att följa upp", "Åtgärder som ska vidtas", "Vad ska göras",
-        "Vad vi ska göra", "Åtgärder att genomföra", "Uppgifter/åtgärder", "Uppgifter & ansvariga",
+        "Vad vi måste göra", "Åtgärder att genomföra", "Uppgifter/åtgärder", "Uppgifter & ansvariga",
         "Åtgärder och deadlines", "Handlingsuppgifter",
     ],
     "da": [
         "Punkter at gøre", "Ting at følge op på", "Opgaver, der skal udføres", "Hvad skal gøres",
-        "Hvad vi skal gøre", "Tiltag at gennemføre", "Opgaver/handlinger", "Opgaver & ansvarlige",
+        "Opgaver, vi skal udføre", "Tiltag at gennemføre", "Opgaver/handlinger", "Opgaver & ansvarlige",
         "Handlinger og deadlines", "Handlepunkter",
     ],
     "de": [
@@ -258,6 +287,7 @@ def test_the_commonest_names_count_without_marks(name):
 
 
 @pytest.mark.parametrize("name", [
+    "Hva vi skal gjøre", "Kva vi skal gjere", "Vad vi ska göra", "Hvad vi skal lave",
     "Points to discuss", "Things to know", "Things to do in Berlin", "Items to buy",
     "Next steps and timing", "Roles and next steps", "Final decisions and next steps",
     "Follow-up and project work", "Administrative tasks", "Other moving tasks", "What has been done",
@@ -292,6 +322,8 @@ def test_a_line_that_says_there_is_nothing_to_do_is_no_task(name, line):
     for heading in (name, "Action items"):
         found = extract(f"## {heading}\n- {line}\n", DAY)
         assert found.items == [] and left_out(found) == [(0, 2)]
+    full = f"- {line} - not stated - not stated"
+    assert extract(f"## {name}\n{full}", DAY).items == extract(f"## Zebras\n{full}", DAY).sections == []
 
 
 def test_a_line_that_says_there_is_nothing_to_do_is_shown_beside_a_task():
@@ -359,3 +391,12 @@ def test_an_older_meeting_gets_the_items_it_missed(conn, version, name):
     assert set(now) == {"Bake the cake", "Typed in"}
     assert (now["Typed in"].id, now["Typed in"].done) == (typed.id, True)
     assert (now["Bake the cake"].owner, now["Bake the cake"].done) == ("Kari", False)
+
+
+@pytest.mark.parametrize("line", ["Aucun point à faire", "No action steps", "Ingen handlepunkter"])
+@pytest.mark.parametrize("version", [3, 4])
+def test_an_older_meeting_loses_the_task_that_says_there_are_none(conn, version, line):
+    meeting = meeting_as_left_by(version, conn, f"## Action items\n- {line}\n- Bake the cake - Kari - Friday")
+    assert {item.task for item in listed(conn, meeting)} == {line, "Bake the cake"}
+    assert store.backfill_action_items(conn) == 1
+    assert [item.task for item in listed(conn, meeting)] == ["Bake the cake"]

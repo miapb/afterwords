@@ -41,9 +41,14 @@ class Words:
     to_do_pattern: str = ""
     # What can stand after the action items in their name: "Tasks and deadlines".
     beside_action: str = ""
-    # In the name of a section that has something else than action items, even when its lines look like them:
-    # what is done, dates and events, who is away, ideas, decisions and questions.
+    # What the name of a section has when its lines can look like action items and are not: a word for what is
+    # done, and one for dates, events, who is away, ideas, decisions and questions.
+    done_pattern: str = ""
     not_action_pattern: str = ""
+    # What says that it is still to be done after all, "Not done yet", and a word for tasks, which goes before
+    # the second kind but not the first: "Tasks for the event", but not "Completed tasks".
+    still_pattern: str = ""
+    task_pattern: str = ""
     # What the template's "not stated" becomes. "Not decided" and "unclear" can be said of an event too.
     not_stated: str = ""
     decision: str = ""
@@ -144,13 +149,16 @@ ENGLISH = Words(
         r"what (?:(?:we|still|needs?|have|has|is|remains) ){0,3}(?:to|must) (?:be )?(?:do|done)(?: next)?"
     ),
     beside_action="owners | deadlines | due dates",
+    done_pattern="done|completed|finished|closed|achieved",
     not_action_pattern=(
-        "done|completed|finished|closed|achieved|progress|updates?|status|dates?|deadlines?|calendar|events?|"
-        "schedule|timeline|milestones?|delivery|deliveries|agenda|program(?:me)?|ideas?|suggestions?|"
-        "proposals?|absences?|holidays?|vacations?|risks?|problems?|next time|decisions?|decided|questions?|"
-        "topics?|meetings|^next meeting"
+        "progress|updates|status|dates?|deadlines?|calendar|events|schedule|timeline|milestones?|"
+        "deliveries|agenda|program(?:me)?|ideas?|suggestions?|proposals?|absences?|^holidays?$|"
+        "^vacations?$|risks?|problems|next time|decisions?|decided|questions?|topics?|meetings|"
+        "^next meeting"
     ),
-    not_stated="not stated | not specified",
+    still_pattern=r"to (?:be|get)|should|must|needs?|ha(?:ve|s) to|not|yet|unfinished",
+    task_pattern="tasks?|actions?|to-?dos?",
+    not_stated="not stated | not specified | not mentioned",
     decision="decisions | decisions made",
     question="open questions | questions | open issues",
     topic="topics | discussion | discussion points | key points | main points",
@@ -223,20 +231,22 @@ NORWEGIAN = Words(
     action="""tiltak | oppgaver | aksjonspunkter | handlingspunkter | aksjoner | oppfølging |
         oppfølgingspunkter | neste steg | gjøremål | oppgaveliste""",
     to_do_pattern=(
-        r"(?:oppgaver?|tiltak|aksjon(?:er)?|punkt(?:er)?|saker?|ting) (?:som )?(?:å|vi (?:skal|må)) "
-        r"(?:gjøre|utføre|fullføre|gjennomføre|følge opp)|"
+        r"(?:(?:oppgaver?|tiltak|aksjon(?:er)?|punkt(?:er)?|saker?|ting) (?:som )?(?:å|vi må)|"
+        r"(?:oppgaver|tiltak|aksjoner) vi skal) (?:gjøre|utføre|fullføre|gjennomføre|følge opp)|"
         r"(?:oppgaver|tiltak|aksjoner|punkter|saker|ting|hva)(?: som)? (?:skal|må) "
         r"(?:gjøres|utføres|fullføres|gjennomføres|følges opp)|"
-        r"hva vi (?:skal|må) gjøre|å (?:gjøre|utføre|fullføre|følge opp)"
+        r"hva vi må gjøre|å (?:gjøre|utføre|fullføre|følge opp)"
     ),
     beside_action="ansvar | ansvarlige | frister | tidsfrister",
+    done_pattern="gjort|utført|ferdige?|fullførte?|avslutte(?:t|de)",
     not_action_pattern=(
-        "gjort|utført|ferdige?|fullførte?|avslutte(?:t|de)|fremdrift|framdrift|status|datoer|frister|"
-        "tidsfrister|kalender|arrangementer|hendelser|tidsplan|tidslinje|milepæler|leveranser|agenda|program|"
-        "id[eé]er|forslag|fravær|ferie|permisjon|risikoer|problemer|neste gang|beslutning(?:er)?|vedtak|"
-        "avgjørelser|spørsmål|temaer|møter|^neste møte"
+        "fremdrift|framdrift|status|datoer|frister|tidsfrister|kalender|arrangementer|hendelser|tidsplan|"
+        "tidslinje|milepæler|leveranser|agenda|program|id[eé]er|forslag|fravær|^ferie|permisjon|risikoer|"
+        "problemer|neste gang|beslutning(?:er)?|vedtak|avgjørelser|spørsmål|temaer|møter|^neste møte"
     ),
-    not_stated="ikke oppgitt | ikke angitt | ikke spesifisert",
+    still_pattern="skal|må|bør|ikke",
+    task_pattern="oppgaver?|tiltak|aksjoner|gjøremål|ansvar",
+    not_stated="ikke oppgitt | ikke angitt | ikke spesifisert | ikke nevnt",
     decision="beslutninger | vedtak | avgjørelser | konklusjoner",
     question="åpne spørsmål | spørsmål | uavklarte spørsmål | uavklart | ubesvarte spørsmål",
     topic="temaer | tema | emner | diskusjon | diskusjonspunkter | hovedpunkter | diskuterte temaer",
@@ -319,18 +329,21 @@ NYNORSK = Words(
     version=3,
     action="oppgåver | oppgåve | oppgåveliste | gjeremål | oppfølgingspunkt | aksjonar",
     to_do_pattern=(
-        r"(?:oppgåver?|tiltak|aksjon(?:ar)?|punkt|saker?|ting) (?:som )?(?:å|vi (?:skal|må)) "
-        r"(?:gjere|utføre|fullføre|gjennomføre|følgje opp)|"
+        r"(?:(?:oppgåver?|tiltak|aksjon(?:ar)?|punkt|saker?|ting) (?:som )?(?:å|vi må)|"
+        r"(?:oppgåver|tiltak|aksjonar) vi skal) (?:gjere|utføre|fullføre|gjennomføre|følgje opp)|"
         r"(?:oppgåver|tiltak|aksjonar|punkt|saker|ting|kva)(?: som)? (?:skal|må) "
         r"(?:gjerast|utførast|fullførast|gjennomførast|følgjast opp)|"
-        r"kva vi (?:skal|må) gjere|å (?:gjere|følgje opp)"
+        r"kva vi må gjere|å (?:gjere|følgje opp)"
     ),
     beside_action="ansvarlege | fristar | tidsfristar",
+    done_pattern="avslutta",
     not_action_pattern=(
-        "avslutta|datoar|fristar|tidsfristar|arrangement|hendingar|milepælar|leveransar|idear|fråvær|"
-        "problem|neste gong|avgjerder|avgjersler|tema"
+        "datoar|fristar|tidsfristar|arrangement|hendingar|milepælar|leveransar|idear|fråvær|problem|"
+        "neste gong|avgjerder|avgjersler|tema"
     ),
-    not_stated="ikkje oppgitt | ikkje oppgjeve | ikkje spesifisert",
+    still_pattern="ikkje",
+    task_pattern="oppgåver?|aksjonar|gjeremål",
+    not_stated="ikkje oppgitt | ikkje oppgjeve | ikkje spesifisert | ikkje nemnt",
     decision="avgjersler | slutningar | konklusjonar | vedtekne avgjerder | viktige avgjerder",
     question="opne spørsmål | uavklara spørsmål | uavklara | spørsmål som står att",
     topic="emne | diskusjonspunkt | hovudpunkt | hovudtema | diskuterte tema | drøfting",
@@ -389,17 +402,20 @@ SWEDISH = Words(
         r"(?:göra|utföra|genomföra|slutföra|åtgärda|vidta|följa upp)|"
         r"(?:uppgifter|åtgärder|punkter|saker|ärenden|vad)(?: som)? (?:ska|skall|måste|behöver) "
         r"(?:göras|utföras|genomföras|slutföras|åtgärdas|vidtas|följas upp)|"
-        r"(?:uppgifter|åtgärder|punkter|saker|ärenden|vad)(?: som)? vi (?:ska|måste|behöver) "
-        r"(?:göra|utföra|genomföra|slutföra|åtgärda|vidta|följa upp)"
+        r"(?:(?:uppgifter|åtgärder|punkter|saker|ärenden|vad)(?: som)? vi (?:måste|behöver)|"
+        r"(?:uppgifter|åtgärder)(?: som)? vi ska) (?:göra|utföra|genomföra|slutföra|åtgärda|vidta|följa upp)"
     ),
     beside_action="ansvar | ansvariga | deadlines | tidsfrister",
+    done_pattern="gjort|gjorda|klart|färdigt|färdiga|avsluta(?:t|de)|genomför(?:t|da)|slutför(?:t|da)",
     not_action_pattern=(
-        "gjort|gjorda|klart|klara|färdigt|färdiga|avsluta(?:t|de)|genomför(?:t|da)|slutför(?:t|da)|framsteg|"
-        "status|datum|tidsfrister|kalender|evenemang|händelser|schema|tidslinje|tidsplan|milstolpar|"
-        "leveranser|agenda|program|idéer|förslag|frånvaro|semester|ledighet|risker|problem|nästa gång|beslut|"
-        "frågor|ämnen|möten|^nästa möte"
+        "framsteg|status|datum|tidsfrister|kalender|evenemang|händelser|tidslinje|tidsplan|milstolpar|"
+        "leveranser|agenda|program|idéer|förslag|frånvaro|^semester$|ledighet|risker|problem|nästa gång|"
+        "beslut|frågor|ämnen|möten|^nästa möte"
     ),
-    not_stated="ej angivet | inte angivet | ej specificerat | inte specificerat",
+    still_pattern="ska|skall|måste|bör|inte|ej",
+    task_pattern="uppgift(?:er)?|åtgärd(?:er)?|ansvar",
+    not_stated="""ej angivet | inte angivet | ej angett | inte angett | ej specificerat | inte specificerat |
+        ej nämnt | inte nämnt""",
     decision="""beslut | beslutspunkter | fattade beslut | tagna beslut | beslut som fattades |
         beslut som fattats""",
     question="öppna frågor | frågor | obesvarade frågor | olösta frågor | oklara frågor",
@@ -494,17 +510,19 @@ DANISH = Words(
         r"(?:gøre|lave|udføre|gennemføre|færdiggøre|følge op på)|"
         r"(?:opgaver|handlinger|tiltag|punkter|sager|ting|hvad),?(?: (?:der|som))? skal "
         r"(?:gøres|laves|udføres|gennemføres|færdiggøres|følges op på)|"
-        r"(?:opgaver|handlinger|tiltag|punkter|sager|ting|hvad),?(?: som)? vi skal "
+        r"(?:opgaver|handlinger|tiltag),?(?: som)? vi skal "
         r"(?:gøre|lave|udføre|gennemføre|færdiggøre|følge op på)|at (?:gøre|udføre|følge op på)"
     ),
     beside_action="ansvar | ansvarlige | deadlines | frister",
+    done_pattern="gjort|udført|færdige?|afslutte(?:t|de)|gennemført",
     not_action_pattern=(
-        "gjort|udført|færdige?|afslutte(?:t|de)|gennemført|fremdrift|fremskridt|status|datoer|frister|"
-        "kalender|arrangementer|begivenheder|tidsplan|tidslinje|milepæle|leverancer|dagsorden|program|"
-        "id[eé]er|forslag|fravær|ferie|orlov|risici|problemer|næste gang|beslutning(?:er)?|spørgsmål|emner|"
-        "møder|^næste møde"
+        "fremdrift|fremskridt|status|datoer|frister|kalender|arrangementer|begivenheder|tidsplan|"
+        "tidslinje|milepæle|leverancer|dagsorden|program|id[eé]er|forslag|fravær|^ferie|orlov|risici|"
+        "problemer|næste gang|beslutning(?:er)?|spørgsmål|emner|møder|^næste møde"
     ),
-    not_stated="ikke angivet | ikke oplyst | ikke specificeret",
+    still_pattern="skal|bør|ikke",
+    task_pattern="opgaver?|handlinger|tiltag|ansvar",
+    not_stated="ikke angivet | ikke oplyst | ikke specificeret | ikke nævnt",
     decision="""beslutninger | beslutning | trufne beslutninger | beslutningspunkter | afgørelser |
         vedtagelser | konklusioner""",
     question="""åbne spørgsmål | spørgsmål | uafklarede spørgsmål | ubesvarede spørgsmål | uafklaret |
@@ -604,13 +622,16 @@ GERMAN = Words(
         r"was (?:noch )?(?:getan|gemacht|erledigt) werden muss|was wir (?:noch )?(?:tun|erledigen) müssen"
     ),
     beside_action="verantwortliche | fristen | termine | deadlines",
+    done_pattern=r"getan|erledigt\w*|abgeschlossen\w*|fertig\w*",
     not_action_pattern=(
-        r"getan|erledigt\w*|abgeschlossen\w*|fertig\w*|fortschritte?|status|stand|projektstand|termine|"
-        "fristen|kalender|veranstaltungen|ereignisse|zeitplan|meilensteine|lieferungen|agenda|tagesordnung|"
-        r"programm|ideen|vorschläge|abwesenheit\w*|urlaub\w*|ferien|risiken|probleme|nächstes? mal|"
-        r"entscheidung\w*|beschlüsse|fragen|themen|besprechungen|^nächste[rs]? (?:treffen|besprechung|termin)"
+        "fortschritte?|status|^stand|projektstand|termine|fristen|kalender|veranstaltungen|ereignisse|"
+        r"zeitplan|meilensteine|lieferungen|agenda|tagesordnung|programm|ideen|vorschläge|abwesenheit\w*|"
+        r"^urlaub\w*|^ferien|risiken|probleme|nächstes? mal|entscheidung\w*|beschlüsse|fragen|themen|"
+        "besprechungen|^nächste[rs]? (?:treffen|besprechung|termin)"
     ),
-    not_stated="nicht angegeben | keine angabe | nicht genannt | nicht spezifiziert",
+    still_pattern="muss|müssen|sollte|soll|sollen|nicht|noch|wer",
+    task_pattern="aufgaben?|maßnahmen?|massnahmen?|to-?dos",
+    not_stated="nicht angegeben | keine angabe | nicht genannt | nicht erwähnt | nicht spezifiziert",
     decision="""entscheidungen | entscheidung | getroffene entscheidungen | beschlüsse | beschluss |
         festlegungen | vereinbarungen""",
     question="""offene fragen | fragen | offene punkte | offene themen | ungeklärte fragen |
@@ -824,12 +845,15 @@ FRENCH = Words(
         r"ce que nous (?:devons|avons à) faire|ce qu['’]on doit faire"
     ),
     beside_action="responsables | échéances | délais",
+    done_pattern="(?:terminé|fini|fait|réalisé|accompli|effectué|achevé)e?s?",
     not_action_pattern=(
-        "(?:terminé|fini|fait|réalisé|accompli|effectué|achevé)e?s?|avancement|progrès|statut|dates?|"
-        "échéances|délais|calendrier|[ée]v[ée]nements?|évènements?|planning|jalons|livraisons|livrables|"
-        "ordre du jour|programme|idées?|suggestions?|propositions?|absences?|vacances|congés|risques?|"
-        "problèmes?|prochaine fois|décisions?|questions?|sujets?|réunions|^prochaine réunion"
+        "avancement|progrès|statut|dates?|échéances|délais|calendrier|[ée]v[ée]nements?|évènements?|"
+        "jalons|livraisons|livrables|ordre du jour|programme|idées?|suggestions?|propositions?|absences?|"
+        "^vacances|congés|risques?|problèmes|prochaine fois|décisions?|questions?|sujets?|réunions|"
+        "^prochaine réunion"
     ),
+    still_pattern="doit|doivent|devons|pas|reste(?:nt)?|à (?:faire|terminer|finir)",
+    task_pattern="tâches?|actions?",
     not_stated="""non précisé | non précisée | non spécifié | non spécifiée | non indiqué | non indiquée |
         non mentionné | non mentionnée""",
     decision="""décisions | décision | décisions prises | décisions clés | décisions importantes |
@@ -996,12 +1020,15 @@ DUTCH = Words(
         r"(?:wat|dingen die) we (?:nog )?moeten doen"
     ),
     beside_action="verantwoordelijken",
+    done_pattern=r"gedaan|klaar|afgerond\w*|voltooid\w*",
     not_action_pattern=(
-        r"gedaan|klaar|afgerond\w*|voltooid\w*|voortgang|status|belangrijke data|datums|termijnen|kalender|"
-        "evenementen|gebeurtenissen|planning|tijdlijn|mijlpalen|leveringen|agenda|programma|ideeën|"
-        "suggesties|voorstellen|afwezigheid|vakantie|verlof|risico[’']s|problemen|volgende keer|besluiten|"
-        "beslissingen|vragen|onderwerpen|vergaderingen|^volgende vergadering"
+        "voortgang|status|belangrijke data|datums|termijnen|kalender|evenementen|gebeurtenissen|tijdlijn|"
+        "mijlpalen|leveringen|agenda|programma|ideeën|suggesties|voorstellen|afwezigheid|^vakantie|"
+        "verlof|risico[’']s|problemen|volgende keer|besluiten|beslissingen|vragen|onderwerpen|"
+        "vergaderingen|^volgende vergadering"
     ),
+    still_pattern="moet|moeten|niet|nog",
+    task_pattern="taken?|acties?|actiepunten",
     not_stated="niet vermeld | niet opgegeven | niet aangegeven | niet genoemd | niet gespecificeerd",
     decision="""besluiten | besluit | beslissingen | beslissing | genomen besluiten | genomen beslissingen |
         belangrijke besluiten | belangrijke beslissingen | belangrijkste besluiten |

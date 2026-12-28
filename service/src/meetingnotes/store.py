@@ -2160,7 +2160,8 @@ def sync_action_items(
         ).fetchall()
         pairs, is_deleted = _paired(found, rows, day, people, names, deleted)
         kept = {row["id"] for row in pairs if row}
-        waiting = [] if found and not read.by_lines else _lines_still_in(body_markdown, deleted, names, found)
+        is_whole = found and read.has_known_name
+        waiting = [] if is_whole else _lines_still_in(body_markdown, deleted, names, found)
         away = _still_deleted(conn, meeting_id, summary_id, found, is_deleted, waiting)
         for position, (item, row) in enumerate(zip(found, pairs, strict=True)):
             if position in away:
@@ -2532,7 +2533,7 @@ def reread_action_items(
         gone = [
             row for line, row in row_at.items()
             if line not in now_read
-            and action_items.is_none_line(then[line].task)
+            and action_items.says_no_tasks(then[line].task)
             and not action_items.read_again(then[line].read_from, day, people)
         ]
         # The same task on a line that was read and on one that was not is one task, and so is one that the

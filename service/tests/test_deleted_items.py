@@ -180,8 +180,9 @@ def test_it_stays_away_while_the_heading_is_typed(conn, meeting):
     assert shown(conn, meeting) == left
 
 
-def test_it_stays_away_while_the_lines_of_another_section_look_like_action_items(conn, meeting):
-    body = f"{EMAIL}\n\n## Kitchen\n- Bake the cake - Ida - not stated"
+@pytest.mark.parametrize("other", ["Kitchen", "What must be done"])
+def test_it_stays_away_while_another_section_is_read(conn, meeting, other):
+    body = f"{EMAIL}\n\n## {other}\n- Bake the cake - Ida - not stated"
     write(conn, meeting, body)
     delete(conn, meeting, 1)
     left = shown(conn, meeting)
