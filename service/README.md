@@ -783,14 +783,27 @@ wrote, stops the export with 409.
 Action items come from the latest summary's own section, with no engine call. Any heading level and
 numbering counts, in English, Norwegian (both forms), Swedish, Danish, German, French or Dutch
 (`Action items`, `Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben`, `Points d'action`, `Actiepunten`
-and the like, also with a note in brackets after the name). All words that action items and decisions are recognised by are in
-`core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
-language is. Each bullet, numbered line or table row with a task column is one item; a line such as
-`None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
-out. A whole sentence such as `No action items were assigned during the meeting` means it too, but
-only with the words that `NONE_SENTENCES` has for it, in their order. Anything more makes it an
-item, as in `No release without a test` and `No new tasks`, and so does a single one (`No decision
-yet`). Decisions go by the same. Beside other items, such a sentence keeps the section shown.
+and the like, also with a note in brackets after the name).
+
+Models also make up names. Where no heading is one of these, a heading that says the same in other
+words counts (`to_do_pattern`: `Points to complete`, and `beside_action`: `Tasks & owners`).
+Without that too, the lines tell: a section is read when at least half of its own lines have
+someone or nobody as the owner in `task - owner - deadline`, and one of them has `not stated`, or
+someone the app knows and a day. So `Fair - Berlin - 12 March` is not read. Nor is a section whose
+name is about what is done, dates and events, or ideas, questions and decisions (`done_pattern`,
+`date_pattern`, `talk_pattern`), but `Not done yet` and `Tasks for the event` can be
+(`still_pattern`, `task_pattern`). Such a section ends at the first heading under it with other
+lines, and stays in the summary on the page, since its name can say more.
+
+All words that action items and decisions are recognised by are in `core/summary_words.py`,
+language by language, and count in every summary, whatever the meeting's language is. Each bullet,
+numbered line or table row with a task column is one item; a line such as `None` or `Ingen` means
+there are none, and the template's own `task - owner - deadline` is left out. A whole sentence such
+as `No action items were assigned during the meeting` means it too, but only with the words that
+`NONE_SENTENCES` has for it, in their order. Anything more makes it an item, as in `No release
+without a test` and `No new tasks`, and so does a single one (`No decision yet`). Decisions go by
+the same, but `No measures to take` can be one, and is no action item. Beside other items, such a
+sentence keeps the section shown.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
