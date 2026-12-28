@@ -369,6 +369,18 @@ def test_a_tick_stays_when_only_an_article_differs(conn, before, after):
     assert ticks(conn, meeting.id) == [False, False, True]
 
 
+@pytest.mark.parametrize("wordless", ["🎉", "!!!"])
+def test_an_item_without_words_does_not_keep_the_others_out(conn, wordless):
+    meeting = meeting_on_thursday(conn)
+    write(conn, meeting.id, f"- Send the report - Kari - Friday\n- {wordless}")
+    assert [item.task for item in items(conn, meeting.id)] == ["Send the report", wordless]
+    tick(conn, meeting.id, [True, False])
+    others = "- Call the supplier - Ola - Monday\n- Send the report - Kari - Friday"
+    write(conn, meeting.id, f"- {wordless}\n{others}")
+    found = [(item.task, item.done) for item in items(conn, meeting.id)]
+    assert found == [(wordless, False), ("Call the supplier", False), ("Send the report", True)]
+
+
 @pytest.mark.parametrize("before, after", [
     # Someone else's, or for another day, or it is not said.
     (["Fill in the form - Kari - Friday"], ["Fill in a form - Ola - Friday"]),

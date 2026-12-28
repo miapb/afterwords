@@ -10,6 +10,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
+from itertools import zip_longest
 
 from meetingnotes.core.summary_lines import (
     BULLET,
@@ -259,7 +260,7 @@ def without_articles(task: str) -> tuple[str, frozenset[str]]:
     words = list(re.finditer(r"\w+", text))
     kept: list[str] = []
     left_out: set[str] = set()
-    for place, (word, after) in enumerate(zip(words, [*words[1:], None], strict=True)):
+    for place, (word, after) in enumerate(zip_longest(words, words[1:])):
         said = word[0].casefold() if place == 0 and word[0].istitle() else word[0]
         is_article = said in _ARTICLES and after and _TO_NEXT_WORD.fullmatch(text[word.end() : after.start()])
         if is_article and (said not in _BEFORE or _BEFORE[said].match(text, after.start())):
