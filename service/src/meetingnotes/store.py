@@ -2160,7 +2160,7 @@ def sync_action_items(
         ).fetchall()
         pairs, is_deleted = _paired(found, rows, day, people, names, deleted)
         kept = {row["id"] for row in pairs if row}
-        waiting = [] if found else _lines_still_in(body_markdown, deleted, names)
+        waiting = [] if found and not read.by_lines else _lines_still_in(body_markdown, deleted, names, found)
         away = _still_deleted(conn, meeting_id, summary_id, found, is_deleted, waiting)
         for position, (item, row) in enumerate(zip(found, pairs, strict=True)):
             if position in away:
@@ -2198,14 +2198,22 @@ def sync_action_items(
 
 
 def _lines_still_in(
-    body_markdown: str, deleted: list[sqlite3.Row], names: SpeakerNames
+    body_markdown: str,
+    deleted: list[sqlite3.Row],
+    names: SpeakerNames,
+    found: list[action_items.ExtractedItem],
 ) -> list[tuple[int, str]]:
-    """The place and line of the deleted items whose line is in a summary without items. The page saves while
-    the person types, and with the heading over them half written, no line is an item."""
+    """The place and line of the deleted items whose line is in a summary but not one of its items. The page
+    saves while the person types, and with the heading over them half written, no line is an item, or only
+    those of another section."""
+    def line_of(read_from: str) -> str:
+        return plain_hyphens(names.in_text(read_from.rpartition("\n")[2]))
+
     text = plain_hyphens(names.in_text(body_markdown))
+    read = {line_of(item.read_from) for item in found}
     return [
         (row["position"], row["read_from"]) for row in deleted
-        if plain_hyphens(names.in_text(row["read_from"].rpartition("\n")[2])) in text
+        if (line := line_of(row["read_from"])) in text and line not in read
     ]
 
 

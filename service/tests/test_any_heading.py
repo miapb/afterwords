@@ -1,4 +1,4 @@
-"""Action items under a heading that is not on the list of names for them: free models pick their own."""
+"""Action items under a heading that is not on the list of names for them: models pick their own."""
 
 import time
 from datetime import date
@@ -8,7 +8,7 @@ import pytest
 from fakes import make_deps
 from meetingnotes import store
 from meetingnotes.core import action_items
-from meetingnotes.core.action_items import extract, is_action_heading, is_none_line
+from meetingnotes.core.action_items import extract, is_action_heading
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.db.connection import connect
 from test_action_items import left_out
@@ -28,8 +28,6 @@ def conn(tmp_path, monkeypatch):
 def tasks(summary: str, people: frozenset[str] = KNOWN, **kwargs) -> list[str]:
     return [item.task for item in extract(summary, DAY, people, **kwargs).items]
 
-
-# The lines tell
 
 # As free models wrote them, with other tasks: the heading, two lines, and what the app finds in them.
 WRITTEN = {
@@ -59,6 +57,8 @@ def test_the_headings_that_free_models_wrote(name, lines, expected):
     assert [(i.task, i.owner, i.due_text) for i in found.items] == expected
 
 
+# The lines tell
+
 UNKNOWN = ["Points à traiter", "Points à régler", "À régler", "Zebras", "Aktionen", "Veien videre"]
 
 
@@ -74,16 +74,39 @@ def test_lines_as_the_template_asks_for_them_are_read_under_any_heading(name, li
         assert tasks(f"## Topics\n- Rain\n\n{heading}\n- {line}\n") == ["Bake the cake"], heading
 
 
+# "Not stated" as the template has it, in each language.
+NOT_STATED = [
+    "not stated", "ikke oppgitt", "ikkje oppgitt", "ej angivet", "ikke angivet", "nicht angegeben",
+    "non précisé", "niet vermeld",
+]
+
+
+@pytest.mark.parametrize("missing", NOT_STATED)
+def test_not_stated_tells_in_every_language(missing):
+    for line in (f"Bake the cake - Nora - {missing}", f"Bake the cake - {missing} - Friday"):
+        assert tasks(f"## Zebras\n- {line}") == ["Bake the cake"], line
+
+
 def test_a_table_with_who_and_when_is_read_under_any_heading():
-    rows = "|---|---|---|\n| Bake the cake | Lena | Friday |"
-    assert tasks(f"## Zebras\n| Task | Owner | Deadline |\n{rows}") == ["Bake the cake"]
-    assert tasks(f"## Zebras\n| Animal | Zoo | Day |\n{rows}") == []
+    rule = "|---|---|---|"
+    head = f"## Zebras\n| Task | Owner | Deadline |\n{rule}"
+    assert tasks(f"{head}\n| Bake the cake | Lena | Friday |") == ["Bake the cake"]
+    assert tasks(f"{head}\n| Bake the cake | Nora | not stated |") == ["Bake the cake"]
+    for other in (
+        head, f"{head}\n| Bake the cake | Nora | Friday |",
+        f"```\n{head}\n| Bake the cake | Lena | Friday |\n```",
+        f"## Zebras\n| Animal | Zoo | Day |\n{rule}\n| Bake the cake | Lena | Friday |",
+        f"## Zebras\n| What | Who | When |\n{rule}\n| Welcome | Kari | first |\n| Songs | everyone | then |",
+    ):
+        assert extract(other, DAY, KNOWN).sections == [], other
 
 
 @pytest.mark.parametrize("lines", [
     # Nobody that the app knows, and nothing "not stated": these can be what was talked about.
     "- Fair - Berlin - 12 March", "- Fair - Berlin - 12 March\n- Show - Rome - 3 April",
     "- Bake the cake - Nora - Friday",
+    "- Fair - Berlin - 12 March\n- Workshop - Oslo - tbd", "- Website - Testphase - offen",
+    "- Workshop - Oslo - not decided", "- Fair - unclear - 12 March", "- Stand - Paris - à confirmer",
     # Someone it knows, but in another place, or with no deadline.
     "- Kari - Bake the cake - Friday was fine", "- Kari said that the cake is good",
     "- The cake - Kari liked it - and so on", "- The cake - Kari",
@@ -98,26 +121,70 @@ def test_other_lines_are_not_action_items(lines):
     assert extract(f"## Zebras\n{lines}\n", DAY, KNOWN).sections == []
 
 
-@pytest.mark.parametrize("name", ["Decisions", "Open questions", "Topics", "Beslutninger", "Offene Fragen"])
-def test_a_section_of_another_kind_is_never_read(name):
-    line = "- Bake the cake - Kari - not stated"
-    assert tasks(f"## {name}\n{line}") == []
-    assert tasks(f"## Zebras\n- Rain\n### {name}\n{line}") == []
+OTHERS = {
+    "en": [
+        "Decisions", "Open questions", "Topics", "Dates ahead", "Ideas", "For next time", "Completed",
+        "Done since last time", "Absence", "Events", "Final decisions", "Progress", "Next meetings",
+    ],
+    "nb": [
+        "Beslutninger", "Åpne spørsmål", "Viktige datoer", "Ideer", "Til neste gang", "Ferdig",
+        "Dette er gjort", "Fravær", "Arrangementer", "Forslag", "Milepæler",
+    ],
+    "nn": [
+        "Avgjerder", "Opne spørsmål", "Viktige datoar", "Idear", "Til neste gong", "Ferdig", "Fråvær",
+        "Arrangement", "Framdrift", "Milepælar",
+    ],
+    "sv": [
+        "Beslut", "Öppna frågor", "Viktiga datum", "Idéer", "Till nästa gång", "Klart", "Slutförda uppgifter",
+        "Frånvaro", "Evenemang", "Förslag", "Milstolpar",
+    ],
+    "da": [
+        "Beslutninger", "Åbne spørgsmål", "Vigtige datoer", "Idéer", "Til næste gang", "Færdige opgaver",
+        "Fravær", "Begivenheder", "Forslag", "Milepæle",
+    ],
+    "de": [
+        "Entscheidungen", "Offene Fragen", "Wichtige Termine", "Ideen", "Für das nächste Mal", "Erledigt",
+        "Erledigte Aufgaben", "Abwesenheiten", "Veranstaltungen", "Vorschläge", "Meilensteine",
+    ],
+    "fr": [
+        "Décisions", "Questions ouvertes", "Dates à venir", "Idées", "Pour la prochaine fois",
+        "Tâches terminées", "Absences", "Événements", "Propositions", "Jalons",
+    ],
+    "nl": [
+        "Besluiten", "Open vragen", "Belangrijke data", "Ideeën", "Voor de volgende keer", "Voltooide taken",
+        "Afwezigheid", "Evenementen", "Voorstellen", "Mijlpalen",
+    ],
+}
+
+
+@pytest.mark.parametrize("name", sorted({name for names in OTHERS.values() for name in names}))
+def test_a_section_about_something_else_is_never_read(name):
+    lines = "- Bake the cake - Kari - not stated\n- Buy the drinks - Kari - Friday"
+    for heading in (f"## {name}", f"## {name} (from today)", f"## ❓ {name}", f"**{name}**"):
+        assert extract(f"{heading}\n{lines}", DAY, KNOWN).sections == [], heading
+        assert extract(f"## Zebras\n- Rain\n### {heading.strip('#* ')}\n{lines}", DAY, KNOWN).sections == []
 
 
 @pytest.mark.parametrize("name", ["Action items", "Tiltak", "Tâches", "Tasks to complete"])
 def test_a_known_heading_goes_before_all_others(name):
     other = "- Buy a cake - Kari - not stated"
     for body in ("- Bake the cake - Lena - Friday", "- None", ""):
-        summary = f"## Zebras\n{other}\n\n## {name}\n{body}\n\n## Points to complete\n{other}\n"
+        summary = f"## Zebras\n{other}\n\n## {name}\n{body}\n\n## What must be done\n{other}\n"
         found = extract(summary, DAY, KNOWN)
         assert [item.task for item in found.items] == (["Bake the cake"] if "Lena" in body else [])
         assert [section[0].heading for section in found.sections] == [name.lower()]
 
 
-def test_the_lines_go_before_a_name():
-    summary = "## To complete\n- Bake the cake - Kari - Friday\n\n## Points to complete\n- The weather"
-    assert tasks(summary) == ["Bake the cake"]
+@pytest.mark.parametrize("name", ["✅ Action items", "What must be done", "Tasks & owners"])
+def test_a_name_goes_before_the_lines(name):
+    summary = f"## Zebras\n- Fair - Kari - 12 March\n\n## {name}\n- Bake the cake\n- Call the school"
+    assert tasks(summary) == ["Bake the cake", "Call the school"]
+
+
+def test_a_part_with_other_lines_ends_the_section():
+    line = "- Bake the cake - Kari - Friday"
+    for inner in ("**Remarks**", "### Remarks", "### Remarks\n#### More"):
+        assert tasks(f"## Zebras\n{line}\n{inner}\n- No nuts in it\n") == ["Bake the cake"], inner
 
 
 def test_two_such_sections_and_those_inside_them_are_read_once():
@@ -185,6 +252,11 @@ def test_a_name_that_says_what_is_to_be_done_is_enough(name):
         assert left_out(found) == ([] if "Friday" in heading else [(3, 6)]), heading
 
 
+@pytest.mark.parametrize("name", [names[0] for names in NAMES.values()])
+def test_the_commonest_names_count_without_marks(name):
+    assert tasks(f"{name}:\n- Bake the cake\n") == ["Bake the cake"]
+
+
 @pytest.mark.parametrize("name", [
     "Points to discuss", "Things to know", "Things to do in Berlin", "Items to buy",
     "Next steps and timing", "Roles and next steps", "Final decisions and next steps",
@@ -211,13 +283,28 @@ def test_a_name_that_can_be_a_topic_is_not(name):
     ("Saker att följa upp", "Inga saker att följa upp"), ("Åtgärder att vidta", "Inga åtgärder att vidta."),
     ("Punkter at gøre", "Ingen punkter at gøre"), ("Ting at følge op på", "Intet at følge op på"),
     ("Zu erledigende Punkte", "Keine zu erledigenden Punkte"), ("Was zu tun ist", "Nichts zu tun"),
-    ("Points à faire", "Aucun point à faire"), ("Mesures à prendre", "Aucune mesure à prendre."),
+    ("Points à faire", "Aucun point à faire"), ("Points à faire", "Pas de points à faire"),
+    ("Points à faire", "Il n'y a pas de points à faire"), ("Action steps", "No action steps"),
+    ("Handlepunkter", "Ingen handlepunkter"), ("Mesures à prendre", "Aucune mesure à prendre."),
     ("Punten om te doen", "Geen punten om te doen"), ("Zaken om op te volgen", "Geen zaken om op te volgen"),
 ])
 def test_a_line_that_says_there_is_nothing_to_do_is_no_task(name, line):
-    assert is_none_line(line)
-    found = extract(f"## {name}\n- {line}\n", DAY)
-    assert found.items == [] and left_out(found) == [(0, 2)]
+    for heading in (name, "Action items"):
+        found = extract(f"## {heading}\n- {line}\n", DAY)
+        assert found.items == [] and left_out(found) == [(0, 2)]
+
+
+def test_a_line_that_says_there_is_nothing_to_do_is_shown_beside_a_task():
+    found = extract("## Action items\n- Bake the cake\n    - No points to complete\n", DAY)
+    assert len(found.items) == 1 and left_out(found) == []
+
+
+@pytest.mark.parametrize("line", [
+    "No action to take", "No steps to take", "Ingen tiltak å gjennomføre", "Inga åtgärder att vidta",
+    "Aucune mesure à prendre", "Geen stappen te ondernemen",
+])
+def test_nothing_to_do_can_be_a_decision(line):
+    assert [decision.text for decision in decisions(f"## Decisions\n- {line}")] == [line]
 
 
 def test_a_section_the_lines_gave_stays_in_the_summary():

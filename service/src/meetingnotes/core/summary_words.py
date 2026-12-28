@@ -41,6 +41,11 @@ class Words:
     to_do_pattern: str = ""
     # What can stand after the action items in their name: "Tasks and deadlines".
     beside_action: str = ""
+    # In the name of a section that has something else than action items, even when its lines look like them:
+    # what is done, dates and events, who is away, ideas, decisions and questions.
+    not_action_pattern: str = ""
+    # What the template's "not stated" becomes. "Not decided" and "unclear" can be said of an event too.
+    not_stated: str = ""
     decision: str = ""
     question: str = ""
     topic: str = ""
@@ -131,12 +136,21 @@ ENGLISH = Words(
     action="""action items | action points | actions | tasks | todo | to do | to-dos | todos | next steps |
         follow up | follow-up | follow ups""",
     to_do_pattern=(
-        r"(?:tasks|actions|action items|action points|items|points|things|steps|work)"
+        r"(?:tasks?|actions?|action items?|action points?|items?|points?|things?|steps?|work)"
         r"(?: (?:that|which|we|still|left|needs?|have|has|are|is)){0,4} (?:to|must) (?:be )?"
         r"(?:do|done|completed?|finish(?:ed)?|carry out|carried out|follow up(?: on)?|followed up(?: on)?)|"
+        r"(?:actions?|steps?|measures?) (?:that must be |to be |to )taken?|"
+        r"(?:still )?to (?:do|be done|complete|be completed|follow up(?: on)?|be followed up)|"
         r"what (?:(?:we|still|needs?|have|has|is|remains) ){0,3}(?:to|must) (?:be )?(?:do|done)(?: next)?"
     ),
     beside_action="owners | deadlines | due dates",
+    not_action_pattern=(
+        "done|completed|finished|closed|achieved|progress|updates?|status|dates?|deadlines?|calendar|events?|"
+        "schedule|timeline|milestones?|delivery|deliveries|agenda|program(?:me)?|ideas?|suggestions?|"
+        "proposals?|absences?|holidays?|vacations?|risks?|problems?|next time|decisions?|decided|questions?|"
+        "topics?|meetings|^next meeting"
+    ),
+    not_stated="not stated | not specified",
     decision="decisions | decisions made",
     question="open questions | questions | open issues",
     topic="topics | discussion | discussion points | key points | main points",
@@ -209,13 +223,20 @@ NORWEGIAN = Words(
     action="""tiltak | oppgaver | aksjonspunkter | handlingspunkter | aksjoner | oppfølging |
         oppfølgingspunkter | neste steg | gjøremål | oppgaveliste""",
     to_do_pattern=(
-        r"(?:oppgaver|tiltak|aksjoner|punkter|saker|ting) (?:å|vi (?:skal|må)) "
+        r"(?:oppgaver?|tiltak|aksjon(?:er)?|punkt(?:er)?|saker?|ting) (?:som )?(?:å|vi (?:skal|må)) "
         r"(?:gjøre|utføre|fullføre|gjennomføre|følge opp)|"
         r"(?:oppgaver|tiltak|aksjoner|punkter|saker|ting|hva)(?: som)? (?:skal|må) "
         r"(?:gjøres|utføres|fullføres|gjennomføres|følges opp)|"
-        r"hva vi (?:skal|må) gjøre|å (?:utføre|fullføre|følge opp)"
+        r"hva vi (?:skal|må) gjøre|å (?:gjøre|utføre|fullføre|følge opp)"
     ),
     beside_action="ansvar | ansvarlige | frister | tidsfrister",
+    not_action_pattern=(
+        "gjort|utført|ferdige?|fullførte?|avslutte(?:t|de)|fremdrift|framdrift|status|datoer|frister|"
+        "tidsfrister|kalender|arrangementer|hendelser|tidsplan|tidslinje|milepæler|leveranser|agenda|program|"
+        "id[eé]er|forslag|fravær|ferie|permisjon|risikoer|problemer|neste gang|beslutning(?:er)?|vedtak|"
+        "avgjørelser|spørsmål|temaer|møter|^neste møte"
+    ),
+    not_stated="ikke oppgitt | ikke angitt | ikke spesifisert",
     decision="beslutninger | vedtak | avgjørelser | konklusjoner",
     question="åpne spørsmål | spørsmål | uavklarte spørsmål | uavklart | ubesvarte spørsmål",
     topic="temaer | tema | emner | diskusjon | diskusjonspunkter | hovedpunkter | diskuterte temaer",
@@ -298,13 +319,18 @@ NYNORSK = Words(
     version=3,
     action="oppgåver | oppgåve | oppgåveliste | gjeremål | oppfølgingspunkt | aksjonar",
     to_do_pattern=(
-        r"(?:oppgåver|tiltak|aksjonar|punkt|saker|ting) (?:å|vi (?:skal|må)) "
+        r"(?:oppgåver?|tiltak|aksjon(?:ar)?|punkt|saker?|ting) (?:som )?(?:å|vi (?:skal|må)) "
         r"(?:gjere|utføre|fullføre|gjennomføre|følgje opp)|"
         r"(?:oppgåver|tiltak|aksjonar|punkt|saker|ting|kva)(?: som)? (?:skal|må) "
         r"(?:gjerast|utførast|fullførast|gjennomførast|følgjast opp)|"
-        r"kva vi (?:skal|må) gjere|å følgje opp"
+        r"kva vi (?:skal|må) gjere|å (?:gjere|følgje opp)"
     ),
-    beside_action="ansvarlege | fristar",
+    beside_action="ansvarlege | fristar | tidsfristar",
+    not_action_pattern=(
+        "avslutta|datoar|fristar|tidsfristar|arrangement|hendingar|milepælar|leveransar|idear|fråvær|"
+        "problem|neste gong|avgjerder|avgjersler|tema"
+    ),
+    not_stated="ikkje oppgitt | ikkje oppgjeve | ikkje spesifisert",
     decision="avgjersler | slutningar | konklusjonar | vedtekne avgjerder | viktige avgjerder",
     question="opne spørsmål | uavklara spørsmål | uavklara | spørsmål som står att",
     topic="emne | diskusjonspunkt | hovudpunkt | hovudtema | diskuterte tema | drøfting",
@@ -359,13 +385,21 @@ SWEDISH = Words(
         aktionspunkter | aktioner | åtaganden | nästa steg | åtgärdsplan | åtgärdsplaner | uppföljning |
         uppföljningspunkter""",
     to_do_pattern=(
-        r"(?:(?:uppgifter|åtgärder|punkter|saker|ärenden) )?att "
+        r"(?:(?:uppgift(?:er)?|åtgärd(?:er)?|punkt(?:er)?|saker?|ärenden?) )?att "
         r"(?:göra|utföra|genomföra|slutföra|åtgärda|vidta|följa upp)|"
         r"(?:uppgifter|åtgärder|punkter|saker|ärenden|vad)(?: som)? (?:ska|skall|måste|behöver) "
         r"(?:göras|utföras|genomföras|slutföras|åtgärdas|vidtas|följas upp)|"
-        r"vad vi (?:ska|måste|behöver) göra"
+        r"(?:uppgifter|åtgärder|punkter|saker|ärenden|vad)(?: som)? vi (?:ska|måste|behöver) "
+        r"(?:göra|utföra|genomföra|slutföra|åtgärda|vidta|följa upp)"
     ),
     beside_action="ansvar | ansvariga | deadlines | tidsfrister",
+    not_action_pattern=(
+        "gjort|gjorda|klart|klara|färdigt|färdiga|avsluta(?:t|de)|genomför(?:t|da)|slutför(?:t|da)|framsteg|"
+        "status|datum|tidsfrister|kalender|evenemang|händelser|schema|tidslinje|tidsplan|milstolpar|"
+        "leveranser|agenda|program|idéer|förslag|frånvaro|semester|ledighet|risker|problem|nästa gång|beslut|"
+        "frågor|ämnen|möten|^nästa möte"
+    ),
+    not_stated="ej angivet | inte angivet | ej specificerat | inte specificerat",
     decision="""beslut | beslutspunkter | fattade beslut | tagna beslut | beslut som fattades |
         beslut som fattats""",
     question="öppna frågor | frågor | obesvarade frågor | olösta frågor | oklara frågor",
@@ -456,13 +490,21 @@ DANISH = Words(
         aktionspunkter | aktionspunkt | aktioner | tiltag | gøremål | næste skridt | næste trin |
         handlingsliste | aktionsplan | opfølgning | opfølgningspunkter""",
     to_do_pattern=(
-        r"(?:opgaver|handlinger|tiltag|punkter|sager|ting) at "
+        r"(?:opgaver?|handling(?:er)?|tiltag|punkt(?:er)?|sager?|ting) at "
         r"(?:gøre|lave|udføre|gennemføre|færdiggøre|følge op på)|"
         r"(?:opgaver|handlinger|tiltag|punkter|sager|ting|hvad),?(?: (?:der|som))? skal "
         r"(?:gøres|laves|udføres|gennemføres|færdiggøres|følges op på)|"
-        r"hvad vi skal gøre|at (?:udføre|følge op på)"
+        r"(?:opgaver|handlinger|tiltag|punkter|sager|ting|hvad),?(?: som)? vi skal "
+        r"(?:gøre|lave|udføre|gennemføre|færdiggøre|følge op på)|at (?:gøre|udføre|følge op på)"
     ),
     beside_action="ansvar | ansvarlige | deadlines | frister",
+    not_action_pattern=(
+        "gjort|udført|færdige?|afslutte(?:t|de)|gennemført|fremdrift|fremskridt|status|datoer|frister|"
+        "kalender|arrangementer|begivenheder|tidsplan|tidslinje|milepæle|leverancer|dagsorden|program|"
+        "id[eé]er|forslag|fravær|ferie|orlov|risici|problemer|næste gang|beslutning(?:er)?|spørgsmål|emner|"
+        "møder|^næste møde"
+    ),
+    not_stated="ikke angivet | ikke oplyst | ikke specificeret",
     decision="""beslutninger | beslutning | trufne beslutninger | beslutningspunkter | afgørelser |
         vedtagelser | konklusioner""",
     question="""åbne spørgsmål | spørgsmål | uafklarede spørgsmål | ubesvarede spørgsmål | uafklaret |
@@ -555,12 +597,20 @@ GERMAN = Words(
         r"(?:die )?(?:noch )?(?:zu erledigende|umzusetzende|durchzuführende|auszuführende)n? "
         r"(?:aufgaben|maßnahmen|massnahmen|aktionen|punkte|dinge|arbeiten|schritte)|"
         r"(?:aufgaben|maßnahmen|massnahmen|aktionen|punkte|dinge|arbeiten)"
-        r"(?: zu erledigen| zur erledigung| zur umsetzung|,? die (?:noch )?"
-        r"(?:zu erledigen sind|(?:erledigt|umgesetzt) werden (?:müssen|sollen)))|"
+        r"(?: zu erledigen| umzusetzen| durchzuführen| zur erledigung| zur umsetzung|,? die (?:noch )?"
+        r"(?:zu erledigen sind|(?:erledigt|umgesetzt) werden (?:müssen|sollen)|wir (?:noch )?"
+        r"(?:erledigen|umsetzen) müssen))|"
         r"was (?:noch )?zu (?:tun|erledigen) ist|was ist (?:noch )?zu (?:tun|erledigen)|"
-        r"was (?:noch )?(?:getan|gemacht|erledigt) werden muss"
+        r"was (?:noch )?(?:getan|gemacht|erledigt) werden muss|was wir (?:noch )?(?:tun|erledigen) müssen"
     ),
-    beside_action="verantwortliche | fristen | deadlines",
+    beside_action="verantwortliche | fristen | termine | deadlines",
+    not_action_pattern=(
+        r"getan|erledigt\w*|abgeschlossen\w*|fertig\w*|fortschritte?|status|stand|projektstand|termine|"
+        "fristen|kalender|veranstaltungen|ereignisse|zeitplan|meilensteine|lieferungen|agenda|tagesordnung|"
+        r"programm|ideen|vorschläge|abwesenheit\w*|urlaub\w*|ferien|risiken|probleme|nächstes? mal|"
+        r"entscheidung\w*|beschlüsse|fragen|themen|besprechungen|^nächste[rs]? (?:treffen|besprechung|termin)"
+    ),
+    not_stated="nicht angegeben | keine angabe | nicht genannt | nicht spezifiziert",
     decision="""entscheidungen | entscheidung | getroffene entscheidungen | beschlüsse | beschluss |
         festlegungen | vereinbarungen""",
     question="""offene fragen | fragen | offene punkte | offene themen | ungeklärte fragen |
@@ -729,15 +779,14 @@ MORE_WORDS = Words(
         aksjonsliste | to do-liste | handlingsuppgifter | handlingslista | aktionslista | handlingsopgaver |
         gøremålsliste | aktionsliste | maßnahmenliste | massnahmenliste | noch zu tun | key action items |
         list of action items | summary of action items | open to-dos | offene to-dos | zu erledigendes |
-        gjøremålsliste | att göra-punkter""",
+        gjøremålsliste | gjeremålsliste | att göra-punkter | points to complete | items to complete |
+        things to follow up | punkter å gjøre | punkter å følge opp | ting å følge opp | punkt å gjere |
+        punkt å følgje opp | ting å følgje opp | punkter att göra | punkter att följa upp |
+        saker att följa upp | punkter at gøre | punkter at følge op på | ting at følge op på |
+        zu erledigende punkte | umzusetzende maßnahmen | punkte zu erledigen""",
     none="ingenting",
     none_rest="""to do | to complete | to be done | å gjøre | å utføre | å gjere | att utföra | at udføre |
-        zu erledigen | items | points | things | steps | action steps | to take | to follow up |
-        to follow up on | punkter | punkt | saker | ting | aksjoner | aksjonar | handlepunkter |
-        handlingsoppgaver | handlingsoppgåver | å følge opp | å følgje opp | å fullføre | å gjennomføre |
-        ärenden | att följa upp | att slutföra | att genomföra | att åtgärda | att vidta | sager |
-        handlingsopgaver | at følge op på | at færdiggøre | at gennemføre | punkte | schritte |
-        zu erledigenden | umzusetzen | umzusetzenden | durchzuführen | durchzuführenden""",
+        zu erledigen""",
 )
 
 
@@ -764,16 +813,25 @@ FRENCH = Words(
         actions à effectuer | actions à exécuter | actions assignées | actions attribuées |
         actions et échéances | actions et prochaines étapes |
         actions en attente | actions à venir | prochaines étapes et tâches | prochaines étapes et actions |
-        mesures à prendre""",
+        mesures à prendre | points à faire | points à réaliser | points à accomplir | éléments à réaliser""",
     # Not "Points à traiter" and "Points à régler", which can be what was talked about.
     to_do_pattern=(
-        r"(?:points|éléments|choses|tâches|actions|mesures|démarches|travail)"
-        r"(?: restant(?:e?s)?| qui restent)? à "
+        r"(?:d[e'’] ?)?(?:points?|éléments?|choses?|tâches?|actions?|mesures?|démarches?|travail)"
+        r"(?: restante?s?| qui restent)? à "
         r"(?:faire|réaliser|accomplir|effectuer|exécuter|mener|entreprendre|terminer|finaliser)|"
-        r"(?:tâches|actions) à (?:traiter|régler|prévoir)|à (?:réaliser|accomplir|effectuer|exécuter)|"
-        r"ce qu(?:i|['’]il)(?: nous)? reste à faire"
+        r"(?:d[e'’] ?)?(?:(?:tâches?|actions?) à (?:traiter|régler|prévoir)|mesures? à prendre)|"
+        r"à (?:réaliser|accomplir|effectuer|exécuter)|ce qu(?:i|['’]il)(?: nous)? reste à faire|"
+        r"ce que nous (?:devons|avons à) faire|ce qu['’]on doit faire"
     ),
     beside_action="responsables | échéances | délais",
+    not_action_pattern=(
+        "(?:terminé|fini|fait|réalisé|accompli|effectué|achevé)e?s?|avancement|progrès|statut|dates?|"
+        "échéances|délais|calendrier|[ée]v[ée]nements?|évènements?|planning|jalons|livraisons|livrables|"
+        "ordre du jour|programme|idées?|suggestions?|propositions?|absences?|vacances|congés|risques?|"
+        "problèmes?|prochaine fois|décisions?|questions?|sujets?|réunions|^prochaine réunion"
+    ),
+    not_stated="""non précisé | non précisée | non spécifié | non spécifiée | non indiqué | non indiquée |
+        non mentionné | non mentionnée""",
     decision="""décisions | décision | décisions prises | décisions clés | décisions importantes |
         décisions principales | principales décisions | relevé de décisions""",
     question="""questions ouvertes | question ouverte | questions en suspens | questions en attente |
@@ -807,8 +865,7 @@ FRENCH = Words(
     none_rest="""action | actions | tâche | tâches | suivi | décision | décisions | d'action | d’action |
         d'actions | d’actions | de tâche | de tâches | de décision | de décisions | point d'action |
         point d’action | points d'action | points d’action | prochaine étape | à faire | à accomplir |
-        à signaler | point | points | de point | élément | éléments | chose | choses | mesure | mesures |
-        à réaliser | à effectuer | à exécuter | à prendre | à prévoir | à traiter | à régler |
+        à signaler |
         spécifique | concrète | précise | n'a été | n’a été | convenue | convenues | convenu | définie |
         définies | mentionnée | mentionnées | mentionné | identifiée | identifiées | attribuée |
         attribuées | prise | prises | décidée | décidé""",
@@ -924,20 +981,28 @@ DUTCH = Words(
         acties en vervolgstappen | actiepunten en verantwoordelijken | actiepunten en vervolgstappen |
         vervolgstappen en taken | vervolgstappen en acties | open taken | open acties | open actiepunten |
         openstaande taken | resterende taken | komende taken | komende acties | actiestappen |
+        punten om te doen | punten om op te volgen | zaken om op te volgen |
         toegewezen actiepunten | overeengekomen acties | lijst met actiepunten | te nemen stappen |
         te ondernemen stappen""",
     to_do_pattern=(
         r"(?:nog )?(?:uit te voeren|af te ronden|op te volgen|te verrichten) "
         r"(?:taken|acties|actiepunten|punten|zaken|dingen|stappen|werkzaamheden)|"
-        r"(?:taken|acties|actiepunten|punten|zaken|dingen|werkzaamheden)(?: om)?(?: nog)? "
-        r"(?:te doen|uit te voeren|af te ronden|op te volgen)|"
+        r"(?:(?:taken|acties|actiepunten|punten|zaken|dingen|werkzaamheden) )?(?:om )?(?:nog )?"
+        r"(?:te doen|uit te voeren|af te ronden|op te volgen)|stappen te (?:nemen|ondernemen)|"
         r"(?:taken|acties|actiepunten|punten|zaken|dingen|werkzaamheden) die (?:nog )?"
         r"(?:moeten gebeuren|(?:gedaan|uitgevoerd|afgerond|opgevolgd) moeten worden|"
-        r"moeten worden (?:gedaan|uitgevoerd|afgerond|opgevolgd))|(?:nog )?op te volgen|"
+        r"moeten worden (?:gedaan|uitgevoerd|afgerond|opgevolgd))|"
         r"wat (?:er )?(?:nog )?moet (?:er )?(?:nog )?gebeuren|wat (?:er )?(?:nog )?gedaan moet worden|"
-        r"wat we (?:nog )?moeten doen"
+        r"(?:wat|dingen die) we (?:nog )?moeten doen"
     ),
     beside_action="verantwoordelijken",
+    not_action_pattern=(
+        r"gedaan|klaar|afgerond\w*|voltooid\w*|voortgang|status|belangrijke data|datums|termijnen|kalender|"
+        "evenementen|gebeurtenissen|planning|tijdlijn|mijlpalen|leveringen|agenda|programma|ideeën|"
+        "suggesties|voorstellen|afwezigheid|vakantie|verlof|risico[’']s|problemen|volgende keer|besluiten|"
+        "beslissingen|vragen|onderwerpen|vergaderingen|^volgende vergadering"
+    ),
+    not_stated="niet vermeld | niet opgegeven | niet aangegeven | niet genoemd | niet gespecificeerd",
     decision="""besluiten | besluit | beslissingen | beslissing | genomen besluiten | genomen beslissingen |
         belangrijke besluiten | belangrijke beslissingen | belangrijkste besluiten |
         belangrijkste beslissingen | besluitenlijst | vastgelegde besluiten | vastgelegde beslissingen |
@@ -966,9 +1031,7 @@ DUTCH = Words(
     none="geen | er zijn geen | er waren geen | er is geen | er werden geen | niets | niet vermeld",
     none_rest="""actiepunten | actiepunt | acties | actie | taken | taak | vervolgstappen | vervolgacties |
         volgende stappen | besluiten | besluit | beslissingen | beslissing | afspraken | te doen |
-        om uit te voeren | punten | zaken | dingen | stappen | actiestappen | uit te voeren | af te ronden |
-        op te volgen | om op te volgen | om te doen | te nemen | te ondernemen |
-        concrete | specifieke | expliciete | afgesproken | genoemd | vermeld |
+        om uit te voeren | concrete | specifieke | expliciete | afgesproken | genoemd | vermeld |
         toegewezen | genomen | gemaakt | vastgesteld | vastgelegd | geïdentificeerd | besproken | besloten |
         zijn | is | werden""",
     articles="de | het | een",

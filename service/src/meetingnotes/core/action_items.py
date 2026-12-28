@@ -140,6 +140,9 @@ _INNER_HEADINGS = 4
 _ANY_HEADING = 5
 _TO_DO = re.compile(pattern("to_do_pattern"))
 _BESIDE_ACTION = frozenset(every("beside_action"))
+_NOT_ACTION = re.compile(rf"(?<!\w)(?:{pattern('not_action_pattern')})(?!\w)")
+_NOT_STATED = frozenset(every("not_stated"))
+_NONE_OF = re.compile(rf"(?:{'|'.join(map(re.escape, every('none')))}) (.+)")
 _AND_IN_NAME = re.compile(r" ?[,/&+] ?| (?:and|og|och|und|et|en) ")
 # "✅ Action items" has a symbol in front.
 _SYMBOLS = re.compile(r"^[\W_]+")
@@ -235,6 +238,8 @@ class Extraction:
     # The lines of each action items section, its heading first. None when the text breaks lines anywhere but
     # at LF or CRLF: the interface counts lines only at those, and must leave out the same ones.
     sections: list[list[SummaryLine]]
+    # No heading said that these are the action items; the lines did.
+    by_lines: bool = False
 
     def listed(
         self, pages: Mapping[int, list["OnPage"]], shown: Callable[[str], str] = str
@@ -284,29 +289,35 @@ def extract(
     gives them) is theirs. With an earlier version, the lines and tasks are those that a run which went by
     that version of the words found; their owners and deadlines are not."""
     lines = summary_lines(summary_markdown, version)
-    sections = _task_sections(lines, people, version)
+    sections, by_lines = _task_sections(lines, people, version)
     items = [item for section in sections for item in _section_items(section[1:], day, people, version)]
-    return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections)
+    return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections, by_lines)
 
 
 def _task_sections(
     lines: list[SummaryLine], people: frozenset[str], version: int
-) -> list[list[SummaryLine]]:
-    """The action items sections, each with its heading first. A model can put them under any name. So when
-    there is no heading that is known, the lines tell, and then names that say the same in other words."""
+) -> tuple[list[list[SummaryLine]], bool]:
+    """The action items sections, each with its heading first, and whether only their lines told. A model can
+    put them under any name. So when there is no heading that is known, one that says the same in other words
+    counts, and without that too, the lines tell."""
     names = {i: line.heading for i, line in enumerate(lines) if line.heading is not None}
     found = _sections_at([i for i in names if is_action_heading(names[i], version)], lines, version)
     if found or version < _ANY_HEADING:
-        return found
+        return found, False
+    if found := _sections_at([i for i in names if _is_task_name(names[i])], lines, version):
+        return found, False
     as_asked = [
         i for i, end in pairwise([*names, len(lines)])
-        if not is_known_section(names[i], version) and _are_as_asked(lines[i + 1 : end], people, version)
+        if _can_be_tasks(names[i]) and _are_as_asked(lines[i + 1 : end], people, version)
     ]
-    return _sections_at(as_asked or [i for i in names if _is_task_name(names[i])], lines, version)
+    return _sections_at(as_asked, lines, version, parts=set(as_asked)), True
 
 
-def _sections_at(starts: list[int], lines: list[SummaryLine], version: int) -> list[list[SummaryLine]]:
-    """The sections with these headings. One that is within the section before it is a part of that."""
+def _sections_at(
+    starts: list[int], lines: list[SummaryLine], version: int, parts: Collection[int] | None = None
+) -> list[list[SummaryLine]]:
+    """The sections with these headings. One that is within the section before it is a part of that. With
+    parts, a section has no other heading in it than these."""
     sections: list[list[SummaryLine]] = []
     end = 0
     for start in starts:
@@ -315,6 +326,8 @@ def _sections_at(starts: list[int], lines: list[SummaryLine], version: int) -> l
             continue
         end = start + 1
         while end < len(lines) and not _ends_section(lines[end], level, version):
+            if parts is not None and lines[end].heading is not None and end not in parts:
+                break
             end += 1
         sections.append(lines[start:end])
     return sections
@@ -324,12 +337,20 @@ def _are_as_asked(lines: list[SummaryLine], people: frozenset[str], version: int
     """Whether the lines are what the template asks for, "task - owner - deadline", or a table of it: half of
     them say who in that place, and one is surely such a line. "Fair - Berlin - 12 March" alone is not."""
     said: list[tuple[bool, bool]] = []
+    columns: list[str] = []
+    in_table = False
     indent: int | None = None
     for line in lines:
         raw = as_read(line.text, version)
-        if row := _TABLE_ROW.match(raw):
-            if {"task", "owner", "due"} <= set(_columns(_cells(row.group(1)), version)):
-                return True
+        row = None if line.fenced else _TABLE_ROW.match(raw)
+        was_table, in_table = in_table, bool(row)
+        if row:
+            cells = _cells(row.group(1))
+            if not was_table:
+                columns = _columns(cells, version)
+            elif not _TABLE_RULE.match(row.group(1)):
+                fields = dict(zip(columns, cells, strict=False))
+                said.append(_are_who_and_when(fields.get("owner", ""), fields.get("due", ""), people))
             continue
         bullet = BULLET.match(raw)
         depth = len(raw) - len(raw.lstrip())
@@ -337,34 +358,48 @@ def _are_as_asked(lines: list[SummaryLine], people: frozenset[str], version: int
             indent = depth
         is_nested = bullet and depth > indent + 1
         text = bullet.group(1) if bullet else raw.strip()
-        if text and not line.fenced and not is_nested and not is_none_line(text, version):
+        if text and not line.fenced and not is_nested and not _says_no_tasks(text, version):
             said.append(_says_who_and_when(text, people, version))
     return any(sure for _, sure in said) and 2 * sum(who for who, _ in said) >= len(said)
 
 
 def _says_who_and_when(text: str, people: frozenset[str], version: int) -> tuple[bool, bool]:
-    """Whether the line has someone, or "not stated", where the template has the owner, and whether nothing
-    else can be meant: it is someone the app knows, or one of the two is "not stated"."""
+    """What _are_who_and_when says of the last two parts of a line."""
     plain = only_me(plain_text(text).strip(), version)
     if labelled := _labelled(version).match(plain):
-        who, when = labelled["owner"], labelled["due"]
-    else:
-        dashes = _between_parts(plain, people)
-        if len(dashes) < 2:
-            return False, False
-        who = _OWNER_LABEL.sub("", plain[dashes[-2].end() : dashes[-1].start()]).strip()
-        when = plain[dashes[-1].end() :]
-    is_nobody = _is_missing(who)
-    if not is_nobody and not _is_who(who, people):
+        return _are_who_and_when(labelled["owner"], labelled["due"], people)
+    dashes = _between_parts(plain, people)
+    if len(dashes) < 2:
         return False, False
-    is_open = _is_missing(_DUE_LABEL.sub("", when))
-    return True, is_open or (_is_when(when) and (is_nobody or is_known(who, people)))
+    who = _OWNER_LABEL.sub("", plain[dashes[-2].end() : dashes[-1].start()]).strip()
+    return _are_who_and_when(who, plain[dashes[-1].end() :], people)
+
+
+def _are_who_and_when(who: str, when: str, people: frozenset[str]) -> tuple[bool, bool]:
+    """Whether someone or nobody stands where the template has the owner, and whether nothing else can be
+    meant: it is someone the app knows, with a day, or one of the two is "not stated", as the template asks.
+    "Workshop - Oslo - tbd" can be an event."""
+    if not _is_missing(who) and not _is_who(who, people):
+        return False, False
+    is_said = _simple(who) in _NOT_STATED or _simple(_DUE_LABEL.sub("", when)) in _NOT_STATED
+    return True, is_said or (is_known(who, people) and _is_when(when))
+
+
+def _can_be_tasks(heading: str) -> bool:
+    """Whether lines under the heading can be action items when they look like it: it is not the name of
+    another section, or about what is done, planned, asked or decided."""
+    return not is_known_section(_bare_heading(heading)) and not _NOT_ACTION.search(heading)
+
+
+def _bare_heading(heading: str) -> str:
+    """The name without a note after it and a symbol before it."""
+    return _SYMBOLS.sub("", " ".join(without_note(heading).split()))
 
 
 def _is_task_name(heading: str) -> bool:
     """Whether a heading that is no known name says the same in other words: "Points to complete", or some of
     the names with what goes with them, "Tasks & owners"."""
-    name = _SYMBOLS.sub("", " ".join(without_note(heading).split()))
+    name = _bare_heading(heading)
     first, *others = _AND_IN_NAME.split(name)
     return _names_tasks(name) or (
         _names_tasks(first) and all(_names_tasks(other) or other in _BESIDE_ACTION for other in others)
@@ -373,6 +408,15 @@ def _is_task_name(heading: str) -> bool:
 
 def _names_tasks(name: str) -> bool:
     return section_kind(name) == "action" or bool(_TO_DO.fullmatch(name))
+
+
+def _says_no_tasks(text: str, version: int = VERSION) -> bool:
+    """Whether a line of the action items says that there are none, also by a name for them: "Nothing to
+    follow up". Among the decisions, "No measures to take" can be one."""
+    if is_none_line(text, version):
+        return True
+    none = _NONE_OF.fullmatch(_simple(text)) if version >= _ANY_HEADING else None
+    return bool(none) and _names_tasks(none[1])
 
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
@@ -488,7 +532,7 @@ def _section_items(
             text = bullet.group(1)
         else:
             text = raw.strip()
-        if is_none_line(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
+        if _says_no_tasks(text, version) or (_is_sample(text) and version >= _MORE_SHAPES):
             continue
         read = _read_line(text, people, version, bool(label and _label_owner(label, people, version)))
         # A plain sentence such as "These were agreed:" is not an item.
@@ -610,7 +654,7 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
             waiting = Counter()
             stands_in = True
         elif _words(text) and not _is_sample(text):
-            if _words_said(text) and not (is_empty and is_none_line(text)):
+            if _words_said(text) and not (is_empty and _says_no_tasks(text)):
                 return False
             # "None" is what the empty list says too.
             stands_in = True
@@ -737,7 +781,7 @@ def _table_item(
         return ExtractedItem(_clip(text, MAX_TASK_CHARS), None, None, Due(None)) if text else None
     fields = {name: cell for name, cell in zip(columns, cells, strict=True) if name}
     task = fields["task"]
-    if not task or is_none_line(task, version):
+    if not task or _says_no_tasks(task, version):
         return None
     who, due_text = only_me(fields.get("owner", ""), version), _present(fields.get("due", ""))
     if version >= _DAY_IN_BRACKETS and due_text is None and (said := _WHO_AND_WHEN.fullmatch(who)):
