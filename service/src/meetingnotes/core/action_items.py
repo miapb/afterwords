@@ -10,7 +10,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
-from itertools import zip_longest
+from itertools import pairwise, zip_longest
 
 from meetingnotes.core.summary_lines import (
     BULLET,
@@ -136,6 +136,13 @@ def _none_words(version: int) -> tuple[frozenset[str], re.Pattern, re.Pattern]:
 
 # The first version from which "### Follow-up" under the action items is a part of them.
 _INNER_HEADINGS = 4
+# The first version that finds the action items under a heading that is no known name for them.
+_ANY_HEADING = 5
+_TO_DO = re.compile(pattern("to_do_pattern"))
+_BESIDE_ACTION = frozenset(every("beside_action"))
+_AND_IN_NAME = re.compile(r" ?[,/&+] ?| (?:and|og|och|und|et|en) ")
+# "✅ Action items" has a symbol in front.
+_SYMBOLS = re.compile(r"^[\W_]+")
 # The first version that reads the deadline in "Kari (Friday)".
 _DAY_IN_BRACKETS = 4
 # The first version that knows the user in "Jag bokar skolan".
@@ -276,22 +283,96 @@ def extract(
     """The items of every action items section. A line that starts with one of the people (as name_starts
     gives them) is theirs. With an earlier version, the lines and tasks are those that a run which went by
     that version of the words found; their owners and deadlines are not."""
-    items: list[ExtractedItem] = []
-    sections: list[list[SummaryLine]] = []
     lines = summary_lines(summary_markdown, version)
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        if line.heading is None or line.level is None or not is_action_heading(line.heading, version):
-            i += 1
-            continue
-        end = i + 1
-        while end < len(lines) and not _ends_section(lines[end], line.level, version):
-            end += 1
-        items.extend(_section_items(lines[i + 1 : end], day, people, version))
-        sections.append(lines[i:end])
-        i = end
+    sections = _task_sections(lines, people, version)
+    items = [item for section in sections for item in _section_items(section[1:], day, people, version)]
     return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections)
+
+
+def _task_sections(
+    lines: list[SummaryLine], people: frozenset[str], version: int
+) -> list[list[SummaryLine]]:
+    """The action items sections, each with its heading first. A model can put them under any name. So when
+    there is no heading that is known, the lines tell, and then names that say the same in other words."""
+    names = {i: line.heading for i, line in enumerate(lines) if line.heading is not None}
+    found = _sections_at([i for i in names if is_action_heading(names[i], version)], lines, version)
+    if found or version < _ANY_HEADING:
+        return found
+    as_asked = [
+        i for i, end in pairwise([*names, len(lines)])
+        if not is_known_section(names[i], version) and _are_as_asked(lines[i + 1 : end], people, version)
+    ]
+    return _sections_at(as_asked or [i for i in names if _is_task_name(names[i])], lines, version)
+
+
+def _sections_at(starts: list[int], lines: list[SummaryLine], version: int) -> list[list[SummaryLine]]:
+    """The sections with these headings. One that is within the section before it is a part of that."""
+    sections: list[list[SummaryLine]] = []
+    end = 0
+    for start in starts:
+        level = lines[start].level
+        if start < end or level is None:
+            continue
+        end = start + 1
+        while end < len(lines) and not _ends_section(lines[end], level, version):
+            end += 1
+        sections.append(lines[start:end])
+    return sections
+
+
+def _are_as_asked(lines: list[SummaryLine], people: frozenset[str], version: int) -> bool:
+    """Whether the lines are what the template asks for, "task - owner - deadline", or a table of it: half of
+    them say who in that place, and one is surely such a line. "Fair - Berlin - 12 March" alone is not."""
+    said: list[tuple[bool, bool]] = []
+    indent: int | None = None
+    for line in lines:
+        raw = as_read(line.text, version)
+        if row := _TABLE_ROW.match(raw):
+            if {"task", "owner", "due"} <= set(_columns(_cells(row.group(1)), version)):
+                return True
+            continue
+        bullet = BULLET.match(raw)
+        depth = len(raw) - len(raw.lstrip())
+        if bullet and indent is None:
+            indent = depth
+        is_nested = bullet and depth > indent + 1
+        text = bullet.group(1) if bullet else raw.strip()
+        if text and not line.fenced and not is_nested and not is_none_line(text, version):
+            said.append(_says_who_and_when(text, people, version))
+    return any(sure for _, sure in said) and 2 * sum(who for who, _ in said) >= len(said)
+
+
+def _says_who_and_when(text: str, people: frozenset[str], version: int) -> tuple[bool, bool]:
+    """Whether the line has someone, or "not stated", where the template has the owner, and whether nothing
+    else can be meant: it is someone the app knows, or one of the two is "not stated"."""
+    plain = only_me(plain_text(text).strip(), version)
+    if labelled := _labelled(version).match(plain):
+        who, when = labelled["owner"], labelled["due"]
+    else:
+        dashes = _between_parts(plain, people)
+        if len(dashes) < 2:
+            return False, False
+        who = _OWNER_LABEL.sub("", plain[dashes[-2].end() : dashes[-1].start()]).strip()
+        when = plain[dashes[-1].end() :]
+    is_nobody = _is_missing(who)
+    if not is_nobody and not _is_who(who, people):
+        return False, False
+    is_open = _is_missing(_DUE_LABEL.sub("", when))
+    return True, is_open or (_is_when(when) and (is_nobody or is_known(who, people)))
+
+
+def _is_task_name(heading: str) -> bool:
+    """Whether a heading that is no known name says the same in other words: "Points to complete", or some of
+    the names with what goes with them, "Tasks & owners"."""
+    name = _SYMBOLS.sub("", " ".join(without_note(heading).split()))
+    first, *others = _AND_IN_NAME.split(name)
+    return _names_tasks(name) or (
+        _names_tasks(first) and all(_names_tasks(other) or other in _BESIDE_ACTION for other in others)
+    )
+
+
+def _names_tasks(name: str) -> bool:
+    return section_kind(name) == "action" or bool(_TO_DO.fullmatch(name))
 
 
 def read_again(read_from: str, day: date, people: frozenset[str]) -> ExtractedItem | None:
@@ -540,7 +621,8 @@ def _is_on_page(section: list[SummaryLine], pages: Mapping[int, list[OnPage]]) -
 def _is_bare_heading(line: SummaryLine) -> bool:
     """The name of a section and nothing else; "Action items (task - owner - deadline)" says no more."""
     name = line.heading or ""
-    return section_kind(name) == "action" or _is_sample(name[len(without_note(name)) :].strip(" ()"))
+    note = name[len(without_note(name)) :].strip(" ()")
+    return section_kind(name) == "action" or (_is_sample(note) if note else _is_task_name(name))
 
 
 def _without_place(number: re.Pattern, text: str, last: int) -> tuple[str, int]:
