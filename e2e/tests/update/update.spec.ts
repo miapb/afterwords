@@ -15,13 +15,12 @@ const GONE = 'kvitrefjellet'
 
 /** Writes, looks at, searches for and deletes a meeting, as a person does. */
 async function deleteOne(app: App) {
-  const main = app.page.getByRole('main')
   const { id } = await app.api<{ id: number }>('POST', '/meetings', { title: `Trip to ${GONE}` })
   await app.api('PUT', `/meetings/${id}/note`, { body_markdown: `The bus to ${GONE} leaves at nine.` })
   await app.go(`/meetings/${id}`)
-  await expect(main.getByText(GONE).first()).toBeVisible()
+  await expect(app.page.getByRole('main').getByText(GONE).first()).toBeVisible()
   await app.go(`/?q=${GONE}`)
-  await expect(main.getByText(GONE).first()).toBeVisible()
+  await expect(app.page.getByRole('list', { name: 'Search results' }).getByText(GONE).first()).toBeVisible()
   await app.api('DELETE', `/meetings/${id}`)
   await app.go('/')
 }
