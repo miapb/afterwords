@@ -105,7 +105,7 @@ For small jobs that share a pull request, do steps 1, 4 and 5 for each job, and 
 7. **Ready.** If the change needs Mia's yes for `dev`, ask, and use the label `needs decision` until you have it.
    Then mark the pull request ready and add the label `ready for dev`. Pull requests go into `dev` one at a time.
    The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask Mia.
-   Merge only when all checks are green, with a merge commit.
+   Merge only when all checks are green (one that CI left out shows as skipped, which is fine), with a merge commit.
 
 Labels for the queue: `ready for dev` (waits for its turn), `needs decision` (waits for an answer or a step from
 Mia; say which in a comment), `handoff` (stopped half-way).
