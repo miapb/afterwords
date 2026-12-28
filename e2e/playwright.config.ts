@@ -9,8 +9,8 @@ export default defineConfig({
   forbidOnly: ci,
   // A test that only passes the second time is a fault in the app or in the test, so it is not hidden.
   retries: 0,
-  // Windows has one AfterWords and one sound card.
-  workers: INSTALLED ? 1 : undefined,
+  // Windows has one AfterWords and one sound card. GitHub's machines have four cores and nothing else to do.
+  workers: INSTALLED ? 1 : ci ? 4 : undefined,
   reporter: [['list'], ['html', { outputFolder: 'out/report', open: 'never' }]],
   expect: { timeout: 10_000 },
   // Scrollbars take their room here too, as they do in the app on Windows.

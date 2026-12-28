@@ -65,8 +65,8 @@ jobs:
       - run: npm ci
       # typecheck also checks that the API types match service/openapi.json.
       - run: npm run typecheck
-      - run: npm run lint
-      - run: npx vitest run --maxWorkers=2
+      - run: npm run lint -- --concurrency=auto
+      - run: npx vitest run --maxWorkers=4
       # The guide on the download page is written from GUIDE.md.
       - run: npm run site:guide -- --check
 
