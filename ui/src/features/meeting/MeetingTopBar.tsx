@@ -14,7 +14,7 @@ import {
   useTranscript,
   useUpdateMeeting,
 } from '../../api/queries'
-import type { EngineName, FilePart, MeetingDetail } from '../../api/types'
+import type { EngineName, EngineStatus, FilePart, Meeting, MeetingDetail } from '../../api/types'
 import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { EngineSelect } from '../../components/EngineSelect'
@@ -28,9 +28,12 @@ import {
   destinationName,
   findEngine,
   movedDestination,
+  sentToText,
+  sentToTitle,
   WHERE_UNCHECKED,
-  whereText,
   whereTextAfterStop,
+  whereTextCombined,
+  whereTextGoes,
   whereUnchecked,
 } from '../../lib/engines'
 import { isProcessed, type MeetingState } from '../../lib/status'
@@ -66,22 +69,17 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
   const engines = useEngines()
-  const engine = findEngine(engines.data, meeting.engine)
-  const unchecked = !engine && whereUnchecked(engines)
-  const notice = engine ? cloudNotice(engine) : null
-  // Short in the bar; the whole sentence is its title.
+  const next = nextText(meeting)
+  const engine = next && findEngine(engines.data, next.engine)
+  const sent = detail.sent_to ?? []
   // A recording is not summarized by itself with an engine that nobody has chosen yet.
-  const cloud =
-    engine && notice && !(engine.needs_choice && meeting.recorded)
-      ? {
-          text: meeting.status === 'recording' ? whereTextAfterStop(engine) : whereText(engine),
-          title: meeting.recorded
-            ? meeting.status === 'recording'
-              ? `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(engine)} to write the summary.`
-              : notice
-            : `Your notes and the notes from others are sent to ${destinationName(engine)} to combine them.`,
-        }
-      : null
+  const waitsForChoice = engine?.needs_choice && meeting.recorded && !meeting.job?.engine
+  const goes = next && engine && !engine.is_local && !waitsForChoice && !sent.some((s) => s.host === engine.host) ? next.words(engine) : null
+  const went = sent.length > 0 ? { text: sentToText(sent), title: sentToTitle(sent) } : null
+  // What is on its way comes first; what only may be sent never hides what has been. The title has both.
+  const shown = next?.underWay ? (goes ?? went) : (went ?? goes)
+  const cloud = shown && { text: shown.text, title: [goes?.title, went?.title].filter(Boolean).join(' ') }
+  const unchecked = !cloud && !engine && whereUnchecked(engines)
   const change = (patch: Parameters<typeof update.mutate>[0]) => {
     onError(null)
     update.mutate(patch, { onError: (e) => onError(`Not saved: ${errorText(e)}`) })
@@ -103,6 +101,8 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
           <span className={styles.cloud} title={cloud.title}>
             <Icon name="cloud" size={15} />
             <span className={styles.cloudText}>{cloud.text}</span>
+            {/* The names are nowhere else for somebody who cannot point at it. */}
+            {sent.length > 1 && <span className="visually-hidden">{cloud.title}</span>}
           </span>
         )}
         {unchecked && (
@@ -115,6 +115,44 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
       {children}
     </header>
   )
+}
+
+interface Next {
+  underWay: boolean
+  engine: EngineName
+  words: (to: EngineStatus) => { text: string; title: string }
+}
+
+/**
+ * The engine that gets this meeting's text next, and how that is said; null when nothing is planned.
+ * Under way: it goes by itself, or after Stop. Short in the bar; the whole sentence is its title.
+ */
+function nextText({ status, recorded, engine, job }: Meeting): Next | null {
+  if (status === 'recording')
+    return {
+      underWay: true,
+      engine,
+      words: (to) => ({
+        text: whereTextAfterStop(to),
+        title: `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(to)} to write the summary.`,
+      }),
+    }
+  if (job?.destination && (job.state === 'queued' || job.state === 'running'))
+    return {
+      underWay: true,
+      engine: job.engine ?? engine,
+      words: (to) => ({ text: whereTextGoes(to), title: `Text of this meeting goes to ${destinationName(to)}. No sound is sent.` }),
+    }
+  if (!recorded)
+    return {
+      underWay: false,
+      engine,
+      words: (to) => ({
+        text: whereTextCombined(to),
+        title: `Your notes and the notes from others are sent to ${destinationName(to)} when you combine them.`,
+      }),
+    }
+  return null
 }
 
 interface ActionsProps {

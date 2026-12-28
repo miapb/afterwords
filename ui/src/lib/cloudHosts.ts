@@ -27,5 +27,16 @@ export function acceptHost(host: string): string[] {
   return hosts
 }
 
+/**
+ * Whether to ask before text goes to this host. Agreed to once, it holds for all meetings. A meeting this
+ * engine has only read on this PC is asked about on its own.
+ */
+export function mustAsk(host: string | null, engine: string, accepted: readonly string[], keptEngines: readonly string[] = []): boolean {
+  return host == null || !accepted.includes(host) || keptEngines.includes(engine)
+}
+
+/** Said before the notice for such a meeting. Only what is known: a request that failed leaves no trace. */
+export const KEPT_UNTIL_NOW = 'So far, every summary and answer for this meeting was made on this PC.'
+
 // An engine without a host is keyed by its name.
 export const hostKey = (info: { host?: string | null; engine: string }) => info.host ?? info.engine

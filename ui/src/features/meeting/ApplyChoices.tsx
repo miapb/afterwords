@@ -6,7 +6,7 @@ import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
-import { acceptHost, hostKey, storedHosts } from '../../lib/cloudHosts'
+import { acceptHost, hostKey, KEPT_UNTIL_NOW, mustAsk, storedHosts } from '../../lib/cloudHosts'
 import { choicesCloudText, reasonText } from '../../lib/compare'
 import { compareRun } from '../../lib/status'
 import { saveTypedText, useCombinedDrafts } from './combinedDraftsContext'
@@ -47,7 +47,8 @@ export function ApplyChoices({ detail, comparison, liveJob, above = false }: Pro
   const host = info.data ? hostKey(info.data) : null
   // Until the service has said, the update is taken to leave this PC, so it asks first.
   const cloud = !(info.data?.is_local ?? false)
-  const acknowledged = host != null && askedHosts.includes(host)
+  const runs = info.data?.engine ?? meeting.engine
+  const acknowledged = !mustAsk(host, runs, askedHosts, detail.kept_engines)
   const reason = comparison.apply_choices_reason
   const blocked = reason != null || working || apply.isPending
   // The next step only once every disagreement is settled; before that, choosing is.
@@ -94,7 +95,10 @@ export function ApplyChoices({ detail, comparison, liveJob, above = false }: Pro
               <p className={bar.confirmTitle}>Update the combined summary?</p>
               <p className={styles.cloudNotice}>
                 <Icon name="cloud" size={15} />
-                <span>{choicesCloudText(info.data ?? { destination: null })}</span>
+                <span>
+                  {detail.kept_engines?.includes(runs) && `${KEPT_UNTIL_NOW} `}
+                  {choicesCloudText(info.data ?? { destination: null })}
+                </span>
               </p>
               <div className={bar.confirmActions}>
                 <Button

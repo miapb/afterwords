@@ -13786,6 +13786,27 @@
               }
             ],
             "description": "The latest comparison and combined draft. Always sent"
+          },
+          "sent_to": {
+            "items": {
+              "$ref": "#/components/schemas/SentTo"
+            },
+            "type": "array",
+            "title": "Sent To",
+            "description": "The services outside this PC that answered with text of this meeting, whatever engine is chosen now. Always sent"
+          },
+          "kept_engines": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ollama",
+                "claude_api",
+                "openai"
+              ]
+            },
+            "type": "array",
+            "title": "Kept Engines",
+            "description": "The engines that have read this meeting on this PC, while no service outside it has. Always sent"
           }
         },
         "type": "object",
@@ -15971,6 +15992,26 @@
           "speaker"
         ],
         "title": "Segment"
+      },
+      "SentTo": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "title": "Destination",
+            "description": "Who it is, such as \"Anthropic (api.anthropic.com)\""
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination",
+          "host"
+        ],
+        "title": "SentTo",
+        "description": "A service outside this PC that has had text of a meeting."
       },
       "Series": {
         "properties": {

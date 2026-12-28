@@ -14,8 +14,8 @@ nothing from it: no meetings, no statistics, no crash reports.
   is carried from one meeting to the next.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
   (`%LOCALAPPDATA%\MeetingNotes`, on Linux `~/.local/share/MeetingNotes`).
-- What each answer from a summary engine used: the time, the model, the number of tokens and the cost. It
-  holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
+- What each answer from a summary engine used: the time, the model, where the text went, the number of tokens
+  and the cost. It holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
   right.
 - Which program uses the microphone. To notice a call, the app looks at that every few seconds: only the
   program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
@@ -35,6 +35,7 @@ installed.
 | What | Goes to | When |
 | --- | --- | --- |
 | The transcript with the names you gave the speakers, the meeting's title, date, length and language, your notes and notes you added from others, as text. Once you have typed your own name in a meeting, new summaries of all your meetings are written from a transcript with your name in it, until you clear it in every meeting that has it | The summary engine you chose | When a summary or a comparison is written |
+| The transcript once more, as text, in a meeting of a standup series | The summary engine you chose | Right after its summary is written, to find each person's update |
 | The new summary, as text, and the meeting's language | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
@@ -49,9 +50,11 @@ installed.
 The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
 anywhere either.
 
-The app shows where the text goes on every meeting and when you start a recording. For questions
-and comparisons it also asks you once before text goes to an address it has not been
-sent to before. What the service at that address does with the text is set by that
+A meeting shows which services its text was sent to, whatever engine you choose later, and where it goes
+while a recording or a summary is under way. For questions and comparisons the app also asks you once before
+text goes to an address it has not been sent to before, and asks about a meeting on its own when that engine
+made every summary and answer for it on your PC. Retry on a failed summary does not ask: the button names the
+service when its address has changed since. What the service at that address does with the text is set by that
 service's own terms and by your agreement with it, not by this app.
 
 ## Your part

@@ -130,9 +130,10 @@ OpenAI-compatible engine also its address, display name and context size), each 
 engine that takes a key has a password field that is never filled in: the key is sent once with a plain
 request (not a TanStack mutation, so no cache holds it), the field clears, and the card then says only
 that a key is saved, with Replace and Remove. Test sends the service's fixed test prompt and says how long
-it took or why it failed. Every place that says where text goes (the meeting's top bar, the engine menu,
+it took or why it failed. Every place that says where text goes next (the meeting's top bar, the engine menu,
 the compare notice, the retry button when the engine's address moved since the failed try) takes it
-from the same list; until the list has loaded only the engine names are shown.
+from the same list; until the list has loaded only the engine names are shown. Where a meeting's text has
+been is told from `sent_to` in the meeting, never from the engine chosen now.
 
 While `GET /setup` says `setup_done` is false, the main area shows the first-run setup instead of the
 empty page: the engines to choose from, the chosen one's setup, and Finish (`POST /setup`, enabled once
@@ -217,7 +218,7 @@ the engine that wrote it, and has Copy and Delete; a failed one shows the reason
 answer is announced once to screen readers, and focus stays in the field. An empty thread offers
 example questions that fill the field. A question typed but not sent is kept for that meeting while the app is open, so closing the view does not lose it. Before the first question (or a retry, which uses the engine of
 the failed try) goes to a cloud engine the view asks once per host; a host accepted when comparing is not asked again (both keep it in
-`meetingnotes.compareCloudHosts`). The view says why when a question cannot be asked now. See Ask about
+`meetingnotes.compareCloudHosts`), except for a meeting this engine has only read on this PC (`kept_engines`). The view says why when a question cannot be asked now. See Ask about
 a meeting in `../service/README.md`.
 
 ## Action items

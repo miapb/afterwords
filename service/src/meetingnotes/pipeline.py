@@ -156,6 +156,8 @@ def engine_for_job(
         raise PipelineError(DESTINATION_CHANGED)
     engine = ctx.engine_for(name)
     run = uuid.uuid4().hex
+    # As the engine was built: the settings can change while it writes.
+    who = writer(ctx.settings, engine.name)
 
     def keep(used: CallUsage) -> None:
         usage.record(
@@ -163,7 +165,8 @@ def engine_for_job(
             used,
             purpose=purpose,
             engine=engine.name,
-            engine_display_name=writer(ctx.settings, engine.name)["engine_display_name"],
+            engine_display_name=who["engine_display_name"],
+            destination=who["destination"],
             meeting_id=meeting.id,
             job_id=job.id if job is not None else None,
             run=run,

@@ -7,8 +7,8 @@ import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { ProgressBar } from '../../components/ProgressBar'
-import { acceptHost, hostKey, storedHosts } from '../../lib/cloudHosts'
-import { CHANGED_TOO_MUCH, changedTooMuch, cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
+import { acceptHost, hostKey, KEPT_UNTIL_NOW, mustAsk, storedHosts } from '../../lib/cloudHosts'
+import { CHANGED_TOO_MUCH, changedTooMuch, choicesCloudText, cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { engineName, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { compareRun, workingText } from '../../lib/status'
@@ -45,7 +45,8 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
   const cloud = info.data ? !info.data.is_local : !(engine?.is_local ?? false)
   const askTitle = `Compare with ${engineName(info.data?.engine ?? meeting.engine, engine)}?`
   const host = info.data ? hostKey(info.data) : null
-  const acknowledged = host != null && askedHosts.includes(host)
+  const runs = info.data?.engine ?? meeting.engine
+  const acknowledged = !mustAsk(host, runs, askedHosts, detail.kept_engines)
   const working = run.kind === 'queued' || run.kind === 'running'
   // An edit still being typed counts too: it is saved before the run.
   const edited =
@@ -104,7 +105,10 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
                   <p className={bar.confirmTitle}>{askTitle}</p>
                   <p className={styles.cloudNotice}>
                     <Icon name="cloud" size={15} />
-                    <span>{cloudText(info.data)}</span>
+                    <span>
+                      {detail.kept_engines?.includes(runs) && `${KEPT_UNTIL_NOW} `}
+                      {cloudText(info.data)}
+                    </span>
                   </p>
                   <div className={bar.confirmActions}>
                     <Button size="sm" variant="ghost" data-autofocus onClick={() => {
@@ -186,11 +190,24 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
   const [problem, setProblem] = useState<string | null>(null)
   const failedJob = meeting.job?.kind === 'compare' ? meeting.job : null
   const engines = useEngines()
-  const moved = movedDestination(failedJob?.destination, findEngine(engines.data, failedJob?.engine ?? meeting.engine))
+  const retried = failedJob?.engine ?? meeting.engine
+  const status = findEngine(engines.data, retried)
+  const moved = movedDestination(failedJob?.destination, status)
+  // Until the engines have loaded, where it goes is unknown, so it counts as leaving this PC.
+  const local = status?.is_local ?? retried === 'ollama'
+  const retryHost = status ? hostKey({ host: status.host, engine: retried }) : null
+  const info = useCompareInfo(meeting.id, failedJob != null)
+  const [asking, setAsking] = useState(false)
+  const anchor = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const unchecked = whereUnchecked(engines)
 
-  const retryRun = async () => {
+  const retryRun = async (agreed = false) => {
     setProblem(null)
+    if (!agreed && !local && mustAsk(retryHost, retried, storedHosts(), detail.kept_engines)) {
+      setAsking(true)
+      return
+    }
     const unsaved = await saveTypedText(notes, combined, meeting.id, comparison?.id ?? null)
     if (unsaved) {
       setProblem(`${unsaved.what} not saved, so it was not retried: ${errorText(unsaved.error)}`)
@@ -201,6 +218,7 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
 
   const failed = run.kind === 'failed' && !starting ? run.error : null
   const choices = run.kind !== 'idle' && run.choices
+  const retryTitle = choices ? 'Update the combined summary?' : `Compare with ${engineName(retried, status)}?`
   const statusText =
     run.kind === 'queued'
       ? choices
@@ -221,9 +239,51 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
         <div aria-live="polite">{statusText && <p>{statusText}</p>}</div>
         {run.kind === 'running' && run.percent && <span className="num">{run.percent}</span>}
         {failed != null && !editedSinceStarted(failed) && (
-          <Button size="sm" variant="accent" disabled={retry.isPending} onClick={() => void retryRun()}>
-            {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
-          </Button>
+          <div className={floating.anchor} ref={anchor}>
+            <Button ref={trigger} size="sm" variant="accent" disabled={retry.isPending} onClick={() => void retryRun()}>
+              {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
+            </Button>
+            {asking && (
+              <Popover label={retryTitle} anchor={anchor} trigger={trigger} className={styles.above} onClose={() => setAsking(false)}>
+                <div className={bar.confirm}>
+                  <p className={bar.confirmTitle}>{retryTitle}</p>
+                  <p className={styles.cloudNotice}>
+                    <Icon name="cloud" size={15} />
+                    <span>
+                      {detail.kept_engines?.includes(retried) && `${KEPT_UNTIL_NOW} `}
+                      {choices
+                        ? choicesCloudText({ destination: status?.destination ?? null })
+                        : cloudText({ own_note: true, other_notes: 1, has_transcript: true, ...info.data, destination: status?.destination ?? null })}
+                    </span>
+                  </p>
+                  <div className={bar.confirmActions}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-autofocus
+                      onClick={() => {
+                        setAsking(false)
+                        trigger.current?.focus()
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        if (retryHost) acceptHost(retryHost)
+                        setAsking(false)
+                        void retryRun(true)
+                      }}
+                    >
+                      Continue
+                    </Button>
+                  </div>
+                </div>
+              </Popover>
+            )}
+          </div>
         )}
       </div>
       {failed != null && !editedSinceStarted(failed) && unchecked && <p className={styles.muted}>{WHERE_UNCHECKED}</p>}

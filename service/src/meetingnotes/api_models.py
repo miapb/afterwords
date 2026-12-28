@@ -458,6 +458,13 @@ class PictureData(BaseModel):
     data_base64: str
 
 
+class SentTo(BaseModel):
+    """A service outside this PC that has had text of a meeting."""
+
+    destination: str = Field(description='Who it is, such as "Anthropic (api.anthropic.com)"')
+    host: str
+
+
 class MeetingDetail(BaseModel):
     meeting: Meeting
     summary: Summary | None
@@ -475,6 +482,16 @@ class MeetingDetail(BaseModel):
     )
     comparison: "Comparison | None" = Field(
         default=None, description="The latest comparison and combined draft. Always sent"
+    )
+    sent_to: list[SentTo] = Field(
+        default_factory=list,
+        description="The services outside this PC that answered with text of this meeting, whatever engine is"
+        " chosen now. Always sent",
+    )
+    kept_engines: list[EngineName] = Field(
+        default_factory=list,
+        description="The engines that have read this meeting on this PC, while no service outside it has."
+        " Always sent",
     )
 
 
