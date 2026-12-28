@@ -371,8 +371,8 @@ class _Track:
 @contextmanager
 def _set_aside() -> Iterator[None]:
     """What exists now is left alone by Python's garbage collector in the meantime. Now and then it goes
-    through all of it, 50 to 110 ms in which no other thread runs. Windows drops the sound of that moment,
-    and then the two tracks don't fit each other well enough to take the call out of the microphone (#547)."""
+    through all of it, 65 to 110 ms in which no other thread runs. Windows drops the sound of that moment
+    (#576)."""
     gc.freeze()
     try:
         yield
