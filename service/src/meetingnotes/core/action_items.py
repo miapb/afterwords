@@ -141,9 +141,9 @@ _ANY_HEADING = 5
 _TO_DO = re.compile(pattern("to_do_pattern"))
 _BESIDE_ACTION = frozenset(every("beside_action"))
 # Words in the name of a section.
-_IS_DONE, _NOT_ACTION, _IS_STILL, _HAS_TASKS = (
+_IS_DONE, _HAS_DATES, _IS_TALK, _IS_STILL, _HAS_TASKS = (
     re.compile(rf"(?<!\w)(?:{pattern(field)})(?!\w)")
-    for field in ("done_pattern", "not_action_pattern", "still_pattern", "task_pattern")
+    for field in ("done_pattern", "date_pattern", "talk_pattern", "still_pattern", "task_pattern")
 )
 _NOT_STATED = frozenset(every("not_stated"))
 _NONE_OF = re.compile(rf"(?:{'|'.join(map(re.escape, every('none')))}) (.+)")
@@ -397,10 +397,11 @@ def _can_be_tasks(heading: str) -> bool:
     """Whether lines under the heading can be action items when they look like it: it is not the name of
     another section, or about what is done, dates, ideas and the like."""
     name = _bare_heading(heading)
-    if is_known_section(name):
+    if is_known_section(name) or _IS_TALK.search(name):
         return False
-    is_other = _IS_DONE.search(name) or (_NOT_ACTION.search(name) and not _HAS_TASKS.search(name))
-    return not is_other or bool(_IS_STILL.search(name))
+    # "Preparations (completed)" says so in the note.
+    is_other = _IS_DONE.search(heading) or (_HAS_DATES.search(name) and not _HAS_TASKS.search(name))
+    return not is_other or bool(_IS_STILL.search(heading))
 
 
 def _bare_heading(heading: str) -> str:

@@ -786,12 +786,14 @@ numbering counts, in English, Norwegian (both forms), Swedish, Danish, German, F
 and the like, also with a note in brackets after the name).
 
 Models also make up names. Where no heading is one of these, a heading that says the same in other
-words counts (`to_do_pattern`: `Points to complete`, and `beside_action`: `Tasks & owners`). Without
-that too, the lines tell: a section is read when at least half of its own lines have someone or nobody
-as the owner in `task - owner - deadline`, and one of them has `not stated`, or someone the app knows
-and a day. So `Fair - Berlin - 12 March` is not read, nor a section whose name is about what is done,
-dates, events, ideas, decisions and the like (`not_action_pattern`). Such a section ends at the first
-heading under it with other lines, and stays in the summary on the page, since its name can say more.
+words counts (`to_do_pattern`: `Points to complete`, and `beside_action`: `Tasks & owners`).
+Without that too, the lines tell: a section is read when at least half of its own lines have
+someone or nobody as the owner in `task - owner - deadline`, and one of them has `not stated`, or
+someone the app knows and a day. So `Fair - Berlin - 12 March` is not read. Nor is a section whose
+name is about what is done, dates and events, or ideas, questions and decisions (`done_pattern`,
+`date_pattern`, `talk_pattern`), but `Not done yet` and `Tasks for the event` can be
+(`still_pattern`, `task_pattern`). Such a section ends at the first heading under it with other
+lines, and stays in the summary on the page, since its name can say more.
 
 All words that action items and decisions are recognised by are in `core/summary_words.py`,
 language by language, and count in every summary, whatever the meeting's language is. Each bullet,

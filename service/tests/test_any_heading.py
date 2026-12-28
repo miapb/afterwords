@@ -128,34 +128,41 @@ OTHERS = {
     "en": [
         "Decisions", "Open questions", "Topics", "Dates ahead", "Ideas", "For next time", "Completed",
         "Done since last time", "Absence", "Events", "Final decisions", "Progress", "Next meetings",
+        "Decisions taken today", "Questions not yet answered", "Not yet decided", "Preparations (completed)",
+        "Ideas for tasks",
     ],
     "nb": [
         "Beslutninger", "Åpne spørsmål", "Viktige datoer", "Ideer", "Til neste gang", "Ferdig",
-        "Dette er gjort", "Fravær", "Arrangementer", "Forslag", "Milepæler",
+        "Dette er gjort", "Fravær", "Arrangementer", "Forslag", "Milepæler", "Utførte oppgaver",
+        "Gjennomførte tiltak", "Spørsmål vi må avklare",
     ],
     "nn": [
         "Avgjerder", "Opne spørsmål", "Viktige datoar", "Idear", "Til neste gong", "Ferdig", "Fråvær",
-        "Arrangement", "Framdrift", "Milepælar",
+        "Arrangement", "Framdrift", "Milepælar", "Utførte oppgåver", "Spørsmål vi må avklare",
     ],
     "sv": [
         "Beslut", "Öppna frågor", "Viktiga datum", "Idéer", "Till nästa gång", "Klart", "Slutförda uppgifter",
-        "Frånvaro", "Evenemang", "Förslag", "Milstolpar",
+        "Frånvaro", "Evenemang", "Förslag", "Milstolpar", "Utförda uppgifter", "Klara uppgifter",
+        "Frågor vi inte har besvarat",
     ],
     "da": [
         "Beslutninger", "Åbne spørgsmål", "Vigtige datoer", "Idéer", "Til næste gang", "Færdige opgaver",
-        "Fravær", "Begivenheder", "Forslag", "Milepæle",
+        "Fravær", "Begivenheder", "Forslag", "Milepæle", "Udførte opgaver", "Færdigt arbejde",
+        "Spørgsmål, der ikke er besvaret",
     ],
     "de": [
         "Entscheidungen", "Offene Fragen", "Wichtige Termine", "Ideen", "Für das nächste Mal", "Erledigt",
         "Erledigte Aufgaben", "Abwesenheiten", "Veranstaltungen", "Vorschläge", "Meilensteine",
+        "Umgesetzte Maßnahmen", "Noch offene Fragen", "Stand der Dinge",
     ],
     "fr": [
         "Décisions", "Questions ouvertes", "Dates à venir", "Idées", "Pour la prochaine fois",
-        "Tâches terminées", "Absences", "Événements", "Propositions", "Jalons",
+        "Tâches terminées", "Absences", "Événements", "Propositions", "Jalons", "Tâches réalisées",
+        "Questions pas encore résolues",
     ],
     "nl": [
         "Besluiten", "Open vragen", "Belangrijke data", "Ideeën", "Voor de volgende keer", "Voltooide taken",
-        "Afwezigheid", "Evenementen", "Voorstellen", "Mijlpalen",
+        "Afwezigheid", "Evenementen", "Voorstellen", "Mijlpalen", "Uitgevoerde taken", "Nog open vragen",
     ],
 }
 
@@ -173,16 +180,18 @@ STILL_OPEN = {
         "What should be done", "Things to get done", "Must be done by Friday", "Not done yet",
         "Tasks for the event", "Action items with owners and deadlines", "Before the holidays", "Planning",
         "Website update", "Cake delivery", "Cake stand", "Database schema", "Next semester", "Klara",
+        "Preparations (not done)",
     ],
     "nb": [
         "Ikke ferdig", "Skal være ferdig før jul", "Ansvar og frister", "Oppgaver før ferien",
-        "Før ferien",
+        "Stand på messa", "Før ferien",
     ],
     "nn": ["Ikkje ferdig", "Må vere ferdig før jul", "Oppgåver før ferien", "Ansvar og fristar"],
     "sv": ["Inte klart", "Ska vara klart före jul", "Uppgifter före semestern", "Ansvar och tidsfrister"],
     "da": ["Ikke færdig", "Skal være færdigt før jul", "Opgaver til næste gang", "Ansvar og frister"],
     "de": [
         "Noch nicht erledigt", "Wer erledigt was", "Noch fertigzustellen", "Aufgaben bis zum nächsten Mal",
+        "Fertigung",
     ],
     "fr": ["Ce qui doit être fait", "Pas encore fait", "Tâches avant les vacances", "Avant les vacances"],
     "nl": ["Nog niet klaar", "Moet klaar zijn voor de kerst", "Taken voor de vakantie", "Voor de vakantie"],
