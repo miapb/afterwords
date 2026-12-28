@@ -645,6 +645,21 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return null
   }
 
+  /** Where the texts so far went, as the service reads it from what was answered. */
+  const whereSent = (id: number): Pick<MeetingDetail, 'sent_to'> => {
+    const written = [...db.summaries, ...db.comparisons, ...db.questions].filter((x) => x.meeting_id === id)
+    // The example data has no destination; these two engines have only one.
+    const only: Record<string, string> = { ollama: 'this PC', claude_api: 'Anthropic (api.anthropic.com)' }
+    const outside = new Map<string, string>()
+    for (const { engine, destination } of written) {
+      const where = destination ?? only[engine ?? '']
+      if (where && !where.startsWith('this PC')) outside.set(/\(([^()]*)\)$/.exec(where)?.[1] ?? where, where)
+    }
+    return {
+      sent_to: [...outside].map(([host, destination]) => ({ host, destination })),
+    }
+  }
+
   const questionThread = (m: MockMeeting): QuestionThread => {
     const reason = askProblem(m)
     const engine = engineOf(m.engine)
@@ -1430,6 +1445,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         mentioned_labels: mentionedLabels(m),
         other_notes: m.otherNotes,
         comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
+        ...whereSent(m.id),
       }
       return json(detail)
     }),

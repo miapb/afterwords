@@ -70,16 +70,18 @@ def record(
     meeting_id: int | None,
     job_id: int | None,
     run: str,
+    destination: str | None = None,
 ) -> None:
     """Never raises: the answer is paid for, and must not be lost because it could not be counted."""
     try:
         conn.execute(
             "INSERT INTO engine_usage (created_at, meeting_id, job_id, run, purpose, engine,"
-            " engine_display_name, model, input_tokens, output_tokens, cost_usd, cost_basis)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " engine_display_name, model, input_tokens, output_tokens, cost_usd, cost_basis, destination)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 now_iso(), meeting_id, job_id, run, purpose, engine, engine_display_name,
                 used.model, used.input_tokens, used.output_tokens, used.cost_usd, used.basis,
+                destination,
             ),
         )
     except sqlite3.Error as exc:

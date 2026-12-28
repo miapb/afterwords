@@ -3934,6 +3934,11 @@ export interface components {
             other_notes?: components["schemas"]["OtherNote"][];
             /** @description The latest comparison and combined draft. Always sent */
             comparison?: components["schemas"]["Comparison"] | null;
+            /**
+             * Sent To
+             * @description The services outside this PC that answered with text of this meeting, whatever engine is chosen now. Always sent
+             */
+            sent_to?: components["schemas"]["SentTo"][];
         };
         /** MeetingPatch */
         MeetingPatch: {
@@ -4865,6 +4870,19 @@ export interface components {
              * @description Display name when renamed, else the label
              */
             speaker: string | null;
+        };
+        /**
+         * SentTo
+         * @description A service outside this PC that has had text of a meeting.
+         */
+        SentTo: {
+            /**
+             * Destination
+             * @description Who it is, such as "Anthropic (api.anthropic.com)"
+             */
+            destination: string;
+            /** Host */
+            host: string;
         };
         /** Series */
         Series: {

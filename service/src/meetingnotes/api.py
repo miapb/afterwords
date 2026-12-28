@@ -46,6 +46,7 @@ from meetingnotes import (
     restore,
     restore_api,
     retention,
+    sent,
     speakers,
     speech_devices,
     standups,
@@ -994,6 +995,9 @@ def create_app(
             ],
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
+            sent_to=[
+                m.SentTo(destination=s.destination, host=s.host) for s in sent.of_meeting(conn(), meeting_id)
+            ],
         )
 
     @app.post("/meetings", operation_id="createMeeting", tags=["meetings"], status_code=201)

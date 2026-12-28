@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { delay, http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
 import { MOCK_CONNECTION } from '../api/connection'
-import { engineStatuses, type Scenario } from '../mocks/data'
+import { engineStatuses, type MockDb, type Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
@@ -91,17 +91,83 @@ describe('redo summary', () => {
 })
 
 describe('where the text goes', () => {
-  it('names the host of a hosted general engine in the meeting', async () => {
+  /** The meeting's texts so far, as one summary that went there. */
+  const wentTo = (db: MockDb, id: number, destination: string) => {
+    const last = db.summaries.filter((s) => s.meeting_id === id).at(-1)
+    if (!last) throw new Error('no summary')
+    db.summaries = [...db.summaries.filter((s) => s.meeting_id !== id), { ...last, engine: 'openai', destination }]
+    db.comparisons = db.comparisons.filter((c) => c.meeting_id !== id)
+    db.questions = db.questions.filter((q) => q.meeting_id !== id)
+  }
+
+  it('says where the text of a meeting went, whatever engine is chosen now', async () => {
+    const { db } = renderApp('localgeneral', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (meeting) meeting.engine = 'ollama'
+    wentTo(db, 1, 'Ours (one.example.test)')
+    const chip = await screen.findByText('Sent to one.example.test')
+    expect(chip.parentElement).toHaveAttribute('title', 'Text of this meeting was sent to Ours (one.example.test). No sound was sent.')
+  })
+
+  it('names every service that had the text', async () => {
     const { db } = renderApp('default', '#/meetings/1')
+    const first = db.summaries.find((s) => s.meeting_id === 1)
+    if (first) db.summaries.push({ ...first, id: 9_999, engine: 'openai', destination: 'one.example.test' })
+    const chip = await screen.findByText('Sent to 2 services')
+    expect(chip.parentElement).toHaveAttribute('title', expect.stringContaining('Anthropic (api.anthropic.com) and one.example.test'))
+  })
+
+  it('does not say that a meeting kept on this PC was sent, after the address was changed', async () => {
+    const { db, user } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.engine = 'openai'
-    expect(await screen.findByText('Sent to llm.example.test')).toBeInTheDocument()
+    wentTo(db, 1, 'this PC (localhost)')
+    expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
+    // Shown from the engine list, so the list has loaded.
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Redo summary' }))
+    const form = screen.getByRole('dialog', { name: 'Redo the summary' })
+    expect(await within(form).findByText(/are sent to llm\.example\.test/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Sent to|text goes to/)).not.toBeInTheDocument()
+  })
+
+  it('says where the text goes while a summary waits', async () => {
+    const { db } = renderApp('default', '#/meetings/1')
+    wentTo(db, 1, 'this PC (localhost)')
+    const job = db.jobs.find((j) => j.state === 'queued')
+    if (!job) throw new Error('no queued job')
+    db.jobs.push({ ...job, id: 9_999, meeting_id: 1, kind: 'redo', step: 'summarize', engine: 'openai', destination: 'https://llm.example.test:443' })
+    expect(await screen.findByText('The text goes to llm.example.test')).toBeInTheDocument()
+    expect(screen.queryByText(/^Sent to/)).not.toBeInTheDocument()
+  })
+
+  it('says for notes without a recording where combining them sends the text', async () => {
+    const { db } = renderApp('default', '#/meetings/11')
+    const meeting = db.meetings.find((m) => m.id === 11)
+    if (!meeting) throw new Error('no meeting')
+    Object.assign(meeting, { recorded: false, engine: 'openai' })
+    db.summaries = db.summaries.filter((s) => s.meeting_id !== 11)
+    expect(await screen.findByText('When combined, the text goes to llm.example.test')).toBeInTheDocument()
+  })
+
+  it('keeps saying where such notes went when another engine is chosen for the next time', async () => {
+    const { db } = renderApp('default', '#/meetings/11')
+    const meeting = db.meetings.find((m) => m.id === 11)
+    const example = db.summaries[0]
+    if (!meeting || !example) throw new Error('no meeting')
+    meeting.engine = 'openai'
+    db.summaries.push({ ...example, id: 9_999, meeting_id: 11, engine: 'claude_api', destination: 'Anthropic (api.anthropic.com)' })
+    const chip = await screen.findByText('Sent to api.anthropic.com')
+    await waitFor(() =>
+      expect(chip.parentElement).toHaveAttribute('title', expect.stringMatching(/are sent to llm\.example\.test when you combine them\. .*was sent to Anthropic/)),
+    )
   })
 
   it('says nothing leaves the PC for the general engine pointed at this PC', async () => {
     const { db, user } = renderApp('localgeneral', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.engine = 'openai'
+    wentTo(db, 1, 'this PC (localhost)')
     await screen.findByRole('heading', { level: 1, name: /^Weekly sync/ })
     expect(screen.queryByText(/^Sent to/)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'More actions' }))
@@ -181,11 +247,14 @@ describe('the key field', () => {
     db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
     // The engines are known from here on, so the meeting's first picture is its last.
     expect(await within(await card('Claude (API key)')).findByText(/^Found a key in ANTHROPIC_API_KEY/)).toBeInTheDocument()
+    const waiting = db.jobs.find((j) => j.state === 'queued')
+    if (!waiting) throw new Error('no queued job')
+    waiting.destination = 'https://api.anthropic.com:443'
     act(() => {
-      window.location.hash = '#/meetings/1'
+      window.location.hash = `#/meetings/${waiting.meeting_id}`
     })
-    expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
-    expect(screen.queryByText('Sent to api.anthropic.com')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(screen.queryByText(/(Sent|goes) to api\.anthropic\.com/)).not.toBeInTheDocument()
   })
 
   it('removes the key only after the confirmation, and gives focus back on Cancel', async () => {
