@@ -1,10 +1,12 @@
-import type { RefObject } from 'react'
-import { useMeetingTypes, useSeries } from '../../api/queries'
+import { useState, type RefObject } from 'react'
+import { useMeetingTypes, useMeetings, useSeries } from '../../api/queries'
 import type { RecordAs } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
 
 const OTHER_WAYS = 'Other ways'
+/** How many series the menu shows before it is asked for all. */
+const LATEST = 3
 
 interface Props {
   buttonClassName: string
@@ -30,9 +32,17 @@ interface Props {
 export function StartMenu({ buttonClassName, wordsClassName, className, triggerRef, alignEnd, alone, records, starting, comparing, onStart, onOpen, onNotes, onImport, onCompare }: Props) {
   const types = useMeetingTypes().data ?? []
   const series = useSeries().data ?? []
-  const typeLabel = (id: number | null) => (types.find((t) => t.id === id) ?? types[0])?.label
+  const [opened, setOpened] = useState(false)
+  const [all, setAll] = useState(false)
+  // One more than the limit costs the same line as the button that would hide it.
+  const few = series.length <= LATEST + 1
+  const meetings = useMeetings({}, records && opened && !few).data
+  // The general type goes without saying.
+  const typeLabel = (id: number | null) => types.slice(1).find((t) => t.id === id)?.label
+  const lastMet = (id: number) => meetings?.find((m) => m.series_id === id)?.started_at ?? ''
+  const listed = few || all ? series : [...series].sort((a, b) => lastMet(b.id).localeCompare(lastMet(a.id))).slice(0, LATEST)
   const recordings: MenuItem[] = [
-    ...series.map((s) => ({
+    ...listed.map((s) => ({
       key: `series-${String(s.id)}`,
       label: s.name,
       hint: typeLabel(s.type_id),
@@ -40,6 +50,9 @@ export function StartMenu({ buttonClassName, wordsClassName, className, triggerR
       disabled: starting,
       onSelect: () => onStart({ series_id: s.id }),
     })),
+    ...(listed.length < series.length
+      ? [{ key: 'all-series', label: `All ${String(series.length)} series…`, group: 'Record the next meeting in', staysOpen: true, onSelect: () => setAll(true) }]
+      : []),
     ...types.map((t) => ({
       key: `type-${String(t.id)}`,
       label: t.label,
@@ -73,7 +86,11 @@ export function StartMenu({ buttonClassName, wordsClassName, className, triggerR
       }
       align={alignEnd ? 'end' : 'start'}
       items={records ? [...recordings, ...others] : others}
-      onOpen={onOpen}
+      onOpen={() => {
+        setOpened(true)
+        setAll(false)
+        onOpen()
+      }}
     />
   )
 }

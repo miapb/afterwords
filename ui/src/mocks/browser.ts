@@ -26,6 +26,7 @@ const SCENARIOS: readonly Scenario[] = [
   'retention',
   'standup',
   'series',
+  'manyseries',
 ]
 
 /** Starts the in-browser mock service. `?scenario=recording` or `?scenario=empty` picks another data set. */

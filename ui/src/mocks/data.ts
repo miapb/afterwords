@@ -56,6 +56,7 @@ export type Scenario =
   | 'retention'
   | 'standup'
   | 'series'
+  | 'manyseries'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -1646,6 +1647,13 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       micSilent: scenario === 'nosignal',
       lowSpaceMin: scenario === 'lowdisk' ? 40 : undefined,
     }
+  }
+  // Enough series and types of one's own that the menus which list them get long.
+  if (scenario === 'manyseries') {
+    const names = ['Architecture forum', 'Board update', 'Customer council', 'Design review', 'Hiring', 'One-on-one with Kari', 'Platform team', 'Release planning', 'Security round', 'Team standup', 'Vendor follow-up']
+    names.forEach((name, i) => db.series.push({ id: 90 + i, name, kind: 'other', type_id: null }))
+    const last: Record<number, number> = { 1: 97, 3: 100, 4: 93 }
+    for (const m of db.meetings) if (last[m.id]) m.series_id = last[m.id]
   }
   // The meeting being recorded follows two others that left something to do.
   if (scenario === 'series') {

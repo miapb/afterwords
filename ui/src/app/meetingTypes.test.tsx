@@ -55,6 +55,33 @@ describe('meeting types', () => {
     expect(db.meetings.at(-1)).toMatchObject({ type_id: null, series_id: 90 })
   })
 
+  it('shows the three series used last when there are many, and all of them by name', async () => {
+    const { user } = renderApp('#/', 'manyseries')
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    const names = () => {
+      const all = screen.getAllByRole('menuitem').map((item) => item.textContent)
+      return all.slice(0, all.indexOf('General'))
+    }
+    await waitFor(() => expect(names()).toHaveLength(4))
+    expect(names().slice(0, 3).sort()).toEqual(['Design review', 'Release planning', 'Vendor follow-up'])
+    await user.click(screen.getByRole('menuitem', { name: 'All 11 series…' }))
+    expect(names()).toHaveLength(11)
+    expect(names()).toEqual([...names()].sort())
+    // Closed and opened again, it is short once more.
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'More ways to start' }))
+    expect(names()).toHaveLength(4)
+  })
+
+  it('lists the types by name, after General', async () => {
+    const { user } = renderApp('#/')
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    const all = screen.getAllByRole('menuitem').map((item) => item.textContent)
+    const types = all.slice(all.indexOf('General'), all.indexOf('Notes without a recording'))
+    expect(types.length).toBeGreaterThan(3)
+    expect(types.slice(1)).toEqual(types.slice(1).sort((a, b) => a.localeCompare(b)))
+  })
+
   it('offers to redo a summary written as another type', async () => {
     const { db, user } = renderApp('#/meetings/1')
     await user.click(await screen.findByRole('button', { name: 'Type: General' }))
