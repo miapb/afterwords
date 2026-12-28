@@ -180,6 +180,19 @@ def test_it_stays_away_while_the_heading_is_typed(conn, meeting):
     assert shown(conn, meeting) == left
 
 
+@pytest.mark.parametrize("other", ["Kitchen", "What must be done"])
+def test_it_stays_away_while_another_section_is_read(conn, meeting, other):
+    body = f"{EMAIL}\n\n## {other}\n- Bake the cake - Ida - not stated"
+    write(conn, meeting, body)
+    delete(conn, meeting, 1)
+    left = shown(conn, meeting)
+    for typed in ("Act", "A"):
+        edit(conn, meeting, body.replace("Action items", typed))
+        assert shown(conn, meeting) == ["Bake the cake - Ida"]
+    edit(conn, meeting, body)
+    assert shown(conn, meeting) == left
+
+
 def test_a_row_of_a_table_stays_away_when_the_head_or_another_row_is_edited(conn, meeting):
     body = (
         "## Action items\n| Task | Owner | Deadline |\n|---|---|---|\n| Read the e-mail | Ida | Friday |\n"
