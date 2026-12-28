@@ -170,6 +170,7 @@ export function App() {
   const setNotesOpen = (open: boolean) => setNotesHere({ meetingId: selectedId, open })
   const closeNotes = () => {
     setNotesOpen(false)
+    setOverlayDrawer(false)
     if (!drawerOverlay) setStoredNotes(false)
   }
   if (notesHere && notesHere.meetingId !== selectedId) setNotesHere(null)
@@ -182,8 +183,9 @@ export function App() {
     }
     // After Stop the notes stay on the screen, where somebody may be writing.
     else if (notesHere) setNotesOpen(written || !drawerOverlay)
+    else if (!drawerOverlay) setNotesOpen(focus?.tab === 'notes' || storedNotes || (!detail.summary && (written || !recorded)))
     // Over the page, in a narrow window, only for a search hit, or where there is nothing but notes.
-    else setNotesOpen(focus?.tab === 'notes' || (!detail.summary && !recorded) || (!drawerOverlay && (storedNotes || (!detail.summary && written))))
+    else setNotesOpen(focus ? focus.tab === 'notes' : !recorded && !detail.comparison && !detail.other_notes?.length)
   }
   const notesOpen = notesHere?.meetingId === selectedId && notesHere.open
   // Notes, Ask and the transcript have one place, so one of them is open at a time.
@@ -579,7 +581,8 @@ export function App() {
                   drawerOpen={drawerOpen && !askShown && !notesShown}
                   onToggleDrawer={() => {
                     if (askShown) showView(null)
-                    closeNotes()
+                    if (notesShown) closeNotes()
+                    else setNotesOpen(false)
                     setDrawerOpen(askShown || notesShown || !drawerOpen)
                   }}
                   notesOpen={notesShown}

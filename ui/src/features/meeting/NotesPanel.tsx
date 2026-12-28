@@ -21,7 +21,10 @@ interface Props {
   onAddOthersNotes: () => void
 }
 
-/** Your own notes beside the page, in the place Ask and the transcript also have. */
+/**
+ * Your own notes beside the page, in the place Ask and the transcript also have. A click on the page leaves them
+ * open, unlike those: people look something up there while they write.
+ */
 export function NotesPanel({ meetingId, leaving, overlay, focusFirstRef, onClose, onAddOthersNotes }: Props) {
   const detail = useMeeting(meetingId).data
   const panel = useRef<HTMLElement>(null)

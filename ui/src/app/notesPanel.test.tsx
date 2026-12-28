@@ -118,6 +118,8 @@ describe('your notes beside the page', () => {
     )
     const { db, user } = renderApp('#/meetings/1')
     expect(await toggle()).toHaveAttribute('aria-pressed', 'false')
+    db.comparisons = []
+    for (const m of db.meetings) m.otherNotes = []
     window.location.hash = `#/meetings/${String(db.meetings.find((m) => !m.recorded)?.id)}`
     await user.click(await editor())
     // Escape on a picture shown large is for the picture.
@@ -129,5 +131,17 @@ describe('your notes beside the page', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Your notes' })).toBeNull())
     expect(await toggle()).toHaveFocus()
+  })
+
+  it('leave the form of Compare notes free in a narrow window', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({ matches: query.includes('max-width: 1'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
+    )
+    const { user } = renderApp('#/')
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
+    expect(await screen.findByRole('form', { name: 'Notes from person 1' })).toBeInTheDocument()
+    expect(await toggle()).toHaveAttribute('aria-pressed', 'false')
   })
 })
