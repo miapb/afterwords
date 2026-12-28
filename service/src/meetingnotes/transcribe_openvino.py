@@ -172,6 +172,7 @@ class OpenVinoTranscriber:
         self._model_path: str | None = None
         self._pipe: Any = None
         self._fell_back = False
+        self._processor_only = False
         self._warned: set[str] = set()
         # Speech found while detecting the language, for the transcription of the same files after it.
         self._found: dict[FileKey, list[Region]] = {}
@@ -192,6 +193,14 @@ class OpenVinoTranscriber:
         # The model is fetched only once speech needs it, so a silent meeting needs no download.
         with self._lock:
             self._download_progress = on_progress
+
+    def use_processor(self) -> None:
+        """No other device from now on, for one whose driver ends the whole process: no error comes back
+        then to fall back on."""
+        with self._lock:
+            if self.device != FALLBACK_DEVICE:
+                self._pipe, self.device = None, None
+            self._processor_only = True
 
     def detect_meeting_language(self, paths: list[Path], known: Sequence[str] = ()) -> str:
         """The language heard across the tracks, in stretches from all of the recording."""
@@ -742,7 +751,8 @@ class OpenVinoTranscriber:
         return self._pipeline_factory(path, device, properties)
 
     def _compile(self, path: str) -> tuple[Any, str]:
-        device = self._settings.openvino_device.strip() or FALLBACK_DEVICE
+        device = FALLBACK_DEVICE if self._processor_only else self._settings.openvino_device.strip()
+        device = device or FALLBACK_DEVICE
         log.info("loading openvino speech model on %s", device)
         try:
             return self._load(path, device), device

@@ -15,8 +15,7 @@ log = logging.getLogger(__name__)
 
 RESTART_FIRST_S = 1.0
 RESTART_MAX_S = 60.0
-MAX_RESTARTS = 5
-# A child that ran this long before dying starts a fresh restart count.
+# A child that ran this long before dying is restarted quickly again.
 STABLE_S = 300.0
 STOP_TIMEOUT_S = 10.0
 # How a process ends on an instruction that the processor refuses: on Windows, and elsewhere.
@@ -60,14 +59,12 @@ class WorkerProcess:
         drop_env: Iterable[str] = (),
         popen: Callable[..., subprocess.Popen] = subprocess.Popen,
         restart_first_s: float = RESTART_FIRST_S,
-        max_restarts: int = MAX_RESTARTS,
         stop_timeout_s: float = STOP_TIMEOUT_S,
     ) -> None:
         self.data_dir = data_dir
         self._drop_env = tuple(drop_env)
         self._popen = popen
         self._restart_first_s = restart_first_s
-        self._max_restarts = max_restarts
         self._stop_timeout_s = stop_timeout_s
         self._stopping = threading.Event()
         self._lock = threading.Lock()
@@ -118,7 +115,8 @@ class WorkerProcess:
             log.info("worker process %d started", self._proc.pid)
 
     def _watch(self) -> None:
-        restarts = 0
+        # It never gives up: without a worker, every later recording would wait until the app is started
+        # again. A job that ends the worker each time is given up by the job queue.
         backoff = self._restart_first_s
         while not self._stopping.is_set():
             proc = self._proc
@@ -128,17 +126,15 @@ class WorkerProcess:
             # Some cloud PCs report newer instructions than they allow. The next worker does without them.
             self._plain_cpu = self._plain_cpu or code in ILLEGAL_INSTRUCTION
             if time.monotonic() - self._started >= STABLE_S:
-                restarts, backoff = 0, self._restart_first_s
-            restarts += 1
-            if restarts > self._max_restarts:
-                log.error("worker process exited with %s; no more restarts", code)
-                return
-            log.warning("worker process exited with %s; restart %d in %.0f s", code, restarts, backoff)
-            if self._stopping.wait(backoff):
-                return
-            backoff = min(backoff * 2, RESTART_MAX_S)
-            try:
-                self._spawn()
-            except OSError as exc:
-                log.error("worker process could not start: %s", type(exc).__name__)
-                return
+                backoff = self._restart_first_s
+            log.warning("worker process exited with %s; restart in %.0f s", code, backoff)
+            started = False
+            while not started:
+                if self._stopping.wait(backoff):
+                    return
+                backoff = min(backoff * 2, RESTART_MAX_S)
+                try:
+                    self._spawn()
+                    started = True
+                except OSError as exc:
+                    log.error("worker process could not start: %s", type(exc).__name__)
