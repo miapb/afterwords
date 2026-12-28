@@ -18,7 +18,7 @@ import { unsentQuestions } from './unsentQuestions'
 import styles from './AskView.module.css'
 import bar from './MeetingTopBar.module.css'
 import drawer from './TranscriptDrawer.module.css'
-import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { ASK_TOGGLE_ID, NOTES_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 export const ASK_FIELD_ID = 'ask-field'
 const MAX_QUESTION_CHARS = 2000
@@ -89,7 +89,7 @@ export function AskPanel({ meetingId, queueBusy, overlay, leaving, onClose, onOp
     const onDown = (event: PointerEvent) => {
       if (!(event.target instanceof Element) || panel.current?.contains(event.target)) return
       // The toggles act on their own click, and the handle beside the panel resizes it.
-      if (event.target.closest(`#${ASK_TOGGLE_ID}, #${TRANSCRIPT_TOGGLE_ID}, [role="separator"]`)) return
+      if (event.target.closest(`#${ASK_TOGGLE_ID}, #${NOTES_TOGGLE_ID}, #${TRANSCRIPT_TOGGLE_ID}, [role="separator"]`)) return
       onCloseRef.current()
     }
     document.addEventListener('pointerdown', onDown)

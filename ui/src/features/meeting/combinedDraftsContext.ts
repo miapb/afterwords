@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useSyncExternalStore } from 're
 import type { QueryClient } from '@tanstack/react-query'
 import { keys, saveCombinedDraft } from '../../api/queries'
 import type { Comparison, MeetingDetail } from '../../api/types'
+import { cacheShown } from '../../lib/cacheShown'
 import { NoteDrafts } from '../../lib/noteDrafts'
 
 /** Combined drafts typed but not yet stored, by meeting and comparison version. */
@@ -26,6 +27,7 @@ export function createCombinedDrafts(queryClient: QueryClient): CombinedDrafts {
       for (const queryKey of [keys.compareInfo(meetingId), keys.comparisons(meetingId), ['search'], ['export']]) {
         void queryClient.invalidateQueries({ queryKey })
       }
+      await cacheShown()
     },
   })
 }

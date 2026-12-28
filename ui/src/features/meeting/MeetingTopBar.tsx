@@ -53,7 +53,7 @@ import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from 
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { PrintSheet } from './PrintSheet'
 import styles from './MeetingTopBar.module.css'
-import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { ASK_TOGGLE_ID, NOTES_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
   detail: MeetingDetail
@@ -182,14 +182,14 @@ export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, note
     <div className={styles.right}>
       {notesBeside != null && (
         <button
+          id={NOTES_TOGGLE_ID}
           type="button"
           className={cx(styles.transcript, notesBeside && styles.transcriptOn, 'press')}
           aria-pressed={notesBeside}
-          aria-label="Your notes beside"
-          title="Your notes beside"
+          title="Notes"
           onClick={onToggleNotes}
         >
-          <Icon name="edit" size={16} />
+          <Icon name="notes" size={16} />
           <span className={styles.transcriptText}>Notes</span>
         </button>
       )}

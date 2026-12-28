@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type DragEvent, type Ref, type SubmitEvent } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type Ref, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useOtherNotes, type OtherNoteInput } from '../../api/queries'
 import type { Job, MeetingDetail, OtherNote } from '../../api/types'
@@ -23,18 +23,23 @@ const count = (n: number) => n.toLocaleString('en-GB')
 interface Props {
   detail: MeetingDetail
   liveJob: Job | undefined
-  /** Opens on the form, as when the menu asked for it. */
-  startAdding?: boolean
+  /** Counts up each time a button elsewhere asks for the form. One that is open keeps what is in it. */
+  addAsked: number
   ref?: Ref<HTMLElement>
 }
 
-export function OtherNotesSection({ detail, liveJob, startAdding = false, ref }: Props) {
+export function OtherNotesSection({ detail, liveJob, addAsked, ref }: Props) {
   const meetingId = detail.meeting.id
   const notes = detail.other_notes ?? []
   // A meeting made to compare notes in has nothing else to do first, so the form is open until
   // there are two sets to compare.
   const pasteFirst = quickCompares.has(meetingId)
-  const [chosen, setAdding] = useState<boolean | null>(startAdding ? true : null)
+  const [chosen, setAdding] = useState<boolean | null>(addAsked > 0 ? true : null)
+  const [answered, setAnswered] = useState(addAsked)
+  if (answered !== addAsked) {
+    setAnswered(addAsked)
+    setAdding(true)
+  }
   const adding = chosen ?? (pasteFirst && notes.length < 2)
   const { add } = useOtherNotes(meetingId)
   const headingId = useId()
@@ -42,6 +47,9 @@ export function OtherNotesSection({ detail, liveJob, startAdding = false, ref }:
   const saved = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const full = notes.length >= MAX_OTHER_NOTES
+  useEffect(() => {
+    if (addAsked > 0) heading.current?.parentElement?.querySelector<HTMLElement>('form input')?.focus()
+  }, [addAsked])
 
   return (
     <section ref={ref} className={styles.section} aria-labelledby={headingId}>
