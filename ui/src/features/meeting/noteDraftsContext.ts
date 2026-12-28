@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useSyncExternalStore } from 're
 import type { QueryClient } from '@tanstack/react-query'
 import { keys, saveNote } from '../../api/queries'
 import type { MeetingDetail } from '../../api/types'
+import { cacheShown } from '../../lib/cacheShown'
 import { NoteDrafts } from '../../lib/noteDrafts'
 
 export const NoteDraftsContext = createContext<NoteDrafts | null>(null)
@@ -21,6 +22,7 @@ export function createNoteDrafts(queryClient: QueryClient) {
       })
       void queryClient.invalidateQueries({ queryKey: ['search'] })
       void queryClient.invalidateQueries({ queryKey: keys.compareInfo(meetingId) })
+      await cacheShown()
     },
   })
 }
