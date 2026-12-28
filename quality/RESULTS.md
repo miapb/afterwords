@@ -32,6 +32,10 @@ seconds) and after it (up to 2.5 seconds). Calls with a wrong name:
   97.6 instead of 97.2 %, and the number of people in 62, as before.
 - **Real recordings with silent pauses** (66, everything 30 or 40 dB below the loud parts made silent): as before, and one
   recording has 6 % more right names.
+- **The installed Windows app**, which records the call itself: 41 of 42 calls in seven languages are right. In the
+  other, an early French line got the wrong name; its sound was not kept. The sound of 35 of these calls was put through
+  both versions again: 3 calls with a wrong name before, 0 now. With 20 to 110 ms lost somewhere in the French one
+  (#576), 4 of 36 before and 0 now.
 - **A recording without silence** at its start or its end is not touched.
 
 ## 2026-12-27, silence before a call
