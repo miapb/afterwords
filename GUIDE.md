@@ -138,10 +138,11 @@ The first recording downloads the speech model (about 830 MB) if you have not do
 
 The arrow beside **New recording** also has **Notes without a recording** and **From an audio file**: a WAV,
 MP3, FLAC, OGG, M4A or MP4 file, such as a recording from your phone or a call that was saved as a film.
-It also starts the next meeting of a series. With many series it shows the three you used last, and all of
-them under **All series**.
 While a recording runs, they are under **Add notes or a file** in the side menu. On Linux, M4A and MP4
 need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
+
+The same arrow starts the next meeting of a series, or a recording as one type of meeting. With five or more
+series it shows the three you used last, and a line that shows them all.
 
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it

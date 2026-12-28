@@ -36,7 +36,7 @@ import {
   whereTextGoes,
   whereUnchecked,
 } from '../../lib/engines'
-import { isProcessed, type MeetingState } from '../../lib/status'
+import { isProcessed, whyNotDeleted, type MeetingState } from '../../lib/status'
 import { languageName } from '../../lib/format'
 import { copyRecordingNotice, NOTICE_COPIED } from '../../lib/recordingNotice'
 import { markOthersTold } from '../../lib/toldOthers'
@@ -310,12 +310,7 @@ function MoreMenu({
 
   const language = meeting.recorded && meeting.language ? languageName(meeting.language) : null
   const comparing = state.kind === 'comparing'
-  const blocked =
-    state.kind === 'recording' ? 'Stop the recording first'
-    : state.kind === 'processing' ? 'Wait until processing is done'
-    : comparing && !state.queued ? 'Wait until the comparison is done'
-    : answering ? 'Wait until the answer is written'
-    : null
+  const blocked = whyNotDeleted(state, answering)
   const busy = state.kind === 'processing' || state.kind === 'queued' || state.kind === 'recording' || comparing
   // The service's own rule for exports, so the menu and the answer agree.
   const unfinished =

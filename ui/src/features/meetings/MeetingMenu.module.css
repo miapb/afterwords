@@ -3,4 +3,5 @@
   position: fixed;
   z-index: 60;
   min-width: 160px;
+  outline: none;
 }

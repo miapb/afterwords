@@ -15,7 +15,7 @@ import { formatLength, languageName } from '../../lib/format'
 import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
-import { failureText, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { failureText, isAnswering, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -203,7 +203,7 @@ function MeetingView({
   const askOpen = focus?.tab === 'ask' && focus.line == null && state.kind !== 'recording'
   const view = comparisonOpen ? 'comparison' : null
   // The meeting cannot be deleted while a question about it is being answered.
-  const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
+  const answering = isAnswering(queue, meeting.id)
   const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
