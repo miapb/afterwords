@@ -1,0 +1,31 @@
+name: Try a model download
+on:
+  pull_request:
+    paths: [.github/workflows/tmp-model-download.yml]
+permissions:
+  contents: read
+jobs:
+  download:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: service
+    env:
+      MEETINGNOTES_DATA_DIR: ${{ github.workspace }}/try-data
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
+      - run: uv run --frozen --no-sync meetingnotes speech-model download
+      - run: uv run --frozen --no-sync meetingnotes speech-model status
