@@ -10,7 +10,8 @@ recording, far quieter than the hiss of the call itself. After it, also when it 
 model gives somebody who says little in the first half minute the name of whoever spoke before. Now it begins to
 listen where the sound begins, and a later silence of about half a second or more is filled with the longest quiet
 moment of the recording itself (`core/gaps.py`). A recording without such a moment, where the pauses are all silent,
-keeps its later silences, and there the wrong name can still come.
+keeps its later silences, and there the wrong name can still come. One where more pauses are silent than not keeps them
+too, with the same risk.
 
 The invented call of the test rig in 35 versions: with 0 to 60 seconds of silence before it (23), with a beep and 0.6
 to 8 seconds of silence before it (8), and with 0.4 to 3 seconds of silence after its first line (4). Right means that
@@ -29,6 +30,15 @@ every line has the name of the person who said it:
 - **Many silences at once.** The same call with 0.3 seconds of silence before it and 1 to 11 silences of 10 ms to 1.5
   seconds at any place, 12 calls in each language (84): before, every one had a line with the wrong name or only one
   person. Now none has.
+- **Where most pauses are silent (#549),** as when a program removes noise, noise in them did harm. In
+  `one-room-far-cleaned`, with ten lengths of silence before it, 20 of 160 lines got the other person's name. Now none
+  does, as before #524. With only 20 to 90 % of its pauses silent (30 recordings), 15 had a line with the wrong name or
+  only one person. Now 2 have, before #524 it was 1. Real recordings (every third of `voices.py`, 88) with everything
+  30 dB below their loud parts made silent: 13 are now as before #524, with the right number of people in all. With the
+  noise it was right in 12 of them, but 99.3 % of the speech had the right name, now 97.5 %. Calls with a few silences
+  are as good as in the table. So are calls after 2, 5 or 9 ringing tones with silence between them, in all seven
+  languages, but for one case: after 9 tones, a call of half a minute has more silent pauses than others, and gets a
+  wrong name as before #524.
 - **In the installed Windows app** (`test (phone)`), 93 to 100 % of what is said has the right name in 14 calls in two
   runs, in seven languages, and the early line is right in all 14. Before it was 86 to 93 % in 25 calls, and the early
   line was wrong in all 25. A later line can still get the wrong name now and then: in 2 of the 14 calls, before in 8 of
