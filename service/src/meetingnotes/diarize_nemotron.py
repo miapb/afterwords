@@ -176,16 +176,19 @@ class NemotronDiarizer:
             # The library's own text can hold paths; the class name says enough.
             raise SpeakersUnavailableError(LOAD_FAILED.format(type(exc).__name__)) from None
         # The long ones first, or a gap found inside one is filled and breaks it up.
-        start, filled = drop_long_silences(audio)
-        if start or filled:
-            seconds = start / SAMPLE_RATE
-            log.info("left out %.1f s of silence at the start, filled %d later ones", seconds, filled)
-        call = audio[start:]
+        start, end, filled = drop_long_silences(audio)
+        call = audio[start:end]
+        if len(call) < len(audio) or filled:
+            seconds = [start / SAMPLE_RATE, (len(audio) - end) / SAMPLE_RATE]
+            log.info("left out silence at the start and the end (%.2f and %.2f s)", *seconds)
+            log.info("filled %d other long silences", filled)
         filled = fill_silent_gaps(call)
         if filled:
             log.info("filled %d short silent gaps for the speaker model", filled)
         voices = voice_probabilities(model, call, report)
-        return np.concatenate([np.zeros((start // HOP, MAX_VOICES), dtype=voices.dtype), voices])
+        before = start // HOP
+        after = max(0, len(audio) // HOP - before - len(voices))
+        return np.pad(voices, ((before, after), (0, 0)))
 
 
 def put_graph(folder: Path) -> Path:

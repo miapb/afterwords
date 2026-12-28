@@ -24,6 +24,9 @@ log = logging.getLogger(__name__)
 # The first four are read by the bundled libsndfile, the others by what the system has.
 SUFFIXES = (".wav", ".mp3", ".flac", ".ogg", *media_decode.SUFFIXES)
 MAX_HOURS = 8
+# Twice the highest rate that sound is recorded with. A block is some seconds of sound, so its size follows
+# the rate that the file claims to have.
+MAX_RATE = 1_536_000
 TEMP_DIR = "import"
 # A copy still being made is written to all the time, so one this old was left by a service that was stopped.
 _LEFTOVER_S = 3600
@@ -53,6 +56,8 @@ def _check(path: Path) -> None:
             raise AudioImportError("The file could not be read as audio.") from None
         if info.frames <= 0 or info.samplerate <= 0:
             raise AudioImportError("The file holds no audio.")
+        if info.samplerate > MAX_RATE:
+            raise AudioImportError("The file could not be read as audio.")
         seconds = info.frames / info.samplerate
     if seconds > MAX_HOURS * 3600:
         raise AudioImportError(f"The file is longer than {MAX_HOURS} hours.")
@@ -78,6 +83,8 @@ def _convert(source: Path, target: Path) -> int:
         # Closed here and now: a decoder must end on the thread that started it.
         with contextlib.closing(_blocks(source)) as blocks:
             for block, rate in blocks:
+                if rate > MAX_RATE:
+                    raise AudioImportError("The file could not be read as audio.")
                 writer.write(block, rate)
                 if writer.frames > limit:
                     raise AudioImportError(f"The file is longer than {MAX_HOURS} hours.")

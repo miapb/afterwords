@@ -9,7 +9,7 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from meetingnotes import audio_import, store
+from meetingnotes import audio_import, cli, store
 from test_api import client_for, client_with_worker, wait_for_status
 from test_media_decode import MEDIA, needs_decoder
 
@@ -186,6 +186,16 @@ def test_removes_the_copy_a_stopped_import_left_but_not_one_being_made(tmp_path)
     assert list(folder.iterdir()) == [running]
 
 
+def test_a_start_of_the_app_removes_the_copy_a_stopped_import_left(deps):
+    folder = deps.data_dir / audio_import.TEMP_DIR
+    folder.mkdir()
+    left = tone(folder / "left.wav")
+    two_hours_ago = time.time() - 7200
+    os.utime(left, (two_hours_ago, two_hours_ago))
+    cli._maintain(deps, recover=True)
+    assert list(folder.iterdir()) == []
+
+
 def _cut_off(path):
     path.write_bytes((MEDIA / "tone.mp4").read_bytes()[:6000])
     return path
@@ -194,3 +204,22 @@ def _cut_off(path):
 def _text(path):
     path.write_text("not audio", encoding="utf-8")
     return path
+
+
+def test_refuses_a_rate_that_no_sound_has(deps, tmp_path):
+    odd = tone(tmp_path / "odd.wav", rate=audio_import.MAX_RATE + 1, seconds=0.01)
+    high = tone(tmp_path / "high.wav", rate=768_000, seconds=0.5)
+    with client_for(deps) as client:
+        refused = client.post("/meetings/import", json={"path": str(odd)})
+        taken = client.post("/meetings/import", json={"path": str(high)})
+        assert len(client.get("/meetings").json()) == 1
+    assert refused.status_code == 409 and "could not be read as audio" in refused.json()["detail"]
+    assert taken.status_code == 201
+    assert list((deps.data_dir / audio_import.TEMP_DIR).iterdir()) == []
+
+
+def test_refuses_such_a_rate_from_a_decoder_too(tmp_path, monkeypatch):
+    block = np.zeros((10, 1), dtype=np.float32)
+    monkeypatch.setattr(audio_import, "_blocks", lambda source: (part for part in [(block, 2_147_483_647)]))
+    with pytest.raises(audio_import.AudioImportError, match="could not be read as audio"):
+        audio_import._convert(tmp_path / "odd.m4a", tmp_path / "out.wav")

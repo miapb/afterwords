@@ -21,7 +21,7 @@ export function Providers({ children, client }: { children: ReactNode; client?: 
   const [drafts] = useState(() => createNoteDrafts(queryClient))
   const [combined] = useState(() => createCombinedDrafts(queryClient))
   const [summaries] = useState(() => new SummaryDrafts(queryClient))
-  const [deletes] = useState(() => createPendingDeletes(queryClient))
+  const [deletes] = useState(() => createPendingDeletes(queryClient, [drafts, summaries]))
   useSaveOnLeave(drafts, combined, summaries, deletes)
   return (
     <QueryClientProvider client={queryClient}>

@@ -51,6 +51,7 @@ from meetingnotes import (
     speech_devices,
     standups,
     store,
+    tidy,
     trial_copy,
     usage,
 )
@@ -120,6 +121,8 @@ BACKUP_STOP_TIMEOUT_S = 10.0
 BACKFILL_STOP_TIMEOUT_S = 10.0
 # A retention run in progress is not interrupted; the thread is a daemon, so exit does not wait longer.
 RETENTION_STOP_TIMEOUT_S = 10.0
+# One step of it takes a moment; it looks for the stop between them.
+TIDY_STOP_TIMEOUT_S = 5.0
 
 # Editable through the API; the others stay in settings.json for people who know what they change.
 EDITABLE_SETTINGS = tuple(m.SettingsOut.model_fields)
@@ -148,6 +151,22 @@ class BearerAuth:
                 await response(scope, receive, send)
                 return
         await self.app(scope, receive, send)
+
+
+class NeverKept:
+    """Tells the window not to keep an answer on the disk: a deleted meeting would stay in its cache."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def marked(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = [*message.get("headers", []), (b"cache-control", b"no-store")]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, marked if scope["type"] == "http" else send)
 
 
 class CloseWhenStopping:
@@ -219,6 +238,8 @@ class _State:
     backup_schedule: threading.Thread | None = None
     stop_backup_schedule: threading.Event = dataclasses.field(default_factory=threading.Event)
     daily_copies: threading.Thread | None = None
+    tidy: threading.Thread | None = None
+    stop_tidy: threading.Event = dataclasses.field(default_factory=threading.Event)
     # Set for good once the database is found damaged; a restore starts the service again.
     damaged: bool = False
 
@@ -524,6 +545,7 @@ def _new_app(token: str, allowed_origins: Iterable[str], lifespan: Any) -> FastA
         responses={401: _PROBLEM, 422: {"model": m.ValidationProblem}},
     )
     app.add_middleware(BearerAuth, token=token)
+    app.add_middleware(NeverKept)
     if origins:
         # Added last, so it is outermost: preflight requests carry no token.
         app.add_middleware(
@@ -620,6 +642,10 @@ def create_app(
             progress=download.progress,
             error=download.error,
         )
+
+    def found_damaged() -> None:
+        state.damaged = True
+        state.stop_tidy.set()
 
     def _backfill_action_items() -> None:
         db = deps.connect()
@@ -721,6 +747,10 @@ def create_app(
             )
             state.daily_copies = threading.Thread(target=copies.loop, name="daily-copy", daemon=True)
             state.daily_copies.start()
+        state.tidy = threading.Thread(
+            target=tidy.loop, args=(deps.connect, state.stop_tidy, found_damaged), name="tidy", daemon=True
+        )
+        state.tidy.start()
         if worker is not None or run_jobs:
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
@@ -749,6 +779,7 @@ def create_app(
                 state.calls.stop()
             state.stop_backfill.set()
             state.stop_retention.set()
+            state.stop_tidy.set()
             if state.backfill is not None:
                 state.backfill.join(BACKFILL_STOP_TIMEOUT_S)
             if state.retention is not None:
@@ -766,6 +797,11 @@ def create_app(
             state.speech_download.stop()
             if state.worker is not None:
                 state.worker.stop()
+            state.tidy.join(TIDY_STOP_TIMEOUT_S)
+            # Last, when nothing else reads any more: the window sends a waiting delete as it closes. Not
+            # beside a step that still goes on, which it would have to wait for; the next start does it then.
+            if not state.damaged and not state.tidy.is_alive():
+                tidy.clean_at_stop(state.conn)
             state.conn.close()
 
     app = _new_app(token, allowed_origins, lifespan)
@@ -782,7 +818,7 @@ def create_app(
             raise exc
         if not state.damaged:
             log.error("the database is damaged: %s", type(exc).__name__)
-        state.damaged = True
+        found_damaged()
         return JSONResponse({"detail": DAMAGED_MESSAGE}, status_code=500)
 
     @app.exception_handler(store.UnknownSpaceError)
@@ -3458,7 +3494,7 @@ def create_app(
         trial_copy.prune(deps.data_dir)
         outcome = daily.look()
         if outcome == "damaged":
-            state.damaged = True
+            found_damaged()
         return "failed" if outcome in ("damaged", "failed") else "done" if outcome == "done" else "not_due"
 
     # Restore

@@ -115,25 +115,51 @@ def test_stop_kills_a_child_that_ignores_stdin(tmp_path):
     assert len(popen.procs) == 1
 
 
-def test_a_dead_child_is_restarted_with_backoff_up_to_the_cap(tmp_path):
+def test_a_dead_child_is_restarted_each_time_with_backoff_up_to_the_cap(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker_process, "RESTART_MAX_S", 0.04)
     popen = FakePopen()
-    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01, max_restarts=3)
+    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01)
+    waits = []
+    wait = worker._stopping.wait
+    monkeypatch.setattr(worker._stopping, "wait", lambda seconds: waits.append(seconds) or wait(seconds))
     worker.start()
     try:
-        for expected in range(1, 5):
+        for expected in range(1, 11):
             assert wait_until(lambda n=expected: len(popen.procs) == n)
             popen.procs[-1].exit(1)
-        time.sleep(0.2)
-        assert len(popen.procs) == 4
-        assert not worker.is_alive()
+        assert wait_until(lambda: len(popen.procs) == 11)
+        assert worker.is_alive()
+    finally:
+        worker.stop()
+    assert waits[:10] == [0.01, 0.02, *[0.04] * 8]
+
+
+def test_a_child_that_cannot_be_started_is_tried_again(tmp_path):
+    popen = FakePopen()
+    refusals = [OSError("no memory"), OSError("no memory")]
+
+    def start(args, **kwargs):
+        if popen.procs and refusals:
+            raise refusals.pop()
+        return popen(args, **kwargs)
+
+    worker = WorkerProcess(tmp_path, popen=start, restart_first_s=0.01)
+    worker.start()
+    try:
+        popen.procs[-1].exit(1)
+        assert wait_until(lambda: len(popen.procs) == 2)
+        assert worker.is_alive()
     finally:
         worker.stop()
 
 
-def test_a_child_that_ran_long_gets_a_fresh_restart_count(tmp_path, monkeypatch):
+def test_a_child_that_ran_long_is_restarted_quickly_again(tmp_path, monkeypatch):
     monkeypatch.setattr(worker_process, "STABLE_S", 0.0)
     popen = FakePopen()
-    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01, max_restarts=1)
+    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=0.01)
+    waits = []
+    wait = worker._stopping.wait
+    monkeypatch.setattr(worker._stopping, "wait", lambda seconds: waits.append(seconds) or wait(seconds))
     worker.start()
     try:
         for expected in range(1, 4):
@@ -142,6 +168,7 @@ def test_a_child_that_ran_long_gets_a_fresh_restart_count(tmp_path, monkeypatch)
         assert wait_until(lambda: len(popen.procs) == 4)
     finally:
         worker.stop()
+    assert waits[:3] == [0.01] * 3
 
 
 @pytest.mark.parametrize("refused", [3221225501, -signal.SIGILL])

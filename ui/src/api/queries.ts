@@ -4,6 +4,7 @@ import { MAX_PICTURE_BYTES, toBase64, TOO_LARGE } from '../lib/pictures'
 import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
+import { isGone } from '../lib/pendingDeletes'
 import { liveLink, type LiveLink } from '../lib/status'
 import { api, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
 import type {
@@ -517,10 +518,27 @@ export function useUpdateMeeting(id: number) {
   })
 }
 
-/** Deletes a meeting, then waits until the lists no longer have it. */
+/** What is kept of one meeting, each as [kind, meeting id, ...]. */
+const ONE_MEETING = [
+  'meeting', 'transcript', 'summaries', 'summary', 'export', 'pictures', 'pictureData', 'compareInfo', 'comparisons',
+  'comparison', 'questions',
+]
+
+/**
+ * Deletes a meeting, then waits until the lists no longer have it. Nothing of it may stay: the service gives the id
+ * of a deleted meeting to the next one.
+ */
 export async function deleteMeeting(queryClient: QueryClient, id: number) {
-  await api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } }))
-  queryClient.removeQueries({ queryKey: keys.meeting(id) })
+  try {
+    await api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } }))
+  } catch (error) {
+    // Deleted elsewhere already, so the rest is still to be done.
+    if (!isGone(error)) throw error
+  }
+  for (const kind of ONE_MEETING) queryClient.removeQueries({ queryKey: [kind, id] })
+  queryClient.removeQueries({ queryKey: keys.earlierMeetings(id) })
+  queryClient.removeQueries({ queryKey: keys.meetingUsage(id) })
+  queryClient.removeQueries({ queryKey: keys.actionItems({ meeting_id: id }) })
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: keys.meetings() }),
     queryClient.invalidateQueries({ queryKey: ['search'] }),

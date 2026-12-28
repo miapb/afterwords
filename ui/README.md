@@ -384,8 +384,8 @@ Windows shows notifications as coming from PowerShell.
 - **Clean stop.** The service runs with `--exit-on-stdin-eof` and a pipe as stdin. To stop it (Quit,
   or a restart from the error screen) the shell closes that pipe: the service shuts down as on
   Ctrl+C, stops a running recording and stops the worker, which gives a cut-off processing step its
-  attempt back. The shell waits up to 25 seconds (uvicorn's 5 s plus the worker's 10 s stop limit)
-  and only then ends what is left through the job object. The log says which way it went. At Windows
+  attempt back. The shell waits up to 25 seconds (`STOP_WAIT` in `service.rs` says what for) and only
+  then ends what is left through the job object. The log says which way it went. At Windows
   shutdown or sign-out the same stop runs, but Windows may end the processes before it is done; the
   service then finishes an interrupted recording at the next start.
 - **Close and quit.** Closing the window hides it to the tray; recording and processing go on, and a

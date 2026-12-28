@@ -76,6 +76,15 @@ class LivePiece:
 
 
 @runtime_checkable
+class DeviceTranscriber(Protocol):
+    """A transcriber that can run on something else than the processor, such as the graphics card."""
+
+    def use_processor(self) -> None:
+        """Only the processor from now on."""
+        ...
+
+
+@runtime_checkable
 class LiveTranscriber(Protocol):
     """A transcriber that can also follow a recording while it runs. Its transcribe() takes start_s: what
     came before it is left out, and times still count from the start of the track."""

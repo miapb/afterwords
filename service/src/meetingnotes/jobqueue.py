@@ -46,6 +46,7 @@ from meetingnotes.pipeline import (
     iso,
     track_paths,
 )
+from meetingnotes.ports import DeviceTranscriber
 from meetingnotes.recorder import DeviceLost, RecorderStateError
 from meetingnotes.transcribe import AudioFormatError
 
@@ -200,6 +201,15 @@ class JobRunner:
             return
         step = job.step
         steps = job.steps
+        if (
+            step == "transcribe"
+            and job.attempts >= MAX_ATTEMPTS
+            and isinstance(self.ctx.transcriber, DeviceTranscriber)
+        ):
+            # A graphics driver that ends the process does it again each time. The processor is slower, but
+            # this is the last try.
+            log.info("job %d meeting %d is transcribed on the processor", job.id, job.meeting_id)
+            self.ctx.transcriber.use_processor()
         try:
             if step not in steps:
                 raise PipelineError(f"unknown step {step!r}")

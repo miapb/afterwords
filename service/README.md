@@ -38,7 +38,9 @@ Whisper large-v3-turbo runs through OpenVINO, on the integrated graphics of the 
 `GPU`). No separate graphics card is needed; "GPU" is OpenVINO's name for the graphics built into Intel
 Core Ultra and similar processors. If the model cannot be loaded on that device, the CPU is used instead
 and the log says so. If the device fails during a run (a driver reset, out of memory), that part is done
-again on the CPU and the next track tries the device again. Voice detection (the Silero VAD model, shipped
+again on the CPU and the next track tries the device again. If the device's driver ends the whole process
+twice, the last attempt at the job uses the CPU, and so does all later work of that process: the driver
+would end it again. Voice detection (the Silero VAD model, shipped
 with the package and run by OpenVINO on the CPU) finds the speech first and only speech goes to the model,
 so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
 phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
@@ -211,9 +213,10 @@ ships with the app, as OpenVINO reads the published one without an error and the
 Before the model listens, short moments of complete silence inside speech (10 ms to half a second) are filled with the
 sound around them (`core/gaps.py`), as call apps do. Some headsets and a busy PC leave such gaps, and with many of
 them the model can take two people for one. Complete silence before a call begins, or of half a second or more later,
-makes the model give an early short line to whoever spoke before. The one at the start is left out, and later ones are
-filled with the longest quiet moment of the recording itself, when it has one. When more of its pauses are silent than
-not, as after noise removal, later ones stay as they are. The files and the speech model keep all of it.
+makes the model give an early short line to whoever spoke before, and silence after the call can do that to a late
+line. The silence before and after all sound is left out, and the others are filled with the longest quiet moment of
+the recording itself, when it has one. When more of its pauses are silent than not, as after noise removal, they stay
+as they are. The files and the speech model keep all of it.
 
 A voice that says nothing but one line over and over, right after each other and much quieter than the other lines, is
 nobody: the speech model writes such rows where nobody talks (`quiet_rows` in `pipeline.py`).
@@ -342,7 +345,7 @@ when no usable audio is left. A meeting another process is still recording is le
 
 A job that was running when its process died is resumed at its step. After 3 attempts at the same
 job it is marked `failed` instead, so one meeting cannot block the queue; `retry` starts the count
-again. Stopping the worker with Ctrl+C does not count as an attempt.
+again. The third attempt transcribes on the CPU. Stopping the worker with Ctrl+C does not count as an attempt.
 
 The app also imports M4A and MP4 (`POST /meetings/import`). Windows reads them with its own decoder, which
 Windows N has only after installing the Media Feature Pack. Linux needs `ffmpeg` on the PATH.
@@ -416,8 +419,8 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
-started and stopped with the API, restarted with a growing pause if it dies (at most 5 times in a
-row), and stops by itself when the API's process is gone. If it died because the processor refused an
+started and stopped with the API, always restarted if it dies, after a pause that
+grows from a second to a minute, and stops by itself when the API's process is gone. If it died because the processor refused an
 instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
 API ends. `GET /health` shows whether it runs.
 
@@ -427,7 +430,9 @@ Transcript lines, the latest summary of each meeting, my notes, notes from other
 combined draft are searchable. The database keeps
 one full-text index (SQLite FTS5) per source, and triggers update it in the same transaction as the
 change, whichever process writes: the worker as it transcribes or summarizes, the API as notes are
-saved. Deleting a meeting removes its rows too. Earlier summary versions stay in the index but are
+saved. Deleting a meeting removes its rows too. FTS5 keeps the words of deleted rows until it merges, so
+`tidy.py` cleans the indexes, and the write-ahead log, soon after a delete; `connect()` turns on
+`secure_delete` for the rest. Earlier summary versions stay in the index but are
 never shown as hits. Renaming a speaker changes nothing in the index; hits show the current name.
 
 A meeting is also found by its title, the name of its series and its tags, when these have all the words
@@ -778,14 +783,27 @@ wrote, stops the export with 409.
 Action items come from the latest summary's own section, with no engine call. Any heading level and
 numbering counts, in English, Norwegian (both forms), Swedish, Danish, German, French or Dutch
 (`Action items`, `Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben`, `Points d'action`, `Actiepunten`
-and the like, also with a note in brackets after the name). All words that action items and decisions are recognised by are in
-`core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
-language is. Each bullet, numbered line or table row with a task column is one item; a line such as
-`None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
-out. A whole sentence such as `No action items were assigned during the meeting` means it too, but
-only with the words that `NONE_SENTENCES` has for it, in their order. Anything more makes it an
-item, as in `No release without a test` and `No new tasks`, and so does a single one (`No decision
-yet`). Decisions go by the same. Beside other items, such a sentence keeps the section shown.
+and the like, also with a note in brackets after the name).
+
+Models also make up names. Where no heading is one of these, a heading that says the same in other
+words counts (`to_do_pattern`: `Points to complete`, and `beside_action`: `Tasks & owners`).
+Without that too, the lines tell: a section is read when at least half of its own lines have
+someone or nobody as the owner in `task - owner - deadline`, and one of them has `not stated`, or
+someone the app knows and a day. So `Fair - Berlin - 12 March` is not read. Nor is a section whose
+name is about what is done, dates and events, or ideas, questions and decisions (`done_pattern`,
+`date_pattern`, `talk_pattern`), but `Not done yet` and `Tasks for the event` can be
+(`still_pattern`, `task_pattern`). Such a section ends at the first heading under it with other
+lines, and stays in the summary on the page, since its name can say more.
+
+All words that action items and decisions are recognised by are in `core/summary_words.py`,
+language by language, and count in every summary, whatever the meeting's language is. Each bullet,
+numbered line or table row with a task column is one item; a line such as `None` or `Ingen` means
+there are none, and the template's own `task - owner - deadline` is left out. A whole sentence such
+as `No action items were assigned during the meeting` means it too, but only with the words that
+`NONE_SENTENCES` has for it, in their order. Anything more makes it an item, as in `No release
+without a test` and `No new tasks`, and so does a single one (`No decision yet`). Decisions go by
+the same, but `No measures to take` can be one, and is no action item. Beside other items, such a
+sentence keeps the section shown.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like

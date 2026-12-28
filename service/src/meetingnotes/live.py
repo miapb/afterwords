@@ -130,7 +130,8 @@ class LiveTranscript:
     def __init__(self, ctx: PipelineContext, clock: Callable[[], float] = time.monotonic) -> None:
         self.ctx = ctx
         self._clock = clock
-        self._meeting_id: int | None = None
+        # A deleted meeting's id goes to the next one, so the id alone does not tell two recordings apart.
+        self._recording: tuple[int, str | None] | None = None
         self._failures = 0
         self._least_lag: tuple[float, float] | None = None
         self._heard_s = 0.0
@@ -161,7 +162,7 @@ class LiveTranscript:
         # A model is never downloaded during a meeting.
         if meeting is None or not transcriber.model_presence().present:
             return False
-        if meeting.id != self._meeting_id:
+        if (meeting.id, meeting.created_at) != self._recording:
             self._start(meeting)
         done = store.live_transcript(self.ctx.conn, meeting.id)
         if done is not None and done.state == "off":
@@ -180,7 +181,7 @@ class LiveTranscript:
             return False
 
     def _start(self, meeting: Meeting) -> None:
-        self._meeting_id = meeting.id
+        self._recording = (meeting.id, meeting.created_at)
         self._failures = 0
         self._least_lag = None
         self._heard_s = 0.0
@@ -192,7 +193,7 @@ class LiveTranscript:
         self._drafted = {}
         done = store.live_transcript(self.ctx.conn, meeting.id)
         if done is not None and done.busy:
-            # The worker restarts only a few times, and the finished recording needs it.
+            # It would end the worker again. The recording is written after Stop.
             self._give_up(meeting.id, "the speech model ended the worker")
 
     def _step(self, transcriber: LiveTranscriber, meeting: Meeting) -> bool:

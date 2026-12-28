@@ -2084,3 +2084,13 @@ def test_the_rest_of_a_loud_track_is_not_raised(tmp_path):
     )
     transcriber.transcribe(path, "mic", language="en", start_s=12.0)
     assert looks == [8.0]
+
+
+def test_after_the_word_to_use_the_processor_no_other_device_is_tried(wav):
+    factory = Factory()
+    transcriber = make(factory, openvino_device="GPU")
+    transcriber.transcribe(wav(), "mic", language="en")
+    transcriber.use_processor()
+    for _ in range(2):
+        transcriber.transcribe(wav(), "mic", language="en")
+    assert [device for _, device, _ in factory.calls] == ["GPU", "CPU"]

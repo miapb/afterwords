@@ -636,6 +636,27 @@ def test_how_late_the_call_is_heard_is_remembered_within_one_recording(conn, tmp
         assert known[0] is None and set(known[1:]) == {640}
 
 
+def test_a_recording_with_the_id_of_a_deleted_one_starts_afresh(conn, tmp_path, monkeypatch):
+    times = iter(["2026-01-05T10:00:00+00:00", "2026-01-05T10:05:00+00:00"])
+    clock = FakeClock()
+    live = watch(conn, FakeLive(), clock)
+    made = []
+    for name in ("one", "two"):
+        with monkeypatch.context() as patch:
+            now = next(times)
+            patch.setattr(store, "now_iso", lambda now=now: now)
+            recording = Recording(conn, tmp_path / name)
+        made.append(recording.meeting.id)
+        # The deleted one was longer, and its newest words were written further on than the new one is.
+        recording.add(9 if name == "one" else 3)
+        clock.t += 60
+        live.step()
+        assert recording.newest == [f"mic to {9 if name == 'one' else 3}"]
+        recording.stop()
+        store.delete_meeting(conn, recording.meeting.id)
+    assert made[0] == made[1]
+
+
 @pytest.mark.parametrize("end", ["stop", "give up", "delete"])
 def test_the_newest_words_go_when_the_recording_ends(conn, recording, end):
     live = watch(conn, FakeLive(), FakeClock())
