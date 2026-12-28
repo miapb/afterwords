@@ -7,13 +7,15 @@ same moment in mic.wav and system.wav.
 A device can also hold its sound back for a moment, on a busy PC for example, and then deliver it all.
 That sound takes the place of the silence that was put in for it.
 """
+import gc
 import logging
 import math
 import shutil
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -366,6 +368,18 @@ class _Track:
     opened_at: float = 0.0
 
 
+@contextmanager
+def _set_aside() -> Iterator[None]:
+    """What exists now is left alone by Python's garbage collector in the meantime. Now and then it goes
+    through all of it, 65 to 110 ms in which no other thread runs. Windows drops the sound of that moment
+    (#576)."""
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()
+
+
 class Recorder:
     """Records mic and system audio to out_dir/mic.wav and out_dir/system.wav on one timeline.
 
@@ -519,7 +533,7 @@ class Recorder:
 
     def _run(self) -> None:
         # An open microphone keeps Windows awake, but there may be none.
-        with keep_awake():
+        with keep_awake(), _set_aside():
             while not self._halt.wait(self._poll_interval):
                 try:
                     self.step()
