@@ -6,6 +6,7 @@ import logging
 import re
 import sqlite3
 import threading
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
@@ -2305,10 +2306,26 @@ def _paired(
         is_nobodys = not was.owner and not item.owner
         return is_nobodys or action_items.may_be_same(person(was.owner), person(now.owner))
 
+    def words_alone(item: action_items.ExtractedItem) -> str:
+        return names.key(action_items.without_articles(item.task_alone)[0])
+
     # In their order in the list, as the place of an item can tell which task it is.
     all_rows = sorted([*rows, *deleted], key=lambda row: row["position"])
     lines = [_line_of(row) for row in all_rows]
     read = [action_items.read_again(line, day, people) if line else None for line in lines]
+    # The next summary can leave out who helps, or say it otherwise. So it is not compared, unless it is what
+    # tells two tasks apart: "Bake a cake - Kari (with Ola)" and "Bake a cake - Kari (with Per)".
+    told_apart: set[str] = set()
+    for of_one in ([item for item in read if item], items):
+        notes: defaultdict[str, set[str]] = defaultdict(set)
+        for item in of_one:
+            notes[words_alone(item)].add(names.key(action_items.match_key(item.note)))
+        told_apart |= {words for words, said_of_help in notes.items() if len(said_of_help) > 1}
+
+    def compared(item: action_items.ExtractedItem) -> action_items.ExtractedItem:
+        return item if words_alone(item) in told_apart else replace(item, task=item.task_alone)
+
+    read, items = [item and compared(item) for item in read], [compared(item) for item in items]
     owners = [row["owner"] for row in rows]
     for item in (*filter(None, read), *items):
         owners += item.named, item.maybe_owner, item.read_from.partition("\n")[0]
