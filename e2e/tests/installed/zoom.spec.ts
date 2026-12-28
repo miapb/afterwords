@@ -37,6 +37,7 @@ test('the small recording window keeps its size', async ({ app, sound: _ }) => {
   await startRecording(app)
   await page.getByRole('button', { name: 'Minimize' }).click()
   const widths = () => Promise.all(page.context().pages().filter((other) => other !== page).map((other) => other.evaluate(() => window.innerWidth)))
-  await expect.poll(widths, { timeout: 30_000 }).toEqual([WIDGET_WIDTH])
+  // Not expect.poll: it gives up at the first error, and a window that still loads can't be read.
+  await expect(async () => expect(await widths()).toEqual([WIDGET_WIDTH])).toPass({ timeout: 30_000 })
   await app.api('POST', '/recording/stop')
 })
