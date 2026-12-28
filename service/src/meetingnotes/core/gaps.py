@@ -142,9 +142,13 @@ def _ends(audio: np.ndarray, sounding: np.ndarray, limit: float) -> tuple[int, i
     first, last = (int(block) * LONG_BLOCK for block in sounding[[0, -1]])
     steps = _levels(audio[first : first + LONG_BLOCK].reshape(-1, STEP)) >= limit
     start = first + int(np.argmax(steps)) * STEP
-    whole = len(audio) // STEP * STEP
-    steps = _levels(audio[last:whole].reshape(-1, STEP)) >= limit
-    end = whole - int(np.argmax(steps[::-1])) * STEP
+    stop, whole = last + LONG_BLOCK, len(audio) // STEP * STEP
+    # What is left after the last whole block has to be as loud as a block to count.
+    rest = audio[len(audio) // LONG_BLOCK * LONG_BLOCK :]
+    if np.sqrt(np.dot(rest, rest) / LONG_BLOCK) >= limit:
+        stop = whole
+    steps = _levels(audio[last:stop].reshape(-1, STEP)) >= limit
+    end = stop - int(np.argmax(steps[::-1])) * STEP
     return start, len(audio) if end == whole else end
 
 

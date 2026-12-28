@@ -1,1 +1,1 @@
-Somebody who says one short thing at the start of a call no longer gets the name of the person who spoke before them, and the last lines of a call keep their right names. The wrong ones came when the recording began a moment before the call had any sound, or went on after it.
+Somebody who says one short thing at the start of a call no longer gets the name of the person who spoke before them. This happened when the recording started a moment before the call had any sound.

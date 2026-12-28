@@ -103,6 +103,30 @@ def test_silence_before_and_after_all_sound_is_left_out_to_the_hundredth_of_a_se
     assert abs(start - samples) < 160 and abs(end - samples - len(call)) < 160 and filled == 0
 
 
+@pytest.mark.parametrize(
+    ("samples", "where", "ends"),
+    [
+        (16_000, (4800, 6400), (4800, 6400)),  # in one block
+        (16_000, (5000, 5100), (4960, 5120)),  # shorter than a hundredth of a second
+        (1000, (300, 700), (0, 1000)),  # no whole block at all
+        (2400, (1700, 2300), (0, 2400)),  # only after the last whole block
+        (17_500, (4800, 17_000), (4800, 17_120)),  # until after the last whole block
+    ],
+)
+def test_a_recording_with_little_sound_keeps_all_of_it(samples, where, ends):
+    audio = np.zeros(samples, np.float32)
+    audio[slice(*where)] = 0.1
+    assert drop_long_silences(audio) == (*ends, 0)
+
+
+def test_a_faint_click_at_the_very_end_is_no_sound():
+    """As when a recording stops: the silence before it still comes after the call."""
+    audio = np.concatenate([silences("call", 2.0), np.zeros(800, np.float32)])
+    audio[-500] = 0.01
+    start, end, filled = drop_long_silences(audio)
+    assert (start, filled) == (0, 0) and end == 8 * RATE
+
+
 def test_a_silence_in_the_middle_does_not_move_the_ends():
     audio = silences(1.25, "call", 2.0, "call", 3.0)
     assert drop_long_silences(audio) == (1.25 * RATE, 19.25 * RATE, 1)
