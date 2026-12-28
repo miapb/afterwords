@@ -491,8 +491,11 @@ fn drop_page_cache(window_data: &Path) {
         fs::remove_dir_all(windows.join("Cache")),
         fs::remove_file(windows.join("Web Data")),
         fs::remove_file(windows.join("Web Data-journal")),
-        fs::remove_file(windows.join("History")), // the page's addresses have the words searched for
+        // The page's addresses have the words searched for, and these two keep them.
+        fs::remove_file(windows.join("History")),
         fs::remove_file(windows.join("History-journal")),
+        fs::remove_file(windows.join("Favicons")),
+        fs::remove_file(windows.join("Favicons-journal")),
         fs::remove_dir_all(window_data.join("WebKitCache")), // on Linux
     ];
     for error in removed.into_iter().filter_map(Result::err) {
@@ -980,7 +983,8 @@ mod tests {
             fs::create_dir_all(dir.join(cache)).unwrap();
             fs::write(dir.join(cache).join("f_000001"), "an answer").unwrap();
         }
-        let typed = ["Web Data", "History"].map(|file| dir.join("EBWebView/Default").join(file));
+        let typed = ["Web Data", "History", "Favicons"]
+            .map(|file| dir.join("EBWebView/Default").join(file));
         for file in &typed {
             fs::write(file, "a title").unwrap();
         }
