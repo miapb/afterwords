@@ -1,0 +1,1 @@
+Meeting types stand by name, the meetings in the filter of **Action items** stand under their month, and the ··· menu of a meeting is in groups. With five or more series, the arrow beside **New recording** shows the three you used last, and a line that shows them all.

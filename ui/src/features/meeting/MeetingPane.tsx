@@ -13,10 +13,9 @@ import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength, languageName } from '../../lib/format'
 import { NOTICE_COPIED } from '../../lib/recordingNotice'
-import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
-import { failureText, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { failureText, isAnswering, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -78,6 +77,10 @@ interface Props {
   onDelete: (meetingId: number, title: string) => void
   drawerOpen: boolean
   onToggleDrawer: () => void
+  notesOpen: boolean
+  onToggleNotes: () => void
+  /** Counts up each time the notes panel asks for the form for someone else's notes. */
+  addOthersAsked: number
   /** Opens the transcript drawer at a line, from the comparison or ask view. */
   onOpenLine: (view: View, segmentId: number) => void
   /** Switches between the notes page (null) and the comparison or ask view. */
@@ -173,6 +176,9 @@ function MeetingView({
   onToggleDrawer,
   onOpenLine,
   onShowView,
+  notesOpen,
+  onToggleNotes,
+  addOthersAsked,
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob, speechModelBytes(useSetup().data))
@@ -197,7 +203,7 @@ function MeetingView({
   const askOpen = focus?.tab === 'ask' && focus.line == null && state.kind !== 'recording'
   const view = comparisonOpen ? 'comparison' : null
   // The meeting cannot be deleted while a question about it is being answered.
-  const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
+  const answering = isAnswering(queue, meeting.id)
   const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
@@ -208,6 +214,13 @@ function MeetingView({
   const [addingOthers, setAddingOthers] = useState(0)
   const othersTab = !meeting.recorded || othersOpened || detail.comparison != null || (detail.other_notes ?? []).length > 0
   const settings = useSettings().data
+  const [askedBefore, setAskedBefore] = useState(addOthersAsked)
+  if (askedBefore !== addOthersAsked) {
+    setAskedBefore(addOthersAsked)
+    setPicked('others')
+    setOthersOpened(true)
+    setAddingOthers(addingOthers + 1)
+  }
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
     picked === 'summary' && !meeting.recorded
@@ -220,10 +233,6 @@ function MeetingView({
   // Lists and cards use the width; running text keeps to the reading column, and in the
   // summaries only the text does, so their date line ends at the same right edge as the others.
   const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
-  // Your own notes have one place: a column beside the part shown. Set once, so a summary that
-  // arrives later does not close the notes being written; without one yet they start open.
-  const [notesBeside, setNotesBeside] = useState(() => readNotesBeside() || !detail.summary || focus?.tab === 'notes')
-  const beside = notesBeside && shown != null && shown !== 'notes'
   const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'standup'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
   const toDecide = (useMeetingDecisions(meeting.id).data?.found ?? []).filter((line) => !line.outcome).length
@@ -309,11 +318,8 @@ function MeetingView({
           state={state}
           drawerOpen={drawerOpen}
           onToggleDrawer={onToggleDrawer}
-          notesBeside={state.kind === 'recording' || shown === 'notes' ? null : notesBeside}
-          onToggleNotes={() => {
-            setNotesBeside(!notesBeside)
-            saveNotesBeside(!notesBeside)
-          }}
+          notesBeside={state.kind === 'recording' ? null : notesOpen}
+          onToggleNotes={onToggleNotes}
           askOpen={state.kind === 'recording' ? null : askOpen}
           onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
           onAddOthersNotes={
@@ -391,7 +397,7 @@ function MeetingView({
 
           <div
             id={panelId}
-            className={cx(styles.panel, (wide || beside) && styles.panelWide, beside && styles.split)}
+            className={cx(styles.panel, wide && styles.panelWide)}
             role={selectedTab ? 'tabpanel' : undefined}
             aria-labelledby={selectedTab ? tabId(selectedTab) : undefined}
           >
@@ -405,9 +411,11 @@ function MeetingView({
               />
             )}
             {/* The parts stay mounted, so text typed in one survives a look at another. */}
-            <div className={cx(styles.part, beside && styles.besideNotes)} hidden={shown !== 'notes' && !beside}>
-              <NotesSection ref={notesRef} meetingId={meeting.id} saved={detail.note} recording={state.kind === 'recording'} />
-            </div>
+            {state.kind === 'recording' && (
+              <div className={styles.part}>
+                <NotesSection ref={notesRef} meetingId={meeting.id} saved={detail.note} recording />
+              </div>
+            )}
             {state.kind !== 'recording' && (
               <>
                 {meeting.recorded && (
@@ -436,7 +444,7 @@ function MeetingView({
                       paused={state.kind === 'comparing'}
                     />
                   )}
-                  <OtherNotesSection key={addingOthers} ref={othersRef} detail={detail} liveJob={liveJob} startAdding={addingOthers > 0} />
+                  <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} addAsked={addingOthers} />
                 </div>
               </>
             )}
