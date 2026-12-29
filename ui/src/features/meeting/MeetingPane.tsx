@@ -16,6 +16,7 @@ import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
 import { failureText, isAnswering, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { useFocusAfter } from '../../lib/useFocusAfter'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -368,7 +369,7 @@ function MeetingView({
               meetingId={meeting.id}
               onCopied={() => setFlash({ text: NOTICE_COPIED })}
               onError={setActionError}
-              focusAfter={() => document.getElementById(MEETING_STATE_ID)?.focus()}
+              focusAfter={focusState}
             />
           )}
           {state.kind === 'processing' && (
@@ -513,12 +514,16 @@ function Tracks({ status }: { status: RecordingStatus }) {
   )
 }
 
+/** The line under the title says what the button that was pressed has started. */
+const focusState = () => document.getElementById(MEETING_STATE_ID)?.focus({ preventScroll: true })
+
 /** Transcribing can take longer than the meeting on a PC without fitting graphics, so it can be put off. */
 function StopTranscription({ meetingId, waiting, again }: { meetingId: number; waiting: boolean; again: boolean }) {
   const stop = useStopTranscription(meetingId)
+  const place = useFocusAfter(focusState)
   return (
-    <div className={styles.stop}>
-      <Button size="sm" onClick={() => stop.mutate()} disabled={stop.isPending}>
+    <div ref={place} className={styles.stop}>
+      <Button size="sm" onClick={() => stop.mutate()} busy={stop.isPending}>
         {stop.isPending ? 'Stopping…' : waiting ? (again ? 'Do not transcribe again' : 'Do not transcribe now') : 'Stop transcribing'}
       </Button>
       {stop.error && <p className={styles.problem}>{errorText(stop.error)}</p>}
@@ -529,11 +534,12 @@ function StopTranscription({ meetingId, waiting, again }: { meetingId: number; w
 function StoppedLine({ meetingId }: { meetingId: number }) {
   const retry = useRetryMeeting(meetingId)
   const openSettings = use(OpenSettingsContext)
+  const place = useFocusAfter(focusState)
   return (
-    <section className={styles.failure} aria-label="Status">
+    <section ref={place} className={styles.failure} aria-label="Status">
       <p>Transcription stopped. The recording is kept, so you can transcribe it later, from the beginning.</p>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+        <Button size="sm" variant="accent" onClick={() => retry.mutate()} busy={retry.isPending}>
           {retry.isPending ? 'Starting…' : 'Transcribe now'}
         </Button>
         <Button size="sm" onClick={() => openSettings('transcription')}>
@@ -547,8 +553,9 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
 
 /** A red box under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
+  const place = useFocusAfter(focusState)
   return (
-    <section className={cx(styles.failure, styles.failed)} aria-label="Status">
+    <section ref={place} className={cx(styles.failure, styles.failed)} aria-label="Status">
       <p>{failureText(state, detail.meeting)}</p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
@@ -568,7 +575,7 @@ function Retry({ meetingId, engine, failedDestination }: { meetingId: number; en
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" onClick={() => retry.mutate()} disabled={retry.isPending}>
+        <Button size="sm" onClick={() => retry.mutate()} busy={retry.isPending}>
           {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
       </div>
@@ -585,7 +592,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
+        <Button size="sm" onClick={() => redo.mutate({ engine })} busy={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />
