@@ -235,6 +235,43 @@ def test_phrases_and_wide_letters_without_spaces(conn):
         assert not marked(texts[0] + texts[1], query), query
 
 
+@pytest.mark.parametrize(
+    ("language", "sentence"),
+    [
+        ("ja", "来週のZoom会議は2026年の話です"),
+        ("zh", "我们下周的Zoom会议讨论2026年"),
+        ("th", "ประชุมทางZoomของปี2026นะ"),
+    ],
+)
+def test_a_latin_word_or_a_number_inside_a_sentence_without_spaces(conn, language, sentence):
+    said, summed_up, noted, english = (new_meeting(conn, title=t).id for t in "ABCD")
+    for meeting in (said, summed_up, noted):
+        store.update_meeting(conn, meeting, language=language)
+    store.update_meeting(conn, english, language="en")
+    store.replace_segments(conn, said, lines(sentence))
+    add_summary(conn, summed_up, f"## Plan\n- {sentence}")
+    store.save_note(conn, noted, sentence)
+    store.replace_segments(conn, english, lines("The zoomed picture of 2026"))
+    for query in ("zoom", "ZOO", "2026", "2026 zoom"):
+        assert sorted(found_ids(conn, query)) == [said, summed_up, noted, english], query
+    assert marked(sentence, "zoo 2026") == ["Zoom", "2026"]
+    # Not inside another Latin word, and every word is needed.
+    for query in ("oom", "026", "zoom teams"):
+        assert found_ids(conn, query) == [], query
+        assert not marked(sentence, query) or query == "zoom teams", query
+
+
+def test_a_latin_word_in_a_japanese_summary_and_note_of_an_english_meeting(conn):
+    summed_up, noted, unknown, accents = (new_meeting(conn, title=t).id for t in "ABCD")
+    for meeting in (summed_up, noted):
+        store.update_meeting(conn, meeting, language="en")
+    add_summary(conn, summed_up, "- 来週のZoom会議")
+    store.save_note(conn, noted, "来週のZoom会議")
+    store.replace_segments(conn, unknown, lines("来週のZoom会議"))  # Its language is not known.
+    store.save_note(conn, accents, "re\u0301zoom")  # One word to the index, with an accent of its own.
+    assert sorted(found_ids(conn, "zoom")) == [summed_up, noted, unknown]
+
+
 def test_a_name_without_spaces_is_found_by_a_word_in_it():
     def named(name, query):
         return search.names_match([name], search.parse_query(query))

@@ -2,7 +2,7 @@
 and each word goes in as a quoted string with a prefix star. The index takes a whole sentence without
 spaces for one word, so in scripts written that way the text itself is searched too."""
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from meetingnotes.core.markdown_links import replace_links
@@ -22,6 +22,8 @@ _HAS_NO_SPACES = re.compile(f"[{_NO_SPACES}]")
 # Letters and digits, as the unicode61 tokenizer splits them; "_" separates words there too.
 _WORD = re.compile(rf"(?:[^\W_]|[{_NO_SPACES}])+")
 _BETWEEN_WORDS = rf"(?:(?![{_NO_SPACES}])[\W_])+"
+_WORD_START = rf"(?:(?<=[{_NO_SPACES}])|(?<![^\W_]))"
+_WORD_REST = rf"(?:(?![{_NO_SPACES}])[^\W_])*"
 _QUOTED = re.compile(r'"([^"]*)"?')
 _LINE_MARK = re.compile(r"^\s*(?:#+|>|[-*+]|\d+[.)])\s+")
 _EMPHASIS = re.compile(r"[*`]+")
@@ -61,14 +63,37 @@ def parse_query(raw: str) -> list[tuple[str, ...]]:
     return phrases
 
 
+# The languages of these scripts, as a meeting stores its language.
+LANGUAGES_WITHOUT_SPACES = ("ja", "zh", "yue", "th", "lo", "my", "km")
+
+
 def without_spaces(phrase: Sequence[str]) -> bool:
     """Whether a phrase has a word in a script without spaces, which can stand anywhere in a sentence."""
     return any(_HAS_NO_SPACES.search(word) for word in phrase)
 
 
 def anywhere(phrase: Sequence[str]) -> re.Pattern[str]:
-    """Finds a phrase anywhere in a text, also inside a stretch of letters, whatever the case."""
-    return re.compile(_BETWEEN_WORDS.join(re.escape(word) for word in phrase), re.IGNORECASE)
+    """Finds a phrase anywhere in a text with sentences without spaces, whatever the case. Around a word in
+    Latin letters, only a character of these scripts counts as a space: "zoom" is found in 来週のZoom会議."""
+    parts = [("" if _HAS_NO_SPACES.search(word) else _WORD_START) + re.escape(word) for word in phrase]
+    end = "" if _HAS_NO_SPACES.search(phrase[-1]) else _WORD_REST
+    return re.compile(_BETWEEN_WORDS.join(parts) + end, re.IGNORECASE)
+
+
+def finder(phrases: Sequence[tuple[str, ...]]) -> Callable[[str], bool]:
+    """Whether a text has sentences without spaces, and every phrase. The index finds the rest."""
+    patterns = [anywhere(phrase) for phrase in phrases]
+    each = terms(phrases)
+
+    def has_phrases(text: str) -> bool:
+        lowered = text.lower()  # Most texts lack a word, and this shows it many times faster.
+        return (
+            all(word in lowered for word in each)
+            and bool(_HAS_NO_SPACES.search(text))
+            and all(p.search(text) for p in patterns)
+        )
+
+    return has_phrases
 
 
 def match_expression(phrases: Sequence[tuple[str, ...]]) -> str | None:
@@ -116,23 +141,20 @@ def _plain(line: str) -> str:
 
 def _match_spans(text: str, phrases: Sequence[tuple[str, ...]]) -> list[tuple[int, int]]:
     """Where the search matched: a phrase's words in a row, each exact but the last, which is a prefix.
-    A phrase in a script without spaces matches anywhere, and only its own characters are marked."""
+    In a text with sentences without spaces a phrase matches anywhere, and only its own words are marked."""
+    if _HAS_NO_SPACES.search(text):
+        return _joined([m.span() for phrase in phrases for m in anywhere(phrase).finditer(text)])
     words = list(_WORD.finditer(text))
     lowered = [w.group().lower() for w in words]
     marked: set[int] = set()
-    inside: list[tuple[int, int]] = []
     for phrase in phrases:
-        if without_spaces(phrase):
-            inside.extend(m.span() for m in anywhere(phrase).finditer(text))
-            continue
         *exact, last = phrase
         for i in range(len(words) - len(phrase) + 1):
             if lowered[i + len(exact)].startswith(last) and all(
                 lowered[i + k] == word for k, word in enumerate(exact)
             ):
                 marked.update(range(i, i + len(phrase)))
-    spans = [words[i].span() for i in sorted(marked)]
-    return _joined(spans + inside) if inside else spans
+    return [words[i].span() for i in sorted(marked)]
 
 
 def _joined(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:

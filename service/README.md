@@ -451,7 +451,9 @@ folded: `øya` does not find `oya`, `å` is not `a` (nor `é` `e`). Only the fir
 Thai, Lao, Burmese, Khmer, Japanese and Chinese are written without spaces between words, and the index
 takes a whole sentence for one word. A word in one of these scripts is therefore looked for in the text
 itself and found wherever it stands. That reads every text, so it takes longer: about 0.2 seconds with
-300 meetings of 1,000 lines.
+300 meetings of 1,000 lines. A word in Latin letters or a number (`zoom` in `来週のZoom会議`) is looked for
+that way in every summary and note, but only in the transcripts of meetings held in these languages, or
+whose language is not known. It still has to start where a Latin word starts: `oom` finds nothing there.
 
 Results are grouped by meeting, newest first, with up to 5 hits each (my note, notes from others,
 combined draft, summary, then transcript lines in time order) and the number of all hits. Each hit has a short snippet as parts marked

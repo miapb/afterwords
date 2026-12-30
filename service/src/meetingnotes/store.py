@@ -1989,26 +1989,23 @@ _SEARCH_TEXTS = {
 
 
 def _search_hits(conn: sqlite3.Connection, phrases: Sequence[tuple[str, ...]]) -> tuple[str, list[str]]:
-    """_SEARCH_HITS for these phrases, and its values. Phrases in scripts without spaces are looked for
-    in the text itself, which takes longer than the index, so only then."""
-    indexed = [p for p in phrases if not search_text.without_spaces(p)]
-    finders = [search_text.anywhere(p) for p in phrases if search_text.without_spaces(p)]
-    if finders:
-        conn.create_function(
-            "has_phrases", 1, lambda text: all(f.search(text) for f in finders), deterministic=True
-        )
-    expression = search_text.match_expression(indexed)
-    conditions: dict[str, str] = {}
-    values: list[str] = []
-    for index, (row, text) in _SEARCH_TEXTS.items():
-        parts = []
-        if expression:
-            parts.append(f"{row} IN (SELECT rowid FROM {index} WHERE {index} MATCH ?)")
-            values.append(expression)
-        if finders:
-            parts.append(f"has_phrases({text})")
-        conditions[index] = " AND ".join(parts)
-    return _SEARCH_HITS.format(**conditions), values
+    """_SEARCH_HITS for these phrases, and its values. The index takes a sentence without spaces for one
+    word, so such sentences are searched in the text itself too. Reading every transcript takes long, so
+    for words that are not in such a script only those of meetings held in such a language are read. A
+    summary and notes can be in another language than the meeting, and are few."""
+    conn.create_function("has_phrases", 1, search_text.finder(phrases), deterministic=True)
+    if any(search_text.without_spaces(p) for p in phrases):
+        return _SEARCH_HITS.format(**{i: f"has_phrases({t})" for i, (_, t) in _SEARCH_TEXTS.items()}), []
+    codes = ", ".join(f"'{code}'" for code in search_text.LANGUAGES_WITHOUT_SPACES)
+    held = f"g.meeting_id IN (SELECT id FROM meetings WHERE language IS NULL OR language IN ({codes})) AND "
+    conditions = {
+        index: f"{row} IN (SELECT rowid FROM {index} WHERE {index} MATCH ?"
+        f" UNION SELECT {row} FROM {SEARCH_INDEXES[index]} {row[0]}"
+        f" WHERE {held if index == 'segments_fts' else ''}has_phrases({text}))"
+        for index, (row, text) in _SEARCH_TEXTS.items()
+    }
+    expression = search_text.match_expression(phrases) or ""
+    return _SEARCH_HITS.format(**conditions), [expression] * len(conditions)
 
 
 def names_to_search(conn: sqlite3.Connection) -> dict[int, list[str]]:
