@@ -56,20 +56,20 @@ HOUR_S, BREAK_S, SHOPS = 3600.0, 120.0, 20
 NEXT_SHOP = 3.0
 
 
-def meeting(language: str, shops: int) -> list[tuple[str, str, int, float]]:
-    """Who says each line, what, in which part of the meeting, and how long it is quiet before it: a number of
-    pauses, or for the break its seconds below zero. The shops are numbered from 1."""
+def meeting(language: str, shops: int) -> list[tuple[str, str, str, float]]:
+    """Who says each line, what, about which shop, and how long it is quiet before it: a number of pauses, or
+    for the break its seconds below zero."""
     talk = json.loads((HERE / "hour" / f"{language}.json").read_text(encoding="utf-8"))
     rng = np.random.default_rng(6)
-    said = [(person, text, 0, rng.uniform(0.4, 1.6)) for person, text in talk["start"]]
+    said = [(person, text, "", rng.uniform(0.4, 1.6)) for person, text in talk["start"]]
     for n, shop in enumerate(talk["places"][:shops], 1):
         for i, (person, text) in enumerate(talk["topics"][n % len(talk["topics"])]):
             pause = NEXT_SHOP if i == 0 else rng.uniform(0.4, 1.6)
-            said.append((person.format(**shop), text.format(**shop), n, pause))
+            said.append((person.format(**shop), text.format(**shop), shop["place"], pause))
         if n == shops // 2:
             (person, before), (back, after) = talk["break"]
-            said += [(person, before, n, NEXT_SHOP), (back, after, n, -BREAK_S)]
-    return said + [(person, text, shops + 1, rng.uniform(0.4, 1.6)) for person, text in talk["end"]]
+            said += [(person, before, "", NEXT_SHOP), (back, after, "", -BREAK_S)]
+    return said + [(person, text, "", rng.uniform(0.4, 1.6)) for person, text in talk["end"]]
 
 
 def spoken(language: str, person: str, text: str) -> Path:
@@ -154,12 +154,12 @@ def main() -> None:
             system.write(np.zeros_like(sound) if person == "me" else sound)
             at += len(sound)
 
-        for person, text, shop, pause in lines:
+        for person, text, place, pause in lines:
             play(np.zeros(round(RATE * (pause * pause_s if pause > 0 else -pause)), np.float32), "me")
             start = at / RATE
             play(speaker.says(person, text), person)
             what = {"person": person, "track": "mic" if person == "me" else "system"}
-            when = {"shop": shop, "start": start, "end": at / RATE}
+            when = {"place": place, "start": start, "end": at / RATE}
             said.append(what | {"language": asked.language, "text": text} | when)
     (asked.folder / "said.json").write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
     words = sum(len(line["text"].split()) for line in said)

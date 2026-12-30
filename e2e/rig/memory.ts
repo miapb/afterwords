@@ -41,10 +41,13 @@ function onLinux() {
     })
 }
 
-/** One PowerShell for the whole time: starting one takes a slow computer seconds. */
+/**
+ * One PowerShell for the whole time: starting one takes a slow computer seconds. It asks for what a part has taken and
+ * not for what is in the memory just now, as Windows moves out what was not used for a while.
+ */
 const ON_WINDOWS = `while ($true) {
   $all = Get-CimInstance Win32_Process -Filter "Name='python.exe' or Name='msedgewebview2.exe' or Name='afterwords.exe'"
-  ConvertTo-Json -Compress @($all | ForEach-Object { @{ command = "$($_.Name) $($_.CommandLine)"; mb = $_.WorkingSetSize / 1MB } })
+  ConvertTo-Json -Compress @($all | ForEach-Object { @{ command = "$($_.Name) $($_.CommandLine)"; mb = $_.PrivatePageCount / 1MB } })
   Start-Sleep ${EVERY_S}
 }`
 

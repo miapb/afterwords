@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from '../../rig/app.ts'
 import { hear, judgePeople, judgeTimes, judgeTrack, lost, matching, wordsOf, type Said } from '../../rig/judge.ts'
@@ -7,13 +7,34 @@ import { OUT } from '../../rig/paths.ts'
 import { SMALL_MODEL } from '../../rig/small-model.ts'
 import { expect, finished, keep, startRecording, stopRecording, test, written } from '../recordings/record.ts'
 
-type Line = Said & { shop: number }
+/** `place`: which shop the line is about, where it is about one. */
+type Line = Said & { place: string }
 
 const FOLDER = process.env.HOUR ?? join(OUT, 'hour')
 const MODEL = process.env.SUMMARY_MODEL
 const OLLAMA = { default_engine: 'ollama', ollama_url: 'http://127.0.0.1:11434', ollama_model: MODEL }
 /** The meeting is looked at in parts of ten minutes, so that a fault that grows shows. */
 const PART_S = 600
+/** What has to hold in every part, so far from what the app does that only a fault or a much worse version breaks it. */
+const LIMITS = {
+  /** How much of what was said may be missing, and how many lines have to carry the name of the one who said them. */
+  lost: 0.15,
+  names: 0.9,
+  /** The most seconds between a word and its place on the screen, for most of the time. */
+  behind: 60,
+  /** The most milliseconds until the page draws itself again, and to open the transcript afterwards. */
+  frame: 500,
+  opens: 3000,
+  /** The most memory in MB, also after Stop, and how much more the last part may use than the second. */
+  memory: { service: 300, worker: 4000, window: 1200 },
+  grows: 1000,
+  /** The most seconds after Stop, without the summary: how long that takes is up to the model that writes it. */
+  ready: 1200,
+  /** How many of the shops in each third of the meeting the summary has to name. */
+  shops: 0.5,
+}
+/** A computer that needs longer than this to tell the voices of the hour apart is too slow for live text. */
+const SLOW_S = 300
 const LOOK_S = 15
 /** How far back the end of the text on the screen is looked for in what was said. */
 const BACK_S = 300
@@ -56,6 +77,12 @@ async function look(app: App, said: Said[], started: number): Promise<Look> {
   return { at, behind: behind(said, text, at), lines, frame, state: status.live_transcript, keepsUp: status.live_keeps_up }
 }
 
+/** Ollama gets as long as it needs, which people cannot choose yet (#686). */
+const patient = (app: App) => {
+  const file = join(app.folder, 'data', 'settings.json')
+  writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, 'utf8')) as object), ollama_timeout_s: 3600 }))
+}
+
 const middle = (numbers: number[]) => numbers.toSorted((a, b) => a - b)[Math.floor(numbers.length / 2)]
 const most = (numbers: number[]) => Math.max(...numbers)
 const percent = (part: number) => `${Math.round(part * 100)} %`
@@ -71,6 +98,7 @@ test('an hour', async ({ app, sound }) => {
   if (!existsSync(join(FOLDER, 'said.json'))) throw new Error('First speak the meeting: e2e/scenes/hour.py')
   const said = JSON.parse(readFileSync(join(FOLDER, 'said.json'), 'utf8')) as Line[]
   const length = said.at(-1)!.end + 1
+  if (MODEL) await app.restart(() => patient(app))
   await app.api('PATCH', '/settings', { ...(MODEL ? OLLAMA : {}), ...(process.env.HOUR_SMALL ? SMALL_MODEL : {}) })
   const memory = new Memory()
   try {
@@ -103,8 +131,9 @@ test('an hour', async ({ app, sound }) => {
     console.log(JSON.stringify({ language: meeting.language, tracks, people, wrongBy, ahead }))
 
     const heard = hear(said, lines)
-    const parts = Array.from({ length: Math.ceil(length / PART_S) }, (_, i) => {
-      const within = (at: number) => at >= i * PART_S && at < (i + 1) * PART_S
+    const count = Math.max(1, Math.round(length / PART_S))
+    const parts = Array.from({ length: count }, (_, i) => {
+      const within = (at: number) => at >= i * PART_S && at < (i === count - 1 ? length : (i + 1) * PART_S)
       const own = heard.filter((line) => within(line.start))
       const there = own.filter((line) => line.written > 0)
       const seen = looks.filter((one) => within(one.at))
@@ -130,17 +159,44 @@ test('an hour', async ({ app, sound }) => {
       [['all', `${Math.round(ready)} s`, ...PARTS.map((part) => mb(most(after.map((use) => use[part]))))], ...timings.map(({ step, seconds }) => [step, `${Math.round(seconds)} s`])],
     )
 
-    const asked = app.summaries.asked.map(({ messages }) => messages.at(-1)!.content)
-    console.log(JSON.stringify(asked.map((text) => text.length)))
-    console.log(`${meeting.title}\n\n${summary?.body_markdown}`)
-    keep({ parts, ready, timings, people, lost: { mic: tracks.mic.lost, system: tracks.system.lost } })
-
+    const text = summary?.body_markdown ?? ''
+    console.log(`${meeting.title}\n\n${text}`)
     const opened = Date.now()
     await app.go('/')
     await app.go(`/meetings/${id}`)
     await app.page.getByRole('button', { name: 'Transcript', exact: true }).first().click()
     await expect(app.page.locator('[data-segment]').last()).toBeVisible({ timeout: 60_000 })
-    console.log(`The transcript opened in ${Date.now() - opened} ms`)
+    const opens = Date.now() - opened
+    console.log(`The transcript opened in ${opens} ms`)
+
+    const seconds = (step: string) => timings.find((one) => one.step === step)?.seconds ?? 0
+    const slow = seconds('label') > SLOW_S * (length / 3600)
+    keep({ parts, ready, timings, people, slow, opens, lost: { mic: tracks.mic.lost, system: tracks.system.lost } })
+    expect.soft(meeting.language, 'the language of the meeting').toBe(said[0]!.language)
+    expect.soft(people.tags, 'how many people the transcript names').toBe(Object.keys(people.own).length)
+    expect.soft(people.own.me, 'the name of the person at the microphone').toBe('me')
+    for (const part of parts) {
+      expect.soft(part.lost, `lost in minutes ${part.minutes}`).toBeLessThan(LIMITS.lost)
+      expect.soft(part.names, `right names in minutes ${part.minutes}`).toBeGreaterThan(LIMITS.names)
+      expect.soft(part.frame, `milliseconds to draw the page in minutes ${part.minutes}`).toBeLessThan(LIMITS.frame)
+      if (!slow) expect.soft(part.behind, `seconds the live text was behind in minutes ${part.minutes}`).toBeLessThan(LIMITS.behind)
+    }
+    if (!slow) expect.soft(looks.at(-1)!.state, 'the live text at the end').toBe('on')
+    for (const part of PARTS) {
+      expect.soft(most(memory.used.map((use) => use[part])), `the most memory of the ${part}`).toBeLessThan(LIMITS.memory[part])
+      expect.soft(parts.at(-1)![part] - parts[Math.min(1, parts.length - 1)]![part], `how much more memory the ${part} used in the end`).toBeLessThan(LIMITS.grows)
+    }
+    expect.soft(ready - seconds('summarize'), 'seconds after Stop until the transcript was ready').toBeLessThan(LIMITS.ready * Math.max(1, length / 3600))
+    expect.soft(opens, 'milliseconds until the transcript opened').toBeLessThan(LIMITS.opens)
+    // A model has to say something about the start, the middle and the end. The stand-in shows what it was given.
+    const told = (MODEL ? text : app.summaries.asked.map(({ messages }) => messages.at(-1)!.content).join('\n')).toLowerCase()
+    const places = [...new Set(said.map((line) => line.place).filter(Boolean))]
+    for (const [n, third] of ['first', 'second', 'last'].entries()) {
+      const there = places.slice(Math.floor((n * places.length) / 3), Math.max(1, Math.floor(((n + 1) * places.length) / 3)))
+      const named = there.filter((place) => told.includes(place.toLowerCase()))
+      console.log(`Of the ${third} third of the shops, ${named.length} of ${there.length} are in the summary`)
+      expect.soft(named.length / there.length, `shops of the ${third} third in the summary`).toBeGreaterThanOrEqual(LIMITS.shops)
+    }
   } finally {
     memory.stop()
   }
