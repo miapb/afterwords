@@ -12,9 +12,10 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 ### Added
 
 - When a call starts in Teams, Zoom, a browser or another program, AfterWords asks if you want to record it. It
-  looks at which program uses the microphone, hears nothing until you record, and never starts by itself. When
-  a call that you record is over, it asks if you want to stop, and goes on until you do. Turn it off in
-  Settings > Recording.
+  looks at which program uses the microphone, hears nothing until you record, and never starts by itself. A
+  voice search or a voice message brings up the question too, and it then goes away by itself. When a call that
+  you record is over, it asks if you want to stop, and goes on until you do. Turn it off in Settings >
+  Recording.
 - **Change the language** of a meeting that was written in the wrong one: click the language beside its date. The
   transcript and the summary are then written again. Your notes and ticked tasks stay, and names you gave stay
   with the same voice. It needs the recording; when that is already deleted, AfterWords can copy it back from
@@ -27,7 +28,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 - Ctrl and + makes everything in the window bigger, Ctrl and - smaller, and Ctrl and 0 sets it back.
 - A click outside a dialog closes it, unless you have typed or changed something in it.
 - F6 goes from the list of meetings to the open meeting, and back.
-- Right-click a meeting in the side menu to open, archive or delete it.
+- Right-click a meeting in the side menu to open, archive or delete it. Delete works at once, and you can choose
+  Undo for a few seconds.
 - **Get test versions**, in Settings > Updates, for people who want to try new versions early. It is off until
   you turn it on. Test versions can have faults, so the first one copies your meetings, without the sound, before it
   opens them.
