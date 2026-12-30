@@ -1,14 +1,13 @@
 import names from '../../../../service/section-names.json'
 
 /** Names that a sentence can have too: "someone should find their tasks". They count where a heading or a part of a list starts. */
-const ONLY_FIRST = new Set([
-  'action', 'actions', 'tasks', 'taken', 'taak', 'follow-up', 'follow-ups', 'follow ups', 'oppfølging', 'opfølgning', 'uppföljning', 'opvolging', 'vervolg',
-])
+const ONLY_FIRST = new Set(['actions', 'tasks', 'taken', 'follow-ups', 'follow ups'])
 
-/** Those that go on in a sentence, such as "to do this well", have to be all of the heading or of the part of a list. */
+/** Those that are something else with more words after them, as in "Action plan" and "To do this well". They count alone. */
 const ONLY_ALONE = new Set([
-  'to do', 'follow up', 'å gjøre', 'å gjere', 'at gøre', 'att göra', 'zu tun', 'noch zu tun', 'zu erledigen', 'noch zu erledigen', 'te doen', 'nog te doen',
-  'à faire', 'reste à faire', 'suivi', 'suivis',
+  'action', 'taak', 'follow-up', 'follow up', 'oppfølging', 'opfølgning', 'uppföljning', 'opvolging', 'vervolg', 'suivi', 'suivis',
+  'to do', 'å gjøre', 'å gjere', 'at gøre', 'att göra', 'zu tun', 'noch zu tun', 'zu erledigen', 'noch zu erledigen', 'te doen', 'nog te doen',
+  'à faire', 'reste à faire',
 ])
 
 /** What the names are with other endings, or as a part of a word: "Skriv opp alle oppgavene". */
@@ -16,7 +15,8 @@ const DECISIONS = /d[eé]cision|beslut|beslui|besliss|afspra|vedtak|avgjerd|avgj
 const ACTION_ITEMS =
   /action item|action point|aksjonspunkt|tilta[kg]|oppg[aå]ve|gjeremål|åtgärd|uppgift|handlingspunkt|handlingsliste|handling(?:ar|er)|opgave|aufgabe|ma(?:ß|ss)nahme|aktionspunkt|points? d['’]action|plan d['’]action|liste d['’]action|t[âa]ches?\b|\bacties?\b|actiepunt|actielijst|vervolgstap/
 
-const FIRST = "(?:^|[^\\p{L}\\d\\s'’]|(?<!\\p{L})(?:and|og|och|und|et|en) )[ \\t]*"
+/** After the start of a line, a sign or an "and". The apostrophe of "l'action" is no such sign. */
+const FIRST = "(?:^|[^\\p{L}\\d\\s'’]|(?<!\\p{L})['’]|(?<!\\p{L})(?:and|og|och|und|et|en) )[ \\t]*"
 const ALONE = '(?= *(?:$|[^\\p{L}\\d\\s]| (?:and|og|och|und|et|en)(?!\\p{L})))'
 const WORD_ENDS = '(?![\\p{L}\\d])'
 

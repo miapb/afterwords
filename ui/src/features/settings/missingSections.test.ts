@@ -61,6 +61,7 @@ describe('the warning about a missing section', () => {
     'Decisions\n- Tasks of each person',
     'Décisions, actions avec responsable et échéance',
     'Besluiten en taken met eigenaar',
+    "Sections: 'Summary', 'Decisions' and 'Tasks'",
   ])('knows them in a sentence: "%s"', (text) => {
     expect(missingSections(text)).toBeNull()
   })
@@ -75,6 +76,8 @@ describe('the warning about a missing section', () => {
     ['Decisions, and the date of the follow-up meeting.', ACTION_ITEMS],
     ['The decisions made and taken, and the agreed course of action.', ACTION_ITEMS],
     ['The decisions made or taken', ACTION_ITEMS],
+    ['## Decisions\n## Action plan', ACTION_ITEMS],
+    ['Decisions\n- Follow-up meeting: date and place', ACTION_ITEMS],
     [`${INTRO}- Decisions: one line each, with who decided if it was said.`, ACTION_ITEMS],
     [INTRO, BOTH],
     ['## Next steps', DECISIONS],
