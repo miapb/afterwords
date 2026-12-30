@@ -206,10 +206,16 @@ def _versions(conn: sqlite3.Connection, where: str, args: tuple, order: str) -> 
     return [named(v) for v in found]
 
 
-def _named_title(conn: sqlite3.Connection, title: str, versions: list[Version]) -> str:
+def _named_title(conn: sqlite3.Connection, title: str, first: Version | None) -> str:
     """A decision is named after its first version, so that meeting's speakers are the ones in it."""
-    first = versions[-1].meeting_id if versions else None
-    return title if first is None else store.speaker_names(conn, first).in_text(title)
+    if first is None or first.meeting_id is None:
+        return title
+    if title.endswith("…"):
+        # Titles from before 0.6.0 can be cut in the middle of a speaker's label.
+        body = conn.execute("SELECT text FROM decision_versions WHERE id = ?", (first.id,)).fetchone()[0]
+        if text.is_cut_from(title, body):
+            title = text.title_of(body)
+    return store.speaker_names(conn, first.meeting_id).in_text(title)
 
 
 def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]:
@@ -227,13 +233,12 @@ def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]
         "SELECT id, series_id, number, title, status FROM decisions WHERE series_id = ? ORDER BY number",
         (series_id,),
     )
-    return [
-        Decision(
-            **dict(r) | {"title": _named_title(conn, r["title"], versions.get(r["id"], []))},
-            versions=versions.get(r["id"], []),
-        )
-        for r in rows
-    ]
+    found = []
+    for r in rows:
+        its = versions.get(r["id"], [])
+        title = _named_title(conn, r["title"], its[-1] if its else None)
+        found.append(Decision(**dict(r) | {"title": title}, versions=its))
+    return found
 
 
 def _lines(
@@ -633,13 +638,16 @@ def keep_names(conn: sqlite3.Connection, meeting_id: int) -> None:
     names = store.speaker_names(conn, meeting_id)
     # "Meg" can be a colleague, whom the user typed: what was typed is kept then.
     typed = dict(conn.execute("SELECT id, person FROM decision_versions WHERE meeting_id = ?", (meeting_id,)))
-    # A decision is named after its first version, so its title is this meeting's only then.
-    for decision_id, title in conn.execute(
-        "SELECT d.id, d.title FROM decisions d WHERE ? = (SELECT v.meeting_id FROM decision_versions v"
-        " WHERE v.decision_id = d.id ORDER BY v.decided_on, v.id LIMIT 1)",
-        (meeting_id,),
-    ).fetchall():
-        conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (names.in_text(title), decision_id))
+    for version in versions:
+        # A decision is named after its first version, so its title is this meeting's only then.
+        row = conn.execute(
+            "SELECT id, title FROM decisions WHERE id = ? AND ? = (SELECT v.id FROM decision_versions v"
+            " WHERE v.decision_id = decisions.id ORDER BY v.decided_on, v.id LIMIT 1)",
+            (version.decision_id, version.id),
+        ).fetchone()
+        if row is not None:
+            title = _named_title(conn, row["title"], version)
+            conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (title, row["id"]))
     conn.executemany(
         "UPDATE decision_versions SET text = ?, person = ? WHERE id = ?",
         [

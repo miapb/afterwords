@@ -4,6 +4,8 @@ import logging
 import re
 from pathlib import Path
 
+import pytest
+
 from fakes import FakeEngine
 from meetingnotes import app, decisions, pipeline, store
 from meetingnotes.core import decisions as text
@@ -1035,6 +1037,41 @@ def test_correcting_a_meetings_date_moves_what_it_put_in_the_log(deps):
         ]
         # The meeting of the 27th has the last word now.
         assert decision["status"] == "dropped"
+
+
+@pytest.mark.parametrize("label", ["Speaker 12", "Speaker 1/2", "speaker 3"])
+def test_a_title_is_never_cut_inside_a_speakers_label(label):
+    for before in range(60, 90):
+        line = "x" * (before - 1) + f" {label} takes the paper cups to the harbour"
+        title = text.title_of(line)
+        assert len(title) <= text.MAX_TITLE_CHARS
+        kept = title.removesuffix("…")[before:]
+        assert not kept or kept.startswith(label)
+        assert text.is_cut_from(title, line)
+        assert not text.is_cut_from(title, "y" + line) and not text.is_cut_from(line, line)
+
+
+def test_a_title_that_was_cut_inside_a_label_shows_no_other_speaker(deps):
+    conn = deps.connect()
+    series = decisions.create_series(conn, "Weekly sync")
+    meeting_id = add_meeting(deps, None, "2026-11-20T09:00:00+00:00", "One")
+    store.update_meeting(conn, meeting_id, series_id=series.id)
+    for label, name in (("Speaker 1", "Anna"), ("Speaker 12", "Bo")):
+        conn.execute(
+            "INSERT INTO speakers (meeting_id, label, display_name) VALUES (?, ?, ?)",
+            (meeting_id, label, name),
+        )
+    body = "x" * 69 + " Speaker 12 sends it"
+    logged = decisions.record(conn, meeting_id, kind="agreed", body=body, person=None)
+    # As 0.5.0 saved it.
+    conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (body[:79] + "…", logged.decision_id))
+
+    def titles():
+        return [d.title for d in decisions.series_decisions(conn, series.id)]
+
+    assert titles() == ["x" * 69 + "…"]
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, meeting_id))
+    assert titles() == ["x" * 69 + "…"]
 
 
 def test_a_logged_decision_keeps_its_names_when_its_meeting_is_deleted(deps):
