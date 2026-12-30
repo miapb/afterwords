@@ -1,0 +1,19 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Everything the interface does with the recorder"
+permissions = [
+  "allow-status",
+  "allow-prepare",
+  "allow-start",
+  "allow-resume",
+  "allow-stop",
+  "allow-list",
+  "allow-remove",
+  "allow-share",
+  "allow-share-log",
+  "allow-play",
+  "allow-stop-playing",
+  "allow-player",
+  "allow-open-settings",
+]

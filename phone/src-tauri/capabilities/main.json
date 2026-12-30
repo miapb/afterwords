@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "main",
+  "description": "The only window: the recorder and nothing else.",
+  "windows": ["main"],
+  "local": true,
+  "permissions": ["recorder:default"]
+}

@@ -1,0 +1,67 @@
+# AfterWords on a phone
+
+A test app that records meetings with the screen locked. It is not released, and it cannot send anything to the PC
+yet: share the file and import it there. The iPhone comes first, Android follows (issue 107).
+
+| Folder | What |
+| --- | --- |
+| `src/` | The interface (React) |
+| `src-tauri/` | The small Tauri shell around it |
+| `recorder/core/` | Rust, the same for both phones: the WAV file, the clock, the gaps and the repair |
+| `recorder/ios/` | Swift: the microphone, calls, headphones, notifications |
+| `recorder/src/` | Rust between the interface, the phone's code and the core |
+
+## How it records
+
+- One WAV file, 16 kHz in one channel, about 115 MB an hour, and a small JSON file beside it. Both are forced to the
+  disk every 5 seconds. If the app is closed in the middle, the next start repairs the file and says so.
+- Every piece of sound comes with the time it was captured. Time without sound is filled with silence, so what follows
+  stands at the right time. It is counted as lost, or as a pause when the phone took the microphone for a call.
+- The log (`recorder.txt`) says what happened and when. It never holds sound, names or the name of a recording.
+
+## Checks
+
+On any computer (on Linux with `libwebkit2gtk-4.1-dev` and `librsvg2-dev`):
+
+```
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+python3 -m unittest scripts/test_check_beeps.py
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace
+```
+
+On a Mac with Xcode 27 and Rust, this starts it in the simulator:
+
+```
+rustup target add aarch64-apple-ios-sim
+npm run ios:init
+npm run tauri ios dev
+```
+
+GitHub does the same for every change in this folder, with a built-in beep in place of the microphone
+(`scripts/simulator-test.sh`).
+
+## The long test
+
+`python3 scripts/check_beeps.py --make beeps.wav` makes 3 hours of beeps. Play it on the PC, record it with the phone
+locked, share the recording and run `python3 scripts/check_beeps.py recording.wav`. It tells which beeps are missing or
+moved.
+
+## TestFlight
+
+`.github/workflows/phone-testflight.yml` builds the app and, once the maintainer approves it, signs it and sends it to
+Apple. It runs for `dev` and for branches named `test/phone-...`. The environment `testflight` must allow only those
+branches and require a review. It holds:
+
+| Secret | What |
+| --- | --- |
+| `IOS_CERTIFICATE_P12` | The Apple Distribution certificate with its key, as base64 |
+| `IOS_CERTIFICATE_PASSWORD` | The password of that file |
+| `IOS_PROFILE` | The App Store profile for `app.afterwords.phone`, as base64 |
+| `APP_STORE_CONNECT_KEY` | The text of the `.p8` file, for a key with the Developer role |
+| `APP_STORE_CONNECT_KEY_ID` | Its id |
+| `APP_STORE_CONNECT_ISSUER_ID` | The issuer id beside it |
