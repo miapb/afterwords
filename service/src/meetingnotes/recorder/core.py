@@ -627,8 +627,7 @@ class Recorder:
             self._polled_at = now
             return
         for track in self._tracks:
-            # Nor was it quiet all that time. This comes before the poll's own time, which call_quiet_s() reads
-            # without the lock.
+            # Nor was it quiet all that time. Set before the time of the poll: call_quiet_s() takes no lock.
             level, at, heard = track.meter
             track.meter = (level, at + gap, heard + gap)
             track.opened_at += gap
