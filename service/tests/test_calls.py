@@ -230,6 +230,15 @@ def test_who_plays_sound_is_only_asked_for_after_a_call(desk):
     assert "speakers" not in desk.asked
 
 
+def test_who_plays_sound_is_not_asked_for_at_every_look(desk):
+    desk.microphone, desk.speakers = {TEAMS}, {TEAMS}
+    desk.passes(30)
+    desk.microphone = set()
+    desk.asked.clear()
+    desk.passes(60)
+    assert 10 < desk.asked.count("speakers") <= 60 / calls.PLAYING_EVERY_S + 1
+
+
 def test_a_program_on_the_list_is_no_call_whatever_its_case(desk):
     desk.settings.calls_left_alone = ["microsoft teams"]
     desk.microphone = {TEAMS}
