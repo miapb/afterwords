@@ -1850,8 +1850,7 @@ def create_app(
         """Meetings whose transcript, latest summary or note has every word, or whose title, series and
         tags have them all together, newest first, with the same filters as listMeetings."""
         phrases = search_text.parse_query(body.q)
-        match = search_text.match_expression(phrases)
-        if match is None:
+        if not phrases:
             return m.SearchResults(terms=[], meetings=[], total=0, next_offset=None)
         # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
         try:
@@ -1861,7 +1860,7 @@ def create_app(
                 names_of = store.names_to_search(db)
                 page = store.search(
                     db,
-                    match,
+                    phrases,
                     named=[i for i, names in names_of.items() if search_text.names_match(names, phrases)],
                     space=body.space,
                     tag_id=body.tag_id,

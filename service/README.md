@@ -448,6 +448,11 @@ not search syntax. Case does not matter (`Ørsta` finds `ørsta`), but letters w
 folded: `øya` does not find `oya`, `å` is not `a` (nor `é` `e`). Only the first 200 characters and
 12 words count.
 
+Thai, Lao, Burmese, Khmer, Japanese and Chinese are written without spaces between words, and the index
+takes a whole sentence for one word. A word in one of these scripts is therefore looked for in the text
+itself and found wherever it stands. That reads every text, so it takes longer: about 0.2 seconds with
+300 meetings of 1,000 lines.
+
 Results are grouped by meeting, newest first, with up to 5 hits each (my note, notes from others,
 combined draft, summary, then transcript lines in time order) and the number of all hits. Each hit has a short snippet as parts marked
 `match: true` or false, a transcript hit has the segment id, start time and speaker, a hit in someone else's notes the
