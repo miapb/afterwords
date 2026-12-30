@@ -5,6 +5,7 @@ import { useActionItems, useMeetings, useSeries, useSettings, useTags } from '..
 import type { Job, Meeting, RecordingStatus } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
+import { NotLoaded } from '../../components/NotLoaded'
 import { openCount } from '../../lib/actionItems'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
@@ -20,7 +21,7 @@ import { SettingsNav } from '../settings/SettingsNav'
 import { UpdateReady } from '../updates/UpdateReady'
 import { SideTags } from './SideTags'
 import styles from './Sidebar.module.css'
-import { SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
+import { SIDE_TAGS_ID, SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
 
 interface Props {
   /** Shown as an overlay; only matters in a narrow window. */
@@ -64,6 +65,8 @@ interface Props {
   onOpen: (id: number, focus?: HitFocus | null) => void
   onDelete: (id: number, title: string) => void
 }
+
+const focusSideTags = () => document.getElementById(SIDE_TAGS_ID)?.focus()
 
 export function Sidebar(props: Props) {
   const { open, onClose, filters, onFiltersChange, onOpenSettings, query } = props
@@ -225,6 +228,7 @@ export function Sidebar(props: Props) {
           />
         )}
 
+        <NotLoaded what="The tags" query={tags} focusNext={focusSideTags} className={styles.tagsMissing} />
         {tags.data && tagCounts && (
           <SideTags
             tags={tags.data}
