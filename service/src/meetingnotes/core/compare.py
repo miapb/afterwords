@@ -147,7 +147,7 @@ def label_notes(own: str, others: Iterable[tuple[int, str, str]]) -> list[NoteIn
 
 
 def _room_beside(what: str, size: int, needed: int, input_limit: Callable[[int], int]) -> int:
-    """The tokens the engine has for the answer beside a request of size characters: the usual room or those
+    """The tokens the engine has for the answer beside a request of this text_size: the usual room or those
     needed, else what it can do with. CompareError when what was written is too long for that."""
     wanted = max(needed, ANSWER_ROOM)
     if size <= input_limit(wanted):

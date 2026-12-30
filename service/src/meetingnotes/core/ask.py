@@ -203,7 +203,7 @@ def build_user_message(
 
 def select_lines(lines: Sequence[tuple[int, str]], ranked: Iterable[int], budget: int) -> list[int]:
     """Positions of the lines to send, in time order: each ranked hit with its neighbours, best hits
-    first, as long as they fit in budget characters (gap marks included)."""
+    first, as long as they fit in the budget, counted as text_size does (gap marks included)."""
     position = {segment_id: i for i, (segment_id, _) in enumerate(lines)}
     chosen: set[int] = set()
     used = 0

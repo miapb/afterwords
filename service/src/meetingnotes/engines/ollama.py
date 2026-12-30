@@ -37,7 +37,7 @@ def input_chars(num_ctx: int, max_output_tokens: int | None = None) -> int:
 
 
 def tokens_left(num_ctx: int, size: int) -> int:
-    """What is left of the context for the answer to size characters, counted on the safe side."""
+    """What is left of the context for the answer to a request of this text_size, counted on the safe side."""
     return num_ctx - TEMPLATE_TOKENS - ceil(size / CHARS_PER_TOKEN)
 
 
