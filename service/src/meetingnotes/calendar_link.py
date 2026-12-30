@@ -1,7 +1,8 @@
 """The person's calendar, read through its private link while the app is open.
 
 Whoever has the link can read the calendar, so it is a secret: it is kept in the credential store, and never
-logged, returned or put in an error. What the calendar says is kept in memory only, and no title is logged.
+logged, returned or put in an error. What the calendar says is kept in memory only, and no title or name is
+logged.
 Nothing that records waits for the calendar: questions are answered from what was read last.
 """
 import io
@@ -217,6 +218,9 @@ class CalendarLink:
 
     def title(self, meeting_id: str) -> str | None:
         return next((m.title for m in self._known() if m.id == meeting_id and m.title), None)
+
+    def invited(self, meeting_id: str) -> tuple[str, ...]:
+        return next((m.invited for m in self._known() if m.id == meeting_id), ())
 
     def _known(self) -> list[CalendarMeeting]:
         if not self._connected():

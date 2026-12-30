@@ -22,12 +22,16 @@ nothing from it: no meetings, no statistics, no crash reports.
   no microphone for this, never reads the title of a window or a page, and saves nothing except the list of
   programs you leave alone. Settings > Recording turns it off, and then nothing is looked at.
 - Your calendar, if you connect one in Settings > Calendar. The app reads the title and the time of your
-  meetings from it, and whether you said no to one. It uses nothing else, such as descriptions, places and who is
-  invited, and keeps what it read only in memory, until you disconnect or close the app. The one thing
-  it saves is the title of a meeting you record, as the title of the recording. That title goes to your
-  summary engine like one you type. The private link to the
-  calendar is kept with your keys, see below, and is not in backups. The small window about a call, which can show
-  the title, is left out when you share your screen on Windows; on Linux others can see it.
+  meetings from it, whether you said no to one, and the names of the people who are invited. It uses nothing else, such
+  as descriptions and places, and keeps what it read only in memory, until you disconnect or close the app.
+  When you record a meeting from the calendar, it saves two things. The title becomes the title of the recording, and
+  goes to your summary engine like one you type. The names, without addresses, stand under Participants to choose
+  from. When the invitation has only an address like kim.berg@example.com, the app makes the name Kim Berg of it.
+  They are used for nothing and sent nowhere until you press one; then it is like a name you typed. The names you
+  don't choose are removed when every speaker has a name, with the meeting, or after 30 days, while the app is open.
+  A backup made before that still has them. The private link to the calendar is kept with your keys, see below, and
+  is not in backups. The small window about a call or a meeting that starts, which can show the title, is left
+  out when you share your screen on Windows; on Linux others can see it.
 - Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after
   uninstalling: remove them in Settings first, or delete the `MeetingNotes` entries there.
 
