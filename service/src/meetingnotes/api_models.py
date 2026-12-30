@@ -1101,8 +1101,8 @@ class StateSnapshot(BaseModel):
     backup: bool = Field(description="A backup is being made; the service stops it when it ends")
     call: Call | None = Field(
         default=None,
-        description="A program that has used the microphone for 10 seconds or more; null while none does, and"
-        " while notice_calls is off. Known only while the call lasts: it is not saved. Always sent",
+        description="A program that has used the microphone for about a second or more; null while none does,"
+        " and while notice_calls is off. Known only while the call lasts: it is not saved. Always sent",
     )
     call_question: CallQuestion | None = Field(
         default=None,
