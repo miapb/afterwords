@@ -476,6 +476,7 @@ function StatusMeta({ state, recorder, left, waitsForOther }: StatusProps) {
         </span>
       )
     case 'queued': {
+      if (state.model) return <span>The summary waits for the model, which is being downloaded</span>
       const what = state.redo
         ? 'Summary redo queued'
         : state.again

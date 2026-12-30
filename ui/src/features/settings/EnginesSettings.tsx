@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useEngines, useUpdateSettings } from '../../api/queries'
+import { useEngines, useSummaryModel, useUpdateSettings } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { EngineName, EngineStatus, Settings } from '../../api/types'
 import { ENGINES_SECTION_ID } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
-import { choiceName, ENGINE_ORDER, findEngine } from '../../lib/engines'
+import { choiceName, ENGINE_ORDER, findEngine, setupOrder } from '../../lib/engines'
 import { EngineLines, EngineSetup } from '../engines/EngineSetup'
 import engineStyles from '../engines/Engines.module.css'
 import { SelectField } from './fields'
@@ -38,7 +38,7 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
             label="Engine"
             value={shown.name}
             onChange={(value) => setPicked(ENGINE_ORDER.find((name) => name === value) ?? null)}
-            options={ENGINE_ORDER.flatMap((name) => {
+            options={setupOrder(engines.data).flatMap((name) => {
               const status = findEngine(engines.data, name)
               if (!status) return []
               const mark = settings.default_engine === name && !status.needs_choice ? ' (default)' : status.usable ? '' : ' (not set up)'
@@ -54,6 +54,9 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
 
 function EngineCard({ status, isDefault }: { status: EngineStatus; isDefault: boolean }) {
   const update = useUpdateSettings()
+  // Its meetings wait for the model while that is downloaded, so it can be the default already.
+  const coming = useSummaryModel(status.name === 'local' && status.included !== false).data?.phase != null
+  const possible = status.usable || (status.name === 'local' && coming)
   const name = choiceName(status.name, status)
   const titleId = `engine-${status.name}-title`
   return (
@@ -71,8 +74,8 @@ function EngineCard({ status, isDefault }: { status: EngineStatus; isDefault: bo
           <Button
             size="sm"
             variant="ghost"
-            disabled={!status.usable || update.isPending}
-            title={status.usable ? undefined : 'Set this engine up first.'}
+            disabled={!possible || update.isPending}
+            title={possible ? undefined : 'Set this engine up first.'}
             aria-label={`Use ${name} as default`}
             onClick={() => update.mutate({ default_engine: status.name })}
           >

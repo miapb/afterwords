@@ -12,6 +12,8 @@ nothing from it: no meetings, no statistics, no crash reports.
 - Telling speakers apart ("Label speakers"). This runs on your PC. It only separates the voices in one
   meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
   is carried from one meeting to the next.
+- Writing the summary, when you choose "On this PC". AfterWords runs the model itself, and neither the transcript nor
+  your questions leave the PC.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
   (`%LOCALAPPDATA%\MeetingNotes`, on Linux `~/.local/share/MeetingNotes`).
 - What each answer from a summary engine used: the time, the model, where the text went, the number of tokens
@@ -41,14 +43,15 @@ installed.
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
 | A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
+| A request for the summary model file (10 GB), with no meeting text | Hugging Face | Only when you press Download for the engine "On this PC", and again after a break in the download, also at the next start of the app |
 | A request for the speaker model file | Hugging Face | Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off |
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates or turn on Get test versions |
 | A request for the list of versions, and for the newest test version | GitHub | Only while **Get test versions** in Settings > Updates is on: when you turn it on, and together with the look above. It is off until you turn it on |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
-The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
-anywhere either.
+The app never sends sound to a service. With an engine on this PC ("On this PC" or
+Ollama) the text is not sent anywhere either.
 
 A meeting shows which services have answered with its text, whatever engine you choose later, and where the
 text goes while a recording or a summary is under way. For questions and comparisons the app also asks you

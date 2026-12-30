@@ -3388,7 +3388,7 @@ export interface components {
             context_tokens?: number | null;
             /**
              * Included
-             * @description False: this app does not include the engine, so it cannot be set up here
+             * @description False: the engine cannot be set up here: it is not in this app, or the PC is too small for it
              */
             included?: boolean | null;
             /** @description A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used */

@@ -82,7 +82,7 @@ class EngineStatus:
     context_tokens: int | None = None
     # The key comes from the environment and the person has not chosen this engine in the app yet.
     needs_choice: bool = False
-    # False: the engine's library is not in this app, so it cannot be set up here.
+    # False: the engine cannot be set up here, as its library is not in this app or the PC has too little memory.
     included: bool = True
     # A newer model to offer instead of the one in use.
     offer: ModelOffer | None = None
@@ -363,11 +363,12 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
 
 def local_status(settings: Settings) -> EngineStatus:
     reason = local_model.not_ready(data_dir())
+    too_small = None
     if reason == local_model.NO_MODEL:
         from meetingnotes import summary_model
 
-        reason = summary_model.too_little_memory(summary_model.memory_bytes()) or reason
-    return _status(settings, "local", reason, included=included("local"))
+        too_small = summary_model.too_little_memory(summary_model.memory_bytes())
+    return _status(settings, "local", too_small or reason, included=included("local") and not too_small)
 
 
 def engine_status(settings: Settings, name: str) -> EngineStatus:

@@ -290,7 +290,9 @@ def test_what_is_missing_is_said(tmp_path, monkeypatch, deps):
     assert engine_status.engine_status(deps.settings, "local").reason == local.NO_MODEL
     # No download is offered there, so nothing says that one is missing.
     monkeypatch.setattr(summary_model, "memory_bytes", lambda: 16 * 2**30)
-    assert "needs a PC with 24 GB of memory" in engine_status.engine_status(deps.settings, "local").reason
+    too_small = engine_status.engine_status(deps.settings, "local")
+    assert "needs a PC with 24 GB of memory" in too_small.reason
+    assert too_small.included is False
     monkeypatch.delenv(local.ENV_MODEL)
     # A file that is not whole does not count.
     folder = local.models_folder(tmp_path)

@@ -25,7 +25,8 @@ to use it is in [GUIDE.md](GUIDE.md).
   gets speaker labels.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot
   joins the call.
-- One summary engine, see below.
+- One summary engine, see below. The free one that runs on your PC needs 24 GB of memory and about 12 GB of
+  free disk space.
 
 There is no Mac version yet.
 
@@ -89,6 +90,7 @@ your notes, and the app shows where that text goes before it is sent.
 
 | Engine | Where the text goes | What you need |
 | --- | --- | --- |
+| On this PC | Stays on this PC | 24 GB of memory and one download of 10 GB |
 | Claude (API key) | Anthropic | Your own API key |
 | OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The service you choose, or the address you enter | A key from that service; LM Studio needs none |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
@@ -104,7 +106,7 @@ leaked key costs no more than that. Delete it there when you stop using the app.
 - Tell the other participants that the meeting is recorded.
 - For work meetings, and for meetings with people outside your organisation, check what your employer
   allows, both for recording and for sending the text to an engine that is not on your PC. If in
-  doubt, use the engine that stays on the PC.
+  doubt, use an engine that stays on the PC.
 - You are responsible for what you record and where you send the text. `PRIVACY.md` lists what
   leaves your PC and when.
 
@@ -114,12 +116,13 @@ leaked key costs no more than that. Delete it there when you stop using the app.
 | --- | --- |
 | Meetings, notes, summaries, and the audio until it is deleted (24 hours after transcription by default) | `%LOCALAPPDATA%\MeetingNotes` |
 | Speech model | `%USERPROFILE%\.cache\huggingface\hub\models--OpenVINO--whisper-large-v3-turbo-int8-ov` |
+| Summary model, if you downloaded it (10 GB) | `%LOCALAPPDATA%\MeetingNotes\models` |
 | Keys | Windows Credential Manager |
 
-On Linux the first is `~/.local/share/MeetingNotes`, the second is under `~/.cache/huggingface/hub`, and
-keys are in the desktop's password store.
+On Linux the first is `~/.local/share/MeetingNotes`, with the summary model in it, the second is under
+`~/.cache/huggingface/hub`, and keys are in the desktop's password store.
 
-Uninstalling removes the app and leaves these in place. To remove them too, delete the `MeetingNotes`
+Uninstalling removes the app and leaves these in place. **Remove the model** in Settings > Engines frees the 10 GB first. To remove them too, delete the `MeetingNotes`
 folder and the speech model folder (not the whole `huggingface` folder, which other programs may use),
 and remove the `MeetingNotes` entries in Credential Manager. The folder and the entries keep the app's
 earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.

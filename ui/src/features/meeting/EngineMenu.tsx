@@ -3,7 +3,7 @@ import { useEngines } from '../../api/queries'
 import type { EngineName } from '../../api/types'
 import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
 import { Menu, type MenuItem } from '../../components/Menu'
-import { ENGINE_ORDER, engineName, findEngine, WHERE_UNCHECKED, whereText, whereUnchecked } from '../../lib/engines'
+import { choosable, engineName, findEngine, WHERE_UNCHECKED, whereText, whereUnchecked } from '../../lib/engines'
 import styles from './MeetingTopBar.module.css'
 import { TriggerText } from './TriggerText'
 
@@ -19,7 +19,7 @@ export function EngineMenu({ value, onChange, label }: Props) {
   const engines = useEngines()
   const openSettings = use(OpenSettingsContext)
   const current = engineName(value, findEngine(engines.data, value))
-  const items: MenuItem[] = ENGINE_ORDER.map((name) => {
+  const items: MenuItem[] = choosable(engines.data, value).map((name) => {
     const status = findEngine(engines.data, name)
     const unusable = status != null && !status.usable
     return {
