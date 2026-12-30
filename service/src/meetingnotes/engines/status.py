@@ -362,7 +362,12 @@ def openai_status(settings: Settings, *, probe: bool = True) -> EngineStatus:
 
 
 def local_status(settings: Settings) -> EngineStatus:
-    return _status(settings, "local", local_model.not_ready(data_dir()), included=included("local"))
+    reason = local_model.not_ready(data_dir())
+    if reason == local_model.NO_MODEL:
+        from meetingnotes import summary_model
+
+        reason = summary_model.too_little_memory(summary_model.memory_bytes()) or reason
+    return _status(settings, "local", reason, included=included("local"))
 
 
 def engine_status(settings: Settings, name: str) -> EngineStatus:

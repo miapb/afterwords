@@ -10,8 +10,16 @@ import time
 import pytest
 
 from fakes import FakeTranscriber
-from meetingnotes import decisions, meeting_types, store
-from meetingnotes.engines import AnswerCutOff, EngineError, EngineWaits, get_engine, local, local_server
+from meetingnotes import decisions, meeting_types, store, summary_model
+from meetingnotes.engines import (
+    AnswerCutOff,
+    EngineConfigError,
+    EngineError,
+    EngineWaits,
+    get_engine,
+    local,
+    local_server,
+)
 from meetingnotes.engines import status as engine_status
 from meetingnotes.engines.local import LocalEngine
 from meetingnotes.engines.local_server import LocalServer, ServerFailed
@@ -19,6 +27,7 @@ from meetingnotes.jobqueue import redo_summary
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Segment
 from meetingnotes.ports import HeavyEngine
+from test_api import client_for
 
 STAND_IN = """
 import http.server, json, os, sys
@@ -277,7 +286,11 @@ def test_what_is_missing_is_said(tmp_path, monkeypatch, deps):
     status = engine_status.engine_status(deps.settings, "local")
     assert (status.usable, status.destination, status.host) == (True, "this PC", None)
     monkeypatch.setenv(local.ENV_MODEL, str(tmp_path / "gone"))
+    monkeypatch.setattr(summary_model, "memory_bytes", lambda: 32 * 2**30)
     assert engine_status.engine_status(deps.settings, "local").reason == local.NO_MODEL
+    # No download is offered there, so nothing says that one is missing.
+    monkeypatch.setattr(summary_model, "memory_bytes", lambda: 16 * 2**30)
+    assert "needs a PC with 24 GB of memory" in engine_status.engine_status(deps.settings, "local").reason
     monkeypatch.delenv(local.ENV_MODEL)
     # A file that is not whole does not count.
     folder = local.models_folder(tmp_path)
@@ -343,6 +356,59 @@ def test_a_job_waits_for_the_recording_and_others_go_on(local_deps):
     assert runner.run_next()
     assert store.get_job(conn, job.id).state == "done"
     conn.close()
+
+
+def asked_for(data_dir):
+    """A download of the model that has not ended."""
+    folder = local.models_folder(data_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / local.WANTED).touch()
+    return folder / local.WANTED
+
+
+def test_a_meeting_waits_for_the_model_and_gets_its_summary_afterwards(local_deps, tmp_path, monkeypatch):
+    conn = local_deps.connect()
+    monkeypatch.delenv(local.ENV_MODEL)
+    mark = asked_for(local_deps.data_dir)
+    meeting, job = meeting_to_summarize(local_deps, conn)
+    runner = local_deps.job_runner(conn)
+    assert not runner.run_next()
+    assert (store.get_job(conn, job.id).state, local_deps.program.started) == ("queued", [])
+    # Here now.
+    monkeypatch.setenv(local.ENV_MODEL, str(tmp_path / "model.gguf"))
+    mark.unlink()
+    assert runner.run_next()
+    assert store.latest_summary(conn, meeting.id).body_markdown.startswith("## Summary")
+    conn.close()
+
+
+def test_the_engine_waits_only_for_a_model_that_was_asked_for(tmp_path, monkeypatch):
+    monkeypatch.delenv(local.ENV_MODEL)
+    with pytest.raises(EngineConfigError, match=local.NO_MODEL):
+        engine(tmp_path, StandIn()).complete("s", "u")
+    asked_for(tmp_path)
+    with pytest.raises(EngineWaits, match=local.DOWNLOADING):
+        engine(tmp_path, StandIn()).complete("s", "u")
+
+
+def test_the_setup_can_end_while_the_model_is_downloaded(local_deps, monkeypatch):
+    monkeypatch.delenv(local.ENV_MODEL)
+    with client_for(local_deps) as client:
+        refused = client.post("/setup", json={"default_engine": "local"})
+        assert (refused.status_code, "On this PC is not ready" in refused.json()["detail"]) == (409, True)
+        mark = asked_for(local_deps.data_dir)
+        setup = client.post("/setup", json={"default_engine": "local"}).json()
+        assert (setup["setup_done"], setup["default_engine"]) == (True, "local")
+        conn = local_deps.connect()
+        meeting_to_summarize(local_deps, conn)
+
+        def activity():
+            return [job["activity"] for job in client.get("/events/state").json()["jobs"]]
+
+        assert activity() == ["waiting_for_model"]
+        mark.unlink()
+        assert activity() == [None]
+        conn.close()
 
 
 def test_a_recording_that_starts_puts_the_job_back(local_deps):

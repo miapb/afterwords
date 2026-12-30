@@ -1640,7 +1640,8 @@ export interface paths {
         put?: never;
         /**
          * Complete Setup
-         * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+         * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409); the
+         *     one on this PC may still download its model.
          *     A speech device still at its default is set to the one that suits this PC.
          */
         post: operations["completeSetup"];
@@ -3612,9 +3613,9 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language; waiting_for_model while the job is queued until the summary model on this PC is downloaded (progress_known is false). Always sent
              */
-            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription") | null;
+            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription" | "waiting_for_model") | null;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -5645,6 +5646,11 @@ export interface components {
              * @description What a running download does now; null when none runs
              */
             phase: ("waiting_for_speech_model" | "downloading" | "waiting_for_connection" | "checking") | null;
+            /**
+             * Free Bytes
+             * @description Free on the disk of the model; null when unknown
+             */
+            free_bytes: number | null;
             /**
              * Problem
              * @description Why it can't be downloaded on this PC now, such as too little memory or disk space, in a sentence
