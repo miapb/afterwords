@@ -299,3 +299,60 @@ def test_strange_dates_do_not_stop_the_rest():
 def test_reading_can_be_stopped():
     with pytest.raises(StoppedError):
         ics.meetings(calendar(), START, END, stop=lambda: True)
+
+
+def invited(*lines, owner="kim@example.com"):
+    event = "SUMMARY:x\nDTSTART:20270325T100000Z\nDTEND:20270325T110000Z\n" + "\n".join(lines)
+    [meeting] = ics.meetings(calendar(event), START, END, owner=owner)
+    return list(meeting.invited)
+
+
+def test_the_invited_are_known_by_name():
+    assert invited(
+        "ORGANIZER;CN=Tomasz Zieliński:mailto:tz@example.com",
+        "ATTENDEE;CN=Ines Duarte;PARTSTAT=ACCEPTED:mailto:ines@example.com",
+        "ATTENDEE;PARTSTAT=NEEDS-ACTION;CN=\"Lind, Freja\":mailto:fl@example.com",
+        "ATTENDEE;CN=Holm\\, Åse:mailto:holm@example.com",
+        "ATTENDEE;CN=Tomasz Zieliński:mailto:tz@example.com",
+        "ATTENDEE;CN=INES DUARTE:mailto:ines.duarte@example.org",
+    ) == ["Holm, Åse", "Ines Duarte", "Lind, Freja", "Tomasz Zieliński"]
+
+
+@pytest.mark.parametrize("line, wanted", [
+    ("ATTENDEE;CN=ines.duarte@example.com:mailto:ines.duarte@example.com", ["Ines Duarte"]),
+    ("ATTENDEE:mailto:anne-marie.berg@example.com", ["Anne-Marie Berg"]),
+    ("ATTENDEE;CN=ines@example.com:mailto:ines@example.com", []),
+    ("ATTENDEE:mailto:team.2027@example.com", []),
+    ("ATTENDEE;CN=:mailto:x@example.com", []),
+])  # fmt: skip
+def test_an_address_is_never_a_name(line, wanted):
+    assert invited(line) == wanted
+
+
+@pytest.mark.parametrize("line", [
+    "ATTENDEE;CN=Kim Berg:mailto:KIM@example.com",
+    "ATTENDEE;CN=Ines Duarte;PARTSTAT=DECLINED:mailto:ines@example.com",
+    "ATTENDEE;CN=Room 4;CUTYPE=ROOM:mailto:room4@example.com",
+    "ATTENDEE;CN=Projector;CUTYPE=RESOURCE:mailto:p@example.com",
+    "ATTENDEE;CN=Everyone;CUTYPE=GROUP:mailto:all@example.com",
+    "ATTENDEE;CN=Room 4:mailto:c_1@resource.calendar.google.com",
+    "ORGANIZER;CN=Holidays:mailto:c_1@group.calendar.google.com",
+    f"ATTENDEE;CN={'x' * 95}ines@example.com:mailto:ines@example.com",
+])  # fmt: skip
+def test_the_person_rooms_and_those_who_said_no_are_not_among_the_invited(line):
+    assert invited(line) == []
+
+
+def test_whoever_made_the_meeting_and_said_no_is_left_out():
+    assert invited(
+        "ORGANIZER;CN=Ines Duarte:mailto:ines@example.com",
+        "ATTENDEE;CN=Ines Duarte;PARTSTAT=DECLINED:mailto:ines@example.com",
+    ) == []
+
+
+def test_a_no_counts_however_many_are_invited():
+    many = [f"ATTENDEE;CN=Person {i}:mailto:p{i}@example.com" for i in range(ics.PEOPLE_MAX + 5)]
+    assert len(invited(*many)) == ics.INVITED_MAX
+    no = "ATTENDEE;PARTSTAT=DECLINED:mailto:kim@example.com"
+    event = "\n".join(["SUMMARY:x", "DTSTART:20270325T100000Z", "DTEND:20270325T110000Z", *many, no])
+    assert ics.meetings(calendar(event), START, END, owner="kim@example.com") == []

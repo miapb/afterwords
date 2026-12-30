@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../../api/errors'
-import { useAnswerCall, useLiveState, useRecordingControls } from '../../api/queries'
-import type { CalendarMeeting } from '../../api/types'
+import { useAnswerCall, useLeaveMeeting, useLiveState, useRecordingControls } from '../../api/queries'
+import type { CalendarMeeting, CallQuestion as Question } from '../../api/types'
 import { useTheme } from '../../app/useTheme'
 import { Icon } from '../../components/Icon'
 import { LogoMark } from '../../components/LogoMark'
@@ -11,7 +11,7 @@ import { markOthersTold } from '../../lib/toldOthers'
 import { fitQuestion } from '../../shell/shell'
 import styles from './CallQuestion.module.css'
 
-/** The question about a call: a small window on top of other apps in the recorder's colours. */
+/** The question about a call, or about a meeting without one: a small window on top of other apps in the recorder's colours. */
 export function CallQuestion() {
   useTheme()
   const question = useLiveState().snapshot?.call_question
@@ -28,13 +28,16 @@ export function CallQuestion() {
   if (!question) return null
   return (
     <div ref={content} className={styles.question}>
-      {question.kind === 'stop' ? (
-        <Stop key={`stop ${question.call_id}`} callId={question.call_id} program={question.program} />
-      ) : (
-        <Record key={question.call_id} callId={question.call_id} program={question.program} planned={question.calendar_meeting ?? null} />
-      )}
+      {asked(question)}
     </div>
   )
+}
+
+function asked({ kind, call_id: callId, program, calendar_meeting: planned }: Question) {
+  if (kind === 'meeting') return planned && <Meeting key={planned.id} meeting={planned} />
+  if (callId === null || program === null) return null
+  if (kind === 'stop') return <Stop key={`stop ${String(callId)}`} callId={callId} program={program} />
+  return <Record key={callId} callId={callId} program={program} planned={planned ?? null} />
 }
 
 interface AskProps {
@@ -49,7 +52,7 @@ interface AskProps {
   onEscape: () => void
 }
 
-/** What both questions look like. */
+/** What the questions look like. */
 function Ask({ title, text, error, above, children, onEscape }: AskProps) {
   return (
     <div
@@ -105,6 +108,37 @@ function Stop({ callId, program }: { callId: number; program: string }) {
         Stop recording
       </button>
       <button type="button" className={cx(styles.small, 'press')} aria-label="Keep recording" title="Keep recording" aria-disabled={busy} onClick={keep}>
+        <Icon name="close" size={14} />
+      </button>
+    </Ask>
+  )
+}
+
+/** A meeting in the calendar has started and nobody is on a call, as in a room. */
+function Meeting({ meeting }: { meeting: CalendarMeeting }) {
+  const { start } = useRecordingControls()
+  const leave = useLeaveMeeting()
+  const busy = start.isPending || start.isSuccess || leave.isPending || leave.isSuccess
+  const no = () => {
+    if (!busy) leave.mutate(meeting.id)
+  }
+  return (
+    <Ask title="Start recording with AfterWords?" text={`${meeting.title} has started.`} error={start.error ?? leave.error} onEscape={no}>
+      <span className={styles.name} title={meeting.title} data-tauri-drag-region>
+        {meeting.title}
+      </span>
+      <button
+        type="button"
+        className={cx(styles.yes, 'press')}
+        aria-disabled={busy}
+        onClick={() => {
+          if (!busy) start.mutate({ calendar_meeting_id: meeting.id })
+        }}
+      >
+        <span className={styles.dot} aria-hidden="true" />
+        Start recording
+      </button>
+      <button type="button" className={cx(styles.small, 'press')} aria-label="Not now" title="Not now" aria-disabled={busy} onClick={no}>
         <Icon name="close" size={14} />
       </button>
     </Ask>

@@ -370,6 +370,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const newestFirst = () => [...db.meetings].sort((a, b) => b.started_at.localeCompare(a.started_at))
   /** The user's name in the latest meeting where they have one. */
+  const invited = (m: MockMeeting) => {
+    const voices = m.speakers.filter((s) => !s.is_me && !s.added && s.label !== 'others')
+    if (voices.length > 0 && voices.every((s) => s.display_name)) m.invited = []
+    return (m.invited ?? []).filter((name) => !m.speakers.some((s) => s.display_name === name))
+  }
   const ownName = () => newestFirst().flatMap((m) => m.speakers.filter((s) => s.is_me && s.display_name))[0]?.display_name ?? null
 
   const knownPeople = (): KnownPerson[] => {
@@ -1470,6 +1475,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         total_seconds: 0,
         speakers: m.speakers,
         mentioned_labels: mentionedLabels(m),
+        invited: invited(m),
         other_notes: m.otherNotes,
         comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
         ...whereSent(m.id),
@@ -2883,8 +2889,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const asked = db.callQuestion
       if (asked?.call_id !== Number(params.id)) return problem(404, 'that call is over')
       const { answer } = (await request.json()) as CallAnswer
-      if (answer === 'never') db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
+      if (answer === 'never' && asked.program) db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
       db.callQuestion = null
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/calendar/meetings/:id/not-now'), ({ params }) => {
+      if (db.callQuestion?.calendar_meeting?.id === params.id) db.callQuestion = null
       return new HttpResponse(null, { status: 204 })
     }),
 

@@ -481,6 +481,11 @@ class MeetingDetail(BaseModel):
         description='Labels ("Speaker 9") in the latest summary and action items that are no speaker of'
         " the meeting any more. renameSpeaker says who one is. Always sent",
     )
+    invited: list[str] = Field(
+        default_factory=list,
+        description="Names from the invitation in the person's calendar that nobody in the meeting has yet,"
+        " to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent",
+    )
     other_notes: list[OtherNote] = Field(
         default_factory=list, description="Notes added from other people, oldest first. Always sent"
     )
@@ -991,8 +996,9 @@ class StartRecording(Request):
     series_id: DbId | None = Field(default=None, description="The series it belongs to")
     calendar_meeting_id: Annotated[str, StringConstraints(max_length=64)] | None = Field(
         default=None,
-        description="A meeting in the calendar, whose title it gets when title is null. One that is no longer"
-        " in the calendar changes nothing",
+        description="A meeting in the calendar, whose title it gets when title is null. The names of the"
+        " invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the"
+        " calendar changes nothing",
     )
 
 
@@ -1087,16 +1093,16 @@ class CalendarMeeting(BaseModel):
 
 
 class CallQuestion(BaseModel):
-    kind: Literal["record", "stop"] = Field(
+    kind: Literal["record", "stop", "meeting"] = Field(
         description="record: a call has started, and nothing records. stop: the call that is recorded seems"
-        " to be over"
+        " to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records"
     )
-    call_id: int
-    program: str
+    call_id: int | None = Field(description="null with meeting")
+    program: str | None = Field(description="null with meeting")
     calendar_meeting: CalendarMeeting | None = Field(
         default=None,
-        description="With record: the one meeting in the person's calendar that is on now. null without a"
-        " calendar, and when it could be more than one. Always sent",
+        description="With record and meeting: the one meeting in the person's calendar that is on now. null"
+        " without a calendar, and when it could be more than one. Always sent",
     )
 
 
@@ -1216,6 +1222,9 @@ class SettingsOut(BaseModel):
     notice_calls: bool = Field(
         description="Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
     )
+    ask_at_meetings: bool = Field(
+        description="Ask to record when a meeting in the connected calendar starts and nobody is on a call"
+    )
     calls_left_alone: list[str] = Field(
         description="Programs that are never taken for a call, by the names in a call's program"
     )
@@ -1256,6 +1265,7 @@ class SettingsPatch(Request):
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     remind_to_tell_others: bool | MISSING = MISSING
     notice_calls: bool | MISSING = MISSING
+    ask_at_meetings: bool | MISSING = MISSING
     calls_left_alone: ProgramNames | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"

@@ -2321,6 +2321,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar/meetings/{meeting_id}/not-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave Meeting
+         * @description Answers the question about a meeting with no. It holds for the whole meeting, also for a call that
+         *     starts in it. To say yes, start the recording.
+         */
+        post: operations["leaveMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/read": {
         parameters: {
             query?: never;
@@ -2908,15 +2929,21 @@ export interface components {
         CallQuestion: {
             /**
              * Kind
-             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over
+             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records
              * @enum {string}
              */
-            kind: "record" | "stop";
-            /** Call Id */
-            call_id: number;
-            /** Program */
-            program: string;
-            /** @description With record: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent */
+            kind: "record" | "stop" | "meeting";
+            /**
+             * Call Id
+             * @description null with meeting
+             */
+            call_id: number | null;
+            /**
+             * Program
+             * @description null with meeting
+             */
+            program: string | null;
+            /** @description With record and meeting: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent */
             calendar_meeting?: components["schemas"]["CalendarMeeting"] | null;
         };
         /** ChoiceBody */
@@ -4116,6 +4143,11 @@ export interface components {
              */
             mentioned_labels?: components["schemas"]["MentionedLabel"][];
             /**
+             * Invited
+             * @description Names from the invitation in the person's calendar that nobody in the meeting has yet, to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent
+             */
+            invited?: string[];
+            /**
              * Other Notes
              * @description Notes added from other people, oldest first. Always sent
              */
@@ -5155,6 +5187,11 @@ export interface components {
              */
             notice_calls: boolean;
             /**
+             * Ask At Meetings
+             * @description Ask to record when a meeting in the connected calendar starts and nobody is on a call
+             */
+            ask_at_meetings: boolean;
+            /**
              * Calls Left Alone
              * @description Programs that are never taken for a call, by the names in a call's program
              */
@@ -5233,6 +5270,8 @@ export interface components {
             remind_to_tell_others?: boolean;
             /** Notice Calls */
             notice_calls?: boolean;
+            /** Ask At Meetings */
+            ask_at_meetings?: boolean;
             /** Calls Left Alone */
             calls_left_alone?: string[];
             /**
@@ -5651,7 +5690,7 @@ export interface components {
             series_id?: number | null;
             /**
              * Calendar Meeting Id
-             * @description A meeting in the calendar, whose title it gets when title is null. One that is no longer in the calendar changes nothing
+             * @description A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing
              */
             calendar_meeting_id?: string | null;
         };
@@ -13602,6 +13641,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    leaveMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
                 };
             };
         };

@@ -40,6 +40,7 @@ export type Scenario =
   | 'call'
   | 'call-over'
   | 'call-calendar'
+  | 'room-meeting'
   | 'calendar'
   | 'nosignal'
   | 'lowdisk'
@@ -114,6 +115,8 @@ export interface MockMeeting {
   otherNotes: OtherNote[]
   pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
   speakers: Speaker[]
+  /** Names from the invitation in the calendar. */
+  invited?: string[]
   /** Labels made one with someone else, and the label of that one. */
   aliases?: Record<string, string>
   segments: Segment[]
@@ -898,6 +901,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stop_after_silence_min: 0,
   remind_to_tell_others: true,
   notice_calls: true,
+  ask_at_meetings: false,
   calls_left_alone: [],
   archive_after_days: null,
   delete_after_days: null,
@@ -1328,8 +1332,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         ? { ...DEVICES, available: false, reason: 'No microphone was found.', mic: [], system: [] }
         : { ...DEVICES },
     recording: null,
-    callQuestion: scenario.startsWith('call') ? { kind: scenario === 'call-over' ? 'stop' : 'record', call_id: 1, program: 'Microsoft Teams', calendar_meeting: scenario === 'call-calendar' ? mockCalendar(now).meetings[0] : null } : null,
-    calendar: scenario === 'calendar' || scenario === 'call-calendar' ? mockCalendar(now) : null,
+    callQuestion: scenario === 'room-meeting' ? { kind: 'meeting', call_id: null, program: null, calendar_meeting: mockCalendar(now).meetings[0] } : scenario.startsWith('call') ? { kind: scenario === 'call-over' ? 'stop' : 'record', call_id: 1, program: 'Microsoft Teams', calendar_meeting: scenario === 'call-calendar' ? mockCalendar(now).meetings[0] : null } : null,
+    calendar: scenario === 'calendar' || scenario === 'call-calendar' || scenario === 'room-meeting' ? mockCalendar(now) : null,
     nextId: 100,
     exported: new Map(),
     exportedParts: null,
@@ -1445,6 +1449,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     segments: SYNC_SEGMENTS,
     has_audio: true,
   })
+  if (scenario === 'calendar') sync.invited = ['Freja Lind', 'Ines Duarte', 'Tomasz Zieliński']
   job(sync.id, {})
   summary(sync.id, SUMMARY_SYNC, 'claude_api', at(0, 10, 4, now))
 
