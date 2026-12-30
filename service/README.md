@@ -482,8 +482,8 @@ recorders are never a call.
 
 - `record`: a call goes on, nothing records, and nobody has answered yet (`not_now`, or `never`, which also puts the
   program on the list `calls_left_alone`). A call that was recorded for a part counts as answered.
-- `stop`: every call in this recording has ended. A call is in the recording when its program used the microphone while
-  it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
+- `stop`: every call in this recording has ended. A call is in the recording when it is not in doubt
+  and its program used the microphone while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
   seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
 
@@ -1056,7 +1056,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
-| `notice_calls` | `true` | Look every 3 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
+| `notice_calls` | `true` | Look every 0.4 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
 | `calls_left_alone` | empty | Programs that are never taken for a call, by the names the app shows, such as `Zoom` |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |

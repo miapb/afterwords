@@ -592,8 +592,36 @@ def test_a_call_recorded_when_asked_counts_also_when_it_is_muted_soon(desk):
     desk.passes(AWAY_S + 60)
     assert desk.stop_question is None
     desk.speakers = set()
-    desk.passes(SILENT_S + 1)
+    desk.passes(SILENT_S + 3)
     assert desk.stop_question == (1, CHROME)
+
+
+def test_a_yes_just_after_a_mute_counts_too(desk):
+    desk.microphone, desk.speakers = {CHROME}, {CHROME}
+    desk.passes(3)
+    desk.microphone = set()
+    desk.passes(1)
+    assert desk.question == (1, CHROME)
+    desk.recording = Recording(1)
+    desk.passes(30)
+    assert desk.stop_question is None
+    desk.speakers = set()
+    desk.passes(SILENT_S + 3)
+    assert desk.stop_question == (1, CHROME)
+
+
+def test_a_voice_search_during_a_recording_does_not_answer_for_the_next_call(desk):
+    desk.recording = Recording(1)
+    desk.microphone = {CHROME}
+    desk.passes(4)
+    desk.microphone = set()
+    desk.passes(3)
+    desk.recording = None
+    desk.watcher.step()
+    assert desk.question is None
+    desk.microphone = {CHROME}
+    desk.passes(3)
+    assert desk.question == (1, CHROME)
 
 
 def test_a_film_in_another_tab_does_not_put_an_old_call_in_a_room_recording(desk):
@@ -623,7 +651,7 @@ def test_a_meeting_joined_just_before_stop_is_asked_about(desk):
     desk.microphone = set()
     desk.passes(30)
     desk.microphone = {TEAMS}
-    desk.watcher.step()
+    desk.passes(4)
     desk.recording = None
     desk.passes(30)
     assert desk.question == (2, TEAMS)

@@ -3718,16 +3718,12 @@ def serve(
 
 
 class _NoQueryStrings(logging.Filter):
-    """Query strings can hold a name or a space; the access log keeps the path alone. The state is asked for
-    several times a second, and those lines would push all others out of the log."""
+    """Query strings can hold a name or a space; the access log keeps the path alone."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
-            path = args[2].split("?", 1)[0]
-            if path == "/events/state" and args[-1] == 200:
-                return False
-            record.args = (*args[:2], path, *args[3:])
+            record.args = (*args[:2], args[2].split("?", 1)[0], *args[3:])
         return True
 
 

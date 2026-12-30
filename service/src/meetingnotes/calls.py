@@ -27,6 +27,8 @@ CALL_AFTER_S = 0.75
 # once the microphone has been free for SHORT_FREE_S, and nobody is asked to stop recording after it.
 SURE_AFTER_S = 10.0
 SHORT_FREE_S = 2.0
+# Who plays sound takes longer to find out, and a mute can last long.
+PLAYING_EVERY_S = 2.0
 # A call is over when its program has let go of the microphone and played nothing for this long. A page that
 # lets go of it for a mute goes on playing the others.
 SILENT_S = 15.0
@@ -197,6 +199,10 @@ class CallTracker:
                 use.recording_id, use.kept = None, False
         for program in [p for p, use in self._over.items() if use.recording_id != recording_id]:
             del self._over[program]
+        for use in self._uses.values():
+            # Muted a moment ago or not: whoever says yes to the question is on a call.
+            if recording is not None and use.call_id == self._asked_id is not None and not use.sure:
+                use.sure, use.recording_id = True, recording_id
         for program in on_microphone:
             use = self._uses.setdefault(program, _Use(now, store.now_iso()))
             if use.free_from_s is not None:
@@ -207,10 +213,7 @@ class CallTracker:
             if use.call_id is None and now - use.from_s >= CALL_AFTER_S:
                 self._last_id += 1
                 use.call_id = self._last_id
-            if now - use.from_s >= SURE_AFTER_S or (
-                recording is not None and use.call_id is not None and use.call_id == self._asked_id
-            ):
-                use.sure = True
+            use.sure = use.sure or now - use.from_s >= SURE_AFTER_S
             if use.sure:
                 # The question is about this call from now on.
                 self._over.pop(program, None)
@@ -235,7 +238,8 @@ class CallTracker:
                 del self._uses[program]
                 if use.recording_id is not None:
                     self._over[program] = use
-            elif recording is not None and use.call_id is not None:
+            elif recording is not None and use.sure:
+                # One in doubt can be the next meeting, joined just before the recording stops.
                 use.answered = True
         asked = self.unanswered() if recording is None else None
         self._asked_id = None if asked is None else asked.id
@@ -336,6 +340,8 @@ class CallWatcher:
         self._tracker = CallTracker()
         self._lock = threading.Lock()
         self._look: Look | None = None
+        self._playing: set[str] = set()
+        self._playing_until = 0.0
         self._failures = 0
         self._retry_at = 0.0
         self._stop = threading.Event()
@@ -400,13 +406,17 @@ class CallWatcher:
             on_microphone = {p for p in self._look.on_microphone() if p.casefold() not in left}
             with self._lock:
                 asks = self._tracker.asks_who_plays(on_microphone)
-            playing = self._look.playing() if asks else set()
+            if not asks:
+                self._playing, self._playing_until = set(), 0.0
+            elif self._clock() >= self._playing_until:
+                self._playing = self._look.playing()
+                self._playing_until = self._clock() + PLAYING_EVERY_S
         except Exception as exc:
             self._failed(exc)
             return
         self._failures = 0
         with self._lock:
-            self._tracker.update(self._clock(), on_microphone, playing, self._recording())
+            self._tracker.update(self._clock(), on_microphone, self._playing, self._recording())
 
     def _failed(self, exc: Exception) -> None:
         self._close()
