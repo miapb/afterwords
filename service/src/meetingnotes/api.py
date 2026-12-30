@@ -43,6 +43,7 @@ from meetingnotes import (
     logseq_api,
     meeting_types,
     models,
+    outlook,
     restore,
     restore_api,
     retention,
@@ -645,6 +646,7 @@ def create_app(
     calendar = calendar or CalendarLink(
         connected=lambda: deps.settings.calendar_connected,
         remember=lambda connected: save_settings({"calendar_connected": connected}),
+        outlook=outlook.on_this_pc(),
     )
     at_meetings = MeetingQuestion(calendar, enabled=lambda: deps.settings.ask_at_meetings)
 
@@ -3638,6 +3640,9 @@ def create_app(
         return m.Calendar(
             connected=status.connected,
             host=status.host,
+            outlook=status.outlook,
+            outlook_here=calendar.outlook_here(),
+            names_left_out=status.names_left_out,
             problem=status.problem,
             read_at=iso(status.read_at) if status.read_at else None,
             meetings=[_calendar_meeting(x) for x in calendar.upcoming()],
@@ -3654,8 +3659,19 @@ def create_app(
     def connect_calendar(body: m.CalendarLink) -> m.Calendar:
         """Reads the calendar once, then stores its private link in the credential store. The link is never
         returned. 409 when there is no calendar to read behind it."""
+        return connected(lambda: calendar.connect(body.link))
+
+    @app.put("/calendar/outlook", operation_id="connectOutlook", tags=["calendar"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
+    def connect_outlook() -> m.Calendar:
+        """Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when
+        there is none, or it is closed. It is disconnected like a link."""
+        return connected(calendar.connect_outlook)
+
+    def connected(connect: Callable[[], None]) -> m.Calendar:
         try:
-            calendar.connect(body.link)
+            connect()
         except CalendarStoreError as exc:
             raise HTTPException(503, str(exc)) from None
         except CalendarError as exc:

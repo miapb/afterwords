@@ -12,7 +12,7 @@ import { formatDateTime } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
 import styles from './SettingsPage.module.css'
 
-/** The connection to a calendar, by its private link. */
+/** The connection to a calendar: by its private link, or with classic Outlook on this PC. */
 export function CalendarSettings({ settings }: { settings: Settings }) {
   const calendar = useCalendar()
   const title = useRef<HTMLHeadingElement>(null)
@@ -62,9 +62,9 @@ function Connection({ calendar, onChanged }: { calendar: Calendar; onChanged: ()
   const [error, setError] = useState<string | null>(null)
   const link = useCalendarLink()
   // reset() drops the mutation, and with it the link, from TanStack's cache; the error text is kept here.
-  const send = (next: string | null) => {
+  const send = (to: Parameters<typeof link.mutate>[0]) => {
     setError(null)
-    link.mutate(next, {
+    link.mutate(to, {
       onSuccess: () => {
         setValue('')
         onChanged()
@@ -78,7 +78,7 @@ function Connection({ calendar, onChanged }: { calendar: Calendar; onChanged: ()
   }
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
-    if (value.trim() && !link.isPending) send(value.trim())
+    if (value.trim() && !link.isPending) send({ link: value.trim() })
   }
   return (
     <>
@@ -86,6 +86,17 @@ function Connection({ calendar, onChanged }: { calendar: Calendar; onChanged: ()
         <Connected calendar={calendar} busy={link.isPending} onDisconnect={() => send(null)} />
       ) : (
         <form className={styles.form} onSubmit={submit}>
+          {calendar.outlook_here && (
+            <div className={styles.outlook}>
+              <Button aria-describedby="outlook-hint" busy={link.isPending} onClick={() => send('outlook')}>
+                {link.isPending && link.variables === 'outlook' ? 'Connecting' : 'Connect Outlook'}
+              </Button>
+              <p id="outlook-hint" className={styles.hint}>
+                Reads the calendar of classic Outlook on this PC while Outlook is open, with the names of who is invited. You need no link. It
+                does not work with the new Outlook.
+              </p>
+            </div>
+          )}
           <Field
             label="Private calendar link"
             hint="Works with Google, Outlook, iCloud, Nextcloud and other calendars. Anyone who has the link can read the calendar, so AfterWords keeps it in the password store of your PC."
@@ -104,7 +115,7 @@ function Connection({ calendar, onChanged }: { calendar: Calendar; onChanged: ()
                   onChange={(e) => setValue(e.target.value)}
                 />
                 <Button type="submit" variant="primary" disabled={!value.trim()} busy={link.isPending}>
-                  {link.isPending ? 'Connecting' : 'Connect'}
+                  {link.isPending && link.variables !== 'outlook' ? 'Connecting' : 'Connect'}
                 </Button>
               </div>
             )}
@@ -139,17 +150,24 @@ function Connection({ calendar, onChanged }: { calendar: Calendar; onChanged: ()
 function Connected({ calendar, busy, onDisconnect }: { calendar: Calendar; busy: boolean; onDisconnect: () => void }) {
   const read = useReadCalendar()
   const when = calendar.read_at ? `Last read ${formatDateTime(new Date(calendar.read_at))}.` : 'Not read yet.'
+  const where = calendar.outlook ? 'Outlook on this PC' : calendar.host
   return (
     <div className={styles.form}>
-      <p className={styles.connected}>{calendar.host ? `Connected to ${calendar.host}` : 'Connected'}</p>
+      <p className={styles.connected}>{where ? `Connected to ${where}` : 'Connected'}</p>
       {calendar.problem && (
         <p className={styles.warning} role="alert">
           {calendar.problem}
         </p>
       )}
       <p className={styles.hint} role="status">
-        {when} AfterWords reads it again every 15 minutes.
+        {when} AfterWords reads it again every 15 minutes{calendar.outlook && ', while Outlook is open'}.
       </p>
+      {calendar.names_left_out && (
+        <p className={styles.hint}>
+          The names of who is invited are left out, because Outlook wants to ask you each time a program reads them. To try
+          again, disconnect and connect Outlook again.
+        </p>
+      )}
       {read.error && (
         <p className={styles.error} role="alert">
           {errorText(read.error)}

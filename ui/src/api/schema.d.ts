@@ -2320,6 +2320,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect Outlook
+         * @description Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when
+         *     there is none, or it is closed. It is disconnected like a link.
+         */
+        put: operations["connectOutlook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/meetings/{meeting_id}/not-now": {
         parameters: {
             query?: never;
@@ -2856,6 +2877,21 @@ export interface components {
              * @description Where the calendar is, such as calendar.google.com; null while that is not known
              */
             host: string | null;
+            /**
+             * Outlook
+             * @description It is read from classic Outlook on this PC, without a link
+             */
+            outlook: boolean;
+            /**
+             * Outlook Here
+             * @description This PC has a classic Outlook that can be connected
+             */
+            outlook_here: boolean;
+            /**
+             * Names Left Out
+             * @description The invited people are left out, because Outlook would ask the person each time
+             */
+            names_left_out: boolean;
             /**
              * Problem
              * @description Why it could not be read the last time
@@ -4099,6 +4135,11 @@ export interface components {
              * @description The type its latest summary was written with; null without one, or when that type is deleted. Always sent
              */
             summary_type_id?: number | null;
+            /**
+             * Second Language
+             * @description A part of the recording seems to be in this language, as a code such as no, though all of the transcript is written in language; null without one, and for meetings transcribed before this was looked for. Always sent
+             */
+            second_language?: string | null;
             /**
              * Text Language
              * @description The language of the title, the summary and what is taken from it, as a code such as no. Usually the meeting's; null when it is not known, as when the summary's instructions ask for another one. Always sent
@@ -13612,6 +13653,62 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connectOutlook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

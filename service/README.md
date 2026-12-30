@@ -719,6 +719,8 @@ program (#588), no screen offers it (#589), and `GET /engines` leaves the engine
   the file gets its name only after its SHA-256 is checked. Refused with less than 24 GB of memory or without room for
   the rest and 2 GB more. The speech model is downloaded first when it is missing. `GET /summary-model` says how far
   it is, `DELETE /summary-model` removes it.
+- **Instructions:** those of the meeting type, with a few sentences replaced for this model alone (`for_this_pc` in
+  `core/prompts.py`). What a person has changed in a type stays.
 - **Graphics:** used when the program lists a graphics chip (Vulkan). When that fails, the processor does the work
   until the service starts again.
 - **Memory:** the program starts with a job's first question and is stopped when the job ends. One model at a time,
