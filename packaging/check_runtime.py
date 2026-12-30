@@ -24,9 +24,12 @@ TCL_TK = re.compile(r"^(_tkinter\..*|(lib)?(tcl|tk)\d.*\.(dll|so)|libtommath\.dl
 VC_REDIST = ("msvcp140", "vcruntime140", "concrt140", "vcomp140", "vccorlib140", "mfc140")
 BINARY = {".dll", ".pyd", ".exe"}
 # Part of glibc or the compiler runtime, which every Linux desktop has.
-LINUX_SYSTEM = re.compile(r"^(ld-linux-x86-64|lib(c|m|mvec|dl|rt|pthread|util|gcc_s|stdc\+\+))\.so\.\d+$")
+LINUX_SYSTEM = re.compile(r"^(ld-linux-x86-64|lib(c|m|mvec|dl|rt|pthread|util|gcc_s|stdc\+\+|gomp))\.so\.\d+$")
 # Comes with the graphics driver. Without it OpenVINO leaves the GPU out and uses the processor.
 LINUX_OPTIONAL = {"libOpenCL.so.1"}
+# For llama.cpp alone. Vulkan comes with the graphics driver, and without it the processor does the work.
+# OpenSSL is on every desktop of LINUX_NEWEST's age, and gets its security updates there.
+LINUX_LLAMA = {"libvulkan.so.1", "libssl.so.3", "libcrypto.so.3"}
 # Ubuntu 24.04, which the release is built on: the app does not start on anything older.
 LINUX_NEWEST = {"GLIBC": (2, 39), "GLIBCXX": (3, 4, 33)}
 WINDOWS = sys.platform == "win32"
@@ -145,7 +148,9 @@ def check_linux(runtime: Path) -> bool:
         for name in re.findall(r"\(NEEDED\)\s+Shared library: \[(.+?)\]", read):
             if name in bundled:
                 continue
-            if LINUX_SYSTEM.match(name) or name in LINUX_OPTIONAL:
+            if LINUX_SYSTEM.match(name) or name in LINUX_OPTIONAL or (
+                binary.parent == runtime / "llama" and name in LINUX_LLAMA
+            ):
                 from_system.add(name)
             else:
                 missing[name].append(where)

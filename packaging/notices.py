@@ -157,7 +157,9 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
     licenses = Path(__file__).with_name("licenses")
     onnxruntime = licenses / "onnxruntime-LICENSE.txt"
     zstd = licenses / "zstd-LICENSE.txt"
-    for required in (silero, speakers, python_licence, onnxruntime, zstd):
+    llama = licenses / "llama.cpp-LICENSE.txt"
+    llama_version = runtime / "llama" / "version.txt"
+    for required in (silero, speakers, python_licence, onnxruntime, zstd, llama, llama_version):
         if not required.is_file():
             print(f"missing: {required}", file=sys.stderr)
             return 1
@@ -204,6 +206,14 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
         ]
     lines += [
         "",
+        f"llama.cpp {llama_version.read_text(encoding='ascii').strip()} (runtime/llama), which runs the summary model on this PC:",
+        "MIT, https://github.com/ggml-org/llama.cpp. Texts of it and of the parts in it are in the last",
+        "section. Its Windows files also hold BoringSSL (Apache-2.0, https://boringssl.googlesource.com/boringssl).",
+        "Its own web page, which AfterWords turns off, is made of the npm packages in ui/apps/chat of its source,",
+        "each under its own licence. The model, Gemma 4 by Google (Apache-2.0), is not part of this installation.",
+    ]
+    lines += [
+        "",
         "2. Models inside the meetingnotes package",
         "-----------------------------------------",
         "Silero VAD voice detection:",
@@ -244,6 +254,7 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
     # sherpa-onnx-core ships ONNX Runtime without its licence file.
     lines += ["", f"== ONNX Runtime (sherpa_onnx/lib/{ONNXRUNTIME}) ==", ""]
     lines.append(onnxruntime.read_text(encoding="utf-8").strip())
+    lines += ["", "== llama.cpp (runtime/llama) ==", "", llama.read_text(encoding="utf-8").strip()]
     for owner, path in texts:
         shown = path.relative_to(site) if path.is_relative_to(site) else Path(path.parent.name, path.name)
         lines += ["", f"== {owner}: {shown.as_posix()} ==", ""]

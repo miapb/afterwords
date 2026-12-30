@@ -43,10 +43,14 @@ The steps:
    OpenVINO needs `msvcp140.dll`, which a clean Windows lacks. The build stops if a DLL from Visual
    Studio is older than the one that came with Python; the version used goes into the build output
    and the notices.
-5. Writes `runtime\meetingnotes-installed`, which tells the service it runs as an installed build.
+5. Downloads the pinned release of llama.cpp (checked against the SHA-256 in the script). `llama.py`
+   puts its server and the libraries it needs in `runtime\llama`, with the Visual C++ runtime beside
+   them, and leaves out its other programs. Then writes `runtime\meetingnotes-installed`, which
+   tells the service it runs as an installed build. A new version of llama.cpp also changes
+   `linux/build.sh`, `licenses\llama.cpp-LICENSE.txt` and `THIRD_PARTY.md`.
 6. `notices.py` writes `THIRD_PARTY_NOTICES.txt` from the bundled tree's own package metadata and
    licence files, plus the licences in `licenses\` that would be missing: ONNX Runtime (sherpa-onnx
-   ships its DLL without it) and Zstandard (left out of the Linux build of Python), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
+   ships its DLL without it) and Zstandard (left out of the Linux build of Python) and llama.cpp, and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
    (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK), Tcl/Tk or
    `claude.exe` is in the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
    prints the ten largest folders.

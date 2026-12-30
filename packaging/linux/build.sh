@@ -14,6 +14,12 @@ python_release=20261201
 python_archive="cpython-$python_version+$python_release-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
 python_sha256=5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589
 
+# llama.cpp, which runs the summary model on this PC. The same version as in build.ps1.
+llama_version=b12939
+llama_archive="llama-$llama_version-bin-ubuntu-vulkan-x64.tar.gz"
+llama_sha256=059d59e6debfc0888d2784d99413688fc5d7f2cbf1f51077b2523f9264d8a447
+llama_url="https://github.com/ggml-org/llama.cpp/releases/download/$llama_version/$llama_archive"
+
 # What pack.sh makes the file with.
 appimagetool_url=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
 appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
@@ -125,6 +131,10 @@ done
 find "$runtime" -type d -name __pycache__ -prune -exec rm -rf {} +
 # Holds the wheel's path on the build PC, user name included.
 rm -f "$site"/meetingnotes-*.dist-info/direct_url.json
+
+step "llama.cpp $llama_version"
+download "$llama_url" "$llama_sha256" "$downloads/$llama_archive"
+"$python" -I -B "$here/llama.py" "$downloads/$llama_archive" "$runtime"
 
 # The service reads this to word its hints for an installed build (meetingnotes/runtime.py).
 echo "Python $python_version+$python_release" > "$runtime/meetingnotes-installed"
