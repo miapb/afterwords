@@ -109,8 +109,12 @@ def main(source: Path, archive: Path, work: Path, runtime: Path) -> int:
         for name in VISUAL_CPP:
             shutil.copy2(runtime / name, folder)
     for file in folder.iterdir():
-        if PAGE in file.read_bytes():
+        content = file.read_bytes()
+        if PAGE in content:
             print(f"{file.name} holds the web page of llama.cpp", file=sys.stderr)
+            return 1
+        if file.name in BUILT and os.fsencode(work) in content:
+            print(f"{file.name} holds the name of the build folder", file=sys.stderr)
             return 1
     # For the notices.
     (folder / "version.txt").write_text(f"{version[1]}\n", encoding="ascii")

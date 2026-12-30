@@ -20,7 +20,7 @@ to use it is in [GUIDE.md](GUIDE.md).
 
 - Windows 10 or 11, 64-bit. Or, to try the test version, Linux on a 64-bit Intel or AMD processor, at
   least as new as Ubuntu 24.04, Fedora 40 or Debian 13, with PipeWire or PulseAudio (they all have one).
-- About 450 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
+- About 540 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
   record or transcribe, and about 120 MB for the speaker model, downloaded with the first meeting that
   gets speaker labels.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot

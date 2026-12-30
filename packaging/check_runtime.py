@@ -27,7 +27,8 @@ BINARY = {".dll", ".pyd", ".exe"}
 LINUX_SYSTEM = re.compile(r"^(ld-linux-x86-64|lib(c|m|mvec|dl|rt|pthread|util|gcc_s|stdc\+\+))\.so\.\d+$")
 # Comes with the graphics driver. Without it OpenVINO leaves the GPU out and uses the processor.
 LINUX_OPTIONAL = {"libOpenCL.so.1"}
-# For llama.cpp alone. Vulkan comes with the graphics driver, and without it the processor does the work.
+# For llama.cpp alone. Vulkan comes with the graphics driver, and without it the processor does the work. Its
+# parts for the processors need the OpenMP library of GCC, which nearly every desktop has.
 LINUX_LLAMA = {"libvulkan.so.1", "libgomp.so.1"}
 # Ubuntu 24.04, which the release is built on: the app does not start on anything older.
 LINUX_NEWEST = {"GLIBC": (2, 39), "GLIBCXX": (3, 4, 33)}
