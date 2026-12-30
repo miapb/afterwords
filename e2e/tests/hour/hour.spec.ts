@@ -1,16 +1,19 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from '../../rig/app.ts'
 import { hear, judgePeople, judgeTimes, judgeTrack, lost, matching, wordsOf, type Said } from '../../rig/judge.ts'
 import { Memory, PARTS, type Use } from '../../rig/memory.ts'
-import { OUT } from '../../rig/paths.ts'
+import { E2E, PYTHON } from '../../rig/paths.ts'
 import { SMALL_MODEL } from '../../rig/small-model.ts'
 import { expect, finished, keep, startRecording, stopRecording, test, written } from '../recordings/record.ts'
 
 /** `place`: which shop the line is about, where it is about one. */
 type Line = Said & { place: string }
 
-const FOLDER = process.env.HOUR ?? join(OUT, 'hour')
+const LANGUAGE = process.env.HOUR_LANGUAGE ?? 'en'
+/** A number of shops, for a short meeting to try the test itself. */
+const SHOPS = process.env.HOUR_SHOPS
 const MODEL = process.env.SUMMARY_MODEL
 const OLLAMA = { default_engine: 'ollama', ollama_url: 'http://127.0.0.1:11434', ollama_model: MODEL }
 /** The meeting is looked at in parts of ten minutes, so that a fault that grows shows. */
@@ -89,17 +92,18 @@ function table(head: string[], rows: (string | number | undefined)[][]) {
 
 test('an hour', async ({ app, sound }) => {
   test.setTimeout(5.5 * 3600_000)
-  if (!existsSync(join(FOLDER, 'said.json'))) throw new Error('First speak the meeting: e2e/scenes/hour.py')
-  const said = JSON.parse(readFileSync(join(FOLDER, 'said.json'), 'utf8')) as Line[]
+  const folder = join(app.folder, 'hour')
+  execFileSync(PYTHON, [join(E2E, 'scenes', 'hour.py'), LANGUAGE, folder, ...(SHOPS ? ['--shops', SHOPS] : [])], { stdio: 'inherit' })
+  const said = JSON.parse(readFileSync(join(folder, 'said.json'), 'utf8')) as Line[]
   const length = said.at(-1)!.end + 1
-  await app.api('PATCH', '/settings', { ...(MODEL ? OLLAMA : {}), ...(process.env.HOUR_SMALL ? SMALL_MODEL : {}) })
+  await app.api('PATCH', '/settings', { ...(MODEL ? OLLAMA : {}), ...(process.env.HOUR_SMALL_MODEL ? SMALL_MODEL : {}) })
   const memory = new Memory()
   try {
     const id = await startRecording(app)
     const panel = app.page.getByRole('button', { name: 'Transcript', exact: true })
     if ((await panel.getAttribute('aria-pressed')) === 'false') await panel.click()
     await expect(app.page.getByRole('heading', { name: 'Transcript' })).toBeVisible()
-    const playing = await sound.play(join(FOLDER, 'mic.flac'), join(FOLDER, 'system.flac'))
+    const playing = await sound.play(join(folder, 'mic.flac'), join(folder, 'system.flac'))
     const { elapsed_ms } = await app.api<{ elapsed_ms: number }>('GET', '/recording/status')
     const ahead = elapsed_ms / 1000 - (Date.now() - playing.started) / 1000
     const looks: Look[] = []

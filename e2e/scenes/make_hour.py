@@ -1,5 +1,4 @@
-"""Speaks the lines of hour/<language>.json for a language without voices of its own in hour.py, and writes
-speech/hour-<language>/<name>.ogg: Norwegian, Swedish and Danish.
+"""Speaks the lines of hour/<language>.json, and writes speech/hour-<language>/<name>.ogg.
 
 Speaks what is not there yet, and takes away what nobody says any more. Listen to them, or let the app write
 them: to say a line once more, delete its file and give another number for --take. It takes five times as long
