@@ -49,7 +49,10 @@ PAGE = b"_app/immutable"
 
 def cmake(*args: str | Path, env: dict[str, str] | None = None) -> None:
     """Quiet, unless it fails."""
-    ran = subprocess.run(["cmake", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env)
+    ran = subprocess.run(
+        ["cmake", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env,
+        check=False,
+    )
     if ran.returncode:
         sys.exit(f"{ran.stdout[-20_000:]}\ncmake ended with {ran.returncode}")
 
