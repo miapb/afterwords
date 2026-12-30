@@ -50,14 +50,20 @@ const MAX_CHARS = 300
 // A quote or a bracket can close after the full stop.
 const SENTENCE_END = /[.!?…][\s"'”“’»«)\]]*$/
 
-/** The lines in pieces with one time each. What is there keeps its pieces when more is said after it. */
-export function paragraphs(lines: readonly Line[]): Paragraph[] {
+/** Whether most of the line was said after this place: a line can begin a little too early. */
+export const isAfter = (line: Line, at_ms: number) => (line.start_ms + line.end_ms) / 2 >= at_ms
+
+/** The lines in pieces with one time each. What is there keeps its pieces when more is said after it.
+ * A piece ends at each of `breaks`, the places in the recording where something is missing. */
+export function paragraphs(lines: readonly Line[], breaks: readonly number[] = []): Paragraph[] {
   const out: Paragraph[] = []
   let chars = 0
   let end = 0
   for (const line of lines) {
     const last = out.at(-1)
-    const talksOn = last?.speaker === line.speaker && line.start_ms - end < JOIN_GAP_MS
+    const before = last?.lines.at(-1)
+    const broken = breaks.some((at) => before != null && !isAfter(before, at) && isAfter(line, at))
+    const talksOn = last?.speaker === line.speaker && line.start_ms - end < JOIN_GAP_MS && !broken
     if (last && talksOn && chars + 1 + line.text.length <= MAX_CHARS && !saidEnough(last, line.start_ms)) {
       last.lines.push(line)
       chars += 1 + line.text.length

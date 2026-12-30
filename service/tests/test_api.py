@@ -13,6 +13,7 @@ import sqlite3
 import struct
 import threading
 import time
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -23,6 +24,7 @@ from meetingnotes import api, app, store
 from meetingnotes.app import AudioUnavailableError
 from meetingnotes.config import Settings
 from meetingnotes.recorder import room
+from meetingnotes.recorder.core import Slept
 
 TOKEN = "test-token-0123456789abcdef"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -226,6 +228,50 @@ def test_a_recording_stops_once_the_call_has_been_quiet_for_the_set_minutes(deps
         assert client.get("/events/state").json()["silence_stop"] is None
         for bad in (-1, 1, 4, 121, 1.5, True):
             assert client.patch("/settings", json={"stop_after_silence_min": bad}).status_code == 422
+
+
+def test_a_meeting_says_when_the_pc_slept_during_its_recording(deps, monkeypatch):
+    monkeypatch.setattr(api, "CALL_END_POLL_S", 0.01)
+    slept = []
+    monkeypatch.setattr(app.Recorder, "sleeps", lambda self: tuple(slept))
+    save, tries = store.add_sleep, []
+
+    def busy_at_first(*args):
+        tries.append(args)
+        if len(tries) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        save(*args)
+
+    monkeypatch.setattr(store, "add_sleep", busy_at_first)
+    when = datetime.fromisoformat
+    with client_for(deps) as client:
+        meeting_id = client.post("/recording/start").json()["meeting_id"]
+        url = f"/meetings/{meeting_id}"
+
+        def said():
+            sleeps = client.get(url).json()["sleeps"]
+            return [(when(s["started_at"]), when(s["ended_at"]), s["at_ms"]) for s in sleeps]
+
+        assert said() == []
+        start = when(client.get(url).json()["meeting"]["started_at"])
+        slept.append(Slept(60_000, start + timedelta(minutes=12), 19 * 60_000))
+        revision = client.get("/events/state").json()["revision"]
+        deadline = time.monotonic() + 5
+        while not said() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        # While it still records, so that nothing is lost when the app is closed by force.
+        first = (start + timedelta(minutes=12), start + timedelta(minutes=31), 60_000)
+        assert said() == [first] and len(tries) == 2
+        assert client.get("/events/state").json()["revision"] > revision
+        # Just before the stop.
+        slept.append(Slept(90_000, start + timedelta(minutes=40), 60_000))
+        client.post("/recording/stop")
+        assert [at for *_, at in said()] == [60_000, 90_000]
+        # They move with the meeting.
+        client.patch(url, json={"started_at": (start - timedelta(hours=2)).isoformat()})
+        assert said()[0][0] == start - timedelta(hours=1, minutes=48)
+        assert client.delete(url).status_code == 204
+        assert deps.connect().execute("SELECT COUNT(*) FROM sleeps").fetchone()[0] == 0
 
 
 def test_recording_start_pause_resume_stop_is_processed_by_the_worker(deps):
