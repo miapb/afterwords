@@ -369,6 +369,17 @@ def test_what_the_search_finds_best_is_sent_for_a_long_question_too():
     assert built.partial and answer in built.segment_ids
 
 
+def test_a_long_question_with_latin_names_finds_a_line_without_spaces():
+    """The names are words that the search and the rarest words find, and the customs papers are not."""
+    names = "Kari Ola Lena Jonas Ingrid Teams Outlook CRM ERP API SSO VPN PDF"
+    question = f"{names} について話した時、税関の書類は誰が準備しますか？"
+    said = [f"{name} の話です" for name in names.split() for _ in range(20)]
+    said.append("税関の書類は木曜日までに田中さんが準備します")
+    *named, answer = [seg(i, text) for i, text in enumerate(said)]
+    built = request([*named, answer], limit=3_000, question=question, ranked=[s.id for s in named[:200]])
+    assert built.partial and answer.id in built.segment_ids
+
+
 def test_a_failed_answer_shows_our_sentence_and_a_retry_answers_it(adeps, engine, caplog):
     caplog.set_level(logging.DEBUG)
     meeting_id = add_meeting(adeps)

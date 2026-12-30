@@ -300,10 +300,13 @@ def build_request(
             ids = frozenset(i for i, _ in lines)
             return AskRequest(system, user, ids, False, len(lines), len(lines), len(kept))
 
-    by_words = rank_by_words(question, [(s.id, s.text) for s in segments if s.id is not None])
-    # In turn, so that what the search finds best has room too: a chance word can be rarer than the topic.
-    in_turn = [hit for turn in zip_longest(by_words, ranked) for hit in turn if hit is not None]
-    ranked = [*in_turn, *rank_by_pairs(question, lines)]
+    by_pairs = rank_by_pairs(question, lines)
+    if by_words := rank_by_words(question, [(s.id, s.text) for s in segments if s.id is not None]):
+        # In turn, so that what the search finds best has room too: a chance word can be rarer than the topic.
+        turns = zip_longest(by_words, ranked, by_pairs)
+        ranked = [hit for turn in turns for hit in turn if hit is not None]
+    else:
+        ranked = [*ranked, *by_pairs]
     kept = earlier
     while True:
         budget = max_input_chars - size("", True, kept)
