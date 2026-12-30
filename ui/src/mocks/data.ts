@@ -116,6 +116,8 @@ export interface MockMeeting {
   otherNotes: OtherNote[]
   pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
   speakers: Speaker[]
+  /** Names from the invitation in the calendar. */
+  invited?: string[]
   /** Labels made one with someone else, and the label of that one. */
   aliases?: Record<string, string>
   segments: Segment[]
@@ -1422,6 +1424,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     segments: SYNC_SEGMENTS,
     has_audio: true,
   })
+  if (scenario === 'calendar') sync.invited = ['Freja Lind', 'Ines Duarte', 'Tomasz Zieliński']
   job(sync.id, {})
   summary(sync.id, SUMMARY_SYNC, 'claude_api', at(0, 10, 4, now))
 

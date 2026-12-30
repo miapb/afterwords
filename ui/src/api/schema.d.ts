@@ -4120,6 +4120,11 @@ export interface components {
              */
             mentioned_labels?: components["schemas"]["MentionedLabel"][];
             /**
+             * Invited
+             * @description Names from the invitation in the person's calendar that nobody in the meeting has yet, to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent
+             */
+            invited?: string[];
+            /**
              * Other Notes
              * @description Notes added from other people, oldest first. Always sent
              */
@@ -5655,7 +5660,7 @@ export interface components {
             series_id?: number | null;
             /**
              * Calendar Meeting Id
-             * @description A meeting in the calendar, whose title it gets when title is null. One that is no longer in the calendar changes nothing
+             * @description A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing
              */
             calendar_meeting_id?: string | null;
         };

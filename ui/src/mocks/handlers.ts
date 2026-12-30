@@ -367,6 +367,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const newestFirst = () => [...db.meetings].sort((a, b) => b.started_at.localeCompare(a.started_at))
   /** The user's name in the latest meeting where they have one. */
+  const invited = (m: MockMeeting) => {
+    const voices = m.speakers.filter((s) => !s.is_me && !s.added && s.label !== 'others')
+    if (voices.length > 0 && voices.every((s) => s.display_name)) m.invited = []
+    return (m.invited ?? []).filter((name) => !m.speakers.some((s) => s.display_name === name))
+  }
   const ownName = () => newestFirst().flatMap((m) => m.speakers.filter((s) => s.is_me && s.display_name))[0]?.display_name ?? null
 
   const knownPeople = (): KnownPerson[] => {
@@ -1450,6 +1455,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         total_seconds: 0,
         speakers: m.speakers,
         mentioned_labels: mentionedLabels(m),
+        invited: invited(m),
         other_notes: m.otherNotes,
         comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
         ...whereSent(m.id),

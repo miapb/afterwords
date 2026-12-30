@@ -483,6 +483,11 @@ class MeetingDetail(BaseModel):
         description='Labels ("Speaker 9") in the latest summary and action items that are no speaker of'
         " the meeting any more. renameSpeaker says who one is. Always sent",
     )
+    invited: list[str] = Field(
+        default_factory=list,
+        description="Names from the invitation in the person's calendar that nobody in the meeting has yet,"
+        " to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent",
+    )
     other_notes: list[OtherNote] = Field(
         default_factory=list, description="Notes added from other people, oldest first. Always sent"
     )
@@ -993,8 +998,9 @@ class StartRecording(Request):
     series_id: DbId | None = Field(default=None, description="The series it belongs to")
     calendar_meeting_id: Annotated[str, StringConstraints(max_length=64)] | None = Field(
         default=None,
-        description="A meeting in the calendar, whose title it gets when title is null. One that is no longer"
-        " in the calendar changes nothing",
+        description="A meeting in the calendar, whose title it gets when title is null. The names of the"
+        " invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the"
+        " calendar changes nothing",
     )
 
 
