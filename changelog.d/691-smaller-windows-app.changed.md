@@ -1,1 +1,1 @@
-The download for Windows is about 17 MB smaller.
+The download for Windows is about 20 MB smaller.
