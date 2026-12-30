@@ -702,8 +702,8 @@ the latest, nothing is chosen, the draft already uses these choices, or the meet
 
 ## The model on this PC
 
-The engine `local` runs a summary model without Ollama. It is not ready for people yet: no installer has the
-program (#588), no screen offers it (#589), and `GET /engines` leaves the engine out until the program is there.
+The engine `local` runs a summary model without Ollama. It is not ready for people yet: no screen offers
+it (#589). The installers bring the program; without it, `GET /engines` leaves the engine out.
 
 - **Program:** `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), in the folder `llama` beside
   the app's Python. It listens on 127.0.0.1 only, on a free port and with a new random key each time. It gets no
