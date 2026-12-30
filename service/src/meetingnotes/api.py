@@ -57,12 +57,14 @@ from meetingnotes import (
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
+from meetingnotes.calendar_link import CalendarError, CalendarLink, CalendarStoreError
 from meetingnotes.calls import Call, CallWatcher, Recording
 from meetingnotes.config import Settings
 from meetingnotes.core import action_items, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
+from meetingnotes.core.ics import CalendarMeeting
 from meetingnotes.core.language import transcribed_languages
 from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
@@ -73,6 +75,7 @@ from meetingnotes.db.connection import rollback
 from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
+from meetingnotes.meeting_question import MeetingQuestion
 from meetingnotes.pipeline import has_sound, iso
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
@@ -599,6 +602,12 @@ def create_recovery_app(
     return app
 
 
+def _calendar_meeting(meeting: CalendarMeeting) -> m.CalendarMeeting:
+    return m.CalendarMeeting(
+        id=meeting.id, title=meeting.title, start=iso(meeting.start), end=iso(meeting.end)
+    )
+
+
 def _not_recording() -> m.RecordingStatus:
     return m.RecordingStatus(
         active=False, meeting_id=None, state="idle", elapsed_ms=0,
@@ -619,10 +628,12 @@ def create_app(
     speech_download: SpeechDownload | None = None,
     summary_model: SummaryModel | None = None,
     calls: Calls | None = None,
+    calendar: CalendarLink | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
-    The daily retention run, the scheduled backups, the daily database copies and the look for calls follow
-    run_jobs unless retention_schedule, backup_schedule, daily_copies and calls say otherwise."""
+    The daily retention run, the scheduled backups, the daily database copies, the look for calls and the
+    reading of the calendar follow run_jobs unless retention_schedule, backup_schedule, daily_copies, calls
+    and calendar say otherwise."""
     if retention_schedule is None:
         retention_schedule = run_jobs
     if backup_schedule is None:
@@ -630,6 +641,12 @@ def create_app(
     if daily_copies is None:
         daily_copies = run_jobs
     state = _State()
+    reads_calendar = run_jobs or calendar is not None
+    calendar = calendar or CalendarLink(
+        connected=lambda: deps.settings.calendar_connected,
+        remember=lambda connected: save_settings({"calendar_connected": connected}),
+    )
+    at_meetings = MeetingQuestion(calendar, enabled=lambda: deps.settings.ask_at_meetings)
 
     def ahead_download() -> DownloadState:
         return state.speech_download.state() if state.speech_download else DownloadState()
@@ -785,6 +802,8 @@ def create_app(
                 recording=being_recorded,
             )
             state.calls.start()
+        if reads_calendar:
+            calendar.start()
         call_end = asyncio.create_task(_end_recordings())
         try:
             yield
@@ -800,6 +819,7 @@ def create_app(
             # After the recording, which must not wait for a sound server that does not answer.
             if state.calls is not None:
                 state.calls.stop()
+            calendar.stop()
             state.stop_backfill.set()
             state.stop_retention.set()
             state.stop_tidy.set()
@@ -939,16 +959,30 @@ def create_app(
         )
 
     def call_question() -> m.CallQuestion | None:
-        if state.calls is None:
-            return None
-        over = state.calls.to_stop()
+        over = state.calls.to_stop() if state.calls is not None else None
         if over is not None:
             return m.CallQuestion(kind="stop", call_id=over.id, program=over.program)
-        call = state.calls.to_record()
         # Somebody who has not set up the app yet is not asked to record.
-        if call is None or not (deps.settings.setup_done or store.has_meetings(conn())):
+        if not (deps.settings.setup_done or store.has_meetings(conn())):
             return None
-        return m.CallQuestion(kind="record", call_id=call.id, program=call.program)
+        call = state.calls.to_record() if state.calls is not None else None
+        if call is not None and at_meetings.refused_current():
+            # They said no to the whole meeting, before its call began.
+            state.calls.answer(call.id)
+            call = None
+        if call is None:
+            on_call = state.calls is not None and state.calls.current() is not None
+            begun = None if on_call or state.session is not None else at_meetings.to_record()
+            return None if begun is None else m.CallQuestion(
+                kind="meeting", call_id=None, program=None, calendar_meeting=_calendar_meeting(begun)
+            )  # fmt: skip
+        planned = calendar.current()
+        return m.CallQuestion(
+            kind="record",
+            call_id=call.id,
+            program=call.program,
+            calendar_meeting=_calendar_meeting(planned) if planned is not None else None,
+        )
 
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
@@ -1053,6 +1087,7 @@ def create_app(
             mentioned_labels=[
                 m.MentionedLabel.model_validate(asdict(x)) for x in store.mentioned_labels(conn(), meeting_id)
             ],
+            invited=store.invited(conn(), meeting_id),
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
             sent_to=[
@@ -2181,6 +2216,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         return m.Speaker.model_validate(asdict(speaker))
 
     @app.post(
@@ -2203,6 +2239,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a voice is the user's now", meeting_id)
         return _speakers(conn(), meeting_id)
 
@@ -2268,6 +2305,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a speaker removed from %d lines", meeting_id, changed)
         return _speakers(conn(), meeting_id)
 
@@ -3589,7 +3627,66 @@ def create_app(
         if body.answer == "never":
             names = config.each_once([*deps.settings.calls_left_alone, call.program])
             save_settings({"calls_left_alone": names[-config.CALLS_LEFT_ALONE_MAX :]})
+        if body.answer != "keep_recording":
+            at_meetings.call_refused()
         return Response(status_code=204)
+
+    # Calendar
+
+    def calendar_out() -> m.Calendar:
+        status = calendar.status()
+        return m.Calendar(
+            connected=status.connected,
+            host=status.host,
+            problem=status.problem,
+            read_at=iso(status.read_at) if status.read_at else None,
+            meetings=[_calendar_meeting(x) for x in calendar.upcoming()],
+        )
+
+    @app.get("/calendar", operation_id="getCalendar", tags=["calendar"])
+    def get_calendar() -> m.Calendar:
+        """The connection to the person's calendar and the next meetings, as last read."""
+        return calendar_out()
+
+    @app.put("/calendar/link", operation_id="connectCalendar", tags=["calendar"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
+    def connect_calendar(body: m.CalendarLink) -> m.Calendar:
+        """Reads the calendar once, then stores its private link in the credential store. The link is never
+        returned. 409 when there is no calendar to read behind it."""
+        try:
+            calendar.connect(body.link)
+        except CalendarStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        except CalendarError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return calendar_out()
+
+    @app.delete(
+        "/calendar/link", operation_id="disconnectCalendar", tags=["calendar"], responses={503: _PROBLEM}
+    )
+    def disconnect_calendar() -> m.Calendar:
+        """Forgets the link and the meetings. 503 when the link stays in the credential store; the calendar
+        is then not read any more either."""
+        try:
+            calendar.disconnect()
+        except CalendarError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return calendar_out()
+
+    @app.post("/calendar/meetings/{meeting_id}/not-now", operation_id="leaveMeeting", tags=["calendar"],
+              status_code=204)
+    async def leave_meeting(meeting_id: str) -> Response:
+        """Answers the question about a meeting with no. It holds for the whole meeting, also for a call that
+        starts in it. To say yes, start the recording."""
+        at_meetings.refuse(meeting_id)
+        return Response(status_code=204)
+
+    @app.post("/calendar/read", operation_id="readCalendar", tags=["calendar"])
+    def read_calendar() -> m.Calendar:
+        """Reads the calendar now, not at its next turn."""
+        calendar.read()
+        return calendar_out()
 
     # Recording
 
@@ -3617,11 +3714,14 @@ def create_app(
         check_type(conn(), body.type_id)
         if body.series_id is not None:
             series_or_404(body.series_id)
+        title = body.title
+        if title is None and body.calendar_meeting_id is not None:
+            title = calendar.title(body.calendar_meeting_id)
         try:
             state.session = RecordingSession(
                 deps,
                 conn(),
-                title=body.title,
+                title=title,
                 space=body.space,
                 engine=body.engine,
                 label_speakers=body.label_speakers,
@@ -3638,6 +3738,14 @@ def create_app(
             raise
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
+        at_meetings.recording_started(body.calendar_meeting_id)
+        if body.calendar_meeting_id is not None:
+            try:
+                invited = calendar.invited(body.calendar_meeting_id)
+                store.set_invited(conn(), state.session.meeting_id, invited)
+            except sqlite3.Error as exc:
+                # The recording runs, and the names can be typed.
+                log.warning("invited names not saved: %s", type(exc).__name__)
         return recording_status()
 
     @app.post("/recording/pause", operation_id="pauseRecording", tags=["recording"], responses=CONFLICT)

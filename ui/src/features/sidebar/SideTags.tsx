@@ -6,6 +6,7 @@ import { cx } from '../../lib/cx'
 import { tagColor } from '../../lib/tagColor'
 import { readTagsHeight, settleTags, TAGS_AUTO, TAGS_MIN, tagsMax, writeTagsHeight } from '../../lib/tagsHeight'
 import styles from './Sidebar.module.css'
+import { SIDE_TAGS_ID } from './sidebarToggle'
 
 const SHOWN = 4
 const FOLDED_KEY = 'meetingnotes.tagsFolded'
@@ -138,6 +139,7 @@ export function SideTags({ tags, counts, activeId, onPick, searching }: Props) {
       >
         <h2 id={headingId} className={cx(styles.listTitle, styles.tagsTitle)}>
           <button
+            id={SIDE_TAGS_ID}
             type="button"
             className={styles.tagsFold}
             aria-expanded={!closed}

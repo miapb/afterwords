@@ -9,7 +9,7 @@ word must not mean something else in another language here. To add a language:
 - the interface has the few words it needs in missingSections (features/settings/MeetingTypesSettings.tsx)
   and in UNNAMED and ME (lib/actionItems.ts).
 
-Words for a language that is here already go in MORE_WORDS, or in a new one like it when that
+Words for a language that is here already go in the block with the newest version, or in a new one when that
 version has been released."""
 
 import re
@@ -822,6 +822,45 @@ MORE_WORDS = Words(
 )
 
 
+def _each(nots: str, words: str) -> str:
+    return " | ".join(f"{no} {word}" for no in nots.split() for word in words.split())
+
+
+# Our request asks for "not stated" where nobody said who or when. Free models translate half of it, or its
+# words one by one.
+_NOT_STATED = " | ".join((
+    _each("ikke ikkje inte ej nicht niet non pas", "stated specified mentioned"),
+    _each("not", "oppgitt angitt spesifisert nevnt oppgjeve nemnt angivet angett specificerat nämnt oplyst "
+          "specificeret nævnt angegeben genannt erwähnt spezifiziert précisé spécifié indiqué mentionné "
+          "vermeld opgegeven aangegeven genoemd gespecificeerd"),
+    _each("ikke", "sagt uttalt oppgis opplyst angis udtalt"),
+    _each("ikkje", "sagt uttalt opplyst angitt"),
+    _each("inte ej", "sagt uttalat uppgett"),
+    _each("nicht", "gesagt ausgesagt angeben"),
+    _each("niet", "gezegd"),
+    _each("non pas", "dit dite énoncé énoncée"),
+    _each("pas", "indiqué indiquée spécifié spécifiée"),
+))
+HALF_TRANSLATED = Words(
+    version=6,
+    not_stated=_NOT_STATED,
+    # The same for other words that stand for nothing. "Antrag - Berg - nicht gestellt" can say that nobody
+    # made the request, so those words alone don't tell that a line is an action item.
+    missing=" | ".join((
+        _NOT_STATED,
+        _each("not ikke ikkje inte ej nicht niet non pas",
+              "given set decided known provided defined assigned"),
+        _each("ikke", "stilt stillet opgivet gitt givet avtalt tildelt definert defineret"),
+        _each("ikkje", "stilt gitt gjeve avtalt tildelt definert"),
+        _each("inte ej", "ställt uppgivet givet avtalat tilldelat tilldelad definierat"),
+        _each("nicht", "gestellt festgestellt mitgeteilt gegeben vereinbart vergeben zugeteilt definiert"),
+        _each("niet", "gesteld gemeld meegedeeld gedefinieerd"),
+        _each("non pas", "déclaré déclarée"),
+        _each("pas", "donné donnée attribué attribuée"),
+    )),
+)
+
+
 # French writes a word such as "d'action" with either of two apostrophes, so both are here. Left out: short
 # forms of the weekdays ("mar" is March, "mer" is "more" in Norwegian), "les" among the articles (Norwegian
 # "read"), and the verbs that English has too, before a name that is a verb as well ("Will organise it").
@@ -1427,7 +1466,10 @@ NONE_SENTENCES = (
     ),
 )
 
-LANGUAGES = (ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS, MORE_WORDS, FRENCH, DUTCH)
+LANGUAGES = (
+    *(ENGLISH, NORWEGIAN, SWEDISH, DANISH, GERMAN, NYNORSK, LATER_WORDS, MORE_WORDS, FRENCH, DUTCH),
+    HALF_TRANSLATED,
+)
 CODES = frozenset({"en", "no", "sv", "da", "de", "fr", "nl"})
 VERSION = max(words.version for words in (*LANGUAGES, *NONE_SENTENCES))
 

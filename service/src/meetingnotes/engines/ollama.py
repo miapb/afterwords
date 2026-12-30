@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from meetingnotes.core.prices import CallUsage, count
+from meetingnotes.core.text_size import text_size
 from meetingnotes.engines import (
     AnswerCutOff,
     EngineConfigError,
@@ -24,7 +25,8 @@ log = logging.getLogger(__name__)
 RESERVED_TOKENS = 2560
 # The chat template's own tokens, when the answer's room is given per call.
 TEMPLATE_TOKENS = 512
-# Norwegian tokenises worse than English; 3 chars per token keeps both inside num_ctx.
+# Norwegian tokenises worse than English; 3 chars per token keeps both inside num_ctx. The characters of
+# scripts that take more tokens count for more: core/text_size.
 CHARS_PER_TOKEN = 3
 MIN_NUM_CTX = 4096
 
@@ -35,7 +37,7 @@ def input_chars(num_ctx: int, max_output_tokens: int | None = None) -> int:
 
 
 def tokens_left(num_ctx: int, size: int) -> int:
-    """What is left of the context for the answer to size characters, counted on the safe side."""
+    """What is left of the context for the answer to a request of this text_size, counted on the safe side."""
     return num_ctx - TEMPLATE_TOKENS - ceil(size / CHARS_PER_TOKEN)
 
 
@@ -111,11 +113,11 @@ class OllamaEngine:
     ) -> str:
         if not self.model:
             raise EngineError("No Ollama model is chosen. Choose one in settings.")
-        size = len(system) + len(user)
+        size = text_size(system, user)
         limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
             # Ollama would silently cut the start of the prompt to fit num_ctx.
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {limit}")
         options: dict[str, int] = {"num_ctx": self.num_ctx}
         if max_output_tokens is not None:
             options["num_predict"] = max_output_tokens
@@ -136,7 +138,8 @@ class OllamaEngine:
         report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
         elapsed = time.monotonic() - started
-        log.info("ollama call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
+        chars_in = len(system) + len(user)
+        log.info("ollama call done: %d chars in, %d chars out, %.1f s", chars_in, len(text), elapsed)
         return text
 
     def _post(self, body: dict) -> httpx.Response:

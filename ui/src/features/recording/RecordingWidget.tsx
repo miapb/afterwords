@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { errorText } from '../../api/errors'
 import { useLiveState, useRecordingControls } from '../../api/queries'
 import { useTheme } from '../../app/useTheme'
@@ -5,13 +6,20 @@ import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { formatClock } from '../../lib/format'
 import { saveProblemText, stopProblemText } from '../../lib/status'
-import { openMainWindow } from '../../shell/shell'
+import { fitWidget, openMainWindow } from '../../shell/shell'
 import pill from './RecordingPill.module.css'
 import styles from './RecordingWidget.module.css'
 
 /** The recorder as its own small window, on top of other apps while the main window is away. */
 export function RecordingWidget() {
   useTheme()
+  // Larger text makes the whole page larger, and leaves less room in a window of the same size.
+  useEffect(() => {
+    const fit = () => void fitWidget(window.devicePixelRatio)
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
   const recording = useLiveState().snapshot?.recording
   const { pause, resume, stop } = useRecordingControls()
   const active = recording?.active === true && recording.state !== 'stopped'

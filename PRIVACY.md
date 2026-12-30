@@ -21,6 +21,17 @@ nothing from it: no meetings, no statistics, no crash reports.
   program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
   no microphone for this, never reads the title of a window or a page, and saves nothing except the list of
   programs you leave alone. Settings > Recording turns it off, and then nothing is looked at.
+- Your calendar, if you connect one in Settings > Calendar. The app reads the title and the time of your
+  meetings from it, whether you said no to one, and the names of the people who are invited. It uses nothing else, such
+  as descriptions and places, and keeps what it read only in memory, until you disconnect or close the app.
+  When you record a meeting from the calendar, it saves two things. The title becomes the title of the recording, and
+  goes to your summary engine like one you type. The names, without addresses, stand under Participants to choose
+  from. When the invitation has only an address like kim.berg@example.com, the app makes the name Kim Berg of it.
+  They are used for nothing and sent nowhere until you press one; then it is like a name you typed. The names you
+  don't choose are removed when every speaker has a name, with the meeting, or after 30 days, while the app is open.
+  A backup made before that still has them. The private link to the calendar is kept with your keys, see below, and
+  is not in backups. The small window about a call or a meeting that starts, which can show the title, is left
+  out when you share your screen on Windows; on Linux others can see it.
 - Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after
   uninstalling: remove them in Settings first, or delete the `MeetingNotes` entries there.
 
@@ -45,6 +56,7 @@ installed.
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates or turn on Get test versions |
 | A request for the list of versions, and for the newest test version | GitHub | Only while **Get test versions** in Settings > Updates is on: when you turn it on, and together with the look above. It is off until you turn it on |
+| A request for your calendar, with its private link | The address in that link, such as Google's or Microsoft's | Only when you have connected a calendar: when you connect it, when the app starts, every 15 minutes while it is open (every 2 minutes after a failure), and when you choose Read now. Nothing about your recordings is sent |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
 The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
@@ -80,9 +92,9 @@ tries again at a later start. What was in a deleted meeting can still be in thes
   use test versions, and is deleted 30 days after you are back on a normal version. Versions before 0.5.0 don't
   delete it; the next one does.
 - **What a restore set aside**, recordings included. It is deleted after 30 days, while the app is open.
-- **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, marked
-  "added by hand" because the meeting they came from is gone. Remove them with the bin on each decision, or
-  delete the series, which deletes its whole log.
+- **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, with
+  the names of the people in them, marked "added by hand" because the meeting they came from is gone. Remove
+  them with the bin on each decision, or delete the series, which deletes its whole log.
 - **Backups and exports you made.** Restoring a backup also brings back meetings you deleted after it was
   made. Delete them again if they should be gone.
 - **Your system's list of notifications.** It can still show the title of a meeting; clear it there.

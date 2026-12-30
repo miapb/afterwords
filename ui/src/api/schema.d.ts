@@ -2274,6 +2274,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Calendar
+         * @description The connection to the person's calendar and the next meetings, as last read.
+         */
+        get: operations["getCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect Calendar
+         * @description Reads the calendar once, then stores its private link in the credential store. The link is never
+         *     returned. 409 when there is no calendar to read behind it.
+         */
+        put: operations["connectCalendar"];
+        post?: never;
+        /**
+         * Disconnect Calendar
+         * @description Forgets the link and the meetings. 503 when the link stays in the credential store; the calendar
+         *     is then not read any more either.
+         */
+        delete: operations["disconnectCalendar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/meetings/{meeting_id}/not-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave Meeting
+         * @description Answers the question about a meeting with no. It holds for the whole meeting, also for a call that
+         *     starts in it. To say yes, start the recording.
+         */
+        post: operations["leaveMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Calendar
+         * @description Reads the calendar now, not at its next turn.
+         */
+        post: operations["readCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -2760,6 +2847,56 @@ export interface components {
              */
             spaces: components["schemas"]["SpaceExportCount"][];
         };
+        /** Calendar */
+        Calendar: {
+            /** Connected */
+            connected: boolean;
+            /**
+             * Host
+             * @description Where the calendar is, such as calendar.google.com; null while that is not known
+             */
+            host: string | null;
+            /**
+             * Problem
+             * @description Why it could not be read the last time
+             */
+            problem: string | null;
+            /**
+             * Read At
+             * @description When it was last read
+             */
+            read_at: string | null;
+            /**
+             * Meetings
+             * @description What is on now and in the next seven days, first ones first. Left out: what lasts all day, what is cancelled and what the person said no to
+             */
+            meetings: components["schemas"]["CalendarMeeting"][];
+        };
+        /** CalendarLink */
+        CalendarLink: {
+            /**
+             * Link
+             * @description Write-only: stored in the credential store and never returned
+             */
+            link: string;
+        };
+        /** CalendarMeeting */
+        CalendarMeeting: {
+            /**
+             * Id
+             * @description The same each time the calendar is read
+             */
+            id: string;
+            /**
+             * Title
+             * @description Empty when the calendar has none
+             */
+            title: string;
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+        };
         /** Call */
         Call: {
             /**
@@ -2791,14 +2928,22 @@ export interface components {
         CallQuestion: {
             /**
              * Kind
-             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over
+             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records
              * @enum {string}
              */
-            kind: "record" | "stop";
-            /** Call Id */
-            call_id: number;
-            /** Program */
-            program: string;
+            kind: "record" | "stop" | "meeting";
+            /**
+             * Call Id
+             * @description null with meeting
+             */
+            call_id: number | null;
+            /**
+             * Program
+             * @description null with meeting
+             */
+            program: string | null;
+            /** @description With record and meeting: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent */
+            calendar_meeting?: components["schemas"]["CalendarMeeting"] | null;
         };
         /** ChoiceBody */
         ChoiceBody: {
@@ -3997,6 +4142,11 @@ export interface components {
              */
             mentioned_labels?: components["schemas"]["MentionedLabel"][];
             /**
+             * Invited
+             * @description Names from the invitation in the person's calendar that nobody in the meeting has yet, to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent
+             */
+            invited?: string[];
+            /**
              * Other Notes
              * @description Notes added from other people, oldest first. Always sent
              */
@@ -5036,6 +5186,11 @@ export interface components {
              */
             notice_calls: boolean;
             /**
+             * Ask At Meetings
+             * @description Ask to record when a meeting in the connected calendar starts and nobody is on a call
+             */
+            ask_at_meetings: boolean;
+            /**
              * Calls Left Alone
              * @description Programs that are never taken for a call, by the names in a call's program
              */
@@ -5114,6 +5269,8 @@ export interface components {
             remind_to_tell_others?: boolean;
             /** Notice Calls */
             notice_calls?: boolean;
+            /** Ask At Meetings */
+            ask_at_meetings?: boolean;
             /** Calls Left Alone */
             calls_left_alone?: string[];
             /**
@@ -5530,6 +5687,11 @@ export interface components {
              * @description The series it belongs to
              */
             series_id?: number | null;
+            /**
+             * Calendar Meeting Id
+             * @description A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing
+             */
+            calendar_meeting_id?: string | null;
         };
         /** StartRestore */
         StartRestore: {
@@ -13314,6 +13476,227 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    connectCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disconnectCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    leaveMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    readCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

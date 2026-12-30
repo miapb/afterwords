@@ -5,8 +5,9 @@ import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { isGone } from '../lib/pendingDeletes'
+import { needsName } from '../lib/speakers'
 import { liveLink, type LiveLink } from '../lib/status'
-import { api, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
+import { api, CALENDAR_TIMEOUT_MS, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
 import type {
   ActionItem,
   ActionItemCreate,
@@ -79,6 +80,7 @@ export const keys = {
   exportFolders: ['exportFolders'] as const,
   speechDevices: ['speechDevices'] as const,
   logseq: ['logseq'] as const,
+  calendar: ['calendar'] as const,
   pictures: (id: number) => ['pictures', id] as const,
   // Its own root: a picture never changes, so a content refresh does not fetch it again.
   pictureData: (id: number, pictureId: number) => ['pictureData', id, pictureId] as const,
@@ -101,6 +103,7 @@ export const keys = {
 
 export const POLL_MS = 1000
 const POLL_TIMEOUT_MS = 3000
+const CALENDAR_POLL_MS = 60_000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
@@ -684,6 +687,41 @@ export function useLogseqToken() {
   })
 }
 
+/** The next meetings, as the service last read them. It reads the calendar by itself. */
+export function useCalendar() {
+  return useQuery({
+    queryKey: keys.calendar,
+    queryFn: () => api((c) => c.GET('/calendar')),
+    // Just after the start the service is still reading.
+    refetchInterval: ({ state: { data } }) => (data?.connected && !data.read_at && !data.problem ? POLL_MS : CALENDAR_POLL_MS),
+  })
+}
+
+export function useCalendarLink() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // As for the Logseq token: the link is a secret, so it leaves the cache at once.
+    gcTime: 0,
+    mutationFn: (link: string | null) =>
+      api((c) =>
+        link == null
+          ? c.DELETE('/calendar/link')
+          : c.PUT('/calendar/link', { body: { link }, fetch: timedFetch(CALENDAR_TIMEOUT_MS) }),
+      ),
+    onSuccess: (calendar) => queryClient.setQueryData(keys.calendar, calendar),
+    // Disconnecting can fail and still have ended the reading.
+    onError: () => queryClient.invalidateQueries({ queryKey: keys.calendar }),
+  })
+}
+
+export function useReadCalendar() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/calendar/read', { fetch: timedFetch(CALENDAR_TIMEOUT_MS) })),
+    onSuccess: (calendar) => queryClient.setQueryData(keys.calendar, calendar),
+  })
+}
+
 export function useLogseqGraph() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -1064,6 +1102,34 @@ export function useRenameSpeaker(id: number) {
   })
 }
 
+/**
+ * Gives an invited person's name to the speaker it was pressed for, or adds the person when it was for nobody.
+ * It waits for names on their way, and looks at the meeting again: a speaker who has a name by then keeps it.
+ * Pending until the page has the new list.
+ */
+export function useChooseInvited(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    scope: { id: `speakers-${String(id)}` },
+    mutationFn: async ({ label, name }: { label: string | null; name: string }) => {
+      const path = { meeting_id: id }
+      if (label === null) {
+        await api((c) => c.POST('/meetings/{meeting_id}/speakers', { params: { path }, body: { name } }))
+        return
+      }
+      const now = await api((c) => c.GET('/meetings/{meeting_id}', { params: { path } }))
+      const speaker = now.speakers.find((s) => s.label === label)
+      if (!speaker || !needsName(speaker)) return
+      await api((c) => c.PUT('/meetings/{meeting_id}/speakers/{label}', { params: { path: { ...path, label } }, body: { display_name: name } }))
+    },
+    onSuccess: async () => {
+      invalidateContent(queryClient)
+      // The one that has just begun, not a second one.
+      await queryClient.invalidateQueries({ queryKey: keys.meeting(id) }, { cancelRefetch: false })
+    },
+  })
+}
+
 const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'default_engine'] as const
 const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir', 'obsidian_vault_dir'] as const
 
@@ -1306,6 +1372,15 @@ export function useRecordingControls() {
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
   const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
   return { start, pause, resume, stop }
+}
+
+/** Says no to the question about a meeting in the calendar. */
+export function useLeaveMeeting() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (meetingId: string) => api((c) => c.POST('/calendar/meetings/{meeting_id}/not-now', { params: { path: { meeting_id: meetingId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.state }),
+  })
 }
 
 /** A no to the question about a call. The yes is starting or stopping the recording. */

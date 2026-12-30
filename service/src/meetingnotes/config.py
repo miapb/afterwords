@@ -60,6 +60,10 @@ class Settings:
     notice_calls: bool = True
     # Programs that are never taken for a call, by the names the app shows.
     calls_left_alone: list[str] = field(default_factory=list)
+    # A calendar is connected; its link is in the credential store (calendar_link.py).
+    calendar_connected: bool = False
+    # Ask to record when a meeting in the calendar starts without a call (meeting_question.py).
+    ask_at_meetings: bool = False
     # Archive or delete meetings older than this many days; None is off (the default). Delete must
     # be more days than archive when both are set.
     archive_after_days: int | None = None

@@ -8,8 +8,9 @@ pub const FIRST_HEIGHT: f64 = 90.0;
 pub const MIN_HEIGHT: f64 = crate::widget::HEIGHT;
 pub const MAX_HEIGHT: f64 = 700.0;
 const MARGIN: f64 = 24.0;
+const GAP: f64 = 8.0;
 /// The recording widget and a gap.
-const ABOVE_WIDGET: f64 = crate::widget::HEIGHT + 8.0;
+const ABOVE_WIDGET: f64 = crate::widget::HEIGHT + GAP;
 
 /// The title of the window, and how far above the corner it is: the widget can be there during a recording.
 pub fn look(kind: &str) -> (&'static str, f64) {
@@ -39,6 +40,32 @@ pub fn fit(top: i32, height: u32, wanted: f64, scale: f64) -> Option<(i32, u32)>
     (wanted != height).then(|| (top + height as i32 - wanted as i32, wanted))
 }
 
+/// The new top of the question when the recording widget covers a part of it: just above the widget, or just under
+/// it at the top of the screen. Both are left, top, width and height, physical, as is `ceiling`, the top of the
+/// screen's work area. None when they don't touch. The widget is higher with a large Text size in Windows.
+pub fn clear_of(
+    question: (i32, i32, u32, u32),
+    widget: (i32, i32, u32, u32),
+    ceiling: f64,
+    scale: f64,
+) -> Option<i32> {
+    let end = |at: i32, size: u32| at + size as i32;
+    let apart = end(question.0, question.2) <= widget.0
+        || end(widget.0, widget.2) <= question.0
+        || end(question.1, question.3) <= widget.1
+        || end(widget.1, widget.3) <= question.1;
+    if apart {
+        return None;
+    }
+    let gap = (GAP * scale).round() as i32;
+    let above = widget.1 - gap - question.3 as i32;
+    Some(if f64::from(above) >= ceiling {
+        above
+    } else {
+        end(widget.1, widget.3) + gap
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,6 +75,27 @@ mod tests {
         let work = (0.0, 0.0, 2880.0, 1548.0);
         assert_eq!(corner(work, 1.5, look("record").1), (1576.0, 918.0));
         assert_eq!(corner(work, 1.5, look("stop").1), (1576.0, 864.0));
+    }
+
+    #[test]
+    fn is_not_covered_by_a_recording_widget_with_large_text() {
+        // Where "Stop recording?" opens, 90 high, on a screen of 1920 x 1032.
+        let question = (1576, 864, 320, 90);
+        assert_eq!(clear_of(question, (1576, 962, 320, 46), 0.0, 1.0), None);
+        assert_eq!(
+            clear_of(question, (1176, 904, 720, 104), 0.0, 1.0),
+            Some(806)
+        );
+        assert_eq!(
+            clear_of(question, (1416, 939, 480, 69), 0.0, 1.0),
+            Some(841)
+        );
+        // Dragged somewhere else, and at the top of the screen.
+        assert_eq!(clear_of(question, (100, 904, 720, 104), 0.0, 1.0), None);
+        assert_eq!(
+            clear_of((1576, 60, 320, 90), (1176, 40, 720, 104), 0.0, 1.0),
+            Some(152)
+        );
     }
 
     #[test]
