@@ -396,7 +396,8 @@ The running service does not serve the schema.
 
 Times are ISO 8601 in UTC (`2026-03-02T09:00:00Z`). The `from` and `to` filters and a new
 `started_at` must carry a UTC offset; `from` is inclusive, `to` exclusive. Engines are `ollama` (shown
-as "free"), `claude_api` ("fast"), and `openai`, any OpenAI-compatible service ("custom"). Errors are `{"detail": ...}` and never hold transcript, note,
+as "free"), `claude_api` ("fast"), `openai`, any OpenAI-compatible service ("custom"), and `local`, the model that
+AfterWords runs itself ("built_in", see The model on this PC). Errors are `{"detail": ...}` and never hold transcript, note,
 summary, comparison, question or answer text, author names or file paths; a 422 lists the fields that failed, without the values sent.
 
 `PATCH /settings` takes only the fields `GET /settings` returns and saves `settings.json`; the job
@@ -698,6 +699,27 @@ except that block tags in it are neutralised; the reply gets them back, so the p
 stored unchanged. The draft must not change between queueing and storing (as for a comparison); the
 last check runs in the transaction that stores the new version. It answers 409 when the version is not
 the latest, nothing is chosen, the draft already uses these choices, or the meeting is busy.
+
+## The model on this PC
+
+The engine `local` runs a summary model without Ollama. It is not ready for people yet: no installer has the
+program (#588), nothing downloads the model (#586), and `GET /engines` leaves the engine out until the program is there.
+
+- **Program:** `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), in the folder `llama` beside
+  the app's Python. It listens on 127.0.0.1 only, on a free port and with a new random key each time. It gets no
+  keys from this process's environment, and may not use the network.
+- **Model:** Gemma 4 26B, one file of 10 GB. The program reads it from the disk as it needs it. A file of another
+  size counts as missing.
+- **Graphics:** used when the program lists a graphics chip (Vulkan). When that fails, the processor does the work
+  until the service starts again.
+- **Memory:** the program starts with a job's first question and is stopped when the job ends. One model at a time,
+  also with two processes (`summary-model.lock`).
+- **Recording:** summaries, comparisons and questions with this engine wait while something is being recorded. One
+  that is being written is stopped and starts again afterwards.
+- **After a crash:** the program ends with the process that started it: a job object on Windows, a parent-death
+  signal on Linux.
+
+To try it, set `MEETINGNOTES_LLAMA_SERVER` to a `llama-server` and `MEETINGNOTES_SUMMARY_MODEL` to a GGUF file.
 
 ## Ask about a meeting
 
@@ -1050,7 +1072,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `default_space` | `personal` | `work` or `personal` for new meetings |
-| `default_engine` | `claude_api` | `claude_api`, `openai` or `ollama` |
+| `default_engine` | `claude_api` | `claude_api`, `openai`, `ollama` or `local` |
 | `label_speakers_default` | `true` | Speaker labels for new meetings (see Speaker labels). Off until 0.4.0: `false` in a file without `labels_from_start` is from then and counts as not chosen |
 | `speaker_labels_max_minutes` | `180` | Computer audio longer than this is not labelled; the meeting is processed without labels and says why |
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |

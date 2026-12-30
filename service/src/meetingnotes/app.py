@@ -82,6 +82,14 @@ class Deps:
         # One per thread: the store's explicit BEGIN would otherwise mix two threads' transactions.
         return connect(self.db_path)
 
+    def is_recording(self) -> bool:
+        """Whether something is being recorded, asked from any thread."""
+        conn = self.connect()
+        try:
+            return store.any_meeting_recording(conn)
+        finally:
+            conn.close()
+
     def audio_dir_for(self, meeting_id: int) -> Path:
         return self.data_dir / "audio" / str(meeting_id)
 
@@ -93,6 +101,7 @@ class Deps:
             engine_for=self.engine_for,
             diarizer=self.diarizer,
             data_dir=self.data_dir,
+            is_recording=lambda: store.any_meeting_recording(conn),
         )
 
     def job_runner(self, conn: sqlite3.Connection) -> JobRunner:

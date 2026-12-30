@@ -1613,6 +1613,8 @@ export interface paths {
          * Test Engine
          * @description Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in
          *     all, retries included. This contacts the engine's service, which for a cloud engine is off this PC.
+         *     The model that AfterWords runs itself is loaded first, which takes up to some minutes, and not while
+         *     something is being recorded.
          */
         post: operations["testEngine"];
         delete?: never;
@@ -2469,7 +2471,7 @@ export interface components {
              * Engine
              * @description Engine for this update only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
         };
         /** AudioDevices */
         AudioDevices: {
@@ -2770,12 +2772,12 @@ export interface components {
              * @description The engine a run would use: the one asked for, or the meeting's
              * @enum {string}
              */
-            engine: "ollama" | "claude_api" | "openai";
+            engine: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast" | "custom";
+            label: "free" | "fast" | "custom" | "built_in";
             /**
              * Is Local
              * @description False: the notes, the other people's notes and the transcript are sent to the cloud provider; true: nothing leaves this PC
@@ -2827,7 +2829,7 @@ export interface components {
              * Engine
              * @description Engine for this run only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * After Edit
              * @description Needed when the latest combined draft was edited (CompareInfo.latest_edited): the run then adds a new latest version and the edited one stays as an earlier version
@@ -3241,12 +3243,12 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "ollama" | "claude_api" | "openai";
+            name: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast" | "custom";
+            label: "free" | "fast" | "custom" | "built_in";
             /**
              * Is Local
              * @description True: the text stays on this PC; false: it goes to the destination
@@ -3484,7 +3486,7 @@ export interface components {
              * Engine
              * @description null uses default_engine
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Label Speakers
              * @description null uses label_speakers_default
@@ -3554,7 +3556,7 @@ export interface components {
              * Engine
              * @description Summary engine for this job only; null uses the meeting's
              */
-            engine: ("ollama" | "claude_api" | "openai") | null;
+            engine: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Destination
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known
@@ -3815,7 +3817,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "ollama" | "claude_api" | "openai";
+            engine: "ollama" | "claude_api" | "openai" | "local";
             /** Label Speakers */
             label_speakers: boolean;
             /**
@@ -3956,7 +3958,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine?: "ollama" | "claude_api" | "openai";
+            engine?: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label Speakers
              * @description Only until processing reaches the label step (label_speakers_editable)
@@ -4110,7 +4112,7 @@ export interface components {
              * Engine
              * @description null uses default_engine
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
         };
         /** NoteBody */
         NoteBody: {
@@ -4360,7 +4362,7 @@ export interface components {
              * Asked Engine
              * @description The engine its job uses, which a retry uses again; null once that job is gone
              */
-            asked_engine?: ("ollama" | "claude_api" | "openai") | null;
+            asked_engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /** Model */
             model: string | null;
             /**
@@ -4392,7 +4394,7 @@ export interface components {
              * Engine
              * @description Engine for this question; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
         };
         /** QuestionQueued */
         QuestionQueued: {
@@ -4429,12 +4431,12 @@ export interface components {
              * @description The engine a question would use: the meeting's
              * @enum {string}
              */
-            engine: "ollama" | "claude_api" | "openai";
+            engine: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast" | "custom";
+            label: "free" | "fast" | "custom" | "built_in";
             /**
              * Is Local
              * @description False: the question, the notes, the summary and the transcript are sent to the cloud provider; true: nothing leaves this PC
@@ -4560,7 +4562,7 @@ export interface components {
              * Engine
              * @description Engine for this redo only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Type Id
              * @description Becomes the meeting's type; null keeps the one it has
@@ -4944,7 +4946,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine: "ollama" | "claude_api" | "openai";
+            default_engine: "ollama" | "claude_api" | "openai" | "local";
             /** Label Speakers Default */
             label_speakers_default: boolean;
             /** Speaker Labels Max Minutes */
@@ -5032,7 +5034,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine?: "ollama" | "claude_api" | "openai";
+            default_engine?: "ollama" | "claude_api" | "openai" | "local";
             /** Label Speakers Default */
             label_speakers_default?: boolean;
             /** Speaker Labels Max Minutes */
@@ -5094,7 +5096,7 @@ export interface components {
              * @description The engine new meetings use; it must be ready
              * @enum {string}
              */
-            default_engine: "ollama" | "claude_api" | "openai";
+            default_engine: "ollama" | "claude_api" | "openai" | "local";
         };
         /** SetupStatus */
         SetupStatus: {
@@ -5107,7 +5109,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine: "ollama" | "claude_api" | "openai";
+            default_engine: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Any Ready
              * @description At least one engine is ready
@@ -5445,7 +5447,7 @@ export interface components {
             /** Space */
             space?: string | null;
             /** Engine */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Label Speakers
              * @description null uses label_speakers_default
@@ -6904,7 +6906,7 @@ export interface operations {
     getCompareInfo: {
         parameters: {
             query?: {
-                engine?: ("ollama" | "claude_api" | "openai") | null;
+                engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             };
             header?: never;
             path: {
@@ -11026,7 +11028,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                name: "ollama" | "claude_api" | "openai";
+                name: "ollama" | "claude_api" | "openai" | "local";
             };
             cookie?: never;
         };
@@ -11190,7 +11192,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                name: "ollama" | "claude_api" | "openai";
+                name: "ollama" | "claude_api" | "openai" | "local";
             };
             cookie?: never;
         };
@@ -11230,7 +11232,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                name: "ollama" | "claude_api" | "openai";
+                name: "ollama" | "claude_api" | "openai" | "local";
             };
             cookie?: never;
         };

@@ -157,7 +157,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: pip install --quiet uv==0.12.7
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv sync --frozen --extra audio --extra openvino --extra claude-api --extra secrets
       - run: uv run --frozen ruff check src tests
       # Four at a time, as the machine has four cores. Tests in one xdist_group never run together. Their files go to
@@ -190,7 +190,7 @@ jobs:
         with:
           packages: pulseaudio pulseaudio-utils ffmpeg
       - run: pulseaudio --start --exit-idle-time=-1
-      - run: pip install --quiet uv==0.12.7
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
       # Four at a time, as the machine has four cores. Tests in one xdist_group never run together.
       - run: uv run --frozen pytest -q -p no:cacheprovider -n 4 --dist loadgroup
@@ -219,7 +219,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: pip install --quiet uv==0.12.7
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
         working-directory: service
       - run: npm ci && npm run build

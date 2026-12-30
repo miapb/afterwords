@@ -645,6 +645,10 @@ def process_now(io: Io, conn, meeting_id: int, job_id: int, done_hint: str | Non
         io.fail(f"processing stopped: {type(errors[0]).__name__}")
         return 1
     job = store.get_job(conn, job_id)
+    if job.state == "queued":
+        io.say(f"The summary waits until the recording has stopped. Then run `meetingnotes worker` to finish"
+               f" meeting {meeting_id}.")
+        return 0
     if job.state != "done":
         io.fail(f"processing failed at step {job.step}: {job.error}")
         io.say(f"Fix the cause, then run `meetingnotes retry {meeting_id}`.")
@@ -1259,7 +1263,7 @@ def cmd_engines_test(args: argparse.Namespace, io: Io) -> int:
 
     sent_to = engine_status.destination(io.deps.settings, args.name)[0]
     io.say(f"Sending a short test prompt (no meeting text) to {sent_to}...")
-    result = engine_status.run_test(io.deps.settings, args.name)
+    result = engine_status.run_test(io.deps.settings, args.name, hold=io.deps.is_recording)
     if not result.ok:
         io.fail(result.reason or "the test failed")
         return 1

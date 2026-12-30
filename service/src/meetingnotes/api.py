@@ -2885,8 +2885,10 @@ def create_app(
     @app.post("/engines/{name}/test", operation_id="testEngine", tags=["settings"])
     def test_engine(name: m.EngineName) -> m.EngineTest:
         """Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in
-        all, retries included. This contacts the engine's service, which for a cloud engine is off this PC."""
-        result = engine_status.run_test(deps.settings, name)
+        all, retries included. This contacts the engine's service, which for a cloud engine is off this PC.
+        The model that AfterWords runs itself is loaded first, which takes up to some minutes, and not while
+        something is being recorded."""
+        result = engine_status.run_test(deps.settings, name, hold=deps.is_recording)
         return m.EngineTest.model_validate(asdict(result))
 
     def has_meetings() -> bool:
