@@ -23,7 +23,7 @@ from meetingnotes.core.compare import (
 from meetingnotes.core.language import can_transcribe
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.db.connection import rollback
-from meetingnotes.engines import EngineError, EngineWaits
+from meetingnotes.engines import EngineError, EngineWaits, local
 from meetingnotes.live import LiveTranscript
 from meetingnotes.models import (
     ASK_STEP,
@@ -143,7 +143,7 @@ class JobRunner:
             log.info("worker priority %s", "low" if low else "normal")
 
     def run_next(self) -> bool:
-        job = store.next_job(self.ctx.conn, self._waits_for_recording)
+        job = store.next_job(self.ctx.conn, self._waits)
         if job is None:
             return False
         if self._before_job:
@@ -152,11 +152,15 @@ class JobRunner:
             self._run(job)
         return True
 
-    def _waits_for_recording(self, job: Job) -> bool:
-        """The model on this PC takes memory and speed that a call needs. Other jobs go on meanwhile."""
-        if job.step not in ENGINE_STEPS or not self._is_recording():
+    def _waits(self, job: Job) -> bool:
+        """The model on this PC takes memory and speed that a call needs, and can still be on its way here.
+        Other jobs go on meanwhile."""
+        if job.step not in ENGINE_STEPS:
             return False
-        return job_engine(job, store.get_meeting(self.ctx.conn, job.meeting_id)) == "local"
+        if job_engine(job, store.get_meeting(self.ctx.conn, job.meeting_id)) != "local":
+            return False
+        folder = self.ctx.data_dir
+        return self._is_recording() or (folder is not None and local.is_on_its_way(folder))
 
     def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> None:
         while not stop.is_set():
@@ -231,9 +235,9 @@ class JobRunner:
                 with contextlib.suppress(KeyError):
                     store.update_meeting(conn, job.meeting_id, audio_delete_after=None)
             log.info("job %d meeting %d stopped by the person at %s", job.id, job.meeting_id, step)
-        except EngineWaits:
+        except EngineWaits as exc:
             self._rollback()
-            self._put_back(job)
+            self._put_back(job, exc)
         except Exception as exc:
             self._rollback()
             if self._was_stopped(job):
@@ -249,7 +253,7 @@ class JobRunner:
         finally:
             self.ctx.close_engine()
 
-    def _put_back(self, job: Job) -> None:
+    def _put_back(self, job: Job, why: EngineWaits) -> None:
         """It runs again from the step it was in, and the attempt does not count."""
         conn = self.ctx.conn
         with store.transaction(conn):
@@ -258,7 +262,7 @@ class JobRunner:
             store.update_job(conn, job.id, state="queued", progress=0.0, attempts=job.attempts - 1)
             if job.kind not in SIDE_JOB_KINDS:
                 store.update_meeting(conn, job.meeting_id, status="queued")
-        log.info("job %d meeting %d waits until the recording has stopped", job.id, job.meeting_id)
+        log.info("job %d meeting %d waits: %s", job.id, job.meeting_id, why)
 
     def _was_stopped(self, job: Job) -> bool:
         """Also true once it is queued again: this run is over, the next one starts from the queue."""

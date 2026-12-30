@@ -88,9 +88,9 @@ your own PC, and each person who uses the app has their own database and their o
 
 | Stays on your PC | Goes online |
 | --- | --- |
-| The recording | The text of a meeting, your notes and your questions, to the engine you chose for summaries. With Ollama on your PC, this is not sent anywhere |
+| The recording | The text of a meeting, your notes and your questions, to the engine you chose for summaries. With the engine On this PC, or Ollama on your PC, this is not sent anywhere |
 | Turning speech into text, and telling speakers apart | Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced |
-| Your saved meetings | One-time downloads of the speech and speaker models, a daily check for a new version, and a request to your calendar service if you connect a calendar |
+| Your saved meetings | One-time downloads of the speech and speaker models, and of the summary model if you ask for it, a daily check for a new version, and a request to your calendar service if you connect a calendar |
 
 [PRIVACY.md](PRIVACY.md) lists everything that leaves your PC, and when.
 
@@ -99,7 +99,7 @@ your own PC, and each person who uses the app has their own database and their o
 - Tell the other participants that the meeting is recorded.
 - For work meetings, and for meetings with people outside your organisation, check what your employer
   allows, both for recording and for sending the text to an engine that is not on your PC. If in
-  doubt, use the engine that stays on the PC.
+  doubt, use an engine that stays on the PC.
 - You are responsible for what you record and where you send the text.
 
 ## Install
@@ -121,12 +121,13 @@ your own PC, and each person who uses the app has their own database and their o
 
 - Windows 10 or 11, 64-bit. Or, to try the test version, Linux on a 64-bit Intel or AMD processor, at
   least as new as Ubuntu 24.04, Fedora 40 or Debian 13, with PipeWire or PulseAudio (they all have one).
-- About 430 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
+- About 420 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
   record or transcribe, and about 120 MB for the speaker model, downloaded with the first meeting that
   gets speaker labels.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot
   joins the call.
-- One [summary engine](#summary-engines).
+- One [summary engine](#summary-engines). The free one that runs on your PC needs 24 GB of memory and about 13 GB
+  of free disk space.
 
 There is no Mac version yet.
 
@@ -181,6 +182,7 @@ your notes, and the app shows where that text goes before it is sent.
 
 | Engine | Where the text goes | What you need |
 | --- | --- | --- |
+| On this PC | Stays on this PC | 24 GB of memory and one download of 10 GB |
 | Claude (API key) | Anthropic | Your own API key |
 | OpenAI-compatible service, such as OpenAI, OpenRouter, Groq, Mistral or LM Studio | The service you choose, or the address you enter | A key from that service; LM Studio needs none |
 | Ollama on this PC | Stays on this PC | Ollama installed separately, and a model |
@@ -224,15 +226,18 @@ leaked key costs no more than that. Delete it there when you stop using the app.
 | --- | --- |
 | Meetings, notes, summaries, and the audio until it is deleted (24 hours after transcription by default) | `%LOCALAPPDATA%\MeetingNotes` |
 | Speech model | `%USERPROFILE%\.cache\huggingface\hub\models--OpenVINO--whisper-large-v3-turbo-int8-ov` |
+| Summary model, if you downloaded it (10 GB) | `%LOCALAPPDATA%\MeetingNotes\models` |
 | Keys | Windows Credential Manager |
 
-On Linux the first is `~/.local/share/MeetingNotes`, the second is under `~/.cache/huggingface/hub`, and
-keys are in the desktop's password store.
+On Linux the first is `~/.local/share/MeetingNotes`, with the summary model in it, the second is under
+`~/.cache/huggingface/hub`, and keys are in the desktop's password store.
 
 Uninstalling removes the app and leaves these in place. To remove them too, delete the `MeetingNotes`
 folder and the speech model folder (not the whole `huggingface` folder, which other programs may use),
 and remove the `MeetingNotes` entries in Credential Manager. The folder and the entries keep the app's
 earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.
+To free only the 10 GB of the summary model, choose **Remove the model** in Settings > Engines before you
+uninstall.
 
 Settings has a backup of your meetings, settings and audio, made every week by itself once you choose a
 folder, and whenever you press Back up now. It does not include keys. Restore, in the same place, goes back

@@ -38,8 +38,6 @@ RETRY_S = (2, 5, 15, 30, 60, 120, 300, 300, 300, 300, 300, 300)
 SPEECH_POLL_S = 1.0
 STOP_TIMEOUT_S = 10.0
 PART_SUFFIX = ".part"
-# There while the person wants the model: with it, the next start of the app goes on.
-WANTED = "wanted"
 
 Phase = Literal["waiting_for_speech_model", "downloading", "waiting_for_connection", "checking"]
 
@@ -62,6 +60,8 @@ class SummaryModelState:
     # What is here of a download that has not ended.
     done_bytes: int
     phase: Phase | None
+    # On the disk it is or will be on; None when the disk does not say.
+    free_bytes: int | None
     # Why it can't be downloaded on this PC now, in words for the person.
     problem: str | None
     # Why the last download failed.
@@ -100,6 +100,13 @@ def memory_bytes() -> int | None:
         return None
 
 
+def too_little_memory(memory: int | None) -> str | None:
+    """Why the model can't run on a PC with this much memory, in words for the person."""
+    if memory is None or memory >= (MIN_MEMORY_GB - MEMORY_KEPT_BACK_GIB) * 2**30:
+        return None
+    return f"The model needs a PC with {MIN_MEMORY_GB} GB of memory. This one has {round(memory / 2**30)} GB."
+
+
 class SummaryModel:
     def __init__(
         self,
@@ -119,7 +126,7 @@ class SummaryModel:
         self._item = item
         self._file = self._folder / item.names[0]
         self._part = self._folder / f"{item.names[0]}{PART_SUFFIX}"
-        self._wanted = self._folder / WANTED
+        self._wanted = self._folder / local.WANTED
         self._fetch_speech_model = fetch_speech_model
         self._memory = memory
         self._free = free
@@ -143,6 +150,7 @@ class SummaryModel:
             size_bytes=self._item.size,
             done_bytes=0 if present else self._done(),
             phase=phase,
+            free_bytes=self._free_bytes(),
             problem=None if present or phase else self._problem(),
             error=None if present else error,
         )
@@ -158,7 +166,7 @@ class SummaryModel:
                 raise CannotDownload(problem)
             try:
                 self._folder.mkdir(parents=True, exist_ok=True)
-                self._wanted.touch()
+                self._wanted.write_bytes(b"")
             except OSError as exc:
                 log.warning("the summary model download did not start: %s", type(exc).__name__)
                 raise CannotDownload(NOT_SAVED) from None
@@ -181,6 +189,7 @@ class SummaryModel:
                 self.start()
             except CannotDownload as exc:
                 self._not_gone_on = str(exc)
+                self._held_up()
 
     def stop(self) -> None:
         """What is here stays, and the next start goes on from there."""
@@ -221,6 +230,15 @@ class SummaryModel:
         with contextlib.suppress(OSError):
             self._wanted.unlink(missing_ok=True)
 
+    def _held_up(self) -> None:
+        if not self._wanted.exists():
+            return
+        try:
+            self._wanted.write_bytes(local.HELD_UP)
+        except OSError:
+            # An empty mark, as a full disk can leave it, would let the meetings wait for ever.
+            self._no_longer_wanted()
+
     def _is_present(self) -> bool:
         return not modelfiles.missing(self._folder, [self._item])
 
@@ -230,18 +248,21 @@ class SummaryModel:
         except OSError:
             return 0
 
+    def _free_bytes(self) -> int | None:
+        try:
+            existing = next(p for p in (self._folder, *self._folder.parents) if p.exists())
+            return self._free(existing)
+        except OSError:
+            return None
+
     def _problem(self) -> str | None:
         if local.program_path() is None:
             return local.NO_PROGRAM
-        memory = self._memory()
-        if memory is not None and memory < (MIN_MEMORY_GB - MEMORY_KEPT_BACK_GIB) * 2**30:
-            has = round(memory / 2**30)
-            return f"The model needs a PC with {MIN_MEMORY_GB} GB of memory. This one has {has} GB."
+        if problem := too_little_memory(self._memory()):
+            return problem
         needed = self._item.size - self._done() + SPARE_BYTES
-        try:
-            existing = next(p for p in (self._folder, *self._folder.parents) if p.exists())
-            free = self._free(existing)
-        except OSError:
+        free = self._free_bytes()
+        if free is None:
             return NOT_SAVED
         if free < needed:
             # Up for what is needed and down for what is free, so that the two never look the same.
@@ -269,6 +290,8 @@ class SummaryModel:
             log.error("summary model download failed: %s", type(exc).__name__)
             run.error = "The download failed."
         finally:
+            if run.error and not run.stop.is_set():
+                self._held_up()
             run.phase = None
 
     def _download(self, run: _Run) -> None:

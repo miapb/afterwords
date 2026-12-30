@@ -183,9 +183,9 @@
             <div>
               <h3>Goes online</h3>
               <ul>
-                <li>The text of a meeting, and your questions with the earlier answers, to the engine you chose for summaries. With Ollama on your PC, this is not sent anywhere</li>
+                <li>The text of a meeting, and your questions with the earlier answers, to the engine you chose for summaries. With a model on your PC, this is not sent anywhere</li>
                 <li>Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced</li>
-                <li>One-time downloads of the speech and speaker models, and a daily check for a new version</li>
+                <li>One-time downloads of the models that run on your PC, and a daily check for a new version</li>
               </ul>
             </div>
           </div>
@@ -198,14 +198,15 @@
                   <tr><th scope="col">What</th><th scope="col">Goes to</th><th scope="col">When</th></tr>
                 </thead>
                 <tbody>
-                  <tr><th scope="row">Transcript with the names you typed, your own too, and notes, as text, with the meeting’s title, date, length and language</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
-                  <tr><th scope="row">Your question, with the summary and your earlier questions and the answers</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When you ask a question about a meeting</td></tr>
+                  <tr><th scope="row">Transcript with the names you typed, your own too, and notes, as text, with the meeting’s title, date, length and language</th><td>The engine you chose. With a model on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
+                  <tr><th scope="row">Your question, with the summary and your earlier questions and the answers</th><td>The engine you chose. With a model on your PC, nowhere</td><td>When you ask a question about a meeting</td></tr>
                   <tr><th scope="row">The finished summary, as text</th><td>The engine you chose</td><td>Right after it is written, to give a recording you have not named a title</td></tr>
                   <tr><th scope="row">The transcript once more, in a meeting of a standup series</th><td>The engine you chose</td><td>Right after its summary is written, to find each person’s update</td></tr>
                   <tr><th scope="row">Decisions from the new summary and from earlier meetings in the same series, as text</th><td>The engine you chose. A service outside your PC only gets earlier decisions from meetings it already had</td><td>Right after the summary is written, to see which decisions are new</td></tr>
                   <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export or back up, and by itself on the backup schedule</td></tr>
                   <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
                   <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
+                  <tr><th scope="row">A request for the summary model, 10 GB</th><td>Hugging Face</td><td>Only when you press Download for “On this PC”, and again after a break in that download</td></tr>
                   <tr><th scope="row">A request for the speaker model</th><td>Hugging Face</td><td>Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off</td></tr>
                   <tr><th scope="row">A request for a second speaker model</th><td>GitHub</td><td>Once, if the number of people you give is more than eight, or more than the first model finds</td></tr>
                   <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open, and when you press Check for updates</td></tr>
@@ -254,7 +255,7 @@
         <ol>
           <li>
             <h3>Download and open the installer</h3>
-            <p>It takes about 430 MB, installs for your user only and needs no administrator rights.</p>
+            <p>It takes about 420 MB, installs for your user only and needs no administrator rights.</p>
             <a class="button" data-download href="https://github.com/miapb/afterwords/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z" /></svg> Download for Windows</a>
           </li>
           <li>
@@ -278,7 +279,15 @@
             <h3>Choose what writes your summaries</h3>
             <p>The app asks the first time you open it. You can change it later in Settings.</p>
             <details>
-              <summary>Claude: quickest to set up, you pay for what you use</summary>
+              <summary>On this PC: free, no account, and the text stays on your PC</summary>
+              <p>It works best for short, clear meetings. The PC needs 24 GB of memory and about 13 GB of free disk space.</p>
+              <ol>
+                <li>In AfterWords, choose <b>On this PC</b> and press <b>Download (10 GB)</b>.</li>
+                <li>Go on with the setup. Meetings you record meanwhile get their summary when the model is there.</li>
+              </ol>
+            </details>
+            <details>
+              <summary>Claude: quick to set up, you pay for what you use</summary>
               <ol>
                 <li>Make an account at <a href="https://platform.claude.com">platform.claude.com</a> and add credit under Billing.</li>
                 <li>Under Spend limits, set a monthly limit, so a leaked key can’t cost more than that.</li>
@@ -287,8 +296,8 @@
               </ol>
             </details>
             <details>
-              <summary>Ollama: free, and the text stays on your PC</summary>
-              <p>It is slower, and it needs a strong PC.</p>
+              <summary>Ollama: free, stays on your PC, and you pick the model</summary>
+              <p>It is a separate program, and it needs a strong PC.</p>
               <ol>
                 <li>Install Ollama from <a href="https://ollama.com">ollama.com</a> and start it.</li>
                 <li>In Ollama, choose a model, for example <code>qwen3:14b</code>, and send it any message to download it. On Linux, run <code>ollama pull qwen3:14b</code> in a terminal instead.</li>
@@ -330,7 +339,7 @@
         <div class="folds">
           <details>
             <summary>What does it cost?</summary>
-            <p>The app is free. An online engine charges you for what you use, and AfterWords shows about what each summary cost. Ollama on your own PC costs nothing.</p>
+            <p>The app is free. An online engine charges you for what you use, and AfterWords shows about what each summary cost. A model on your own PC costs nothing.</p>
           </details>
           <details>
             <summary>Does it work with Teams, Zoom and Google Meet?</summary>
@@ -358,7 +367,7 @@
           </details>
           <details>
             <summary>How do I remove it?</summary>
-            <p>Uninstall it in Windows. Your meetings stay in the <code>%LOCALAPPDATA%\MeetingNotes</code> folder until you delete it.</p>
+            <p>Uninstall it in Windows. Your meetings stay in the <code>%LOCALAPPDATA%\MeetingNotes</code> folder until you delete it. The summary model is there too, if you downloaded it: remove it in Settings first to free 10 GB.</p>
           </details>
           <details>
             <summary>Is there a Mac or Linux version?</summary>
