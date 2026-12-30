@@ -31,14 +31,15 @@ test('Ctrl with +, - and 0 changes the size, which is kept after Quit', async ({
 
 test('the small recording window keeps its size', async ({ app, sound: _ }) => {
   const { page } = app
+  const scale = await page.evaluate(() => window.devicePixelRatio)
   // One step: GitHub's screen is 1024 wide, which has no room for 150 %, and hides the side menu at 125 %.
   await page.keyboard.press('Control++')
   await expect(page.getByRole('status').filter({ hasText: 'Size 110%' })).toHaveCount(1)
   await startRecording(app)
   await page.getByRole('button', { name: 'Minimize' }).click()
-  const width = async () => (await (app as InstalledApp).window('widget'))?.evaluate(() => window.innerWidth)
+  const width = async () => (await (app as InstalledApp).window('widget'))?.evaluate(() => window.innerWidth * window.devicePixelRatio)
   // Not expect.poll: it gives up at the first error, and a window that still loads can't always be read.
-  await expect(async () => expect(await width()).toBe(WIDGET_WIDTH)).toPass({ timeout: 30_000 })
+  await expect(async () => expect(Math.abs((await width())! - WIDGET_WIDTH * scale)).toBeLessThan(2)).toPass({ timeout: 30_000 })
   await app.api('POST', '/recording/stop')
 })
 

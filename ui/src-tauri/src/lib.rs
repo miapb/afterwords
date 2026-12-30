@@ -140,6 +140,7 @@ fn fit_question(window: tauri::WebviewWindow, height: f64) -> Result<(), String>
             window.set_size(PhysicalSize::new(size.width, height))?;
             window.set_position(PhysicalPosition::new(at.x, top))?;
         }
+        clear_question(window.app_handle())?;
         Ok(())
     };
     fitted().map_err(|e| e.to_string())
@@ -155,13 +156,42 @@ fn fit_widget(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
             (size.width, size.height),
             scale,
             window.scale_factor()?,
+            widget::MOST,
         ) {
+            let (left, top) = match window.current_monitor()? {
+                Some(monitor) => widget::on_screen((left, top), (width, height), work_of(&monitor)),
+                None => (left, top),
+            };
             window.set_size(PhysicalSize::new(width, height))?;
             window.set_position(PhysicalPosition::new(left, top))?;
         }
+        clear_question(window.app_handle())?;
         Ok(())
     };
     fitted().map_err(|e| e.to_string())
+}
+
+/// Moves the question about a call away from the recording widget. Both ask for it once their pages know how large
+/// they are, so it does not matter which of them comes first.
+fn clear_question(app: &AppHandle) -> tauri::Result<()> {
+    let (Some(question), Some(widget)) = (
+        app.get_webview_window(question::LABEL),
+        app.get_webview_window(widget::LABEL),
+    ) else {
+        return Ok(());
+    };
+    let place = |window: &tauri::WebviewWindow| -> tauri::Result<_> {
+        let (at, size) = (window.outer_position()?, window.outer_size()?);
+        Ok((at.x, at.y, size.width, size.height))
+    };
+    let at = place(&question)?;
+    let ceiling = question
+        .current_monitor()?
+        .map_or(0.0, |monitor| work_of(&monitor).1);
+    if let Some(top) = question::clear_of(at, place(&widget)?, ceiling, question.scale_factor()?) {
+        question.set_position(PhysicalPosition::new(at.0, top))?;
+    }
+    Ok(())
 }
 
 /// Opens a page of a known service in the person's browser; the window itself goes nowhere.
@@ -582,7 +612,7 @@ fn sync_widget(app: &AppHandle) {
                 .min_inner_size(widget::WIDTH, widget::HEIGHT)
                 .max_inner_size(
                     widget::WIDTH * widget::MOST,
-                    widget::HEIGHT * widget::MOST + 1.0,
+                    (widget::HEIGHT * widget::MOST).ceil(),
                 )
                 .position(x, y)
                 .build();
@@ -684,14 +714,18 @@ fn widget_corner(app: &AppHandle) -> Option<(f64, f64)> {
 /// The main screen without its taskbar, in physical pixels (x, y, width, height), and its scale.
 fn work_area(app: &AppHandle) -> Option<((f64, f64, f64, f64), f64)> {
     let monitor = app.primary_monitor().ok()??;
+    Some((work_of(&monitor), monitor.scale_factor()))
+}
+
+/// The part of a screen that no taskbar covers, in physical pixels: x, y, width, height.
+fn work_of(monitor: &tauri::Monitor) -> (f64, f64, f64, f64) {
     let area = monitor.work_area();
-    let work = (
+    (
         f64::from(area.position.x),
         f64::from(area.position.y),
         f64::from(area.size.width),
         f64::from(area.size.height),
-    );
-    Some((work, monitor.scale_factor()))
+    )
 }
 
 /// The app's own pages only: the bundled assets, or the Vite dev server under `tauri dev`.
