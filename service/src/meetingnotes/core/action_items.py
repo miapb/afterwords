@@ -1075,31 +1075,32 @@ def _between_parts(plain: str, people: frozenset[str]) -> list[re.Match[str]]:
     within a part."""
     found: list[re.Match[str]] = []
     dashes = list(_SEPARATOR.finditer(plain))
-    for dash in dashes:
+    for dash, following in zip_longest(dashes, dashes[1:]):
         part = plain[found[-1].end() if found else 0 : dash.start()]
-        after = plain[dash.end() :]
+        # Never the whole rest of the line: copied for each dash, a long one takes far longer than its parts.
+        next_part = plain[dash.end() : following.start() if following else None]
+        after = plain[dash.end() : dash.end() + MAX_FIELD_CHARS]
         # "Send it - Team 2 - 12 January": the template has the owner there.
-        in_owner_place = len(dashes) == 2 and len(found) == 1 and _is_clear_day(after)
+        in_owner_place = len(dashes) == 2 and len(found) == 1 and _is_clear_day(plain[dash.end() :])
         if in_owner_place:
             first = plain[: found[0].start()]
             in_owner_place = not is_known(first, people) and not _is_name(first)
         # "Budget - Team 2 - 12 January", but not "Gather team 2 - 12 January".
-        is_team = found and _TEAM.fullmatch(part) and _is_clear_day(_SEPARATOR.split(after, maxsplit=1)[0])
+        is_team = found and _TEAM.fullmatch(part) and _is_clear_day(next_part)
         if is_team and not is_known(plain[: found[0].start()], people):
             found.append(dash)
-        elif not _is_span(part, after, people, in_owner_place):
+        elif not _is_span(part, next_part, after, people, in_owner_place):
             found.append(dash)
     return found
 
 
-def _is_span(part: str, after: str, people: frozenset[str], in_owner_place: bool) -> bool:
-    """Whether the dash between them is within a span of days or numbers."""
-    who = _SEPARATOR.split(after, maxsplit=1)[0]
+def _is_span(part: str, who: str, after: str, people: frozenset[str], in_owner_place: bool) -> bool:
+    """Whether the dash between them is within a span of days or numbers. `who` is what stands after it until
+    the next dash, and `after` the start of all that does."""
     if part in people or (sure_owner(who, people) and who.lower() not in _MONTHS.keys() | _WEEKDAYS.keys()):
         # "The invoice for May - Jan-Erik - Friday".
         return False
     end = part[-MAX_FIELD_CHARS:]
-    after = after[:MAX_FIELD_CHARS]
     if any(first.search(end) and last.match(after) for first, last in _WEEKDAY_SPANS):
         return True
     if _ENDS_WITH_SPEAKERS.search(end) or _OWNER_LABEL.sub("", part) in _MONTHS_AND_NAMES:
