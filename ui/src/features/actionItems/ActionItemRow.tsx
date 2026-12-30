@@ -151,7 +151,7 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
                 <p className={bar.confirmTitle}>Delete this action item?</p>
                 <p className={bar.confirmText}>
                   {item.source === 'summary' && item.in_summary
-                    ? 'A new summary that has it again brings it back, not ticked.'
+                    ? 'A new summary can bring it back.'
                     : 'It cannot be brought back.'}
                 </p>
                 {deleteError && (

@@ -1374,6 +1374,15 @@ export function useRecordingControls() {
   return { start, pause, resume, stop }
 }
 
+/** Says no to the question about a meeting in the calendar. */
+export function useLeaveMeeting() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (meetingId: string) => api((c) => c.POST('/calendar/meetings/{meeting_id}/not-now', { params: { path: { meeting_id: meetingId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.state }),
+  })
+}
+
 /** A no to the question about a call. The yes is starting or stopping the recording. */
 export function useAnswerCall() {
   const queryClient = useQueryClient()

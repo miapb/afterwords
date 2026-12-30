@@ -39,6 +39,14 @@
   object-fit: cover;
 }
 
+/* Clear of the button to delete it. */
+.failed {
+  display: block;
+  padding: 24px 6px 0;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
 /* Shown on hover or focus, so the thumbnails stay quiet. */
 .remove {
   position: absolute;

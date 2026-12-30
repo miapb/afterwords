@@ -8,8 +8,8 @@ import type { Scenario } from '../mocks/data'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
 
-const shell = vi.hoisted(() => ({ open: vi.fn(() => Promise.resolve(undefined)) }))
-vi.mock('../shell/shell', async (original) => ({ ...(await original<object>()), openMainWindow: shell.open }))
+const shell = vi.hoisted(() => ({ open: vi.fn(() => Promise.resolve(undefined)), fit: vi.fn(() => Promise.resolve(undefined)) }))
+vi.mock('../shell/shell', async (original) => ({ ...(await original<object>()), openMainWindow: shell.open, fitWidget: shell.fit }))
 
 let stop: (() => void) | null = null
 
@@ -17,6 +17,8 @@ afterEach(() => {
   stop?.()
   stop = null
   shell.open.mockClear()
+  shell.fit.mockClear()
+  vi.unstubAllGlobals()
 })
 
 function renderWidget(scenario: Scenario) {
@@ -38,6 +40,15 @@ function renderWidget(scenario: Scenario) {
 }
 
 describe('the recording widget', () => {
+  it('makes its window as large as the text in Windows makes the page, also when that changes', () => {
+    vi.stubGlobal('devicePixelRatio', 1.5)
+    renderWidget('recording')
+    expect(shell.fit).toHaveBeenLastCalledWith(1.5)
+    vi.stubGlobal('devicePixelRatio', 2.25)
+    fireEvent(window, new Event('resize'))
+    expect(shell.fit).toHaveBeenLastCalledWith(2.25)
+  })
+
   it('shows the time, and pauses and resumes', async () => {
     const { db, user } = renderWidget('recording')
     expect(await screen.findByLabelText(/^Elapsed \d+:\d\d/)).toBeInTheDocument()

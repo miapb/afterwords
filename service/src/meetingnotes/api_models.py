@@ -1095,16 +1095,16 @@ class CalendarMeeting(BaseModel):
 
 
 class CallQuestion(BaseModel):
-    kind: Literal["record", "stop"] = Field(
+    kind: Literal["record", "stop", "meeting"] = Field(
         description="record: a call has started, and nothing records. stop: the call that is recorded seems"
-        " to be over"
+        " to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records"
     )
-    call_id: int
-    program: str
+    call_id: int | None = Field(description="null with meeting")
+    program: str | None = Field(description="null with meeting")
     calendar_meeting: CalendarMeeting | None = Field(
         default=None,
-        description="With record: the one meeting in the person's calendar that is on now. null without a"
-        " calendar, and when it could be more than one. Always sent",
+        description="With record and meeting: the one meeting in the person's calendar that is on now. null"
+        " without a calendar, and when it could be more than one. Always sent",
     )
 
 
@@ -1224,6 +1224,9 @@ class SettingsOut(BaseModel):
     notice_calls: bool = Field(
         description="Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
     )
+    ask_at_meetings: bool = Field(
+        description="Ask to record when a meeting in the connected calendar starts and nobody is on a call"
+    )
     calls_left_alone: list[str] = Field(
         description="Programs that are never taken for a call, by the names in a call's program"
     )
@@ -1264,6 +1267,7 @@ class SettingsPatch(Request):
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     remind_to_tell_others: bool | MISSING = MISSING
     notice_calls: bool | MISSING = MISSING
+    ask_at_meetings: bool | MISSING = MISSING
     calls_left_alone: ProgramNames | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"

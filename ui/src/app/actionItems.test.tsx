@@ -587,6 +587,19 @@ describe('action items on a meeting', () => {
 })
 
 describe('deleting several action items', () => {
+  it('says that items which no summary has are gone for good', async () => {
+    const { user, db } = renderApp('#/action-items', (db) => {
+      for (const item of db.actionItems) item.in_summary = false
+    })
+    await pageTitle()
+    await waitFor(() => box(OVERDUE))
+    expect(db.actionItems.some((i) => i.in_summary)).toBe(false)
+    await user.click(more(OVERDUE))
+    await user.click(screen.getByRole('menuitem', { name: 'Select' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('They cannot be brought back.')
+  })
+
   it('deletes the selected items after asking, and leaves the rest', async () => {
     const { user, db } = renderApp('#/action-items')
     await pageTitle()
@@ -604,7 +617,9 @@ describe('deleting several action items', () => {
     await user.click(box(`Select: ${NO_DATE}`))
     expect(within(bar).getByRole('status')).toHaveTextContent('2 selected')
     await user.click(within(bar).getByRole('button', { name: 'Delete' }))
-    await user.click(within(screen.getByRole('dialog', { name: 'Delete 2 action items?' })).getByRole('button', { name: 'Delete' }))
+    const question = screen.getByRole('dialog', { name: 'Delete 2 action items?' })
+    expect(question).toHaveTextContent('A new summary can bring some of them back.')
+    await user.click(within(question).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(db.actionItems).toHaveLength(before - 2))
     expect(db.actionItems.some((i) => i.task === OVERDUE || i.task === NO_DATE)).toBe(false)
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Selected action items' })).not.toBeInTheDocument())

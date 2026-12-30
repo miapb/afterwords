@@ -140,6 +140,10 @@ without one: the first in the list, or the one whose clip you just played. Befor
 apart, it adds the person; type the name to give it to a voice later. A name you don't press is not used. Outlook's
 links have no names, and some calendars leave them out.
 
+For meetings in a room, turn on **Ask to record when a meeting starts** in Settings > Calendar. The small window then
+comes when a meeting in your calendar starts and you are not on a call. It leaves after five minutes. **Not now** holds
+for the whole meeting, also for a call in it.
+
 You paste a private link that your calendar has for this. **Where do I find the link?** has the steps for Google,
 Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
 anyone who has the link can read it.

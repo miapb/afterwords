@@ -9,6 +9,7 @@ import {
   useExportLogseqDb,
   useExportObsidian,
   useExportWord,
+  useMeetingDecisions,
   useRedoSummary,
   useRetryMeeting,
   useTranscript,
@@ -615,12 +616,7 @@ function MoreMenu({
         <Popover label="Delete this meeting?" anchor={anchor} trigger={trigger} align="end" onClose={() => setOpen(null)}>
           <div className={styles.confirm}>
             <p className={styles.confirmTitle}>Delete “{meeting.title}”?</p>
-            <p className={styles.confirmText}>
-              {meeting.recorded
-                ? 'Its transcript, summaries, your notes and any kept audio go too. '
-                : 'Your notes, the notes from others and the combined summary go too. '}
-              You can undo for a few seconds.
-            </p>
+            <WhatStays meetingId={meeting.id} />
             <div className={styles.confirmActions}>
               <Button size="sm" variant="ghost" data-autofocus onClick={() => {
                 setOpen(null)
@@ -709,4 +705,16 @@ function RedoForm({ current, currentType, onCancel, onRedo }: RedoFormProps) {
       </div>
     </form>
   )
+}
+
+/** What a delete does not reach. The decisions of the meeting stay in the log of a series, also one it has left. */
+function WhatStays({ meetingId }: { meetingId: number }) {
+  const recorded = useMeetingDecisions(meetingId).data?.recorded
+  const count = new Set(recorded?.map((version) => version.decision_id)).size
+  const kept = !recorded
+    ? 'Exports, backups and logged decisions are kept.'
+    : count === 0
+      ? 'Exports and backups are kept.'
+      : `Exports, backups and its ${count === 1 ? 'logged decision' : `${count} logged decisions`} are kept.`
+  return <p className={styles.confirmText}>{kept}</p>
 }
