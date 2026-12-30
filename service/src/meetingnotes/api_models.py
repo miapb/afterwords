@@ -1403,7 +1403,7 @@ class EngineStatus(BaseModel):
     )
     included: bool | None = Field(
         default=None,
-        description="False: the engine cannot be set up here: it is not in this app, or the PC is too small for it",
+        description="False: the engine cannot be set up here, as it is not in this app or the PC is small",
     )
     offer: ModelOffer | None = Field(
         default=None,

@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from fakes import FakeTranscriber
+from fakes import FakeEngine, FakeTranscriber
 from meetingnotes import decisions, meeting_types, store, summary_model
 from meetingnotes.engines import (
     AnswerCutOff,
@@ -23,7 +23,7 @@ from meetingnotes.engines import (
 from meetingnotes.engines import status as engine_status
 from meetingnotes.engines.local import LocalEngine
 from meetingnotes.engines.local_server import LocalServer, ServerFailed
-from meetingnotes.jobqueue import redo_summary
+from meetingnotes.jobqueue import redo_summary, refresh_destination
 from meetingnotes.locks import FileLock
 from meetingnotes.models import Segment
 from meetingnotes.ports import HeavyEngine
@@ -478,6 +478,30 @@ def test_what_comes_after_the_summary_waits_too_and_is_not_lost(local_deps, star
     runner.run_next()
     assert store.get_job(conn, job.id).state == "done"
     assert (store.get_meeting(conn, meeting.id).title, texts) == ("Budget talk", [])
+    assert len(store.list_summaries(conn, meeting.id)) == 1
+    conn.close()
+
+
+def test_another_engine_chosen_while_the_job_waits_does_what_comes_after_the_summary(local_deps):
+    conn = local_deps.connect()
+    meeting, job = meeting_to_summarize(local_deps, conn)
+    store.update_meeting(conn, meeting.id, title="Meeting 2026-03-02 10:00")
+    store.add_summary(
+        conn,
+        meeting.id,
+        engine="local",
+        model="m",
+        template_id=None,
+        body_markdown="## Summary\n\nWe talked.",
+        job_id=job.id,
+    )
+    store.update_meeting(conn, meeting.id, engine="ollama")
+    refresh_destination(conn, meeting.id, local_deps.settings)
+    other = FakeEngine(reply="Budget talk")
+    local_deps.engine_for = lambda name: {"ollama": other}[name]
+    local_deps.job_runner(conn).run_next()
+    assert store.get_job(conn, job.id).state == "done"
+    assert store.get_meeting(conn, meeting.id).title == "Budget talk"
     assert len(store.list_summaries(conn, meeting.id)) == 1
     conn.close()
 

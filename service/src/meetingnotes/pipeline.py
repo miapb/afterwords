@@ -594,10 +594,11 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting = store.get_meeting(ctx.conn, meeting_id)
     if job is not None and store.job_has_summary(ctx.conn, job.id):
         log.info("meeting %d already summarized by job %d", meeting_id, job.id)
-        if job_engine(job, meeting) == "local":
-            # It made room for a recording, and what comes after the summary is still to be done.
-            engine = engine_for_job(ctx, job, meeting, "summary")
-            _after_summary(ctx, meeting, engine, store.latest_summary(ctx.conn, meeting_id).body_markdown)
+        written = store.latest_summary(ctx.conn, meeting_id)
+        if written.engine == "local":
+            # It made room for a recording, and what comes after the summary is still to be done, also when
+            # another engine was chosen meanwhile.
+            _after_summary(ctx, meeting, engine_for_job(ctx, job, meeting, "summary"), written.body_markdown)
         on_progress(1.0)
         return
 

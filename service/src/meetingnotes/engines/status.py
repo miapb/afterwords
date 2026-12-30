@@ -82,7 +82,7 @@ class EngineStatus:
     context_tokens: int | None = None
     # The key comes from the environment and the person has not chosen this engine in the app yet.
     needs_choice: bool = False
-    # False: the engine cannot be set up here, as its library is not in this app or the PC has too little memory.
+    # False: the engine cannot be set up here, as it is not in this app or the PC is too small.
     included: bool = True
     # A newer model to offer instead of the one in use.
     offer: ModelOffer | None = None
