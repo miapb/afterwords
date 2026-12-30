@@ -5,6 +5,8 @@ pub const LABEL: &str = "widget";
 // Wide enough for a clock with hours; the pill in it is as wide as what it holds.
 pub const WIDTH: f64 = 320.0;
 pub const HEIGHT: f64 = 46.0;
+/// Room for the largest Text size of Windows, 225 %.
+pub const MOST: f64 = 2.25;
 /// How far above the main window's bottom edge the middle of its own recording bar is.
 #[cfg(windows)]
 pub const BAR_FROM_BOTTOM: f64 = 49.0;
@@ -25,9 +27,71 @@ pub fn corner(work: (f64, f64, f64, f64), scale: f64) -> (f64, f64) {
     )
 }
 
+/// The new left, top, width and height, all physical, when the page says how much larger than the screen's own
+/// scale it is drawn, as with a large Text size in Windows. The bottom right corner stays. None when it fits.
+pub fn fit(
+    at: (i32, i32),
+    size: (u32, u32),
+    page: f64,
+    scale: f64,
+) -> Option<(i32, i32, u32, u32)> {
+    if !page.is_finite() {
+        return None;
+    }
+    let page = page.clamp(scale, scale * MOST);
+    let (width, height) = (
+        (WIDTH * page).round() as u32,
+        (HEIGHT * page).round() as u32,
+    );
+    ((width, height) != size).then(|| {
+        (
+            at.0 + size.0 as i32 - width as i32,
+            at.1 + size.1 as i32 - height as i32,
+            width,
+            height,
+        )
+    })
+}
+
+/// Where the window opens the next time, in logical pixels, for a window that was dragged to `at`: it opens at its
+/// first size and then grows from the same bottom right corner. Both are physical.
+pub fn kept(at: (i32, i32), size: (u32, u32), scale: f64) -> (f64, f64) {
+    (
+        (f64::from(at.0) + f64::from(size.0)) / scale - WIDTH,
+        (f64::from(at.1) + f64::from(size.1)) / scale - HEIGHT,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grows_with_the_text_from_its_bottom_right_corner() {
+        assert_eq!(fit((1576, 962), (320, 46), 1.0, 1.0), None);
+        assert_eq!(
+            fit((1576, 962), (320, 46), 2.25, 1.0),
+            Some((1176, 904, 720, 104))
+        );
+        // Back to ordinary text, and on a screen scaled to 150 %.
+        assert_eq!(
+            fit((1176, 904), (720, 104), 1.0, 1.0),
+            Some((1576, 962, 320, 46))
+        );
+        assert_eq!(fit((0, 0), (480, 69), 1.5, 1.5), None);
+        assert_eq!(fit((0, 0), (320, 46), f64::NAN, 1.0), None);
+        assert_eq!(
+            fit((720, 104), (320, 46), 9.0, 1.0),
+            Some((320, 46, 720, 104))
+        );
+    }
+
+    #[test]
+    fn opens_where_it_was_whatever_its_size_was() {
+        assert_eq!(kept((1576, 962), (320, 46), 1.0), (1576.0, 962.0));
+        assert_eq!(kept((1176, 904), (720, 104), 1.0), (1576.0, 962.0));
+        assert_eq!(kept((2364, 1443), (480, 69), 1.5), (1576.0, 962.0));
+    }
 
     #[test]
     fn shows_only_while_recording_with_the_main_window_away() {

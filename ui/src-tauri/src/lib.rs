@@ -145,6 +145,25 @@ fn fit_question(window: tauri::WebviewWindow, height: f64) -> Result<(), String>
     fitted().map_err(|e| e.to_string())
 }
 
+/// The page of the recording widget says at what scale it is drawn: the pixels of the screen for each of its own.
+#[tauri::command]
+fn fit_widget(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
+    let fitted = || -> tauri::Result<()> {
+        let (at, size) = (window.outer_position()?, window.outer_size()?);
+        if let Some((left, top, width, height)) = widget::fit(
+            (at.x, at.y),
+            (size.width, size.height),
+            scale,
+            window.scale_factor()?,
+        ) {
+            window.set_size(PhysicalSize::new(width, height))?;
+            window.set_position(PhysicalPosition::new(left, top))?;
+        }
+        Ok(())
+    };
+    fitted().map_err(|e| e.to_string())
+}
+
 /// Opens a page of a known service in the person's browser; the window itself goes nowhere.
 #[tauri::command]
 async fn open_page(page: String) -> Result<(), String> {
@@ -260,6 +279,7 @@ pub fn run() {
             pick_audio_file,
             open_main,
             fit_question,
+            fit_widget,
             open_page,
             check_for_update,
             pending_update,
@@ -284,11 +304,10 @@ pub fn run() {
             }
             (widget::LABEL, WindowEvent::Moved(at)) => {
                 if let Some(shell) = window.try_state::<Shell>()
-                    && let Ok(scale) = window.scale_factor()
+                    && let (Ok(scale), Ok(size)) = (window.scale_factor(), window.outer_size())
                     && let Ok(mut kept) = shell.widget_at.try_lock()
                 {
-                    let at = at.to_logical::<f64>(scale);
-                    *kept = Some((at.x, at.y));
+                    *kept = Some(widget::kept((at.x, at.y), (size.width, size.height), scale));
                 }
             }
             _ => {}
@@ -561,7 +580,10 @@ fn sync_widget(app: &AppHandle) {
             let built = small_window(app, widget::LABEL)
                 .inner_size(widget::WIDTH, widget::HEIGHT)
                 .min_inner_size(widget::WIDTH, widget::HEIGHT)
-                .max_inner_size(widget::WIDTH, widget::HEIGHT)
+                .max_inner_size(
+                    widget::WIDTH * widget::MOST,
+                    widget::HEIGHT * widget::MOST + 1.0,
+                )
                 .position(x, y)
                 .build();
             match built {
