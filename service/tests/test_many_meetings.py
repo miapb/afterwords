@@ -272,10 +272,11 @@ def test_a_reading_that_is_stopped_tells_what_it_did(two):
 def test_others_can_write_for_as_long_as_a_meeting_takes(two, monkeypatch):
     conn, other = two
     to_read_again(conn)
-    each_takes(monkeypatch, 0, 3)
+    # The third as long as a night in which the PC slept.
+    each_takes(monkeypatch, 0, 0.5, 30_000)
     window = Between(other)
     store.backfill_action_items(conn, window)
-    assert window.pauses[:4] == [0, store.BETWEEN_MEETINGS_S, 3, store.BETWEEN_MEETINGS_S]
+    assert window.pauses[:4] == [0, 0.02, 0.5, 1]
 
 
 @pytest.mark.parametrize("which", [0, -1])
