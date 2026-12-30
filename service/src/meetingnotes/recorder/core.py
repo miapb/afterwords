@@ -533,7 +533,8 @@ class Recorder:
         if self._state != "recording" or not system.active or system.sounded_s < CALL_SOUND_S:
             return None
         # Time while the device was lost is not quiet either.
-        return max(0.0, self._clock() - max(system.meter[2], system.opened_at))
+        # Up to the last poll: before the first one after a sleep, the clock is hours ahead.
+        return max(0.0, self._polled_at - max(system.meter[2], system.opened_at))
 
     def _source_level(self, track: _Track, now: float, paused: bool) -> SourceLevel:
         if paused:
@@ -622,9 +623,16 @@ class Recorder:
 
     def _skip_sleep(self, now: float) -> None:
         before, gap = self._polled_at, now - self._polled_at
-        self._polled_at = now
         if gap < ASLEEP_S or self._since is None:
+            self._polled_at = now
             return
+        for track in self._tracks:
+            # Nor was it quiet all that time. This comes before the poll's own time, which call_quiet_s() reads
+            # without the lock.
+            level, at, heard = track.meter
+            track.meter = (level, at + gap, heard + gap)
+            track.opened_at += gap
+        self._polled_at = now
         began = datetime.now(UTC) - timedelta(seconds=gap)
         self._sleeps += (Slept(round(self._elapsed_s(before) * 1000), began, round(gap * 1000)),)
         self._since += gap

@@ -745,6 +745,24 @@ def test_call_quiet_counts_from_the_last_computer_audio_once_a_call_was_heard(tm
     assert rec.call_quiet_s() is None
 
 
+def test_the_time_the_pc_slept_is_no_quiet_time_in_a_call(tmp_path, monkeypatch):
+    """Or waking the PC would stop a recording that ends after some quiet minutes."""
+    monkeypatch.setattr(core, "CALL_SOUND_S", 2.0)
+    rec, clock, mic, system = make(tmp_path)
+    rec.start()
+    run(rec, clock, 3.0, mic, system)
+    run(rec, clock, 4.0, mic)
+    clock.t += 3600
+    # Asked before the recorder has looked again, and after.
+    assert rec.call_quiet_s() == pytest.approx(4.0, abs=0.2)
+    rec.step()
+    assert rec.call_quiet_s() == pytest.approx(4.0, abs=0.2)
+    run(rec, clock, 2.0, mic)
+    assert rec.call_quiet_s() == pytest.approx(6.0, abs=0.2)
+    assert rec.levels().system.signal
+    rec.stop()
+
+
 def fail_writes(rec, track, *, partial=0):
     """Makes the track's file refuse blocks, after taking `partial` samples of each, until undone."""
     file = rec._tracks[track].writer._file
@@ -863,8 +881,9 @@ def test_time_the_pc_slept_is_left_out_of_the_recording(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="elsewhere the ordinary clock counts")
-def test_the_recorders_clock_goes_on_while_the_pc_sleeps(tmp_path):
-    assert core.pc_clock() == pytest.approx(time.clock_gettime(time.CLOCK_BOOTTIME), abs=5)
+def test_the_recorders_clock_goes_on_while_the_pc_sleeps(tmp_path, monkeypatch):
+    monkeypatch.setattr(core.time, "clock_gettime", {time.CLOCK_BOOTTIME: 1234.5}.get)
+    assert core.pc_clock() == 1234.5
     assert Recorder(tmp_path, FakeSource(), FakeSource())._clock is core.pc_clock
 
 

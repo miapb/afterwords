@@ -371,7 +371,7 @@ function MeetingView({
               Part of this meeting seems to be in {second}. All of it is written in {language}, so that part can have mistakes.
             </p>
           )}
-          {sleeps.length > 0 && <p className={styles.partNote}>{sleptText(sleeps)}</p>}
+          {sleeps.length > 0 && <p className={styles.partNote}>{sleptText(sleeps, isProcessed(state))}</p>}
           <MeetingDetails detail={detail} state={state} />
           {settings?.remind_to_tell_others && (liveRecording?.state === 'recording' || liveRecording?.state === 'paused') && (
             <TellOthers

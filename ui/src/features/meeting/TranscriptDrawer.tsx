@@ -109,6 +109,8 @@ function Content({
   const job = liveJob ?? meeting.job
   // Lines from while recording are there before the transcribe step has done the rest.
   const unfinished = job?.kind === 'process' && job.step === 'transcribe' && job.state !== 'done'
+  // One after the last line has its place once the rest is written.
+  const placed = unfinished ? sleeps.filter((s) => transcript.data?.segments.some((line) => isAfter(line, s.at_ms))) : sleeps
   const rewriting = job?.step === 'transcribe' && (state.kind === 'queued' || state.kind === 'processing') ? state.again : null
 
   return (
@@ -146,7 +148,7 @@ function Content({
           <>
             {unfinished && <p className={styles.note}>The rest of the recording is still to be transcribed.</p>}
             {rewriting && <p className={styles.note}>This transcript stays until the one in {rewriting} is ready.</p>}
-            <Lines segments={transcript.data.segments} sleeps={sleeps} language={meeting.language} focusLine={focusLine} searchPhrases={searchPhrases} />
+            <Lines segments={transcript.data.segments} sleeps={placed} language={meeting.language} focusLine={focusLine} searchPhrases={searchPhrases} />
           </>
         )}
       </div>
