@@ -26,6 +26,8 @@ UNUSED = [
     # The NPU: it needs minutes for its first start and is slower than the graphics of the same PC.
     "openvino/libs/*openvino_intel_npu_*",
 ]
+# The build PC may have no graphics chip to try it with. Without this part everyone gets the slower processor.
+NEEDED = "openvino/libs/*openvino_intel_gpu_plugin.*"
 CHECK = """
 import openvino, openvino_genai, sherpa_onnx
 from meetingnotes.silero import MODEL_PATH
@@ -46,6 +48,9 @@ def main(runtime: Path) -> int:
         for file in files:
             freed += file.stat().st_size
             file.unlink()
+    if not list(site.glob(NEEDED)):
+        print(f"not found: {NEEDED}", file=sys.stderr)
+        return 1
     print(f"    {freed / 1e6:.0f} MB left out")
     env = {**os.environ, "OPENVINO_TELEMETRY_OPTOUT": "1"}
     return subprocess.run([sys.executable, "-I", "-B", "-c", CHECK], env=env, check=False).returncode
