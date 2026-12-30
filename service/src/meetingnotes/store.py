@@ -2634,7 +2634,8 @@ def _update_found(
             if owner is None or action_items.starts_with(item.task, owner):
                 # The label over "Kari gets the list" said whose it is.
                 owner = before
-        if item.task == row["task"] and not item.due_text and due_before:
+        # In "Send it - ikke stated - Kari" an earlier version took Kari for the deadline.
+        if item.task == row["task"] and not item.due_text and due_before not in ("", owner):
             due = row["due_text"], row["due_date"], row["due_approximate"]
         said = f"{row['task']} - {due_before}" if due_before else row["task"]
         if not action_items.says_all(said, item.task, owner, due[0]):

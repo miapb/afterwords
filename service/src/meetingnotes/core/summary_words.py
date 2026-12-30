@@ -833,27 +833,29 @@ _NOT_STATED = " | ".join((
     _each("not", "oppgitt angitt spesifisert nevnt oppgjeve nemnt angivet angett specificerat nämnt oplyst "
           "specificeret nævnt angegeben genannt erwähnt spezifiziert précisé spécifié indiqué mentionné "
           "vermeld opgegeven aangegeven genoemd gespecificeerd"),
-    _each("ikke", "sagt stilt uttalt oppgis opplyst angis udtalt stillet opgivet"),
-    _each("ikkje", "sagt stilt uttalt opplyst angitt"),
-    _each("inte ej", "sagt ställt uttalat uppgett uppgivet"),
-    _each("nicht", "gesagt gestellt festgestellt ausgesagt angeben mitgeteilt"),
-    _each("niet", "gezegd gesteld gemeld meegedeeld"),
-    _each("non pas", "dit dite déclaré déclarée énoncé énoncée"),
+    _each("ikke", "sagt uttalt oppgis opplyst angis udtalt"),
+    _each("ikkje", "sagt uttalt opplyst angitt"),
+    _each("inte ej", "sagt uttalat uppgett"),
+    _each("nicht", "gesagt ausgesagt angeben"),
+    _each("niet", "gezegd"),
+    _each("non pas", "dit dite énoncé énoncée"),
     _each("pas", "indiqué indiquée spécifié spécifiée"),
 ))
 HALF_TRANSLATED = Words(
     version=6,
     not_stated=_NOT_STATED,
-    # The same for other words that stand for nothing.
+    # The same for other words that stand for nothing. "Antrag - Berg - nicht gestellt" can say that nobody
+    # made the request, so those words alone don't tell that a line is an action item.
     missing=" | ".join((
         _NOT_STATED,
         _each("not ikke ikkje inte ej nicht niet non pas",
               "given set decided known provided defined assigned"),
-        _each("ikke", "gitt givet avtalt tildelt definert defineret"),
-        _each("ikkje", "gitt gjeve avtalt tildelt definert"),
-        _each("inte ej", "givet avtalat tilldelat tilldelad definierat"),
-        _each("nicht", "gegeben vereinbart vergeben zugeteilt definiert"),
-        _each("niet", "gedefinieerd"),
+        _each("ikke", "stilt stillet opgivet gitt givet avtalt tildelt definert defineret"),
+        _each("ikkje", "stilt gitt gjeve avtalt tildelt definert"),
+        _each("inte ej", "ställt uppgivet givet avtalat tilldelat tilldelad definierat"),
+        _each("nicht", "gestellt festgestellt mitgeteilt gegeben vereinbart vergeben zugeteilt definiert"),
+        _each("niet", "gesteld gemeld meegedeeld gedefinieerd"),
+        _each("non pas", "déclaré déclarée"),
         _each("pas", "donné donnée attribué attribuée"),
     )),
 )

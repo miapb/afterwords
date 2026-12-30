@@ -11,6 +11,7 @@ from meetingnotes.core.action_items import extract
 from meetingnotes.db.connection import connect
 from test_deleted_items import edit, shown
 from test_first_me import listed, meeting_as_left_by
+from test_summary_words import read_by_0_3_1
 
 DAY = date(2026, 12, 17)
 KNOWN = action_items.name_starts({"Kari", "Lena Berg"})
@@ -64,7 +65,7 @@ def test_a_real_deadline_stays_as_it_is(due):
 
 @pytest.mark.parametrize(
     "missing",
-    ["ikke stated", "ikkje sagt", "inte stated", "nicht gestellt", "non déclaré", "niet gesteld"],
+    ["ikke stated", "ikkje sagt", "inte stated", "nicht stated", "non stated", "niet gezegd", "not oppgitt"],
 )
 def test_lines_that_say_so_are_action_items_under_any_heading(missing):
     # A name that only the lines tell about: an earlier version did not see that these are tasks.
@@ -78,13 +79,6 @@ def test_lines_that_say_so_are_action_items_under_any_heading(missing):
 TWO = "## Action items\n- Call the electrician - Kari - ikke stated\n- Order the cake - Kari - ikke stated"
 
 
-def said_then(conn, meeting: int, missing: str) -> None:
-    """The items as they were before these words were known: with them for a deadline."""
-    conn.execute(
-        "UPDATE action_items SET due_text = ? WHERE meeting_id = ? AND due_text IS NULL", (missing, meeting)
-    )
-
-
 @pytest.mark.parametrize("version", [3, 4, 5])
 @pytest.mark.parametrize("missing", ["ikke stated", "nicht gestellt", "niet gesteld", "inte stated"])
 def test_an_older_meeting_gets_this_and_keeps_what_the_person_did(conn, version, missing):
@@ -95,7 +89,6 @@ def test_an_older_meeting_gets_this_and_keeps_what_the_person_did(conn, version,
     ]
     body = "## Action items\n" + "\n".join(f"- {line}" for line in lines)
     meeting = meeting_as_left_by(version, conn, body)
-    said_then(conn, meeting, missing)
     call, cake, invoice, room, invitation = listed(conn, meeting)
     assert call.due_text == missing
     store.update_action_item(conn, meeting, call.id, done=True)
@@ -115,7 +108,6 @@ def test_an_older_meeting_gets_this_and_keeps_what_the_person_did(conn, version,
 
 def test_the_tick_stays_when_the_next_summary_says_it_in_full(conn):
     meeting = meeting_as_left_by(5, conn, TWO)
-    said_then(conn, meeting, "ikke stated")
     store.update_action_item(conn, meeting, listed(conn, meeting)[0].id, done=True)
     # The meeting gets a new summary before the app has read the older one again.
     store.add_summary(
@@ -127,7 +119,6 @@ def test_the_tick_stays_when_the_next_summary_says_it_in_full(conn):
 
 def test_what_the_person_deleted_stays_away_after_an_edit(conn):
     meeting = meeting_as_left_by(5, conn, TWO)
-    said_then(conn, meeting, "ikke stated")
     store.delete_action_item(conn, meeting, listed(conn, meeting)[0].id)
     assert store.backfill_action_items(conn) == 1
     edit(conn, meeting, f"{TWO}\n- Buy candles")
@@ -151,3 +142,52 @@ def test_an_item_that_only_says_so_goes_unless_the_person_ticked_it(conn, is_tic
         store.update_action_item(conn, meeting, listed(conn, meeting)[0].id, done=True)
     assert store.backfill_action_items(conn) == 1
     assert shown(conn, meeting) == ["Ikke stated [x]"] * is_ticked + ["Order the cake - Kari - Friday"]
+
+
+def test_a_request_that_nobody_made_is_no_action_item():
+    # "Nicht gestellt" is written for "not stated" too, but alone it does not tell what the lines are.
+    summary = "## Zusammenfassung\n- Text\n\n## Anträge im Überblick\n- Antrag - Keller - nicht gestellt"
+    assert extract(summary, DAY, KNOWN).items == []
+
+
+@pytest.mark.parametrize("version", [3, 4, 5])
+@pytest.mark.parametrize(
+    "line, now",
+    [
+        ("Send the offer (Kari, nicht gestellt)", "Send the offer - Kari"),
+        ("Send the offer (ikke stated, Friday)", "Send the offer - Friday"),
+    ],
+)
+def test_an_older_meeting_gets_a_line_that_was_a_sentence_then(conn, version, line, now):
+    body = f"## Action items\n- Order the cake - Kari - Friday\n\n{line}"
+    meeting = meeting_as_left_by(version, conn, body)
+    assert shown(conn, meeting) == ["Order the cake - Kari - Friday"]
+    store.add_speaker(conn, meeting, "Kari")
+    store.update_action_item(conn, meeting, listed(conn, meeting)[0].id, done=True)
+    assert store.backfill_action_items(conn) == 1
+    assert shown(conn, meeting) == ["Order the cake - Kari - Friday [x]", now]
+
+
+@pytest.mark.parametrize("version", [3, 4, 5])
+def test_a_name_that_was_the_deadline_is_the_owner_now(conn, version):
+    meeting = meeting_as_left_by(version, conn, "## Action items\n- Send the offer - ikke stated - Kari")
+    store.add_speaker(conn, meeting, "Kari")
+    (item,) = listed(conn, meeting)
+    assert (item.owner, item.due_text) == (None, "Kari")
+    store.update_action_item(conn, meeting, item.id, done=True)
+    assert store.backfill_action_items(conn) == 1
+    assert shown(conn, meeting) == ["Send the offer - Kari [x]"]
+
+
+@pytest.mark.parametrize("words", ["ikke stated", "nicht gestellt", "non précisé", "niet gesteld"])
+def test_a_tick_from_0_3_1_stays_on_its_own_line(conn, words):
+    # 0.3.1 kept only "Kari" of each line. The last one was deleted.
+    body = (
+        "## Action items\n- Kari - Order the chairs - ikke oppgitt\n"
+        f"- Kari - Call the baker - {words}\n- Kari - Send the list - Friday"
+    )
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api").id
+    store.add_speaker(conn, meeting, "Kari")
+    read_by_0_3_1(conn, meeting, body, ("Kari", None, None, 1), ("Kari", None, words, 0))
+    assert store.backfill_action_items(conn) == 1
+    assert shown(conn, meeting) == ["Order the chairs - Kari [x]", "Call the baker - Kari"]
