@@ -77,7 +77,8 @@ const jobError = (error: string | null | undefined) => (error?.trim() ? withoutC
 export type MeetingState =
   | { kind: 'recording' }
   /** `again`: the language a processed meeting is transcribed in once more. `redo`: only its summary. */
-  | { kind: 'queued'; redo: boolean; labels: boolean; again: string | null }
+  /** `model`: it waits for the summary model, which is being downloaded. */
+  | { kind: 'queued'; redo: boolean; labels: boolean; again: string | null; model?: true }
   | {
       kind: 'processing'
       redo: boolean
@@ -146,7 +147,8 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
       measured,
     }
   }
-  if (job?.state === 'queued') return { kind: 'queued', redo, labels, again }
+  if (job?.state === 'queued')
+    return { kind: 'queued', redo, labels, again, ...(job.activity === 'waiting_for_model' && { model: true as const }) }
   // Nothing is missing, and without the sound nothing can be tried again, unless a backup has it.
   if (again != null && job?.state === 'failed' && job.step === 'transcribe' && !meeting.has_audio && !job.from_backup)
     return { kind: 'done' }

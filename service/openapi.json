@@ -7650,7 +7650,7 @@
           "settings"
         ],
         "summary": "Complete Setup",
-        "description": "Choose the default engine and mark the first-run setup done. The engine must be ready (409).\nA speech device still at its default is set to the one that suits this PC.",
+        "description": "Choose the default engine and mark the first-run setup done. The engine must be ready (409); the\none on this PC may still download its model.\nA speech device still at its default is set to the one that suits this PC.",
         "operationId": "completeSetup",
         "requestBody": {
           "content": {
@@ -10203,6 +10203,68 @@
         }
       }
     },
+    "/calendar/outlook": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Connect Outlook",
+        "description": "Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when\nthere is none, or it is closed. It is disconnected like a link.",
+        "operationId": "connectOutlook",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/calendar/meetings/{meeting_id}/not-now": {
       "post": {
         "tags": [
@@ -11435,6 +11497,21 @@
             "title": "Host",
             "description": "Where the calendar is, such as calendar.google.com; null while that is not known"
           },
+          "outlook": {
+            "type": "boolean",
+            "title": "Outlook",
+            "description": "It is read from classic Outlook on this PC, without a link"
+          },
+          "outlook_here": {
+            "type": "boolean",
+            "title": "Outlook Here",
+            "description": "This PC has a classic Outlook that can be connected"
+          },
+          "names_left_out": {
+            "type": "boolean",
+            "title": "Names Left Out",
+            "description": "The invited people are left out, because Outlook would ask the person each time"
+          },
           "problem": {
             "anyOf": [
               {
@@ -11472,6 +11549,9 @@
         "required": [
           "connected",
           "host",
+          "outlook",
+          "outlook_here",
+          "names_left_out",
           "problem",
           "read_at",
           "meetings"
@@ -12929,7 +13009,7 @@
               }
             ],
             "title": "Included",
-            "description": "False: this app does not include the engine, so it cannot be set up here"
+            "description": "False: the engine cannot be set up here, as it is not in this app or the PC is small"
           },
           "offer": {
             "anyOf": [
@@ -13457,7 +13537,8 @@
                 "enum": [
                   "downloading_speaker_model",
                   "downloading_speech_model",
-                  "preparing_transcription"
+                  "preparing_transcription",
+                  "waiting_for_model"
                 ]
               },
               {
@@ -13465,7 +13546,7 @@
               }
             ],
             "title": "Activity",
-            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent"
+            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language; waiting_for_model while the job is queued until the summary model on this PC is downloaded (progress_known is false). Always sent"
           },
           "error": {
             "anyOf": [
@@ -14225,6 +14306,18 @@
             ],
             "title": "Summary Type Id",
             "description": "The type its latest summary was written with; null without one, or when that type is deleted. Always sent"
+          },
+          "second_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Language",
+            "description": "A part of the recording seems to be in this language, as a code such as no, though all of the transcript is written in language; null without one, and for meetings transcribed before this was looked for. Always sent"
           },
           "text_language": {
             "anyOf": [
@@ -17946,6 +18039,18 @@
             ],
             "title": "Calendar Meeting Id",
             "description": "A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "The call whose question this answers. One that is over changes nothing"
           }
         },
         "additionalProperties": false,
@@ -18219,6 +18324,18 @@
             "title": "Phase",
             "description": "What a running download does now; null when none runs"
           },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Bytes",
+            "description": "Free on the disk of the model; null when unknown"
+          },
           "problem": {
             "anyOf": [
               {
@@ -18250,6 +18367,7 @@
           "size_bytes",
           "done_bytes",
           "phase",
+          "free_bytes",
           "problem",
           "error"
         ],

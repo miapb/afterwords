@@ -43,6 +43,7 @@ from meetingnotes import (
     logseq_api,
     meeting_types,
     models,
+    outlook,
     restore,
     restore_api,
     retention,
@@ -72,11 +73,11 @@ from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
 from meetingnotes.db.connection import rollback
-from meetingnotes.engines import catalog
+from meetingnotes.engines import catalog, local
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.meeting_question import MeetingQuestion
-from meetingnotes.pipeline import has_sound, iso
+from meetingnotes.pipeline import ENGINE_STEPS, has_sound, iso, job_engine
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
@@ -645,6 +646,7 @@ def create_app(
     calendar = calendar or CalendarLink(
         connected=lambda: deps.settings.calendar_connected,
         remember=lambda connected: save_settings({"calendar_connected": connected}),
+        outlook=outlook.on_this_pc(),
     )
     at_meetings = MeetingQuestion(calendar, enabled=lambda: deps.settings.ask_at_meetings)
 
@@ -1006,6 +1008,8 @@ def create_app(
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
         )
 
+        summary_model_coming = local.is_on_its_way(deps.data_dir)
+
         def activity(job: models.Job) -> str | None:
             if speaker_download and _labelling(job):
                 return "downloading_speaker_model"
@@ -1014,6 +1018,9 @@ def create_app(
             if _transcribing(job) and job.progress == 0:
                 # Loading the model, finding speech and the language: nothing to count yet.
                 return "preparing_transcription"
+            if job.state == "queued" and job.step in ENGINE_STEPS and summary_model_coming:
+                engine = job_engine(job, store.get_meeting(conn(), job.meeting_id))
+                return "waiting_for_model" if engine == "local" else None
             return None
 
         def shown(job: models.Job) -> models.Job:
@@ -1843,8 +1850,7 @@ def create_app(
         """Meetings whose transcript, latest summary or note has every word, or whose title, series and
         tags have them all together, newest first, with the same filters as listMeetings."""
         phrases = search_text.parse_query(body.q)
-        match = search_text.match_expression(phrases)
-        if match is None:
+        if not phrases:
             return m.SearchResults(terms=[], meetings=[], total=0, next_offset=None)
         # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
         try:
@@ -1854,7 +1860,7 @@ def create_app(
                 names_of = store.names_to_search(db)
                 page = store.search(
                     db,
-                    match,
+                    phrases,
                     named=[i for i, names in names_of.items() if search_text.names_match(names, phrases)],
                     space=body.space,
                     tag_id=body.tag_id,
@@ -2980,10 +2986,13 @@ def create_app(
         "/setup", operation_id="completeSetup", tags=["settings"], responses={409: _PROBLEM, 503: _PROBLEM}
     )
     def complete_setup(body: m.SetupDone) -> m.SetupStatus:
-        """Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+        """Choose the default engine and mark the first-run setup done. The engine must be ready (409); the
+        one on this PC may still download its model.
         A speech device still at its default is set to the one that suits this PC."""
         status = engine_status.engine_status(deps.settings, body.default_engine)
-        if not status.usable:
+        # With the model on its way the first meetings wait for it.
+        coming = body.default_engine == "local" and local.is_on_its_way(deps.data_dir)
+        if not status.usable and not coming:
             raise HTTPException(409, f"{status.display_name} is not ready: {status.reason}")
         old_default = deps.settings.default_engine
         changes: dict[str, Any] = {"default_engine": body.default_engine, "setup_done": True}
@@ -3638,6 +3647,9 @@ def create_app(
         return m.Calendar(
             connected=status.connected,
             host=status.host,
+            outlook=status.outlook,
+            outlook_here=calendar.outlook_here(),
+            names_left_out=status.names_left_out,
             problem=status.problem,
             read_at=iso(status.read_at) if status.read_at else None,
             meetings=[_calendar_meeting(x) for x in calendar.upcoming()],
@@ -3654,8 +3666,19 @@ def create_app(
     def connect_calendar(body: m.CalendarLink) -> m.Calendar:
         """Reads the calendar once, then stores its private link in the credential store. The link is never
         returned. 409 when there is no calendar to read behind it."""
+        return connected(lambda: calendar.connect(body.link))
+
+    @app.put("/calendar/outlook", operation_id="connectOutlook", tags=["calendar"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
+    def connect_outlook() -> m.Calendar:
+        """Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when
+        there is none, or it is closed. It is disconnected like a link."""
+        return connected(calendar.connect_outlook)
+
+    def connected(connect: Callable[[], None]) -> m.Calendar:
         try:
-            calendar.connect(body.link)
+            connect()
         except CalendarStoreError as exc:
             raise HTTPException(503, str(exc)) from None
         except CalendarError as exc:
@@ -3739,6 +3762,8 @@ def create_app(
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
         at_meetings.recording_started(body.calendar_meeting_id)
+        if body.call_id is not None and state.calls is not None:
+            state.calls.recording_started(body.call_id)
         if body.calendar_meeting_id is not None:
             try:
                 invited = calendar.invited(body.calendar_meeting_id)

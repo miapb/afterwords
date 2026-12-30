@@ -1640,7 +1640,8 @@ export interface paths {
         put?: never;
         /**
          * Complete Setup
-         * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+         * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409); the
+         *     one on this PC may still download its model.
          *     A speech device still at its default is set to the one that suits this PC.
          */
         post: operations["completeSetup"];
@@ -2320,6 +2321,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect Outlook
+         * @description Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when
+         *     there is none, or it is closed. It is disconnected like a link.
+         */
+        put: operations["connectOutlook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/meetings/{meeting_id}/not-now": {
         parameters: {
             query?: never;
@@ -2856,6 +2878,21 @@ export interface components {
              * @description Where the calendar is, such as calendar.google.com; null while that is not known
              */
             host: string | null;
+            /**
+             * Outlook
+             * @description It is read from classic Outlook on this PC, without a link
+             */
+            outlook: boolean;
+            /**
+             * Outlook Here
+             * @description This PC has a classic Outlook that can be connected
+             */
+            outlook_here: boolean;
+            /**
+             * Names Left Out
+             * @description The invited people are left out, because Outlook would ask the person each time
+             */
+            names_left_out: boolean;
             /**
              * Problem
              * @description Why it could not be read the last time
@@ -3532,7 +3569,7 @@ export interface components {
             context_tokens?: number | null;
             /**
              * Included
-             * @description False: this app does not include the engine, so it cannot be set up here
+             * @description False: the engine cannot be set up here, as it is not in this app or the PC is small
              */
             included?: boolean | null;
             /** @description A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used */
@@ -3757,9 +3794,9 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language; waiting_for_model while the job is queued until the summary model on this PC is downloaded (progress_known is false). Always sent
              */
-            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription") | null;
+            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription" | "waiting_for_model") | null;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -4099,6 +4136,11 @@ export interface components {
              * @description The type its latest summary was written with; null without one, or when that type is deleted. Always sent
              */
             summary_type_id?: number | null;
+            /**
+             * Second Language
+             * @description A part of the recording seems to be in this language, as a code such as no, though all of the transcript is written in language; null without one, and for meetings transcribed before this was looked for. Always sent
+             */
+            second_language?: string | null;
             /**
              * Text Language
              * @description The language of the title, the summary and what is taken from it, as a code such as no. Usually the meeting's; null when it is not known, as when the summary's instructions ask for another one. Always sent
@@ -5692,6 +5734,11 @@ export interface components {
              * @description A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing
              */
             calendar_meeting_id?: string | null;
+            /**
+             * Call Id
+             * @description The call whose question this answers. One that is over changes nothing
+             */
+            call_id?: number | null;
         };
         /** StartRestore */
         StartRestore: {
@@ -5807,6 +5854,11 @@ export interface components {
              * @description What a running download does now; null when none runs
              */
             phase: ("waiting_for_speech_model" | "downloading" | "waiting_for_connection" | "checking") | null;
+            /**
+             * Free Bytes
+             * @description Free on the disk of the model; null when unknown
+             */
+            free_bytes: number | null;
             /**
              * Problem
              * @description Why it can't be downloaded on this PC now, such as too little memory or disk space, in a sentence
@@ -13612,6 +13664,62 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connectOutlook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

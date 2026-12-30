@@ -20,6 +20,8 @@ MAX_PERSON_CHARS = 100
 _SAME, _RELATED = 0.85, 0.5
 _MIN_SHARED = 3
 _MARKS = re.compile(r"\*\*|__|`")
+# Also several people, as in "Speaker 1/2": what is left of it would be somebody else.
+_SPEAKER = re.compile(r"(?<!\w)speaker[ \u00a0]\d+(?:[/–‐‑-]\d+)*", re.IGNORECASE)
 # Scripts in which words can't be told apart or compared by how they start: those of South and Southeast
 # Asia, Korean, Japanese and Chinese.
 _NOT_BY_WORDS = re.compile(
@@ -168,7 +170,17 @@ def extract(markdown: str) -> list[Candidate]:
 
 def title_of(text: str) -> str:
     line = " ".join(text.split())
-    return line if len(line) <= MAX_TITLE_CHARS else line[: MAX_TITLE_CHARS - 1].rstrip() + "…"
+    if len(line) <= MAX_TITLE_CHARS:
+        return line
+    end = MAX_TITLE_CHARS - 1
+    # Of "Speaker 12" either all or nothing: "Speaker 1" is somebody else.
+    end = next((m.start() for m in _SPEAKER.finditer(line) if m.start() < end < m.end()), end)
+    return line[:end].rstrip() + "…"
+
+
+def is_cut_from(title: str, text: str) -> bool:
+    """Whether the title is the start of this text, wherever it was cut."""
+    return title.endswith("…") and " ".join(text.split()).startswith(title[:-1])
 
 
 def suggest(text: str, standing: list[tuple[int, str]]) -> Suggestion | None:

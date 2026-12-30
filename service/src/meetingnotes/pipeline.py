@@ -21,6 +21,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import names_another_language, normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.prompts import for_this_pc
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
@@ -60,6 +61,7 @@ from meetingnotes.ports import (
     SummaryEngine,
     TrackTranscript,
     Transcriber,
+    TwoLanguageTranscriber,
 )
 
 log = logging.getLogger(__name__)
@@ -271,6 +273,8 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # Now, so that the label step need not wait for it. By now the speech model is mostly here.
         ctx.diarizer.fetch_ahead()
 
+    second = _second_language(ctx, meeting, existing, language, job, on_progress)
+    store.update_meeting(ctx.conn, meeting_id, second_language=second)
     hotwords = store.get_words(ctx.conn)
     live = store.live_transcript(ctx.conn, meeting_id) if follows else None
     done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
@@ -311,6 +315,33 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     on_progress(1.0)
 
 
+def _second_language(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    tracks: dict[Track, Path],
+    language: str,
+    job: Job | None,
+    on_progress: Progress,
+) -> str | None:
+    """Looked for before the words, which take far longer: when the process ends here, none of them are lost.
+    It is only a note: nothing else fails with it, and what may have ended the process is not tried again."""
+    if not isinstance(ctx.transcriber, TwoLanguageTranscriber):
+        return None
+    if job is not None and job.attempts > 1:
+        return meeting.second_language if language == meeting.language else None
+    found = None
+    try:
+        known = store.known_languages(ctx.conn, meeting.id)
+        found = ctx.transcriber.second_language(
+            list(tracks.values()), language, lambda: on_progress(0.0), known
+        )
+    except Exception as exc:
+        log.warning("could not look for a second language: %s", type(exc).__name__)
+    # Raises, once more or for the first time, when the person stopped the job.
+    on_progress(0.0)
+    return found
+
+
 def _transcribe_again(
     ctx: PipelineContext,
     meeting: Meeting,
@@ -323,6 +354,7 @@ def _transcribe_again(
     is written, so a stop or a failure leaves it as it was."""
     if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
         ctx.diarizer.fetch_ahead()
+    second = _second_language(ctx, meeting, tracks, language, job, on_progress)
     hotwords = store.get_words(ctx.conn)
     written: list[TrackTranscript] = []
     for i, (track, path) in enumerate(tracks.items()):
@@ -345,7 +377,7 @@ def _transcribe_again(
         # The sound goes when it was to go before: the person was told until when it is kept.
         # Until there is a new summary, the one that stands is not in the new language.
         other = {} if language == meeting.language else {"other_language": 1}
-        store.update_meeting(ctx.conn, meeting.id, language=language, **other)
+        store.update_meeting(ctx.conn, meeting.id, language=language, second_language=second, **other)
         # Together with the lines: from here on a stop would leave an old summary with a new transcript.
         store.update_job(ctx.conn, job.id, step="label", progress=0.0)
     count = sum(len(track.segments) for track in written)
@@ -594,10 +626,11 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     meeting = store.get_meeting(ctx.conn, meeting_id)
     if job is not None and store.job_has_summary(ctx.conn, job.id):
         log.info("meeting %d already summarized by job %d", meeting_id, job.id)
-        if job_engine(job, meeting) == "local":
-            # It made room for a recording, and what comes after the summary is still to be done.
-            engine = engine_for_job(ctx, job, meeting, "summary")
-            _after_summary(ctx, meeting, engine, store.latest_summary(ctx.conn, meeting_id).body_markdown)
+        written = store.latest_summary(ctx.conn, meeting_id)
+        if written.engine == "local":
+            # It made room for a recording, and what comes after the summary is still to be done, also when
+            # another engine was chosen meanwhile.
+            _after_summary(ctx, meeting, engine_for_job(ctx, job, meeting, "summary"), written.body_markdown)
         on_progress(1.0)
         return
 
@@ -611,10 +644,15 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting.duration_ms,
     )
     segments, own_name = store.segments_by_name(ctx.conn, meeting_id)
-    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
+    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
+    prompt = meeting_type.prompt
+    if engine.name == "local":
+        prompt = for_this_pc(
+            prompt, None if other else meeting.language, speaks=any(s.speaker == ME_LABEL for s in segments)
+        )
+    body = summarize_segments(engine, prompt, segments, notes, about, meeting.language)
     if own_name is not None:
         store.remember_own_name(ctx.conn, meeting_id, own_name)
-    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
     store.add_summary(
         ctx.conn,
         meeting_id,

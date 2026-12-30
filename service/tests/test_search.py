@@ -37,8 +37,8 @@ def lines(*texts, speaker="me"):
 
 
 def find(conn, query, **filters):
-    match = search.match_expression(search.parse_query(query))
-    return store.search(conn, match, **filters) if match else None
+    phrases = search.parse_query(query)
+    return store.search(conn, phrases, **filters) if phrases else None
 
 
 def found_ids(conn, query, **filters):
@@ -189,14 +189,104 @@ HOSTILE = [
     "a " * 3000,
     "́̈",
     "ǅ ﬁ ß İ",
+    "会議%_' OR 1=1",
+    '"会議 *" 予算\\',
+    "์ ゙",
 ]
 
 
 @pytest.mark.parametrize("query", HOSTILE)
 def test_hostile_queries_never_raise(conn, norwegian, query):
-    match = search.match_expression(search.parse_query(query))
-    if match is not None:
-        store.search(conn, match)
+    find(conn, query)
+
+
+# A sentence written without spaces, a word in the middle of it, and one that is not in it.
+WITHOUT_SPACES = [
+    ("来週の予算会議で新しい倉庫について決めます", "倉庫", "工場"),
+    ("我们下周讨论新仓库的预算", "仓库", "工厂"),
+    ("เราจะคุยเรื่องงบประมาณของคลังสินค้าใหม่", "คลังสินค้า", "โรงงาน"),
+]
+
+
+@pytest.mark.parametrize(("sentence", "word", "other"), WITHOUT_SPACES)
+def test_a_word_in_a_sentence_without_spaces_is_found_everywhere(conn, sentence, word, other):
+    said, summed_up, noted = (new_meeting(conn, title=t).id for t in "ABC")
+    store.replace_segments(conn, said, lines("Good morning", sentence))
+    add_summary(conn, summed_up, f"## Budget\n- {sentence}")
+    store.save_note(conn, noted, sentence)
+    assert sorted(found_ids(conn, word)) == sorted([said, summed_up, noted])
+    assert found_ids(conn, other) == []
+    # Every word is needed, also together with one that the index finds.
+    assert found_ids(conn, f"{word} budg") == [summed_up]
+    assert found_ids(conn, f"{word} {other}") == []
+    parts = marked(sentence, word)
+    assert parts == [word]
+
+
+def test_phrases_and_wide_letters_without_spaces(conn):
+    meeting = new_meeting(conn)
+    texts = ("来週はＡ社とＺｏｏｍ会議の予算、「報告」書類", "กิข")
+    store.replace_segments(conn, meeting.id, lines(*texts))
+    for query in ("Ａ社", "ａ社", "ｚｏｏｍ会議", '"予算 報告"', '"報告 書類"', "書"):
+        assert found_ids(conn, query) == [meeting.id], query
+        assert marked(texts[0], query), query
+    for query in ('"会議 予算"', '"ก ข"'):
+        assert found_ids(conn, query) == [], query
+        assert not marked(texts[0] + texts[1], query), query
+
+
+@pytest.mark.parametrize(
+    ("language", "sentence"),
+    [
+        ("ja", "来週のZoom会議は2026年の話です"),
+        ("zh", "我们下周的Zoom会议讨论2026年"),
+        ("th", "ประชุมทางZoomของปี2026นะ"),
+    ],
+)
+def test_a_latin_word_or_a_number_inside_a_sentence_without_spaces(conn, language, sentence):
+    said, summed_up, noted, english = (new_meeting(conn, title=t).id for t in "ABCD")
+    for meeting in (said, summed_up, noted):
+        store.update_meeting(conn, meeting, language=language)
+    store.update_meeting(conn, english, language="en")
+    store.replace_segments(conn, said, lines(sentence))
+    add_summary(conn, summed_up, f"## Plan\n- {sentence}")
+    store.save_note(conn, noted, sentence)
+    store.replace_segments(conn, english, lines("The zoomed picture of 2026"))
+    for query in ("zoom", "ZOO", "2026", "2026 zoom"):
+        assert sorted(found_ids(conn, query)) == [said, summed_up, noted, english], query
+    assert marked(sentence, "zoo 2026") == ["Zoom", "2026"]
+    # Not inside another Latin word, and every word is needed.
+    for query in ("oom", "026", "zoom teams"):
+        assert found_ids(conn, query) == [], query
+        assert not marked(sentence, query) or query == "zoom teams", query
+
+
+def test_a_latin_word_in_a_japanese_summary_and_note_of_an_english_meeting(conn):
+    summed_up, noted, unknown, accents = (new_meeting(conn, title=t).id for t in "ABCD")
+    for meeting in (summed_up, noted):
+        store.update_meeting(conn, meeting, language="en")
+    add_summary(conn, summed_up, "- 来週のZoom会議")
+    store.save_note(conn, noted, "来週のZoom会議")
+    store.replace_segments(conn, unknown, lines("来週のZoom会議"))  # Its language is not known.
+    store.save_note(conn, accents, "re\u0301zoom")  # One word to the index, with an accent of its own.
+    assert sorted(found_ids(conn, "zoom")) == [summed_up, noted, unknown]
+
+
+def test_a_name_without_spaces_is_found_by_a_word_in_it():
+    def named(name, query):
+        return search.names_match([name], search.parse_query(query))
+
+    assert named("新しい倉庫の予算", "倉庫")
+    assert not named("新しい工場の予算", "倉庫")
+    assert named("予算 - 会議", '"予算 会議"')
+    assert named("Acme – 会議", '"acme 会議"')
+
+
+def test_notes_of_others_are_searched_without_spaces_too(conn):
+    meeting = new_meeting(conn)
+    store.add_other_note(conn, meeting.id, author="A", body_markdown="来週の倉庫の話")
+    [(_, count, hits)] = find(conn, "倉庫").meetings
+    assert [h.source for h in hits] == ["other_note"] and count == 1
 
 
 def test_operators_in_a_query_are_plain_words(conn, norwegian):

@@ -93,7 +93,21 @@ is room for.</li>
 <p>The app transcribes on your PC by itself, but it needs a summary engine to write summaries and answer
 questions. The first screen asks you to choose one, shows the steps for it and opens each page you need
 in your browser. You can change it later in Settings.</p>
-<p><strong>Claude with your own API key</strong> (the quickest to set up, paid per use):</p>
+<p><strong>On this PC</strong> (free, and the text never leaves the PC): AfterWords runs the model itself, so you need no
+account, no key and no other program. It works best for short, clear meetings. In long ones it can miss decisions and
+action items, so read those through.</p>
+<ol>
+<li>You need a PC with 24 GB of memory and about 13 GB of free disk space. The app says so when the PC is too small.</li>
+<li>Choose <strong>On this PC</strong> and then <strong>Download (10 GB)</strong>. You can finish the setup, record, and use the app
+meanwhile. A meeting you record waits for the model, and gets its summary by itself afterwards.</li>
+<li>The download goes on by itself after a lost connection, and the next time you open the app. If you press <strong>Stop</strong>
+or it fails, choose <strong>Go on with the download</strong> in Settings &gt; Engines: it goes on where it was. A meeting that
+waited then says that the model is not here. Press <strong>Retry</strong> there when it is, or choose another engine beside it.</li>
+</ol>
+<p>A short meeting takes about a minute on a newer PC, and longer on an older one. While it writes, the model uses up to
+12 GB of memory. The model lies in the app&#x27;s data folder and stays there when you uninstall AfterWords, like your
+meetings. To free the space, choose <strong>Remove the model</strong> in Settings &gt; Engines before you uninstall.</p>
+<p><strong>Claude with your own API key</strong> (quick to set up, paid per use):</p>
 <ol>
 <li>
 <p>Sign in to the Claude Console at <a href="https://platform.claude.com">platform.claude.com</a>, or make an
@@ -138,7 +152,8 @@ password store), and the app never shows it again.</p>
 OpenAI, OpenRouter, Groq or Mistral, and follow its steps to a key. When the key is saved, the app picks
 a model that suits. <strong>Another service</strong> takes the address of any service that answers like OpenAI.
 <strong>LM Studio</strong> runs on your own PC and needs no key.</p>
-<p><strong>Ollama on this PC</strong> (free, and the text never leaves the PC, but slower and it needs a strong PC):</p>
+<p><strong>Ollama on this PC</strong> (also free, and the text never leaves the PC; for those who want to pick the model
+themselves):</p>
 <ol>
 <li>Install Ollama from its download page for <a href="https://ollama.com/download/windows">Windows</a> or
 <a href="https://ollama.com/download/linux">Linux</a>. On Windows, open it.</li>
@@ -213,6 +228,11 @@ for the whole meeting, also for a call in it.</p>
 <p>You paste a private link that your calendar has for this. <strong>Where do I find the link?</strong> has the steps for Google,
 Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
 anyone who has the link can read it.</p>
+<p>With classic Outlook on Windows you need no link: press <strong>Connect Outlook</strong> while Outlook is open. AfterWords reads your
+own calendar in it, only while Outlook is open, and never opens it by itself. The new Outlook can&#x27;t be read this way. If
+Outlook asks whether a program may read your contacts, AfterWords leaves out the names from then on. To try again,
+disconnect and connect Outlook again. Names are also left out while Windows says that the antivirus is off or out of
+date.</p>
 <p>AfterWords only reads the calendar, never changes it, and reads it again every 15 minutes while it is open. A change
 made a moment ago may not show yet: <strong>Read now</strong> in Settings &gt; Calendar reads it at once. Some calendars, such as
 Google&#x27;s, can take hours to put a change behind the link. <strong>Disconnect</strong> removes the link and the
@@ -250,6 +270,9 @@ deleted 24 hours after the meeting was first transcribed, or sooner if you chose
 <p>If the recording is already deleted, AfterWords looks for it in your backups, and you can choose <strong>Look in
 another folder</strong> when the backup is somewhere else. Only that recording is copied back, so everything newer
 than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.</p>
+<p>When a part of a meeting seems to be in another language, its page says so under the title. The whole meeting
+is still written in one language, so read that part with care. A shorter part can be missed, above all in
+a long meeting, and languages that are close to each other, such as Norwegian and Swedish, count as one here.</p>
 <p>Beside the date is what the summary cost, for example &quot;About $0.08&quot;. Click it to see the tokens and the
 model. Settings &gt; <strong>Usage and cost</strong> has the totals for this month, last month, this year and in all.
 &quot;About&quot; means an estimate from the service&#x27;s public prices, before tax; the service&#x27;s own bill is what

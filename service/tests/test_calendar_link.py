@@ -198,7 +198,7 @@ def test_the_next_start_reads_the_saved_link(desk):
     desk.calendar.connect(LINK)
     desk.calendar = desk.opened()
     assert desk.calendar._due()
-    assert desk.calendar.status() == calendar_link.CalendarStatus(True, None, None, None)
+    assert desk.calendar.status() == calendar_link.CalendarStatus(True, None, False, False, None, None)
     desk.calendar.read()
     assert desk.titles() == [TITLE]
 
@@ -368,7 +368,8 @@ def client(tmp_path, desk):
 
 def test_connecting_over_the_api_never_gives_the_link_back(client, desk):
     assert client.get("/calendar").json() == {
-        "connected": False, "host": None, "problem": None, "read_at": None, "meetings": [],
+        "connected": False, "host": None, "outlook": False, "outlook_here": False, "names_left_out": False,
+        "problem": None, "read_at": None, "meetings": [],
     }  # fmt: skip
     answer = client.put("/calendar/link", json={"link": LINK})
     assert answer.status_code == 200

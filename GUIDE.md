@@ -26,7 +26,22 @@ The app transcribes on your PC by itself, but it needs a summary engine to write
 questions. The first screen asks you to choose one, shows the steps for it and opens each page you need
 in your browser. You can change it later in Settings.
 
-**Claude with your own API key** (the quickest to set up, paid per use):
+**On this PC** (free, and the text never leaves the PC): AfterWords runs the model itself, so you need no
+account, no key and no other program. It works best for short, clear meetings. In long ones it can miss decisions and
+action items, so read those through.
+
+1. You need a PC with 24 GB of memory and about 13 GB of free disk space. The app says so when the PC is too small.
+2. Choose **On this PC** and then **Download (10 GB)**. You can finish the setup, record, and use the app
+   meanwhile. A meeting you record waits for the model, and gets its summary by itself afterwards.
+3. The download goes on by itself after a lost connection, and the next time you open the app. If you press **Stop**
+   or it fails, choose **Go on with the download** in Settings > Engines: it goes on where it was. A meeting that
+   waited then says that the model is not here. Press **Retry** there when it is, or choose another engine beside it.
+
+A short meeting takes about a minute on a newer PC, and longer on an older one. While it writes, the model uses up to
+12 GB of memory. The model lies in the app's data folder and stays there when you uninstall AfterWords, like your
+meetings. To free the space, choose **Remove the model** in Settings > Engines before you uninstall.
+
+**Claude with your own API key** (quick to set up, paid per use):
 
 1. Sign in to the Claude Console at [platform.claude.com](https://platform.claude.com), or make an
    account. Summaries are paid for with credit there, also when you have a Claude
@@ -59,7 +74,8 @@ OpenAI, OpenRouter, Groq or Mistral, and follow its steps to a key. When the key
 a model that suits. **Another service** takes the address of any service that answers like OpenAI.
 **LM Studio** runs on your own PC and needs no key.
 
-**Ollama on this PC** (free, and the text never leaves the PC, but slower and it needs a strong PC):
+**Ollama on this PC** (also free, and the text never leaves the PC; for those who want to pick the model
+themselves):
 
 1. Install Ollama from its download page for [Windows](https://ollama.com/download/windows) or
    [Linux](https://ollama.com/download/linux). On Windows, open it.
@@ -148,6 +164,12 @@ You paste a private link that your calendar has for this. **Where do I find the 
 Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
 anyone who has the link can read it.
 
+With classic Outlook on Windows you need no link: press **Connect Outlook** while Outlook is open. AfterWords reads your
+own calendar in it, only while Outlook is open, and never opens it by itself. The new Outlook can't be read this way. If
+Outlook asks whether a program may read your contacts, AfterWords leaves out the names from then on. To try again,
+disconnect and connect Outlook again. Names are also left out while Windows says that the antivirus is off or out of
+date.
+
 AfterWords only reads the calendar, never changes it, and reads it again every 15 minutes while it is open. A change
 made a moment ago may not show yet: **Read now** in Settings > Calendar reads it at once. Some calendars, such as
 Google's, can take hours to put a change behind the link. **Disconnect** removes the link and the
@@ -208,6 +230,10 @@ deleted 24 hours after the meeting was first transcribed, or sooner if you chose
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
 than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
+
+When a part of a meeting seems to be in another language, its page says so under the title. The whole meeting
+is still written in one language, so read that part with care. A shorter part can be missed, above all in
+a long meeting, and languages that are close to each other, such as Norwegian and Swedish, count as one here.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.
