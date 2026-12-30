@@ -1432,6 +1432,12 @@ CODES = frozenset({"en", "no", "sv", "da", "de", "fr", "nl"})
 VERSION = max(words.version for words in (*LANGUAGES, *NONE_SENTENCES))
 
 
+def not_stated(code: str | None) -> str:
+    """What stands for a missing owner or deadline in a language, or in English without words for it."""
+    words = {"no": NORWEGIAN, "sv": SWEDISH, "da": DANISH, "de": GERMAN, "fr": FRENCH, "nl": DUTCH}
+    return words.get(code or "", ENGLISH).not_stated.split("|")[0].strip()
+
+
 def every(field: str, version: int = VERSION) -> tuple[str, ...]:
     """The words of all languages up to a version, each once, longest first so that a pattern of them takes
     the whole."""

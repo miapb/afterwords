@@ -21,6 +21,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import names_another_language, normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.prompts import for_this_pc
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
@@ -611,10 +612,13 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         meeting.duration_ms,
     )
     segments, own_name = store.segments_by_name(ctx.conn, meeting_id)
-    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
+    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
+    prompt = meeting_type.prompt
+    if engine.name == "local":
+        prompt = for_this_pc(prompt, None if other else meeting.language)
+    body = summarize_segments(engine, prompt, segments, notes, about, meeting.language)
     if own_name is not None:
         store.remember_own_name(ctx.conn, meeting_id, own_name)
-    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
     store.add_summary(
         ctx.conn,
         meeting_id,

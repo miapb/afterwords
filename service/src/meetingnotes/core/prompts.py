@@ -1,3 +1,5 @@
+from meetingnotes.core.summary_words import not_stated
+
 # The parts that the meeting types share. Every type has the Decisions and Action items sections, under
 # those names: the decision log and the action items are read from them.
 _INTRO = """\
@@ -176,6 +178,37 @@ This was a meeting with a customer or another party outside the team.
     + _TOPICS_LAST
     + _NOTES
 )
+
+# What the model on this PC gets in place of the same words above (#157). It left the marks of a heading
+# out, counted days wrong and forgot the tasks of the person who recorded.
+_ON_THIS_PC = (
+    (
+        "each under a Markdown heading with the section's name and no number.\n",
+        """each under a Markdown heading with the section's name and no number, as in "## Decisions".\n""",
+    ),
+    (
+        """\
+Give a deadline only when one was said: as a date like 2026-03-27 when the
+  meeting's date makes the day certain, otherwise in the words that were used.
+""",
+        """\
+Give a deadline
+  only when one was said, in the words that were used, as in "Friday", "week 3" or "before
+  Christmas". Do not work out the date yourself.
+  What "me" says they will do is an action item too, with "me" as the owner.
+""",
+    ),
+)
+
+
+def for_this_pc(prompt: str, language: str | None) -> str:
+    """The instructions of a meeting type as the model on this PC gets them. What a person has written or
+    changed in them stays."""
+    for ours, its in _ON_THIS_PC:
+        prompt = prompt.replace(ours, its)
+    # It wrote these words in English in every language.
+    return prompt.replace('using "not stated" where', f'using "{not_stated(language)}" where')
+
 
 # Stored names, which must never change; the label is what the person sees.
 GENERAL_TYPE = "Default summary"
