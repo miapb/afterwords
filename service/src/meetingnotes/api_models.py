@@ -51,9 +51,9 @@ from meetingnotes.usage import Purpose
 # A space's key, as getSpaces lists them. It stays the same when the space is renamed.
 SpaceName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
 # "ollama" is shown as "free", "claude_api" as "fast", and "openai" (any OpenAI-compatible
-# service) as "custom" (see EngineStatus.label).
-EngineName = Literal["ollama", "claude_api", "openai"]
-EngineLabel = Literal["free", "fast", "custom"]
+# service) as "custom" (see EngineStatus.label). "local" is a model that AfterWords runs itself.
+EngineName = Literal["ollama", "claude_api", "openai", "local"]
+EngineLabel = Literal["free", "fast", "custom", "built_in"]
 KeyEngineName = Literal["claude_api", "openai"]
 StepName = Literal[
     "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"

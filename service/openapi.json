@@ -1500,7 +1500,8 @@
                   "enum": [
                     "ollama",
                     "claude_api",
-                    "openai"
+                    "openai",
+                    "local"
                   ],
                   "type": "string"
                 },
@@ -7271,7 +7272,8 @@
               "enum": [
                 "ollama",
                 "claude_api",
-                "openai"
+                "openai",
+                "local"
               ],
               "type": "string",
               "title": "Name"
@@ -7501,7 +7503,8 @@
               "enum": [
                 "ollama",
                 "claude_api",
-                "openai"
+                "openai",
+                "local"
               ],
               "type": "string",
               "title": "Name"
@@ -7548,7 +7551,7 @@
           "settings"
         ],
         "summary": "Test Engine",
-        "description": "Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in\nall, retries included. This contacts the engine's service, which for a cloud engine is off this PC.",
+        "description": "Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in\nall, retries included. This contacts the engine's service, which for a cloud engine is off this PC.\nThe model that AfterWords runs itself is loaded first, which takes up to some minutes, and not while\nsomething is being recorded.",
         "operationId": "testEngine",
         "parameters": [
           {
@@ -7559,7 +7562,8 @@
               "enum": [
                 "ollama",
                 "claude_api",
-                "openai"
+                "openai",
+                "local"
               ],
               "type": "string",
               "title": "Name"
@@ -10499,7 +10503,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -11133,7 +11138,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine",
             "description": "The engine a run would use: the one asked for, or the meeting's"
@@ -11143,7 +11149,8 @@
             "enum": [
               "free",
               "fast",
-              "custom"
+              "custom",
+              "built_in"
             ],
             "title": "Label"
           },
@@ -11241,7 +11248,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -12155,7 +12163,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Name"
           },
@@ -12164,7 +12173,8 @@
             "enum": [
               "free",
               "fast",
-              "custom"
+              "custom",
+              "built_in"
             ],
             "title": "Label"
           },
@@ -12740,7 +12750,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -12894,7 +12905,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -13474,7 +13486,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine"
           },
@@ -13831,7 +13844,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine"
           },
@@ -14135,7 +14149,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -14665,7 +14680,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -14762,7 +14778,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -14844,7 +14861,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine",
             "description": "The engine a question would use: the meeting's"
@@ -14854,7 +14872,8 @@
             "enum": [
               "free",
               "fast",
-              "custom"
+              "custom",
+              "built_in"
             ],
             "title": "Label"
           },
@@ -15179,7 +15198,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -16162,7 +16182,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine"
           },
@@ -16327,7 +16348,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine"
           },
@@ -16478,7 +16500,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine",
             "description": "The engine new meetings use; it must be ready"
@@ -16503,7 +16526,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine"
           },
@@ -17258,7 +17282,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {

@@ -17,6 +17,7 @@ const NEEDS: Record<EngineName, string> = {
   claude_api: 'Needs your own Claude API key.',
   openai: 'OpenAI, OpenRouter, Groq, Mistral or a program on this PC. Most need a key.',
   ollama: 'Free, and needs no key. Needs a separate install and a fairly powerful PC.',
+  local: 'Free, and needs no key. One download of 10 GB.',
 }
 
 interface Props {

@@ -267,7 +267,7 @@ def test_get_engine_builds_each_engine_from_settings():
     settings = Settings(ollama_url="http://localhost:11434", ollama_model="llama3")
     ollama_engine = get_engine("ollama", settings)
     assert (ollama_engine.name, ollama_engine.model) == ("ollama", "llama3")
-    assert set(ENGINE_NAMES) == {"ollama", "claude_api", "openai"}
+    assert set(ENGINE_NAMES) == {"ollama", "claude_api", "openai", "local"}
 
 
 def test_get_engine_unknown_name_lists_valid_names():
