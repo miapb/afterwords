@@ -784,7 +784,7 @@ class OpenVinoTranscriber:
 
 
 def compiled_folder_name() -> str:
-    """A folder for each version of OpenVINO: it never uses what another one compiled, and never deletes it.
+    """A folder for each version of OpenVINO, which never uses what another one compiled and leaves it there.
     A model compiled with its weights has the same file name as one without, so those can't share a folder."""
     try:
         version = metadata.version("openvino")
