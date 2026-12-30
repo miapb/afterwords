@@ -188,6 +188,12 @@ def test_ollama_timeout_is_a_clear_error():
         ollama(handler, timeout_s=30).complete("s", "u")
 
 
+def test_ollama_can_write_every_sign():
+    text = "one\x85two\u2028three"
+    line = json.dumps({"message": {"content": text}, "done": True}, ensure_ascii=False).encode()
+    assert ollama(lambda r: httpx.Response(200, content=line)).complete("s", "u") == text
+
+
 def test_half_an_answer_of_ollama_is_no_answer():
     lines = b'{"message": {"content": "We decided"}, "done": false}\n'
     with pytest.raises(EngineError, match="stopped in the middle"):
@@ -215,7 +221,7 @@ def test_ollama_server_error_includes_its_message():
         httpx.Response(200, text="not json"),
         httpx.Response(200, json=["a list"]),
         httpx.Response(200, json={"done": True}),
-        httpx.Response(200, json={"message": {"role": "assistant", "content": "   "}}),
+        httpx.Response(200, json={"message": {"role": "assistant", "content": "   "}, "done": True}),
         httpx.Response(200, json={"error": "failed to generate"}),
     ],
 )

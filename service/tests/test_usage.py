@@ -171,7 +171,7 @@ def test_a_server_on_this_pc_costs_nothing():
 
 
 def test_ollama_is_free():
-    data = {"message": {"content": "Notes"}, "prompt_eval_count": 30, "eval_count": 7}
+    data = {"message": {"content": "Notes"}, "done": True, "prompt_eval_count": 30, "eval_count": 7}
     client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=data)))
     used = answer(OllamaEngine("http://127.0.0.1:11434", "gemma:4b", client=client))
     assert used == CallUsage("gemma:4b", 30, 7, 0.0, "local")

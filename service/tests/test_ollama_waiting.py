@@ -72,6 +72,11 @@ def test_ollama_that_is_stuck_ends_with_what_to_do(slow_ollama):
         slow_ollama(0.4, pause=2, words=("We", " move")).complete("s", "u")
 
 
+def test_the_time_for_reading_does_not_count_once_it_writes(slow_ollama):
+    with pytest.raises(EngineError, match="sent nothing for 0 s"):
+        slow_ollama(0.4, pause=2, words=("We", " move")).complete("s", "x" * 1000)
+
+
 def test_ollama_gets_more_time_to_read_a_long_text(slow_ollama):
     # 1,000 characters are at most 334 tokens: 167 s at the slowest.
     assert slow_ollama(0.4, reading=1, words=("Notes",)).complete("s", "x" * 1000) == "Notes"

@@ -3,7 +3,7 @@ import ipaddress
 import json
 import logging
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from math import ceil
 from urllib.parse import urlsplit
 
@@ -33,6 +33,7 @@ MIN_NUM_CTX = 4096
 # The first word comes only when the model has read everything. Measured with qwen3:14b on four processor
 # cores: 7 tokens a second. A slower PC gets the time it needs too.
 SLOWEST_READING = 2  # tokens a second
+LONGEST_READING_S = 7200.0
 
 
 def input_chars(num_ctx: int, max_output_tokens: int | None = None) -> int:
@@ -142,7 +143,8 @@ class OllamaEngine:
         }
         self._cloud_check.refuse(self._client, self.base_url, self.model)
         started = time.monotonic()
-        answer = self._post(body, max(self._timeout.read, size / CHARS_PER_TOKEN / SLOWEST_READING))
+        reading_s = min(size / CHARS_PER_TOKEN / SLOWEST_READING, LONGEST_READING_S)
+        answer = self._post(body, max(self._timeout.read, reading_s))
         report_usage(self.on_usage, lambda: self._usage(answer))
         text = self._parse(answer)
         elapsed = time.monotonic() - started
@@ -150,21 +152,24 @@ class OllamaEngine:
         log.info("ollama call done: %d chars in, %d chars out, %.1f s", chars_in, len(text), elapsed)
         return text
 
-    def _post(self, body: dict, patience_s: float) -> dict:
+    def _post(self, body: dict, reading_s: float) -> dict:
         """The answer put together: its last line, with the text of all of them. It gives up when nothing has
-        come for patience_s."""
+        come for reading_s, and from the first word on for the engine's own limit."""
         url = f"{self.base_url}/api/chat"
-        timeout = httpx.Timeout(patience_s, connect=5.0)
+        waited_s = reading_s
+        timeout = httpx.Timeout(reading_s, connect=5.0)
         try:
             with self._client.stream("POST", url, json=body, timeout=timeout) as response:
                 if response.status_code == 200:
-                    return _joined(response.iter_lines())
+                    # Ollama sends this with the first word. httpx has no other way to change the limit.
+                    waited_s = response.request.extensions["timeout"]["read"] = self._timeout.read
+                    return _joined(_lines(response))
                 response.read()
-        except httpx.ConnectError as exc:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             raise EngineError(f"Ollama is not running at {self.base_url}. Start it and try again.") from exc
         except httpx.TimeoutException as exc:
             raise EngineError(
-                f"Ollama sent nothing for {_duration(patience_s)}. Restart Ollama and try again, or choose a"
+                f"Ollama sent nothing for {_duration(waited_s)}. Restart Ollama and try again, or choose a"
                 " smaller model or another engine."
             ) from exc
         except httpx.HTTPError as exc:
@@ -175,7 +180,7 @@ class OllamaEngine:
             )
         if response.status_code == 400 and "think" in body and "think" in _error_text(response).lower():
             # An older Ollama, or a model that refuses the setting.
-            return self._post({key: value for key, value in body.items() if key != "think"}, patience_s)
+            return self._post({key: value for key, value in body.items() if key != "think"}, reading_s)
         raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
 
     def _usage(self, data: dict) -> CallUsage:
@@ -199,7 +204,16 @@ class OllamaEngine:
         return content.strip()
 
 
-def _joined(lines: Iterable[str]) -> dict:
+def _lines(response: httpx.Response) -> Iterator[bytes]:
+    """Its own iter_lines also splits at signs that can stand inside a text."""
+    rest = b""
+    for chunk in response.iter_bytes():
+        *whole, rest = (rest + chunk).split(b"\n")
+        yield from whole
+    yield rest
+
+
+def _joined(lines: Iterable[bytes]) -> dict:
     """The last line of an answer that came word by word, with the whole text in it."""
     words: list[str] = []
     for line in lines:
