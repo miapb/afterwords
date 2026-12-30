@@ -196,6 +196,10 @@ version. What the meeting has in the decision log or the standup log stays as it
 Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
 deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
 
+When a part of a meeting seems to be in another language, its page says so under the title. The whole meeting
+is still written in one language, so read that part with care. A part of only a minute or two can be missed,
+and Norwegian, Swedish, Danish, Icelandic and Faroese count as one here.
+
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
 than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.

@@ -57,6 +57,13 @@ class Transcriber(Protocol):
     ) -> TrackTranscript: ...
 
 
+@runtime_checkable
+class TwoLanguageTranscriber(Protocol):
+    """A transcriber that can tell whether a part of a meeting is in another language than its text."""
+
+    def second_language(self, paths: list[Path], language: str, on_progress: Progress) -> str | None: ...
+
+
 @dataclass(frozen=True)
 class LivePiece:
     """The first finished stretch of a track that is still being recorded. Times count from the start of

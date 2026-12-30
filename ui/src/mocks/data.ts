@@ -94,6 +94,8 @@ export interface MockMeeting {
   language: string | null
   /** Its summary was asked for in another language. */
   other_language?: boolean
+  /** A part of the recording seems to be in it. */
+  second_language?: string | null
   space: Space
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
   /** False for a meeting made without a recording, for notes only. */

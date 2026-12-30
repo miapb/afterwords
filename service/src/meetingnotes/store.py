@@ -222,6 +222,7 @@ _MEETING_FIELDS = {
     "series_id",
     "type_id",
     "other_language",
+    "second_language",
 }
 
 

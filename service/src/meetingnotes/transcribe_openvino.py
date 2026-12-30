@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from itertools import groupby, pairwise, zip_longest
+from math import ceil
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -14,7 +15,15 @@ import numpy as np
 
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.invented import is_invented_credit
-from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
+from meetingnotes.core.language import (
+    AGREEING_VOTES,
+    Vote,
+    agree,
+    is_other_language,
+    normalize_language,
+    second_language,
+    settle,
+)
 from meetingnotes.core.loops import (
     FASTEST_TALK,
     MOST_SAID,
@@ -68,6 +77,8 @@ NO_DOUBT_VOTES = 3
 SHORTEST_HALF_S = 3.0
 # Two short greetings are not enough to agree on.
 AGREEING_SPEECH_S = 15.0
+# A second language in the meeting is looked for in this many parts of it, all tracks together.
+OTHER_LANGUAGE_PARTS = 4
 # Pauses shorter than this stay inside a region, so a region ends only at a real pause.
 MIN_SILENCE_MS = 2000
 SPEECH_PAD_MS = 400
@@ -216,6 +227,35 @@ class OpenVinoTranscriber:
         language = settle(self._hear(in_turn(heard), known), known) or self._settings.default_language
         log.info("meeting language %s from %d tracks", language, len(paths))
         return language
+
+    def second_language(self, paths: list[Path], language: str, on_progress: Progress) -> str | None:
+        """The language that a part of the meeting seems to be in, when it was written in another one."""
+        self._start_call()
+        tracks = [audio for audio in map(load_track, paths) if not is_silent(audio)]
+        votes: list[Vote] = []
+        for i, audio in enumerate(tracks):
+            stretches = language_stretches(self._windows(audio))
+            parts = min(OTHER_LANGUAGE_PARTS // len(tracks), len(stretches))
+            heard: set[int] = set()
+            for part in range(parts):
+                # The person can stop the job here.
+                on_progress((i + part / parts) / len(tracks))
+                ours = range(round(part * len(stretches) / parts), round((part + 1) * len(stretches) / parts))
+                longest = max(ours, key=lambda n: stretches[n][1] - stretches[n][0])
+                # One stretch can be a guess, so those beside it have a say too.
+                for n in (longest, longest - 1, longest + 1):
+                    if n in heard or not 0 <= n < len(stretches):
+                        continue
+                    heard.add(n)
+                    found = self._vote(stretch_audio(audio, stretches[n]), stretches[n][1] - stretches[n][0])
+                    votes += found
+                    if other := second_language(votes, language):
+                        log.info("second language %s, from %d stretches", other, len(votes))
+                        return other
+                    if n == longest and not any(is_other_language(code, language) for code, _ in found):
+                        break
+        log.info("no second language in %d stretches", len(votes))
+        return None
 
     def transcribe(
         self,
@@ -832,6 +872,24 @@ def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np
     ends = [round(i * len(windows) / parts) for i in range(parts + 1)] if parts else []
     chosen = [max(windows[a:b], key=lambda w: w[1] - w[0]) for a, b in pairwise(ends)]
     return [(window_audio(audio, w)[:most], min(w[1] - w[0], MAX_WINDOW_S)) for w in chosen]
+
+
+def language_stretches(windows: list[Region]) -> list[Region]:
+    """The speech in stretches that are long enough to tell a language from. A window can be as long as the
+    meeting when nobody pauses, and one window alone is cut in two, so that there are two to agree."""
+    least = 2 if len(windows) == 1 else 1
+    found = []
+    for start, end in windows:
+        count = max(least, ceil((end - start) / MAX_WINDOW_S))
+        size = (end - start) / count
+        if size >= SHORTEST_HALF_S:
+            found += [(start + i * size, start + (i + 1) * size) for i in range(count)]
+    return found
+
+
+def stretch_audio(audio: np.ndarray, stretch: Region) -> np.ndarray:
+    # Longer audio never finishes, see detection_samples.
+    return window_audio(audio, stretch)[: round(MAX_WINDOW_S * SAMPLE_RATE)]
 
 
 def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarray, float]]:

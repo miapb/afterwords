@@ -2,7 +2,16 @@ from datetime import timedelta
 
 import pytest
 
-from fakes import SECRET_SUMMARY, T0, Clock, FakeEngine, FakeTranscriber, make_ctx, make_meeting
+from fakes import (
+    SECRET_SUMMARY,
+    T0,
+    Clock,
+    FakeEngine,
+    FakeTranscriber,
+    FakeTwoLanguageTranscriber,
+    make_ctx,
+    make_meeting,
+)
 from meetingnotes import pipeline, store
 from meetingnotes.models import ALL_STEPS
 
@@ -474,3 +483,22 @@ def test_the_name_is_on_the_own_voice_when_the_voices_in_the_room_are_told_apart
     _, _, engine = named_and_summarized(conn, tmp_path, room=True)
     sent = engine.calls[0][1]
     assert "] Karri: " in sent and "] Speaker 1: " in sent and "] me: " not in sent
+
+
+def test_transcribe_notes_a_second_language_after_the_words(conn, tmp_path):
+    transcriber = FakeTwoLanguageTranscriber("no", language="en")
+    meeting = make_meeting(conn, tmp_path / "a")
+    values, on_progress = progress_log()
+    pipeline.transcribe(make_ctx(conn, transcriber), meeting.id, on_progress)
+    assert transcriber.second_calls == [(["mic.wav", "system.wav"], "en")]
+    assert store.get_meeting(conn, meeting.id).second_language == "no"
+    assert values == pytest.approx([0.2375, 0.475, 0.7125, 0.95, 0.975, 1.0])
+
+
+def test_a_fault_while_looking_for_a_second_language_costs_nothing_else(conn, tmp_path):
+    meeting = make_meeting(conn, tmp_path / "a")
+    ctx = make_ctx(conn, FakeTwoLanguageTranscriber(RuntimeError("no memory"), language="en"))
+    pipeline.transcribe(ctx, meeting.id, lambda p: None)
+    assert store.get_meeting(conn, meeting.id).second_language is None
+    assert store.get_segments(conn, meeting.id)
+    assert store.get_meeting(conn, meeting.id).audio_delete_after

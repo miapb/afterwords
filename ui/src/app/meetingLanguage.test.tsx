@@ -275,3 +275,25 @@ describe("changing a meeting's language", () => {
     await waitFor(() => expect(lastJob()).toMatchObject({ kind: 'redo', language: 'no', step: 'transcribe', state: 'running' }))
   })
 })
+
+describe('a meeting with two languages', () => {
+  const note = /^Part of this meeting seems to be in/
+
+  it('says so on its page, and turns round when it is written in the other one', async () => {
+    const { user } = renderMeeting({}, (db) => Object.assign(db.meetings.find((m) => m.id === 1) ?? {}, { second_language: 'no' }))
+    expect(await screen.findByText(note)).toHaveTextContent(
+      'Part of this meeting seems to be in Norwegian. All of it is written in English, so that part can have mistakes.',
+    )
+    await user.click(await languageButton())
+    const dialog = screen.getByRole('dialog', { name: 'Change the language' })
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
+    await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    await waitFor(() => expect(screen.queryByText(note)).toBeNull())
+  })
+
+  it('is not said about other meetings', async () => {
+    renderMeeting()
+    await languageButton()
+    expect(screen.queryByText(note)).toBeNull()
+  })
+})

@@ -1996,7 +1996,8 @@ def test_the_finished_transcript_has_the_same_language_with_and_without_live_tex
     transcriber = make(Factory(heard), [(0.0, 20.0), (30.0, 50.0), (60.0, 80.0)])
     pipeline.transcribe(make_ctx(conn, transcriber=transcriber), meeting.id, lambda progress: None)
     assert store.get_meeting(conn, meeting.id).language == "sv"
-    assert len(heard.detect_calls) == 7
+    # And each stretch once more, for a second language.
+    assert len(heard.detect_calls) == 7 + 3
 
 
 def test_live_language_needs_the_speech_asked_for():
@@ -2094,3 +2095,65 @@ def test_after_the_word_to_use_the_processor_no_other_device_is_tried(wav):
     for _ in range(2):
         transcriber.transcribe(wav(), "mic", language="en")
     assert [device for _, device, _ in factory.calls] == ["GPU", "CPU"]
+
+
+def second(wav, regions=((0.0, 480.0),), written="en", tracks=1, other=()):
+    """What is found when the other languages are spoken from and until these seconds."""
+    pipeline = FakePipeline()
+    starts = []
+
+    def vote(audio, seconds):
+        assert len(audio) <= 30 * RATE
+        at = round(float(audio[0]) * 1000, 2)
+        starts.append(round(at))
+        return [(next((code for code, start, end in other if start <= at < end), written), seconds)]
+
+    found_in = make(Factory(pipeline), regions)
+    found_in._vote = vote
+    progress = []
+    paths = [wav(480, name=f"{i}.wav") for i in range(tracks)]
+    for path in paths:
+        # Each sample tells when it is.
+        sf.write(path, np.arange(480 * RATE, dtype=np.float32) / RATE / 1000, RATE, subtype="FLOAT")
+    return found_in.second_language(paths, written, progress.append), starts, progress
+
+
+def test_a_second_language_is_found_also_when_nobody_pauses(wav):
+    found, starts, progress = second(wav, other=[("no", 240, 480)])
+    assert found == "no"
+    # One stretch of each quarter until one is in another language, then those beside it.
+    assert starts == [0, 120, 240, 210, 270]
+    assert progress == [0.0, 0.25, 0.5]
+
+
+def test_an_ordinary_meeting_takes_four_stretches(wav):
+    assert second(wav)[:2] == (None, [0, 120, 240, 360])
+
+
+def test_a_minute_in_another_language_is_enough_where_it_is_heard(wav):
+    assert second(wav, other=[("no", 330, 390)])[0] == "no"
+
+
+def test_one_stretch_in_another_language_can_be_a_guess(wav):
+    assert second(wav, other=[("no", 120, 150)])[0] is None
+    assert second(wav, other=[("no", 0, 30), ("fr", 120, 150), ("de", 360, 390)])[0] is None
+
+
+def test_neighbours_of_the_language_are_not_a_second_one(wav):
+    assert second(wav, written="no", other=[("is", 0, 200), ("sv", 200, 480)])[0] is None
+    # Together they say that it is one of them.
+    assert second(wav, other=[("no", 240, 270), ("sv", 270, 300)])[0] == "no"
+
+
+def test_both_tracks_have_a_say_in_the_second_language(wav):
+    found, starts, _ = second(wav, tracks=2, other=[("no", 240, 270)])
+    assert (found, starts) == ("no", [0, 240, 210, 270, 0, 240])
+
+
+def test_short_words_do_not_make_a_second_language(wav):
+    regions = [(i * 10.0, i * 10.0 + 4) for i in range(8)]
+    assert second(wav, regions, other=[("no", 70, 480)])[0] is None
+    assert second(wav, [(0.0, 4.0)], other=[("no", 0, 480)])[:2] == (None, [])
+    assert second(wav, [])[:2] == (None, [])
+    # One long window is heard in two halves.
+    assert second(wav, [(0.0, 20.0)], other=[("no", 0, 480)])[:2] == ("no", [0, 10])

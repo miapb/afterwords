@@ -21,6 +21,8 @@ AGREEING_SHARE = 2 / 3
 # What it takes for a language that is new to the person, against its neighbours that they have meetings in.
 NEIGHBOUR_VOTES = 3
 NEIGHBOUR_SHARE = 0.6
+# This much speech, in seconds, makes a second language in a meeting.
+SECOND_LANGUAGE_S = 15.0
 # The code, the name in English, and how the name starts in the languages next to it, for finding it in the
 # instructions that people write themselves. Nynorsk can be asked for too.
 _LANGUAGES = """
@@ -151,3 +153,24 @@ def _likeliest(votes: Sequence[Vote], known: Sequence[str]) -> str:
 
 def _family(language: str) -> tuple[str, ...]:
     return _NORDIC if language in _NORDIC else (language,)
+
+
+def is_other_language(heard: str, written: str) -> bool:
+    """Whether this is no neighbour of the language, for which the model can take it."""
+    return heard not in _family(normalize_language(written))
+
+
+def second_language(votes: Sequence[Vote], written: str) -> str | None:
+    """The language besides the one the meeting is written in, when enough stretches are in it."""
+    seconds: Counter[str] = Counter()
+    count: Counter[str] = Counter()
+    for language, length in votes:
+        if is_other_language(language, written):
+            seconds[language] += length
+            count[language] += 1
+    if not seconds:
+        return None
+    best = max(seconds, key=lambda language: seconds[language])
+    theirs = _family(best)
+    enough = sum(count[one] for one in theirs) >= AGREEING_VOTES
+    return best if enough and sum(seconds[one] for one in theirs) >= SECOND_LANGUAGE_S else None

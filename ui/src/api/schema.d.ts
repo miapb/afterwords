@@ -4073,6 +4073,11 @@ export interface components {
              */
             summary_type_id?: number | null;
             /**
+             * Second Language
+             * @description A part of the recording seems to be in this language, as a code such as no, though all of the transcript is written in language; null without one, and for meetings transcribed before this was looked for. Always sent
+             */
+            second_language?: string | null;
+            /**
              * Text Language
              * @description The language of the title, the summary and what is taken from it, as a code such as no. Usually the meeting's; null when it is not known, as when the summary's instructions ask for another one. Always sent
              */

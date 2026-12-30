@@ -73,6 +73,8 @@ class Meeting:
     keep: bool = False
     # The latest summary was asked for in another language than the meeting's; None while nobody looked.
     other_language: int | None = None
+    # What a part of the recording seems to be in, though all of it is written in language.
+    second_language: str | None = None
     # Of the title, the summary and what is taken from it; None while it is not known.
     text_language: str | None = None
     # When the row was made (null only before schema 12 filled it in).

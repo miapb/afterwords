@@ -4,7 +4,16 @@ from datetime import timedelta
 
 import pytest
 
-from fakes import FakeDiarizer, FakeEngine, FakeTranscriber, make_ctx, make_deps, queue_meeting, write_wav
+from fakes import (
+    FakeDiarizer,
+    FakeEngine,
+    FakeTranscriber,
+    FakeTwoLanguageTranscriber,
+    make_ctx,
+    make_deps,
+    queue_meeting,
+    write_wav,
+)
 from meetingnotes import jobqueue, pipeline, store
 from meetingnotes.engines import EngineError
 from meetingnotes.jobqueue import JobRunner
@@ -387,3 +396,14 @@ def test_api_refuses_in_plain_words(deps):
         assert client.post("/meetings/99/transcribe-again", json={"language": "no"}).status_code == 404
         assert client.get("/meetings/99/transcript-languages").status_code == 404
         assert client.post(f"/meetings/{typed.id}/transcribe-again", json={}).status_code == 422
+
+
+def test_the_other_language_is_noted_after_transcribing_again(conn, tmp_path):
+    ctx, meeting = swedish_meeting(conn, tmp_path)
+    store.update_meeting(conn, meeting.id, second_language="en")
+    ctx.transcriber = FakeTwoLanguageTranscriber("sv")
+    jobqueue.transcribe_again(conn, meeting.id, "en")
+    runner(ctx).run_next()
+    after = store.get_meeting(conn, meeting.id)
+    assert (after.language, after.second_language) == ("en", "sv")
+    assert ctx.transcriber.second_calls == [(["mic.wav", "system.wav"], "en")]
