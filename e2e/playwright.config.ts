@@ -33,6 +33,8 @@ export default defineConfig({
       workers: 1,
       timeout: 12 * 60_000,
     },
+    // Takes an hour and more, so only by its name: a workflow of its own runs it.
+    { name: 'hour', testDir: 'tests/hour', dependencies: ['models'], workers: 1 },
     ...(INSTALLED
       ? [
           { name: 'installed', testDir: 'tests/installed', dependencies: ['invented meetings', 'models'], timeout: 12 * 60_000 },
