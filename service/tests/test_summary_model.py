@@ -26,13 +26,14 @@ MODEL = ModelFile(
 class Broken(httpx.SyncByteStream):
     """A body that loses the connection after some bytes, or waits for `go_on` there."""
 
-    def __init__(self, data, go_on=None):
-        self.data, self.go_on = data, go_on
+    def __init__(self, data, go_on, held):
+        self.data, self.go_on, self.held = data, go_on, held
 
     def __iter__(self):
         yield self.data
         if self.go_on is None:
             raise httpx.ReadError("gone")
+        self.held.set()
         self.go_on.wait(10)
         yield b"x"
 
@@ -45,6 +46,8 @@ class Service:
         self.ranges: list[str | None] = []
         # For the next answers, in order: how to answer instead.
         self.next: list = []
+        # Set when an answer waits for go_on.
+        self.held = threading.Event()
 
     def __call__(self, request):
         if request.url.host == "huggingface.co":
@@ -57,7 +60,7 @@ class Service:
             if isinstance(special, httpx.Response):
                 return special
             count, go_on = special
-            return self._answer(start, Broken(self.data[start : start + count], go_on))
+            return self._answer(start, Broken(self.data[start : start + count], go_on, self.held))
         return self._answer(start, httpx.ByteStream(self.data[start:]))
 
     def _answer(self, start, stream):
@@ -136,7 +139,7 @@ def test_stopped_and_gone_on(tmp_path, how):
     service.next = [(CHUNK_BYTES, go_on)]
     download = model(tmp_path, service)
     download.start()
-    until(lambda: service.ranges)
+    assert service.held.wait(10)
     getattr(download, how)()
     assert (download.state().phase, download.state().present) == (None, False)
     # As when the app is started again, when nothing of the earlier one runs.
@@ -158,7 +161,7 @@ def test_a_start_after_a_stop_that_the_connection_holds_up(tmp_path):
     service.next = [(CHUNK_BYTES, go_on)]
     download = model(tmp_path, service)
     download.start()
-    until(lambda: service.ranges)
+    assert service.held.wait(10)
     download.stop()
     assert download.state().phase is None
     download.start()
@@ -193,7 +196,7 @@ def test_closing_waits_for_nothing(tmp_path):
     service.next = [(CHUNK_BYTES, go_on)]
     download = model(tmp_path, service)
     download.start()
-    until(lambda: service.ranges)
+    assert service.held.wait(10)
     removing = threading.Thread(target=download.remove)
     removing.start()
     until(lambda: download.state().phase is None)
