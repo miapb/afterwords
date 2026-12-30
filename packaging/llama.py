@@ -39,10 +39,19 @@ OPTIONS = (
     "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_APP=OFF",
     # The processor's part is in the release.
     "-DGGML_BACKEND_DL=ON", "-DGGML_NATIVE=OFF", "-DGGML_CPU=OFF",
+    # Only for making models. With it, the Windows build needs one more Visual C++ file.
+    "-DGGML_OPENMP=OFF",
     "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
 )
 # A name of a file of the page, which is in the program when the page is.
 PAGE = b"_app/immutable"
+
+
+def cmake(*args: str | Path, env: dict[str, str] | None = None) -> None:
+    """Quiet, unless it fails."""
+    ran = subprocess.run(["cmake", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env)
+    if ran.returncode:
+        sys.exit(f"{ran.stdout[-20_000:]}\ncmake ended with {ran.returncode}")
 
 
 def build(source: Path, version: str, folder: Path) -> Path:
@@ -54,14 +63,12 @@ def build(source: Path, version: str, folder: Path) -> Path:
             files.extractall(folder / "part", filter="data")
         (folder / "part" / unpacked.name).rename(unpacked)
     made = folder / f"build-{version}"
-    subprocess.run(
-        ["cmake", "-S", unpacked, "-B", made, *OPTIONS, f"-DLLAMA_BUILD_NUMBER={version[1:]}"],
-        check=True, stdout=subprocess.DEVNULL,
-    )
-    subprocess.run(
-        ["cmake", "--build", made, "--config", "Release", "--target", "llama-server", "--parallel", str(os.cpu_count())],
-        check=True, stdout=subprocess.DEVNULL,
-    )
+    # Without this, the files name the folder they were built in, which can hold somebody's user name.
+    flag = f'/d1trimfile:"{unpacked}"' if WINDOWS else f'-ffile-prefix-map="{unpacked}"=llama.cpp'
+    # Without a commit it would take the one of AfterWords.
+    own = [f"-DLLAMA_BUILD_NUMBER={version[1:]}", f"-DLLAMA_BUILD_COMMIT={version}", *(["-A", "x64"] if WINDOWS else [])]
+    cmake("-S", unpacked, "-B", made, *OPTIONS, *own, env={**os.environ, "CFLAGS": flag, "CXXFLAGS": flag})
+    cmake("--build", made, "--config", "Release", "--target", "llama-server", "--parallel", str(os.cpu_count()))
     return made / "bin" / "Release" if WINDOWS else made / "bin"
 
 

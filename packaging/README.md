@@ -47,7 +47,8 @@ The steps:
 5. Downloads the pinned source and release of llama.cpp (checked against the SHA-256s in the script).
    `llama.py` builds its server without its web page, because that holds a logo that may not be used
    commercially, and takes the parts for the processors and the graphics chip from the release. They
-   go in `runtime\llama`, with the Visual C++ runtime beside them. Then writes `runtime\meetingnotes-installed`, which
+   go in `runtime\llama`, with the Visual C++ runtime beside them. If CMake refuses `out\llama` after the
+   checkout moved or Visual Studio changed, delete that folder. Then writes `runtime\meetingnotes-installed`, which
    tells the service it runs as an installed build. A new version of llama.cpp also changes
    `linux/build.sh`, `licenses\llama.cpp-LICENSE.txt` and `THIRD_PARTY.md`.
 6. `notices.py` writes `THIRD_PARTY_NOTICES.txt` from the bundled tree's own package metadata and
