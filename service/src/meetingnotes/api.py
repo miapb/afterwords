@@ -3755,6 +3755,8 @@ def create_app(
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
         at_meetings.recording_started(body.calendar_meeting_id)
+        if body.call_id is not None and state.calls is not None:
+            state.calls.recording_started(body.call_id)
         if body.calendar_meeting_id is not None:
             try:
                 invited = calendar.invited(body.calendar_meeting_id)

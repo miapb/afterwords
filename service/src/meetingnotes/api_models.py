@@ -1002,6 +1002,9 @@ class StartRecording(Request):
         " invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the"
         " calendar changes nothing",
     )
+    call_id: int | None = Field(
+        default=None, description="The call whose question this answers. One that is over changes nothing"
+    )
 
 
 class LiveLine(BaseModel):
