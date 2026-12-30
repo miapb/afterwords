@@ -1,6 +1,7 @@
 """Fakes and helpers shared by the tests: no audio device, model or service is ever touched."""
 import shutil
 import threading
+import time
 import types
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -300,3 +301,16 @@ def keyring_errors(password_delete_error):
         KeyringLocked=type("KeyringLocked", (Exception,), {}),
         InitError=type("InitError", (Exception,), {}),
     )
+
+
+def assert_keeps_pace(read: Callable[[int], object], times: int) -> None:
+    """Four times the text takes `read` about four times as long, also on a slow machine. When it tries
+    every place in the text against every other, it takes sixteen times as long."""
+    took: dict[int, float] = {}
+    # The best of three: other tests run at the same time.
+    for size in (times // 4, times) * 3:
+        started = time.perf_counter()
+        read(size)
+        took[size] = min(took.get(size, float("inf")), time.perf_counter() - started)
+    short, long = took.values()
+    assert long < 8 * short, f"four times the text took {long / short:.1f} times as long ({long:.2f} s)"
