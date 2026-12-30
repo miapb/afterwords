@@ -283,6 +283,22 @@ fn a_recording_that_was_cut_off_is_repaired_at_the_next_start() {
 }
 
 #[test]
+fn asking_for_news_during_a_pause_does_not_end_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path(), plenty);
+    assert_eq!(engine.news(), Push::NotRecording);
+    engine.begin().unwrap();
+    push(&engine, 0, 500);
+    engine.pause(START + 500 * MS);
+    until(|| engine.status().state == State::Paused);
+    assert_eq!(engine.news(), Push::Taken);
+    push(&engine, 2000, 2500);
+    let meta = engine.stop().unwrap();
+    assert_eq!((meta.duration_ms(), meta.lost_ms, meta.gaps.len()), (2500, 0, 1));
+    assert_eq!(engine.news(), Push::NotRecording);
+}
+
+#[test]
 fn a_recording_without_sound_leaves_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path(), plenty);

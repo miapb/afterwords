@@ -19,6 +19,11 @@ impl Native {
         Ok(Self { handle: api.register_ios_plugin(init_plugin_recorder)? })
     }
 
+    #[cfg(target_os = "android")]
+    pub fn new<C: DeserializeOwned>(api: &PluginApi<Wry, C>) -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self { handle: api.register_android_plugin("app.afterwords.recorder", "RecorderPlugin")? })
+    }
+
     #[cfg(not(mobile))]
     pub fn new<C: DeserializeOwned>(_api: &PluginApi<Wry, C>) -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self {})

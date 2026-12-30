@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Records a built-in beep in the Android emulator that runs, swipes the app away, opens it again, ends it in the middle
+# and checks what is left. The beep goes away for three seconds, as in a call.
+# Usage: scripts/emulator-test.sh <the .apk, built with --debug --features selftest> <folder for pictures and the log>
+set -euo pipefail
+
+apk=$1
+out=$2
+id=app.afterwords.phone
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$out/recordings"
+trap 'adb logcat -d > "$out/logcat.txt" || true' EXIT
+
+fail() {
+  echo "::error::$1"
+  exit 1
+}
+
+# A debug build lets adb read the app's own files.
+own() {
+  adb exec-out run-as "$id" "$@"
+}
+
+picture() {
+  adb exec-out screencap -p > "$out/$1.png"
+}
+
+open_app() {
+  adb shell am start -W -n "$id/.MainActivity" > /dev/null
+}
+
+service_runs() {
+  local services
+  services=$(adb shell dumpsys activity services "$id")
+  [[ $services == *isForeground=true* ]]
+}
+
+recorded() {
+  own stat -c %s "recordings/$(own ls -1 recordings | tr -d '\r' | grep '\.wav$')"
+}
+
+adb install -r "$apk" > /dev/null
+adb shell pm grant "$id" android.permission.RECORD_AUDIO
+adb shell pm grant "$id" android.permission.POST_NOTIFICATIONS || true
+adb logcat -c
+
+echo "Record"
+open_app
+sleep 9
+picture paused
+sleep 3
+picture recording
+own cat recorder.txt > "$out/recorder.txt" || fail "the app wrote no log, so it did not start"
+service_runs || fail "the phone doesn't know that a recording runs"
+process=$(adb shell pidof "$id") || fail "the app ended by itself while it recorded"
+
+echo "Lock the screen"
+adb shell input keyevent KEYCODE_SLEEP
+sleep 5
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+
+echo "Swipe the app away"
+task=$(adb shell am stack list | sed -n "s/.*taskId=\([0-9]*\): $id.*/\1/p" | head -1)
+[ -n "$task" ] || fail "the app has no window to swipe away"
+adb shell am stack remove "$task"
+sleep 2
+before=$(recorded)
+adb shell cmd statusbar expand-notifications
+sleep 2
+picture swiped-away
+adb shell cmd statusbar collapse
+sleep 2
+[ "$(recorded)" -gt "$before" ] || fail "the recording stopped when the app was swiped away"
+service_runs || fail "the phone forgot the recording when the app was swiped away"
+
+echo "Open it again"
+open_app
+sleep 5
+picture opened-again
+[ "$(adb shell pidof "$id")" = "$process" ] || fail "the app was started anew, so the recording did not go on"
+adb shell uiautomator dump /sdcard/window.xml > /dev/null
+adb pull /sdcard/window.xml "$out/opened-again.xml" > /dev/null
+grep -q 'text="Stop"' "$out/opened-again.xml" || fail "the app does not show the recording when it is opened again"
+
+echo "End the app in the middle and open it again"
+adb shell am force-stop "$id"
+open_app
+sleep 6
+picture recovered
+adb shell pidof "$id" > /dev/null || fail "the app did not stay open the last time"
+own cat recorder.txt > "$out/recorder.txt"
+sed 's/^/log: /' "$out/recorder.txt"
+
+for file in $(own ls -1 recordings | tr -d '\r'); do
+  own cat "recordings/$file" > "$out/recordings/$file"
+done
+result=$(python3 "$here/check_beeps.py" "$out/recordings" --end closed --pauses 1 --at-least 20 2>&1) || fail "$result"
+echo "::notice::$result"
+flags=$(adb shell dumpsys package "$id" | grep -E "^ *flags=")
+if [[ $flags == *ALLOW_BACKUP* ]]; then
+  fail "the recordings are not left out of the backup"
+fi
+echo "::notice::The recording went on with the screen locked and after the app was swiped away, a call paused it, and it was kept"

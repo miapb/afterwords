@@ -112,3 +112,117 @@ jobs:
         run: npx tauri ios build --ci --no-sign --archive-only --target aarch64
       - name: Check what Apple asks for
         run: scripts/check-app.sh src-tauri/gen/apple/build/*.xcarchive/Products/Applications/AfterWords.app
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: phone
+    env:
+      # The versions that Tauri's own Android project uses.
+      SDK: platforms;android-37.0 build-tools;36.0.0 ndk;29.0.13846066
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - run: rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: phone
+      - name: Get the Android tools
+        run: |
+          read -ra parts <<< "$SDK"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "${parts[@]}" > /dev/null || true
+          ls -d "$ANDROID_HOME"/ndk/29.0.13846066
+          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.13846066" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
+      - run: npm run android:init
+      - name: Build for the emulator, with a beep in place of the microphone
+        run: npx tauri android build --ci --debug --apk --target x86_64 --features selftest
+      - name: Start the emulator
+        timeout-minutes: 10
+        run: |
+          image="system-images;android-36;google_apis;x86_64"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null || true
+          # Otherwise avdmanager and the emulator look in different folders here.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_8_pro
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" = 1 ]; do sleep 1; done
+      - name: What the emulator said
+        if: failure()
+        run: tail -50 "$RUNNER_TEMP/emulator.txt" || true
+      - name: Record, lock, swipe away, end the app and check the recording
+        run: |
+          scripts/emulator-test.sh src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
+            "$RUNNER_TEMP/android"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: emulator
+          path: |
+            ${{ runner.temp }}/android
+            ${{ runner.temp }}/emulator.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # What goes to a real phone is a release build for another processor, made smaller, so it must build too.
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: phone
+    env:
+      # The versions that Tauri's own Android project uses.
+      SDK: platforms;android-37.0 build-tools;36.0.0 ndk;29.0.13846066
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: phone
+      - name: Get the Android tools
+        run: |
+          read -ra parts <<< "$SDK"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "${parts[@]}" > /dev/null || true
+          ls -d "$ANDROID_HOME"/ndk/29.0.13846066
+          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.13846066" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
+      - run: npm run android:init
+      - name: Build, unsigned
+        run: npx tauri android build --ci --apk --target aarch64
+      - name: Check what the app asks for
+        run: scripts/check-apk.sh src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+      # For a try on a phone. It has no signature, so no phone installs it before the maintainer has signed it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: phone/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          if-no-files-found: error
+          retention-days: 14

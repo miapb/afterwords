@@ -1,23 +1,10 @@
-//! What the phone's own code calls. It must be quick: it runs between two pieces of sound.
+//! What the iPhone's own code calls. It must be quick: it runs between two pieces of sound.
 
 use std::ffi::{CStr, c_char};
 
-use recorder_core::{End, Notice, Push};
+use recorder_core::Push;
 
-use crate::ENGINE;
-
-/// The same numbers as `Notice` in `ios/Sources/Core.swift`.
-fn code(push: Push) -> i32 {
-    match push {
-        Push::Taken => 0,
-        Push::Tell(Notice::MicSilent) => 1,
-        Push::Tell(Notice::LowDisk) => 2,
-        Push::Tell(Notice::Ended(End::DiskFull)) => 3,
-        Push::Tell(Notice::Ended(End::TimeLimit)) => 4,
-        Push::Tell(Notice::Ended(_)) => 5,
-        Push::NotRecording => 6,
-    }
-}
+use crate::{ENGINE, code};
 
 /// Hands over sound at 16 kHz that the microphone started to capture at `at`, for `duration` (both in nanoseconds).
 ///

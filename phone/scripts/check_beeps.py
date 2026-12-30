@@ -45,7 +45,7 @@ def beeps(path: Path) -> tuple[list[tuple[float, bool]], float]:
     return [(start / 100, sum(piece > loud for piece in tone[start : start + 30]) > 20) for start in starts], length
 
 
-def check(path: Path, end: str | None, at_least: float) -> str:
+def check(path: Path, end: str | None, at_least: float, pauses: int | None = None) -> str:
     found, length = beeps(path)
     if length < at_least:
         sys.exit(f"only {length:.1f} seconds long, expected at least {at_least:.0f}")
@@ -61,6 +61,7 @@ def check(path: Path, end: str | None, at_least: float) -> str:
     worst = max(abs(at - first - round(at - first)) for at in found)
     drift = found[-1] - first - round(found[-1] - first)
     lost = "unknown"
+    paused = []
     beside = path.with_suffix(".json")
     if beside.exists():
         meta = json.loads(beside.read_text())
@@ -69,10 +70,15 @@ def check(path: Path, end: str | None, at_least: float) -> str:
             sys.exit(f"it ended with {meta['end']}, expected {end}")
         if meta["lost_ms"] >= 1000:
             sys.exit(f"the app counted {lost} of lost sound")
+        paused = [(gap["at_ms"] / 1000, (gap["at_ms"] + gap["ms"]) / 1000) for gap in meta["gaps"] if gap["kind"] == "paused"]
+        if pauses is not None and len(paused) != pauses:
+            sys.exit(f"the app counted {len(paused)} pauses, expected {pauses}")
+    # A call may take beeps, but only while the app says that it paused. The phone tells about it up to a second late.
+    missing = [second for second in missing if not any(start - 1 < second + first < stop for start, stop in paused)]
     if missing:
         sys.exit(f"{len(missing)} of {int(length - first)} beeps are missing, the first at {missing[0] + first:.0f} seconds")
     return (
-        f"{len(found)} beeps in {length:.1f} seconds, none missing, at most {worst * 1000:.0f} ms from its place "
+        f"{len(found)} beeps in {length:.1f} seconds, none missing{' outside pauses' if paused else ''}, at most {worst * 1000:.0f} ms from its place "
         f"({drift * 1000:+.0f} ms at the end), lost sound {lost}"
     )
 
@@ -83,6 +89,7 @@ def main() -> None:
     parser.add_argument("--make", action="store_true", help="write the test sound to this path instead")
     parser.add_argument("--hours", type=float, default=3)
     parser.add_argument("--end", help="how the app must say that it ended")
+    parser.add_argument("--pauses", type=int, help="how many the app must have counted")
     parser.add_argument("--at-least", type=float, default=1, help="seconds")
     args = parser.parse_args()
     if args.make:
@@ -90,7 +97,7 @@ def main() -> None:
     files = sorted(args.path.glob("*.wav")) if args.path.is_dir() else [args.path]
     if len(files) != 1:
         sys.exit(f"{len(files)} recordings, expected one")
-    print(check(files[0], args.end, args.at_least))
+    print(check(files[0], args.end, args.at_least, args.pauses))
 
 
 if __name__ == "__main__":

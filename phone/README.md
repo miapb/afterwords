@@ -1,7 +1,7 @@
 # AfterWords on a phone
 
 A test app that records meetings with the screen locked. It is not released, and it cannot send anything to the PC
-yet: share the file and import it there. The iPhone comes first, Android follows (issue 107).
+yet: share the file and import it there. See issue 107.
 
 | Folder | What |
 | --- | --- |
@@ -9,6 +9,7 @@ yet: share the file and import it there. The iPhone comes first, Android follows
 | `src-tauri/` | The small Tauri shell around it |
 | `recorder/core/` | Rust, the same for both phones: the WAV file, the clock, the gaps and the repair |
 | `recorder/ios/` | Swift: the microphone, calls, headphones, notifications |
+| `recorder/android/` | Kotlin: the same for Android, with a service that keeps the recording going |
 | `recorder/src/` | Rust between the interface, the phone's code and the core |
 
 ## How it records
@@ -17,6 +18,8 @@ yet: share the file and import it there. The iPhone comes first, Android follows
   disk every 5 seconds. If the app is closed in the middle, the next start repairs the file and says so.
 - Every piece of sound comes with the time it was captured. Time without sound is filled with silence, so what follows
   stands at the right time. It is counted as lost, or as a pause when the phone took the microphone for a call.
+- Android keeps the recording going when the app is swiped away. An iPhone ends it, and the next start repairs the file.
+- The recordings are left out of the phone's backup, and Android doesn't move them to a new phone.
 - The log (`recorder.txt`) says what happened and when. It never holds sound, names or the name of a recording.
 
 ## Checks
@@ -42,8 +45,17 @@ npm run ios:init
 npm run tauri ios dev
 ```
 
-GitHub does the same for every change in this folder, with a built-in beep in place of the microphone
-(`scripts/simulator-test.sh`).
+On any computer with Java 21, Rust and the Android SDK (`ANDROID_HOME`, with the NDK in `NDK_HOME`), this starts it on
+a connected Android phone (10 or newer) or in the emulator:
+
+```
+rustup target add aarch64-linux-android x86_64-linux-android
+npm run android:init
+npm run tauri android dev
+```
+
+GitHub runs both for every change in this folder, with a built-in beep in place of the microphone
+(`scripts/simulator-test.sh`, `scripts/emulator-test.sh`).
 
 ## The long test
 

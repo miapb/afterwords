@@ -1,2 +1,6 @@
-# Made by "npm run ios:init" on a Mac, from ios-project.yml, Info.ios.plist and icons/.
+# Made by "npm run ios:init" on a Mac, from ios-project.yml, Info.ios.plist and icons/, and by "npm run android:init".
 gen/
+
+# "tauri icon" makes these from icon.png too, for computers.
+icons/*
+!icons/icon.png

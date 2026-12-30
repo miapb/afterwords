@@ -1,0 +1,10 @@
+// Maven Central refuses GitHub's shared machines when they ask too much (429). This is Google's copy of it.
+// Copied to ~/.gradle/init.d by phone.yml.
+def mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+beforeSettings { s ->
+  s.pluginManagement.repositories { maven { url mirror }; google(); gradlePluginPortal() }
+}
+allprojects {
+  buildscript.repositories { maven { url mirror }; google() }
+  repositories { maven { url mirror }; google() }
+}

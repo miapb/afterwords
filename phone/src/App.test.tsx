@@ -161,7 +161,7 @@ test('tells what happened to a recording', async () => {
   ]
   render(<App />)
   expect(await screen.findByText(/^Recovered\./)).toBeVisible()
-  expect(screen.getByText('Paused 2 times for a call or another app, 1:05 in all.')).toBeVisible()
+  expect(screen.getByText('Paused 2 times because the microphone was in use or switched off, 1:05 in all.')).toBeVisible()
   expect(screen.getByText('Lost sound: 0.4 seconds.')).toBeVisible()
 })
 

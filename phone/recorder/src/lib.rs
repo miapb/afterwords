@@ -1,13 +1,16 @@
-//! The recorder as the interface sees it. The sound comes from the phone's own code (`ios/`) through `ffi`,
-//! and `recorder-core` writes it.
+//! The recorder as the interface sees it. The sound comes from the phone's own code: Swift in `ios/`
+//! through `ffi`, Kotlin in `android/` through `android.rs`. `recorder-core` writes it.
 
+#[cfg(target_os = "android")]
+mod android;
 mod commands;
+#[cfg(not(target_os = "android"))]
 mod ffi;
 mod native;
 
 use std::sync::{Arc, OnceLock};
 
-use recorder_core::{Engine, Log};
+use recorder_core::{End, Engine, Log, Notice, Push};
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{Manager, Wry};
 
@@ -17,6 +20,19 @@ static ENGINE: OnceLock<Engine> = OnceLock::new();
 /// Set before the interface can call a command.
 fn engine() -> &'static Engine {
     ENGINE.get().expect("the recorder was not set up")
+}
+
+/// The same numbers as `Notice` in `ios/Sources/Core.swift` and `android/.../Core.kt`.
+fn code(push: Push) -> i32 {
+    match push {
+        Push::Taken => 0,
+        Push::Tell(Notice::MicSilent) => 1,
+        Push::Tell(Notice::LowDisk) => 2,
+        Push::Tell(Notice::Ended(End::DiskFull)) => 3,
+        Push::Tell(Notice::Ended(End::TimeLimit)) => 4,
+        Push::Tell(Notice::Ended(_)) => 5,
+        Push::NotRecording => 6,
+    }
 }
 
 pub fn init() -> TauriPlugin<Wry> {
@@ -51,10 +67,16 @@ pub fn init() -> TauriPlugin<Wry> {
         .build()
 }
 
-/// Starts to record without anyone pressing a button, for `scripts/simulator-test.sh`.
+/// Starts to record without anyone pressing a button, for `scripts/simulator-test.sh` and `scripts/emulator-test.sh`.
 #[cfg(feature = "selftest")]
 fn selftest(app: &tauri::AppHandle) {
-    if std::env::var("AW_SELFTEST").as_deref() == Ok("record") {
+    // Android can't start an app with a variable, so there it records when nothing is recorded yet.
+    let record = if cfg!(target_os = "android") {
+        engine().list().is_ok_and(|all| all.is_empty())
+    } else {
+        std::env::var("AW_SELFTEST").as_deref() == Ok("record")
+    };
+    if record {
         let app = app.clone();
         std::thread::spawn(move || {
             // Until the first page is there, as for a person.

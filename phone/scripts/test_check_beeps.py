@@ -27,7 +27,7 @@ class CheckBeeps(unittest.TestCase):
 
     def fails(self, text, **more):
         with self.assertRaises(SystemExit) as stopped:
-            check_beeps.check(self.path, more.get("end"), more.get("at_least", 1))
+            check_beeps.check(self.path, more.get("end"), more.get("at_least", 1), more.get("pauses"))
         self.assertIn(text, str(stopped.exception))
 
     def test_whole(self):
@@ -41,6 +41,16 @@ class CheckBeeps(unittest.TestCase):
         self.change(lambda data: data[: 20 * RATE * 2] + bytes(3 * RATE * 2) + data[23 * RATE * 2 :])
         self.fails("3 of 60 beeps are missing, the first at 20 seconds")
 
+    def test_a_pause_explains_only_its_own_silence(self):
+        self.test_silence_in_the_middle()
+        gap = {"kind": "paused", "at_ms": 19_800, "ms": 3_100}
+        beside = self.path.with_suffix(".json")
+        beside.write_text(json.dumps({"lost_ms": 0, "end": "stopped", "gaps": [gap]}))
+        self.assertIn("none missing outside pauses", check_beeps.check(self.path, None, 50, 1))
+        self.fails("1 pauses, expected 2", pauses=2)
+        beside.write_text(json.dumps({"lost_ms": 0, "end": "stopped", "gaps": [{**gap, "ms": 1_000}]}))
+        self.fails("2 of 60 beeps are missing, the first at 21 seconds")
+
     def test_whole_seconds_cut_out(self):
         self.change(lambda data: data[: 20 * RATE * 2] + data[23 * RATE * 2 :])
         self.fails("the long beeps moved")
@@ -50,9 +60,9 @@ class CheckBeeps(unittest.TestCase):
 
     def test_what_the_app_says(self):
         beside = self.path.with_suffix(".json")
-        beside.write_text(json.dumps({"lost_ms": 0, "end": "stopped"}))
+        beside.write_text(json.dumps({"lost_ms": 0, "end": "stopped", "gaps": []}))
         self.fails("it ended with stopped", end="closed")
-        beside.write_text(json.dumps({"lost_ms": 1000, "end": "closed"}))
+        beside.write_text(json.dumps({"lost_ms": 1000, "end": "closed", "gaps": []}))
         self.fails("counted 1000 ms", end="closed")
 
 

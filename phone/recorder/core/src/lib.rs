@@ -4,6 +4,7 @@
 mod engine;
 mod log;
 mod meta;
+mod reads;
 mod repair;
 mod system;
 mod take;
@@ -12,6 +13,7 @@ mod wav;
 pub use engine::{Engine, Push, State, Status};
 pub use log::Log;
 pub use meta::{End, Gap, GapKind, Meta, valid_id};
+pub use reads::{Reads, nanoseconds};
 pub use system::now_ns;
 pub use take::Notice;
 
