@@ -49,6 +49,17 @@ describe('the question about a call', () => {
     expect(localStorage.getItem('meetingnotes.toldOthers')).toBeNull()
   })
 
+  it('says which call the recording is of', async () => {
+    const { db, server, user } = renderQuestion()
+    const sent: unknown[] = []
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith('/recording/start')) void request.clone().json().then((body) => sent.push(body))
+    })
+    const callId = db.callQuestion?.call_id
+    await user.click(await screen.findByRole('button', { name: 'Start recording' }))
+    await waitFor(() => expect(sent).toEqual([{ call_id: callId }]))
+  })
+
   it.each([
     ['Not now', []],
     ['Never ask for Zoom', ['Zoom']],

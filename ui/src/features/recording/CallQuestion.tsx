@@ -159,7 +159,7 @@ function Record({ callId, program, planned }: { callId: number; program: string;
   const told = useRef(false)
   const record = () => {
     if (busy) return
-    start.mutateAsync(planned ? { calendar_meeting_id: planned.id } : undefined).then(
+    start.mutateAsync({ call_id: callId, ...(planned && { calendar_meeting_id: planned.id }) }).then(
       ({ meeting_id }) => {
         if (told.current && meeting_id != null) markOthersTold(meeting_id)
       },
