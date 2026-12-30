@@ -33,6 +33,9 @@
     "iOS": {
       "minimumSystemVersion": "17.0",
       "template": "src-tauri/ios-project.yml"
+    },
+    "android": {
+      "minSdkVersion": 29
     }
   }
 }

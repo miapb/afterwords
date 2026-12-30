@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "ios:init": "tauri ios init --ci && tauri icon src-tauri/icons/icon.png",
+    "android:init": "tauri android init --ci && tauri icon src-tauri/icons/icon.png",
     "tauri": "tauri"
   },
   "dependencies": {

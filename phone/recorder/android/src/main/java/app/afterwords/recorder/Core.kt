@@ -1,0 +1,26 @@
+package app.afterwords.recorder
+
+/** The shared Rust code in `recorder/src/android.rs`, which writes the file. The app has loaded it already. */
+internal object Core {
+    /** The same numbers as `code` in `recorder/src/lib.rs`. */
+    enum class Notice {
+        TAKEN, MIC_SILENT, LOW_DISK, DISK_FULL, TIME_LIMIT, FILE_ERROR, NOT_RECORDING;
+
+        val ended get() = this >= DISK_FULL
+    }
+
+    fun sound(samples: ShortArray, count: Int): Notice =
+        Notice.entries.getOrElse(push(samples, count)) { Notice.NOT_RECORDING }
+
+    /** The microphone was opened, so the next sound is its first. */
+    @JvmStatic external fun opened()
+    @JvmStatic private external fun push(samples: ShortArray, count: Int): Int
+    /** Passes over sound that is not the microphone's. */
+    @JvmStatic external fun skip(count: Int)
+    /** The phone took the microphone away. The next sound ends the pause. */
+    @JvmStatic external fun pause()
+    /** Ends the recording and waits until it is saved. */
+    @JvmStatic external fun finish()
+    /** Never pass sound, names or the name of a recording. */
+    @JvmStatic external fun log(text: String)
+}

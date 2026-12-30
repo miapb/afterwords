@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use recorder_core::{Error, Meta, State as Recording, Status};
 use serde::{Deserialize, Serialize};
-use tauri::{State, command};
+use tauri::{AppHandle, Manager, State, command};
 
 use crate::engine;
 use crate::native::Native;
@@ -98,22 +98,40 @@ pub fn list() -> Answer<Vec<Meta>> {
 }
 
 #[command(async)]
-pub fn remove(native: State<'_, Native>, id: String) -> Answer<()> {
+pub fn remove(app: AppHandle, native: State<'_, Native>, id: String) -> Answer<()> {
     let _ = native.call::<()>("stopPlaying", ());
+    forget_shared(&app);
     engine().remove(&id).map_err(word)
 }
 
 /// Opens the phone's own Share screen. `name` is what the other app will call the file.
 #[command(async)]
-pub fn share(native: State<'_, Native>, id: String, name: String) -> Answer<()> {
+pub fn share(app: AppHandle, native: State<'_, Native>, id: String, name: String) -> Answer<()> {
     let file = engine().file(&id).map_err(word)?;
-    let path = named(&file, &std::env::temp_dir().join("share"), &name).map_err(|error| word(error.into()))?;
-    native.call("share", Share { path })
+    share_as(&app, &native, &file, &name, "wav")
 }
 
 #[command(async)]
-pub fn share_log(native: State<'_, Native>) -> Answer<()> {
-    native.call("share", Share { path: engine().log().path().to_owned() })
+pub fn share_log(app: AppHandle, native: State<'_, Native>) -> Answer<()> {
+    share_as(&app, &native, engine().log().path(), "AfterWords log", "txt")
+}
+
+fn share_as(app: &AppHandle, native: &Native, file: &Path, name: &str, kind: &str) -> Answer<()> {
+    let folder = share_folder(app).ok_or("phone")?;
+    let path = named(file, &folder, name, kind).map_err(|error| word(error.into()))?;
+    native.call("share", Share { path })
+}
+
+/// The only folder that Android lets other apps read from, and only the file that is shared.
+fn share_folder(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_cache_dir().ok().map(|cache| cache.join("share"))
+}
+
+/// Removes the file that was shared last, so that a removed recording is really gone.
+pub fn forget_shared(app: &AppHandle) {
+    if let Some(folder) = share_folder(app).filter(|folder| folder.exists()) {
+        let _ = fs::remove_dir_all(folder);
+    }
 }
 
 #[command(async)]
@@ -142,8 +160,9 @@ pub fn open_settings(native: State<'_, Native>) -> Answer<()> {
     native.call("openSettings", ())
 }
 
-/// The same file under a second name, without copying it. Names from the last time are removed.
-fn named(file: &Path, folder: &Path, name: &str) -> std::io::Result<PathBuf> {
+/// The same file under a second name, without copying it where the phone allows that. Names from the last time are
+/// removed.
+fn named(file: &Path, folder: &Path, name: &str, kind: &str) -> std::io::Result<PathBuf> {
     let safe: String =
         name.chars().take(80).map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '.' }).collect();
     let safe = safe.trim_matches(['.', ' ']);
@@ -151,7 +170,7 @@ fn named(file: &Path, folder: &Path, name: &str) -> std::io::Result<PathBuf> {
         fs::remove_dir_all(folder)?;
     }
     fs::create_dir_all(folder)?;
-    let path = folder.join(format!("{}.wav", if safe.is_empty() { "Recording" } else { safe }));
+    let path = folder.join(format!("{}.{kind}", if safe.is_empty() { "Recording" } else { safe }));
     if fs::hard_link(file, &path).is_err() {
         fs::copy(file, &path)?;
     }
@@ -173,7 +192,7 @@ mod tests {
             ("../../møte", "møte.wav"),
             ("..", "Recording.wav"),
         ] {
-            let path = named(&file, &share, name).unwrap();
+            let path = named(&file, &share, name, "wav").unwrap();
             assert_eq!(path, share.join(expected));
             assert_eq!(fs::read(&path).unwrap(), b"sound");
             assert_eq!(fs::read_dir(&share).unwrap().count(), 1, "older names must be gone");

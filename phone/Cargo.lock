@@ -2886,6 +2886,7 @@ dependencies = [
 name = "tauri-plugin-recorder"
 version = "0.1.0"
 dependencies = [
+ "jni",
  "recorder-core",
  "serde",
  "tauri",
