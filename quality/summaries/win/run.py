@@ -20,7 +20,7 @@ logging.getLogger("httpx").setLevel(30)
 for name in sys.argv[2:]:
     data = Path(os.environ["RUNNER_TEMP"]) / f"data-{name}"
     data.mkdir()
-    source = Path(__file__).parents[1] / "meetings" / f"{name}.json"
+    source = next((Path(__file__).parents[1] / "meetings").rglob(f"{name}.json"))
     conn, meeting = meetings.add_to_app(meetings.read(source), data / "db.sqlite")
     store.update_meeting(conn, meeting, engine="local", status="done")
     store.update_job(conn, store.enqueue_job(conn, meeting).id, state="done")
