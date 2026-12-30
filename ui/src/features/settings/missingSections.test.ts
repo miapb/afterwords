@@ -5,6 +5,15 @@ const ACTION_ITEMS = 'There is no section called Action items here, so that tab 
 const DECISIONS = 'There is no section called Decisions here, so that tab stays empty for meetings of this type.'
 const BOTH = 'There is no section called Decisions or Action items here, so those tabs stay empty for meetings of this type.'
 
+/** What all the built-in types start with, in prompts.py. */
+const INTRO = `You are writing notes for a meeting from its transcript. Someone who was not there should know after
+the first lines what came out of it, and someone who was there should find their tasks.
+Where it matters who said, suggested or objected to something, say so by that name.
+
+Sections, in this order, each under a Markdown heading with the section's name and no number.
+- Summary: 1 or 2 sentences on what the team should know.
+`
+
 /** How a name can stand in the instructions. */
 const written = (name: string) => [
   `Write these parts:\n## ${name}\nOne line each.`,
@@ -43,8 +52,15 @@ describe('the warning about a missing section', () => {
   it.each([
     'List the next steps with an owner for each, and the decisions.',
     'Décisions, actions',
+    'Decisions and actions',
+    'The decisions and tasks of the meeting',
     'Besluiten en taken',
     'Beslutningene og alle oppgavene som ble nevnt',
+    'Decisions\n- Actions with owner and deadline',
+    'Decisions\n- Actions per person',
+    'Decisions\n- Tasks of each person',
+    'Décisions, actions avec responsable et échéance',
+    'Besluiten en taken met eigenaar',
   ])('knows them in a sentence: "%s"', (text) => {
     expect(missingSections(text)).toBeNull()
   })
@@ -54,6 +70,13 @@ describe('the warning about a missing section', () => {
     ['Jouw taak is de besluiten te noteren.', ACTION_ITEMS],
     ['To do this well, read it all first. Decisions only.', ACTION_ITEMS],
     ['Un titre suivi des décisions', ACTION_ITEMS],
+    ['Un titre, suivi des décisions', ACTION_ITEMS],
+    ["Résumez l'action, puis les décisions", ACTION_ITEMS],
+    ['Decisions, and the date of the follow-up meeting.', ACTION_ITEMS],
+    ['The decisions made and taken, and the agreed course of action.', ACTION_ITEMS],
+    ['The decisions made or taken', ACTION_ITEMS],
+    [`${INTRO}- Decisions: one line each, with who decided if it was said.`, ACTION_ITEMS],
+    [INTRO, BOTH],
     ['## Next steps', DECISIONS],
     ['Write a short summary, and then the topics.', BOTH],
     ['Skriv et kort sammendrag og så temaene.', BOTH],
