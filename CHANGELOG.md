@@ -139,6 +139,15 @@ The rest of the app:
   language. In a Windows contrast theme you can see what is open, chosen and ticked.
 - A summary with a very long row of spaces in a heading no longer makes the app stop answering.
 
+### Security
+
+- The text of a meeting you delete is now overwritten in AfterWords' database file within about a minute. Earlier
+  versions left it in the file, where special tools could still find it. The first start after this update cleans
+  the file once; that needs free disk space of twice its size and 100 MB more. Backups, and the app's own copies
+  made before the update, can still hold such text.
+- A sound file that someone made on purpose to be slow is now refused. Before, importing one could keep AfterWords
+  busy for a very long time. Nothing was lost by it, and ordinary recordings are not affected.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
