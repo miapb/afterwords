@@ -39,6 +39,7 @@ import type {
   Tag,
   Template,
   SpeechModelStatus,
+  SummaryModelStatus,
   UsageTotals,
 } from '../api/types'
 import { daysProblem } from '../lib/retention'
@@ -61,6 +62,9 @@ import {
   NO_CALENDAR,
   SPEECH_DOWNLOAD_MS,
   SPEECH_MODEL_BYTES,
+  SUMMARY_DOWNLOAD_MS,
+  SUMMARY_MODEL_BYTES,
+  TOO_LITTLE_MEMORY,
   type MockActionItem,
   type MockDb,
   STANDUP_TYPE_ID,
@@ -121,7 +125,7 @@ const PICTURE_STARTS = [
   ['UklGR', 'image/webp'],
 ] as const
 
-const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude_api', 'claude_api', 'openai']
+const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude_api', 'openai', 'local']
 const engineName = (value: unknown) => ENGINE_NAMES.find((n) => n === value)
 
 /** The service's address rules, with its wording. */
@@ -459,6 +463,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       downloading,
       progress: downloading ? progress : null,
       error: db.speechModelPresent || downloading ? null : db.speechDownloadError,
+    }
+  }
+  const summaryModel = (): SummaryModelStatus => {
+    const local = db.engines.local
+    if (local.started != null) {
+      const done = local.done + ((Date.now() - local.started) / SUMMARY_DOWNLOAD_MS) * SUMMARY_MODEL_BYTES
+      if (done >= SUMMARY_MODEL_BYTES) Object.assign(local, { present: true, started: null, done: 0 })
+      else return summaryModelStatus(Math.round(done))
+    }
+    return summaryModelStatus(local.done)
+  }
+  const summaryModelStatus = (done: number): SummaryModelStatus => {
+    const { present, started, problem, error, tooSmall } = db.engines.local
+    return {
+      present,
+      size_bytes: SUMMARY_MODEL_BYTES,
+      done_bytes: present ? 0 : done,
+      phase: started != null ? 'downloading' : null,
+      free_bytes: 322_000_000_000,
+      problem: tooSmall ? TOO_LITTLE_MEMORY : problem,
+      error,
     }
   }
   const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude_api' ? 'claude-sonnet' : name)
@@ -2761,6 +2786,26 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(speechModel())
     }),
 
+    http.get(url('/summary-model'), () => json(summaryModel())),
+
+    http.post(url('/summary-model/download'), () => {
+      const { problem } = summaryModel()
+      if (problem) return json({ detail: problem }, 409)
+      if (!db.engines.local.present) db.engines.local.started ??= Date.now()
+      return json(summaryModel())
+    }),
+
+    http.post(url('/summary-model/stop'), () => {
+      const { done_bytes } = summaryModel()
+      Object.assign(db.engines.local, { started: null, done: done_bytes })
+      return json(summaryModel())
+    }),
+
+    http.delete(url('/summary-model'), () => {
+      Object.assign(db.engines.local, { present: false, started: null, done: 0, error: null })
+      return json(summaryModel())
+    }),
+
     http.post(url('/engines/:name/test'), async ({ params }) => {
       const name = engineName(params.name)
       if (!name) return problem(422, 'unknown engine')
@@ -2779,7 +2824,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const name = engineName(body.default_engine)
       if (!name) return problem(422, 'unknown engine')
       const status = engineOf(name)
-      if (!status.usable) return problem(409, `${status.display_name ?? name} is not ready: ${status.reason ?? ''}`)
+      const coming = name === 'local' && summaryModel().phase != null
+      if (!status.usable && !coming) return problem(409, `${status.display_name ?? name} is not ready: ${status.reason ?? ''}`)
       db.settings = { ...db.settings, default_engine: name }
       db.engines.setupDone = true
       return json(setupStatus())

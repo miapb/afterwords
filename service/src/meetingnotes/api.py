@@ -73,11 +73,11 @@ from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
 from meetingnotes.db.connection import rollback
-from meetingnotes.engines import catalog
+from meetingnotes.engines import catalog, local
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.meeting_question import MeetingQuestion
-from meetingnotes.pipeline import has_sound, iso
+from meetingnotes.pipeline import ENGINE_STEPS, has_sound, iso, job_engine
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
@@ -1008,6 +1008,8 @@ def create_app(
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
         )
 
+        summary_model_coming = local.is_on_its_way(deps.data_dir)
+
         def activity(job: models.Job) -> str | None:
             if speaker_download and _labelling(job):
                 return "downloading_speaker_model"
@@ -1016,6 +1018,9 @@ def create_app(
             if _transcribing(job) and job.progress == 0:
                 # Loading the model, finding speech and the language: nothing to count yet.
                 return "preparing_transcription"
+            if job.state == "queued" and job.step in ENGINE_STEPS and summary_model_coming:
+                engine = job_engine(job, store.get_meeting(conn(), job.meeting_id))
+                return "waiting_for_model" if engine == "local" else None
             return None
 
         def shown(job: models.Job) -> models.Job:
@@ -2982,10 +2987,13 @@ def create_app(
         "/setup", operation_id="completeSetup", tags=["settings"], responses={409: _PROBLEM, 503: _PROBLEM}
     )
     def complete_setup(body: m.SetupDone) -> m.SetupStatus:
-        """Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+        """Choose the default engine and mark the first-run setup done. The engine must be ready (409); the
+        one on this PC may still download its model.
         A speech device still at its default is set to the one that suits this PC."""
         status = engine_status.engine_status(deps.settings, body.default_engine)
-        if not status.usable:
+        # With the model on its way the first meetings wait for it.
+        coming = body.default_engine == "local" and local.is_on_its_way(deps.data_dir)
+        if not status.usable and not coming:
             raise HTTPException(409, f"{status.display_name} is not ready: {status.reason}")
         old_default = deps.settings.default_engine
         changes: dict[str, Any] = {"default_engine": body.default_engine, "setup_done": True}
