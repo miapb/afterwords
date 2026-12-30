@@ -135,6 +135,12 @@ def test_related_needs_shared_words_not_just_one():
         ("J'attends encore les accès", "J'attends encore la facture"),
         ("Ik werk nog aan de inlogpagina", "Ik werk nog aan de prijstabel"),
         ("Wacht nog op de testdatabase", "Wacht nog op de factuur"),
+        ("Jag jobbar fortfarande med inloggningen", "Jag jobbar fortfarande med fakturan"),
+        ("Väntar på behörigheten", "Väntar på fakturan"),
+        ("Jeg arbejder stadig på loginsiden", "Jeg arbejder stadig på prislisten"),
+        ("Venter endnu på adgangen", "Venter endnu på fakturaen"),
+        ("Ich arbeite noch an der Anmeldeseite", "Ich arbeite noch an der Preisliste"),
+        ("Wartet immer noch auf den Zugang", "Wartet immer noch auf die Rechnung"),
     ],
 )
 def test_the_same_small_words_do_not_make_two_updates_one(one, other):
@@ -156,6 +162,9 @@ def test_the_same_small_words_do_not_make_two_updates_one(one, other):
         ("Still waiting", "still waiting."),
         ("Attend l'accès à la base de test", "Attend toujours l'accès à la base de test"),
         ("Wacht op toegang tot de testdatabase", "Wacht nog steeds op toegang tot de testdatabase"),
+        ("Väntar på testdatabasen", "Vi väntar fortfarande på testdatabasen idag"),
+        ("Venter på testdatabasen", "Vi har ventet på testdatabasen i dag"),
+        ("Wartet auf die Testdatenbank", "Ich warte immer noch auf die Testdatenbank"),
     ],
 )
 def test_the_same_task_in_nearly_the_same_words_is_said_again(one, other):
@@ -285,7 +294,23 @@ def test_correcting_a_meetings_date_moves_its_updates_in_the_log(deps):
         assert [e["said_on"] for e in client.get("/standups").json()[0]["entries"]] == ["2026-12-01"]
 
 
-@pytest.mark.parametrize("name", ["Ben", "Dan"])
-def test_a_first_name_is_no_small_dutch_word(name):
+@pytest.mark.parametrize(
+    "name",
+    "Ben Dan Alla Andra Anders Inga Klara Mina Till Ville Hans Mine Ned Sine Tage Lasse Sina Ute".split(),
+)
+def test_a_first_name_is_no_small_word(name):
     other = "Waiting for Ida to review the contract"
     assert not standup.related(f"Waiting for {name} to review the contract", other)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        # Swedish "could" is a customer in German, Danish and Norwegian.
+        ("Ruf den Kunden an: Kunde Nord", "Ruf den Lieferanten an: Lieferant Nord"),
+        # Danish "us" is an operating system.
+        ("Update the OS", "Update the app"),
+    ],
+)
+def test_a_small_word_is_not_the_thing_itself_in_another_language(one, other):
+    assert not standup.related(one, other)
