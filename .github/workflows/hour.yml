@@ -53,7 +53,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv run --no-project --with piper-tts==1.9.2 --with soundfile --with numpy e2e/scenes/hour.py "$SPOKEN" voices hour
         env:
@@ -64,3 +64,137 @@ jobs:
           path: hour
           compression-level: 0
           retention-days: 1
+
+  linux:
+    name: linux (${{ matrix.language }})
+    needs: [languages, speak]
+    runs-on: ubuntu-latest
+    # The hour itself, and up to three for a summary on a computer without a graphics card.
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.languages.outputs.list) }}
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+        ports: ["11434:11434"]
+    env:
+      UV_PYTHON: "3.14"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            e2e/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
+        working-directory: service
+      - run: npm ci && npm run build
+        working-directory: ui
+      # Before the browser, which installs packages too.
+      - uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: pulseaudio pulseaudio-utils
+      - run: npm ci && npx playwright install --with-deps --only-shell chromium
+        working-directory: e2e
+      # What Test recordings keeps there.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            e2e/out/models
+          key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      # With a fixed seed, so that two runs differ as little as they can.
+      - name: Download the model that writes the summary
+        run: |
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d '{"model": "qwen3:14b", "stream": false}'
+          curl -sS --fail-with-body http://127.0.0.1:11434/api/create \
+            -d '{"model": "with-a-seed", "from": "qwen3:14b", "parameters": {"seed": 1}, "stream": false}'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hour-${{ matrix.language }}
+          path: e2e/out/hour
+      - run: npm run test:hour
+        working-directory: e2e
+        env:
+          SUMMARY_MODEL: with-a-seed
+      - name: How long the model read and wrote
+        if: ${{ !cancelled() }}
+        run: docker logs "$OLLAMA" 2>&1 | grep -v "GET  \|print_info\|load_tensors" | tail -300
+        env:
+          OLLAMA: ${{ job.services.ollama.id }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-hour-linux-${{ matrix.language }}
+          path: e2e/out/numbers
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: hour-linux-${{ matrix.language }}
+
+  windows:
+    name: windows (${{ matrix.language }})
+    needs: [languages, speak, installer]
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.languages.outputs.list) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer
+      - name: Install the app
+        shell: pwsh
+        run: e2e/windows/install.ps1 (Get-Item installer/*-setup.exe)
+      - name: Add a sound card and a microphone
+        shell: pwsh
+        run: e2e/windows/sound.ps1
+      # What Installed Windows app keeps there.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            e2e/out/models
+          key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hour-${{ matrix.language }}
+          path: e2e/out/hour
+      - run: npm run test:hour
+        working-directory: e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-hour-windows-${{ matrix.language }}
+          path: e2e/out/numbers
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: hour-windows-${{ matrix.language }}

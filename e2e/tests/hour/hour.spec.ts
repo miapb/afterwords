@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from '../../rig/app.ts'
 import { hear, judgePeople, judgeTimes, judgeTrack, lost, matching, wordsOf, type Said } from '../../rig/judge.ts'
@@ -77,12 +77,6 @@ async function look(app: App, said: Said[], started: number): Promise<Look> {
   return { at, behind: behind(said, text, at), lines, frame, state: status.live_transcript, keepsUp: status.live_keeps_up }
 }
 
-/** Ollama gets as long as it needs, which people cannot choose yet (#686). */
-const patient = (app: App) => {
-  const file = join(app.folder, 'data', 'settings.json')
-  writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, 'utf8')) as object), ollama_timeout_s: 3600 }))
-}
-
 const middle = (numbers: number[]) => numbers.toSorted((a, b) => a - b)[Math.floor(numbers.length / 2)]
 const most = (numbers: number[]) => Math.max(...numbers)
 const percent = (part: number) => `${Math.round(part * 100)} %`
@@ -98,7 +92,6 @@ test('an hour', async ({ app, sound }) => {
   if (!existsSync(join(FOLDER, 'said.json'))) throw new Error('First speak the meeting: e2e/scenes/hour.py')
   const said = JSON.parse(readFileSync(join(FOLDER, 'said.json'), 'utf8')) as Line[]
   const length = said.at(-1)!.end + 1
-  if (MODEL) await app.restart(() => patient(app))
   await app.api('PATCH', '/settings', { ...(MODEL ? OLLAMA : {}), ...(process.env.HOUR_SMALL ? SMALL_MODEL : {}) })
   const memory = new Memory()
   try {
