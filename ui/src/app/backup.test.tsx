@@ -1,6 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
+import { MOCK_CONNECTION } from '../api/connection'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -38,7 +40,7 @@ function renderSettings(
     client.clear()
     server.close()
   }
-  return { db, client, user: userEvent.setup() }
+  return { db, client, server, user: userEvent.setup() }
 }
 
 const section = () => screen.findByRole('region', { name: 'Backup' })
@@ -206,6 +208,25 @@ describe('backup reminder', () => {
     expect(within(r).getByText('Your meetings have never been backed up.')).toBeInTheDocument()
     await user.click(within(r).getByRole('button', { name: 'Choose a backup folder' }))
     expect(await section()).toBeInTheDocument()
+  })
+
+  it('is quiet, and red only when backups fail', async () => {
+    const { db, client } = renderSettings('backupold', undefined, '')
+    expect(await reminder()).not.toHaveClass('failed')
+    db.backup.lastFailure = { at: new Date().toISOString(), error: 'The backup stopped: the disk is full.' }
+    await client.invalidateQueries({ queryKey: ['backup'] })
+    const failed = await screen.findByRole('region', { name: 'The last backup failed' })
+    expect(failed).toHaveClass('failed')
+    expect(within(failed).getByText('The backup stopped: the disk is full.')).toBeInTheDocument()
+  })
+
+  it('says that a backup could not start', async () => {
+    const { user, server } = renderSettings('backupold', undefined, '')
+    server.use(http.post(`${MOCK_CONNECTION.baseUrl}/backup`, () => HttpResponse.json({ detail: 'A backup runs already.' }, { status: 409 })))
+    await user.click(within(await reminder()).getByRole('button', { name: 'Back up now' }))
+    const failed = await screen.findByRole('region', { name: 'The backup could not start' })
+    expect(failed).toHaveClass('failed')
+    expect(within(failed).getByRole('alert')).toHaveTextContent('A backup runs already.')
   })
 
   it('stays away after a recent backup', async () => {

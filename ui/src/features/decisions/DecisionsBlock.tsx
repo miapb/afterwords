@@ -1,4 +1,4 @@
-import { useId, useState, type SubmitEvent } from 'react'
+import { useId, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useDecisionActions, useLogVersionActions, useMeetingDecisions, useSeriesDecisions } from '../../api/queries'
 import type { Decision, DecisionKind, DecisionVersion, FoundDecision, Meeting, RecordDecision } from '../../api/types'
@@ -8,13 +8,14 @@ import { Icon } from '../../components/Icon'
 import { ErrorState } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { dayKey } from '../../lib/dates'
+import { useOutcome, type Done } from '../../lib/useOutcome'
 import controls from '../../styles/controls.module.css'
 import styles from './Decisions.module.css'
 import { SERIES_ROW_ID } from './SeriesPicker'
 
 const KIND_WORDS: Record<DecisionKind, string> = { agreed: 'Agreed', changed: 'Changed', dropped: 'Dropped' }
 const LOOKS = { same: 'the same as', changed: 'like a change to', dropped: 'like it drops' } as const
-const OUTCOME_WORDS = { recorded: 'In the log', same: 'Same as before', ignored: 'Not a decision' } as const
+const OUTCOME_WORDS = { same: 'Same as before', ignored: 'Not a decision' } as const
 
 const decisionName = (d: Pick<Decision, 'number' | 'title'>) => `D-${String(d.number)} ${d.title}`
 
@@ -26,10 +27,22 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
   const { setText } = useLogVersionActions()
   const [adding, setAdding] = useState(false)
   const headingId = useId()
+  const { said, done } = useOutcome()
+  const block = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  // The line that took the place of the one that left its list, or the heading when the list is empty.
+  const nextIn = (list: 'found' | 'recorded', index: number) => () => {
+    const lines = block.current?.querySelectorAll<HTMLElement>(`[data-line="${list}"]`) ?? []
+    return lines[Math.min(index, lines.length - 1)] ?? heading.current
+  }
   const decisions = log.data ?? []
   const inSeries = meeting.series_id != null
   const problem = record.error ?? setAside.error ?? remove.error ?? setText.error
   const busy = record.isPending || setAside.isPending || remove.isPending || setText.isPending
+  // A line that is in the log is shown there only, with its number and its wording of today.
+  const waiting = view.data?.found.filter((line) => !line.outcome) ?? []
+  const leftOut = view.data?.found.flatMap((line) => (line.outcome && line.outcome !== 'recorded' ? [{ ...line, outcome: line.outcome }] : [])) ?? []
   const failed = inSeries ? (view.error ?? log.error) : null
   const chooseSeries = () => {
     const trigger = document.querySelector<HTMLButtonElement>(`#${SERIES_ROW_ID} button`)
@@ -38,9 +51,9 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
   }
 
   return (
-    <section className={styles.section} aria-labelledby={headingId}>
+    <section ref={block} className={styles.section} aria-labelledby={headingId}>
       <div className={styles.blockHead}>
-        <h2 id={headingId} className={styles.title}>
+        <h2 ref={heading} id={headingId} className={styles.title} tabIndex={-1}>
           Decisions
         </h2>
         {inSeries && (
@@ -48,7 +61,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
             <a className={cx(button.button, button.secondary)} href={`#/decisions/${String(meeting.series_id)}`}>
               Decision log
             </a>
-            <Button variant="primary" disabled={adding} onClick={() => setAdding(true)}>
+            <Button ref={addButton} variant="primary" disabled={adding} onClick={() => setAdding(true)}>
               <Icon name="plus" size={14} /> Add decision
             </Button>
           </div>
@@ -72,50 +85,115 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                 <DecisionForm
                   decisions={decisions}
                   busy={busy}
-                  onCancel={() => setAdding(false)}
-                  onRecord={(body) => record.mutate(body, { onSuccess: () => setAdding(false) })}
+                  onCancel={() => {
+                    setAdding(false)
+                    done('', () => addButton.current)
+                  }}
+                  onRecord={(body) =>
+                    record.mutate(body, {
+                      onSuccess: () => {
+                        setAdding(false)
+                        done(`Added to the log: ${body.text}`, () => addButton.current)
+                      },
+                    })
+                  }
                 />
               </div>
             )}
-            {view.data.found.length > 0 && (
+            {waiting.length > 0 && (
               <>
                 <h3 className={styles.subTitle}>Found in the {meeting.recorded ? 'summary' : 'combined summary'}</h3>
                 <ul className={styles.cards}>
-                  {view.data.found.map((line) => (
+                  {waiting.map((line, i) => (
                     <li key={line.key} className={styles.card}>
                       <FoundLine
                         line={line}
+                        language={meeting.text_language ?? null}
                         decisions={decisions}
                         busy={busy}
-                        onRecord={inSeries ? (body) => record.mutate({ ...body, candidate_key: line.key }) : chooseSeries}
+                        onRecord={
+                          inSeries
+                            ? (body) =>
+                                record.mutate(
+                                  { ...body, candidate_key: line.key },
+                                  { onSuccess: () => done(`Added to the log: ${line.text}`, nextIn('found', i)) },
+                                )
+                            : chooseSeries
+                        }
                         withAbout={inSeries}
-                        onSetAside={(outcome) => setAside.mutate({ key: line.key, outcome })}
+                        onSetAside={(outcome) =>
+                          setAside.mutate(
+                            { key: line.key, outcome },
+                            { onSuccess: () => done(`${OUTCOME_WORDS[outcome]}: ${line.text}`, nextIn('found', i)) },
+                          )
+                        }
                       />
                     </li>
                   ))}
                 </ul>
               </>
             )}
-            {inSeries && (
+            {(inSeries || view.data.recorded.length > 0) && (
               <>
                 <h3 className={styles.subTitle}>In the log from this meeting</h3>
                 {view.data.recorded.length === 0 ? (
                   <p className={styles.callout}>Nothing yet. New decisions go in by themselves after a summary; changes wait for you.</p>
                 ) : (
                   <ul className={styles.cards}>
-                    {view.data.recorded.map((version) => (
+                    {view.data.recorded.map((version, i) => (
                       <li key={version.id} className={styles.card}>
                         <Recorded
                           version={version}
                           elsewhere={version.series_id !== meeting.series_id}
                           busy={busy}
-                          onRemove={() => remove.mutate(version.id)}
-                          onText={(text, done) => setText.mutate({ id: version.id, meetingId: meeting.id, text }, { onSuccess: done })}
+                          onRemove={() =>
+                            remove.mutate(version.id, {
+                              onSuccess: () => done(`Removed from the log: ${version.text}`, nextIn('recorded', i)),
+                            })
+                          }
+                          onText={(text, saved) => setText.mutate({ id: version.id, meetingId: meeting.id, text }, { onSuccess: saved })}
+                          done={done}
                         />
                       </li>
                     ))}
                   </ul>
                 )}
+              </>
+            )}
+            {leftOut.length > 0 && (
+              <>
+                <h3 className={styles.subTitle}>Not added to the log</h3>
+                <ul className={styles.cards}>
+                  {leftOut.map((line) => (
+                    <li key={line.key} className={cx(styles.card, styles.leftOut)}>
+                      <p lang={meeting.text_language ?? undefined} className={styles.text}>{line.text}</p>
+                      <div className={styles.actions}>
+                        <span className={styles.pill} data-kind="dropped">
+                          {OUTCOME_WORDS[line.outcome]}
+                        </span>
+                        <Button
+                          size="sm"
+                          busy={busy}
+                          aria-label={`Ask again about: ${line.text}`}
+                          onClick={() =>
+                            setAside.mutate(
+                              { key: line.key, outcome: null },
+                              {
+                                onSuccess: () =>
+                                  done(`To go through again: ${line.text}`, () => {
+                                    const lines = block.current?.querySelectorAll<HTMLElement>('[data-line="found"]') ?? []
+                                    return [...lines].find((l) => l.dataset.key === line.key) ?? heading.current
+                                  }),
+                              },
+                            )
+                          }
+                        >
+                          Undo
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </>
             )}
             {problem && (
@@ -126,6 +204,9 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
           </>
         )
       )}
+      <span className="visually-hidden" role="status">
+        {said}
+      </span>
     </section>
   )
 }
@@ -175,15 +256,17 @@ function About({ decisions, about, kind, onChange }: AboutProps) {
 
 interface FoundProps {
   line: FoundDecision
+  /** The meeting's. */
+  language: string | null
   decisions: readonly Decision[]
   busy: boolean
   onRecord: (body: RecordDecision) => void
   /** Off while the meeting has no series: there is no log to place the line in yet. */
   withAbout: boolean
-  onSetAside: (outcome: 'same' | 'ignored' | null) => void
+  onSetAside: (outcome: 'same' | 'ignored') => void
 }
 
-function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: FoundProps) {
+function FoundLine({ line, language, decisions, busy, onRecord, withAbout, onSetAside }: FoundProps) {
   const suggested = decisions.find((d) => d.id === line.suggestion?.decision_id)
   const [picked, setChoice] = useState<{ about: number | null; kind: DecisionKind } | null>(null)
   // A pick of a decision that has since left the log falls back to the suggestion.
@@ -191,26 +274,9 @@ function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: F
   const about = choice ? choice.about : (suggested?.id ?? null)
   const kind = choice ? choice.kind : suggested ? (line.suggestion?.kind === 'dropped' ? 'dropped' : 'changed') : 'agreed'
 
-  if (line.outcome) {
-    return (
-      <div className={styles.line}>
-        <p className={styles.text}>{line.text}</p>
-        <div className={styles.actions}>
-          <span className={styles.pill} data-kind={line.outcome === 'recorded' ? 'agreed' : 'dropped'}>
-            {OUTCOME_WORDS[line.outcome]}
-          </span>
-          {line.outcome !== 'recorded' && (
-            <Button size="sm" disabled={busy} aria-label={`Ask again about: ${line.text}`} onClick={() => onSetAside(null)}>
-              Undo
-            </Button>
-          )}
-        </div>
-      </div>
-    )
-  }
   return (
-    <div className={styles.line} role="group" aria-label={line.text}>
-      <p className={styles.text}>{line.text}</p>
+    <div className={styles.line} role="group" aria-label={line.text} tabIndex={-1} data-line="found" data-key={line.key}>
+      <p lang={language ?? undefined} className={styles.text}>{line.text}</p>
       {suggested && (
         <p className={styles.muted}>
           Looks {LOOKS[line.suggestion?.kind ?? 'changed']} {decisionName(suggested)}
@@ -223,15 +289,15 @@ function FoundLine({ line, decisions, busy, onRecord, withAbout, onSetAside }: F
       )}
       <div className={styles.actions}>
         {withAbout && <About decisions={decisions} about={about} kind={kind} onChange={(a, k) => setChoice({ about: a, kind: k })} />}
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => onRecord({ kind, text: line.text, decision_id: about })}>
+        <Button size="sm" variant="primary" busy={busy} onClick={() => onRecord({ kind, text: line.text, decision_id: about })}>
           Add to the log
         </Button>
         {withAbout && (
-          <Button size="sm" disabled={busy} onClick={() => onSetAside('same')}>
+          <Button size="sm" busy={busy} onClick={() => onSetAside('same')}>
             Same as before
           </Button>
         )}
-        <Button size="sm" disabled={busy} onClick={() => onSetAside('ignored')}>
+        <Button size="sm" busy={busy} onClick={() => onSetAside('ignored')}>
           Not a decision
         </Button>
       </div>
@@ -244,20 +310,26 @@ interface RecordedProps {
   elsewhere: boolean
   busy: boolean
   onRemove: () => void
-  onText: (text: string, done: () => void) => void
+  onText: (text: string, saved: () => void) => void
+  done: Done
 }
 
 /** One line this meeting put in the log, laid out like a card of the log page. */
-function Recorded({ version, elsewhere, busy, onRemove, onText }: RecordedProps) {
+function Recorded({ version, elsewhere, busy, onRemove, onText, done }: RecordedProps) {
   const [editing, setEditing] = useState(false)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const close = (said: string) => {
+    setEditing(false)
+    done(said, () => editButton.current)
+  }
   return (
-    <div className={styles.logged}>
+    <div className={styles.logged} role="group" aria-label={version.text} tabIndex={-1} data-line="recorded">
       <span className={styles.number}>D-{version.number}</span>
       <div className={styles.cardBody}>
         {editing ? (
-          <TextEditor text={version.text} busy={busy} onCancel={() => setEditing(false)} onSave={(text) => onText(text, () => setEditing(false))} />
+          <TextEditor text={version.text} busy={busy} onCancel={() => close('')} onSave={(text) => onText(text, () => close(`Saved: ${text}`))} />
         ) : (
-          <p className={styles.cardText}>{version.text}</p>
+          <p lang={version.meeting_language ?? undefined} className={styles.cardText}>{version.text}</p>
         )}
         <div className={styles.cardMeta}>
           <span className={styles.pill} data-kind={version.kind}>
@@ -268,10 +340,10 @@ function Recorded({ version, elsewhere, busy, onRemove, onText }: RecordedProps)
         </div>
       </div>
       <div className={styles.cardTools}>
-        <Button icon="edit" size="sm" variant="ghost" disabled={busy || editing} aria-label={`Edit: ${version.text}`} onClick={() => setEditing(true)}>
+        <Button ref={editButton} icon="edit" size="sm" variant="ghost" disabled={editing} busy={busy} aria-label={`Edit: ${version.text}`} onClick={() => setEditing(true)}>
           Edit
         </Button>
-        <Button icon="trash" size="sm" variant="ghost" disabled={busy} aria-label={`Remove from the log: ${version.text}`} onClick={onRemove}>
+        <Button icon="trash" size="sm" variant="ghost" busy={busy} aria-label={`Remove from the log: ${version.text}`} onClick={onRemove}>
           Remove
         </Button>
       </div>
@@ -300,11 +372,11 @@ export function TextEditor({ text, busy, onCancel, onSave }: EditorProps) {
     <form className={styles.form} aria-label="Edit the decision" onSubmit={submit}>
       <textarea className={controls.textarea} aria-label="Decision" rows={2} maxLength={1000} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
       <div className={styles.actions}>
-        <Button size="sm" type="submit" variant="primary" disabled={busy || !typed}>
-          Save
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button size="sm" variant="ghost" className={styles.cancel} onClick={onCancel}>
           Cancel
+        </Button>
+        <Button size="sm" type="submit" variant="primary" disabled={!typed} busy={busy}>
+          Save
         </Button>
       </div>
     </form>
@@ -352,11 +424,11 @@ export function DecisionForm({ decisions, busy, onCancel, onRecord, withDay }: F
       )}
       <div className={styles.actions}>
         <About decisions={decisions} about={choice.about} kind={choice.kind} onChange={(about, kind) => setChoice({ about, kind })} />
-        <Button size="sm" type="submit" variant="primary" disabled={busy || !text.trim() || (withDay && !day)}>
-          Add to the log
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button size="sm" variant="ghost" className={styles.cancel} onClick={onCancel}>
           Cancel
+        </Button>
+        <Button size="sm" type="submit" variant="primary" disabled={!text.trim() || (withDay && !day)} busy={busy}>
+          Add to the log
         </Button>
       </div>
     </form>

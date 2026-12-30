@@ -13,7 +13,8 @@
   min-height: 0;
   overflow-y: auto;
   container: meeting / inline-size;
-  padding: 28px 40px 120px 48px;
+  --page-top: 28px;
+  padding: var(--page-top) 40px 120px 48px;
 }
 
 .reading {
@@ -71,6 +72,16 @@
 .titleInput:focus-visible {
   outline-offset: 4px;
   border-radius: 6px;
+}
+
+/* The meeting's tabs. They stay in view while the page scrolls. */
+.tabRow {
+  position: sticky;
+  top: calc(-1 * var(--page-top));
+  z-index: 1;
+  margin-top: var(--space-4);
+  border-bottom: 1px solid var(--hair);
+  background: var(--bg);
 }
 
 /* Meta line */
@@ -141,6 +152,18 @@
   color: var(--text);
 }
 
+/* Red is for what failed, or can lose something now. */
+.failed {
+  padding: 10px 14px;
+  border-radius: var(--radius-box);
+  background: var(--warm-tint);
+  color: var(--warm-text);
+}
+
+.failed .problem {
+  color: var(--warm-text);
+}
+
 .stop {
   margin-top: 10px;
 }
@@ -193,44 +216,6 @@
   max-width: none;
 }
 
-/* Your notes in their own column, kept in view while the part beside them scrolls. */
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 38%);
-  column-gap: var(--space-6);
-  align-items: start;
-}
-
-.split > * {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.split > .besideNotes {
-  grid-column: 2;
-  position: sticky;
-  top: 0;
-  max-height: calc(100vh - 120px);
-  overflow-y: auto;
-  padding-left: var(--space-5);
-  border-left: 1px solid var(--hair);
-}
-
-@container meeting (max-width: 820px) {
-  .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .split > .besideNotes {
-    grid-column: 1;
-    grid-row: auto;
-    position: static;
-    max-height: none;
-    padding-left: 0;
-    border-left: 0;
-  }
-}
-
 /* The part under the tab row starts close to it, whatever its own top margin. */
 .panel > :first-child:not(.part),
 .part > :first-child {
@@ -260,5 +245,19 @@
 @media (prefers-reduced-motion: reduce) {
   .liveDot {
     animation: none;
+  }
+}
+
+@media (max-height: 620px) {
+  .scroll {
+    --page-top: 4px;
+  }
+
+  .meta {
+    margin-top: 8px;
+  }
+
+  .tabRow {
+    margin-top: var(--space-2);
   }
 }

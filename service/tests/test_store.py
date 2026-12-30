@@ -1,12 +1,13 @@
 import hashlib
 import sqlite3
+import threading
 from importlib import resources
 
 import pytest
 
 from meetingnotes import store
 from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, EARLIER_SUMMARY_DEFAULTS
-from meetingnotes.db.connection import _split, connect, migrate
+from meetingnotes.db.connection import _split, connect, known_version, migrate
 from meetingnotes.models import Segment
 
 
@@ -142,11 +143,39 @@ def test_others_and_a_busy_meeting_are_never_made_one_with_someone(conn):
     assert [s.speaker for s in store.get_segments(conn, meeting_id)] == ["me", "Kari", "others"]
 
 
+def test_a_line_that_nobody_was_put_to_yet_says_which_track_it_is(conn):
+    meeting = new_meeting(conn)
+    lines = [Segment(0, 900, "hi", "mic"), Segment(1000, 1900, "hello", "system")]
+    store.replace_segments(conn, meeting.id, lines)
+    # Also what a summary and an export are made from.
+    assert [s.speaker for s in store.get_segments(conn, meeting.id)] == ["me", "others"]
+    assert [s.speaker for s in store.segments_by_name(conn, meeting.id)[0]] == ["me", "others"]
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == [None, None]
+
+
 def test_replace_segments_for_one_track_leaves_the_other(conn):
     meeting = new_meeting(conn)
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "mic"), Segment(0, 1, "b", "system")])
     store.replace_segments(conn, meeting.id, [Segment(0, 1, "c", "mic")], track="mic")
     assert sorted(s.text for s in store.get_segments(conn, meeting.id)) == ["b", "c"]
+
+
+def test_speaker_labels_wait_while_something_else_is_saved(conn, tmp_path):
+    meeting = new_meeting(conn)
+    store.replace_segments(conn, meeting.id, [Segment(0, 1, "a", "system")])
+    line = store.get_segments(conn, meeting.id)[0].id
+    other = connect(tmp_path / "test.db")
+    other.execute("BEGIN IMMEDIATE")
+    other.execute("UPDATE meetings SET title = 'New title' WHERE id = ?", (meeting.id,))
+    done = threading.Timer(0.2, other.execute, ["COMMIT"])
+    done.start()
+    try:
+        store.set_segment_speakers(conn, meeting.id, {line: "S1"})
+    finally:
+        done.join()
+        other.close()
+    assert [s.speaker for s in store.get_segments(conn, meeting.id, raw_labels=True)] == ["S1"]
+    assert store.get_meeting(conn, meeting.id).title == "New title"
 
 
 def test_renamed_speaker_shows_display_name(conn):
@@ -351,7 +380,7 @@ def test_templates_are_seeded_editable_and_have_defaults(conn):
     store.seed_templates(conn)
     templates = store.list_templates(conn)
     assert [t.kind for t in templates] == [
-        "summary", "code_insights", "combine", "ask", "resolve", *["summary"] * 5
+        "summary", "combine", "ask", "resolve", *["summary"] * 5
     ]
     summary = templates[0]
     assert store.default_prompt(summary.name) == summary.prompt
@@ -404,8 +433,26 @@ INSERT INTO a VALUES (';')"""
     assert parts[2] == "INSERT INTO a VALUES (';');"
 
 
-def test_database_is_at_the_latest_migration(conn):
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+def test_the_migrations_are_numbered_from_one_without_a_gap_or_a_double():
+    names = [f.name for f in resources.files("meetingnotes.db.migrations").iterdir()]
+    numbers = sorted(int(name.split("_")[0]) for name in names if name.endswith(".sql"))
+    assert numbers == list(range(1, len(numbers) + 1))
+    assert known_version() == numbers[-1]
+
+
+def test_an_old_database_ends_at_the_latest_migration(tmp_path):
+    old = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
+    first = resources.files("meetingnotes.db.migrations").joinpath("001_initial.sql")
+    old.executescript(first.read_text(encoding="utf-8"))
+    old.execute("PRAGMA user_version = 1")
+    old.close()
+    conn = connect(tmp_path / "a.db")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
+    conn.close()
+
+
+def test_a_new_database_is_at_the_latest_migration(conn):
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert "engine" in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
 
 

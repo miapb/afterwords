@@ -15,12 +15,13 @@ interface Props {
   /** The list is one Tab stop; only this row is reachable with Tab. */
   tabStop: boolean
   onSelect: () => void
+  onMenu: (x: number, y: number) => void
   onFocus: () => void
 }
 
 const MAX_DOTS = 3
 
-export function MeetingItem({ meeting, liveJob, recorder, selected, tabStop, onSelect, onFocus }: Props) {
+export function MeetingItem({ meeting, liveJob, recorder, selected, tabStop, onSelect, onMenu, onFocus }: Props) {
   const state = meetingState(meeting, liveJob)
   const tags = meeting.tags.map((t) => t.name).join(', ')
   return (
@@ -32,9 +33,16 @@ export function MeetingItem({ meeting, liveJob, recorder, selected, tabStop, onS
       tabIndex={tabStop ? 0 : -1}
       onClick={onSelect}
       onFocus={onFocus}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        // Opened from the keyboard there is no pointer, so it goes under the row.
+        const row = event.currentTarget.getBoundingClientRect()
+        const byKey = event.clientX === 0 && event.clientY === 0
+        onMenu(byKey ? row.left + 12 : event.clientX, byKey ? row.bottom : event.clientY)
+      }}
     >
       {/* The title is read out first; the style puts the time before it. */}
-      <span className={styles.title}>{meeting.title}</span>{' '}
+      <span lang={meeting.text_language ?? undefined} className={styles.title}>{meeting.title}</span>{' '}
       <span className={cx(styles.time, 'num')}>{formatTime(new Date(meeting.started_at))}</span>{' '}
       {tags && (
         <span className={styles.tags} title={tags}>
@@ -96,9 +104,11 @@ function Status({ state, recorder }: { state: MeetingState; recorder: Props['rec
             ? 'Transcription stopped'
             : state.summary
               ? 'Summary failed, retry'
-              : state.labels
-                ? 'Speaker labels failed'
-                : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
+              : state.again
+                ? 'Transcribing again failed'
+                : state.labels
+                  ? 'Speaker labels failed'
+                  : `Failed${state.step ? ` at ${state.step.toLowerCase()}` : ''}`}
         </span>
       )
   }

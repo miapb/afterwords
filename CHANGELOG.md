@@ -7,6 +7,147 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Added
+
+- When a call starts in Teams, Zoom, a browser or another program, AfterWords asks if you want to record it. It
+  looks at which program uses the microphone, hears nothing until you record, and never starts by itself. A
+  voice search or a voice message brings up the question too, and it then goes away by itself. When a call that
+  you record is over, it asks if you want to stop, and goes on until you do. Turn it off in Settings >
+  Recording.
+- **Change the language** of a meeting that was written in the wrong one: click the language beside its date. The
+  transcript and the summary are then written again. Your notes and ticked tasks stay, and names you gave stay
+  with the same voice. It needs the recording; when that is already deleted, AfterWords can copy it back from
+  one of your backups, without changing anything newer.
+- Meetings in French and Dutch: the summary is written in the meeting's language, and AfterWords finds its
+  decisions and action items. You can also choose French or Dutch as the language of your meetings in Settings.
+- When a recording starts, a line on its page reminds you to tell the others, with the notice to copy. Turn it
+  off in Settings > Recording.
+- The search also finds meetings by their title, series and tags, and marks the words that match.
+- Ctrl and + makes everything in the window bigger, Ctrl and - smaller, and Ctrl and 0 sets it back.
+- A click outside a dialog closes it, unless you have typed or changed something in it.
+- F6 goes from the list of meetings to the open meeting, and back.
+- Right-click a meeting in the side menu to open, archive or delete it. Delete works at once, and you can choose
+  Undo for a few seconds.
+- **Get test versions**, in Settings > Updates, for people who want to try new versions early. It is off until
+  you turn it on. Test versions can have faults, so the first one copies your meetings, without the sound, before it
+  opens them.
+
+### Changed
+
+- The front page says what your latest meeting was about, and lists the open action items that are yours, with
+  late ones marked, beside the decisions to go through.
+- The side menu has one button to start from, **New recording**. The arrow beside it has notes without a
+  recording, an audio file, and comparing notes. While a recording runs, the button is **Add notes or a file**.
+  With five or more series, the arrow shows the three you used last, and a line that shows them all.
+- **Notes**, **Ask** and **Transcript** stand at the top of a meeting with their names on them, and all three open
+  in the panel on the right. Participants are listed in one place, under the title, where speakers are labelled
+  again too.
+- The **Combined summary** tab shows once someone else's notes are added to a meeting. Add them with
+  **Add someone's notes**, below your own notes or in the ··· menu.
+- The **Decisions** tab shows each decision once, so the ones that wait for your answer are easy to see. Repeats
+  and lines you left out are at the bottom, with Undo.
+- Action items due "Friday" or "next week" stand under "This week" or "Later" by the day they mean, until that day
+  has passed. Before, they stood under "No date".
+- **Redo summary** also gives the meeting a new title when the app wrote the one it has. A title that you typed
+  stays, and so do all titles from before this version.
+- A recording also gets a title when its summary says that the talk was unclear, as in "Conversation with Kari".
+- On Windows, a plugged-in PC no longer falls asleep by itself while the transcript and the summary are being
+  written. On battery it sleeps as before, and the work goes on when it wakes.
+- Red is for what failed or can be lost. The reminder to back up is a quiet box.
+- Every small window has Cancel first and one filled button to the right. It is red when something is deleted.
+- Meeting types stand by name, and the meetings in the filter of **Action items** stand under their month. The ···
+  menu of a meeting is in groups.
+- In a low window, the top of a meeting takes less room, so the summary starts in view.
+- **Restart and update** shows at once that it was pressed, and how much of the update has been downloaded.
+- When you go back to an older version that can't read your meetings any more, AfterWords lists the copies it
+  can go back to. That works from this version on.
+- After a restore that brings back other settings, Settings > Backup says when new summaries go to another
+  service than before.
+
+### Removed
+
+- The Code tab, code insights and their page in Settings > Advanced. What the app had saved for them is deleted
+  from its database, but copies and backups made before the update still hold it. The linked folders themselves
+  are not touched. To ask about a meeting and your code, choose Copy in the meeting's ··· menu and paste the
+  text into a tool that can see the code.
+
+### Fixed
+
+Recording and transcript:
+
+- The words of a person who says something short at the start of a call, or last before it ends, no longer get
+  somebody else's name. What somebody says before and after another person's answer is now two lines, with the
+  answer between them.
+- Two people in a call are told apart more often when a headset or a busy PC cuts the sound off now and then.
+- A word that the speech model writes over and over in a quiet moment no longer shows up as an extra person.
+  When the sound there is very quiet, the word is left out of the transcript too.
+- The transcript no longer loses up to half a minute when the speech model gets stuck on the same words.
+- Sound that a busy PC delivers late is in the recording and in the transcript. Before, most of it could be
+  lost.
+- With live text on, a few words no longer stand twice, at the end of one line and the start of the next.
+- A moment of sound, less than a tenth of a second, is no longer lost in the middle of a recording. When that
+  happened, the words of the others could also be written as yours, mostly on calls through loudspeakers.
+- When the microphone or headset you chose is connected again during a recording, AfterWords goes back to it
+  within a few seconds.
+- On Windows, the PC no longer falls asleep by itself during a recording when no microphone works and nothing
+  plays for a while. On battery, some laptops still fall asleep a few minutes later than they are set to.
+- When the graphics driver crashes while a meeting is being transcribed, the meeting is still finished, and
+  later ones go on.
+- **Quit** works during a recording when the disk is full. The recording is kept and finished the next time.
+- **Quit** and **Restart and update** ask first when a backup is being made. Before, the backup was lost.
+- A recording made right after another was deleted no longer waits for its live text, and shows nothing of the
+  deleted one.
+- On Linux, the small recording window is now a small bar, not a large dark shape.
+
+Action items and decisions, also in meetings you already have unless it says otherwise:
+
+- Action items are found under many more headings in all seven languages, also when the summary uses one of its own
+  choice, such as "Points à faire", and in groups that come after "Follow-up" or "Next steps". Names and dates
+  with other kinds of hyphens are read too. Renaming "Action items" in a summary no longer hides them;
+  delete them in the list instead.
+- More of them have the right owner and deadline: "Print the labels - Lena (Friday)", "Kari (with help from
+  Ola)", "me (the one who recorded)" and, in Swedish, "Jag". "I want Lena to book it" is no longer given to the
+  one who wants it done.
+- "No action items were assigned" is no longer shown as an action item, nor "No decisions were made" as a
+  decision.
+- From now on, ticks stay with the right action item when the summary is redone or changed, also when a small
+  word or the way a day is written is different, or the owner is unknown.
+- From now on, an action item that you deleted stays away when you change something else in the summary.
+- **Since last time** starts with what the latest meeting left, and says "Overdue" in words.
+- The front page can show every meeting with decisions to go through, also older ones.
+
+The rest of the app:
+
+- The executive summary and the combined summary get files of their own when you export them. Before, they
+  replaced the full summary in the same folder.
+- A meeting shows which services its text was sent to, also after you choose another engine.
+- With many meetings or on a slow PC, one slow answer no longer keeps the app busy for a long time.
+- What you choose or correct for a summary service while something is still being saved is saved too. So are
+  speaker labels when a title is saved at the same moment.
+- A search with a tag chosen, or in the archive, says so, and "Search all meetings" searches the rest too. The
+  front page stays in view while you search.
+- The list of meetings has more room in the side menu, also in a low window. Long names are shown in full when
+  there is room.
+- A date has its year when it is from another year, and one such as "4. januar" at the start of a line in a
+  summary is no longer shown as a numbered list.
+- The cursor in your notes and in the combined summary no longer jumps to the end when they save.
+- With the keyboard, your place is kept after you change a title, a name, a tag or a decision, and after Pause.
+  Small boxes close when you go on with Tab, and Undo waits while the keyboard is on it.
+- A screen reader says when the summary is ready or has failed, and reads a meeting with a voice for its own
+  language. In a Windows contrast theme you can see what is open, chosen and ticked.
+- A summary with a very long row of spaces in a heading no longer makes the app stop answering.
+
+### Security
+
+- The text of a meeting you delete is now overwritten in AfterWords' database file within about a minute. Earlier
+  versions left it in the file, where special tools could still find it. The first start after this update cleans
+  the file once; that needs free disk space of twice its size and 100 MB more. Backups, and the app's own copies
+  made before the update, can still hold such text.
+- A sound file that someone made on purpose to be slow is now refused. Before, importing one could keep AfterWords
+  busy for a very long time. Nothing was lost by it, and ordinary recordings are not affected.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
@@ -364,7 +505,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/miapb/afterwords/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0

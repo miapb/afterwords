@@ -1,7 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
+import { useCreateMeeting, useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
 import type { RecordAs } from '../api/types'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { ActionItemsPage } from '../features/actionItems/ActionItemsPage'
@@ -12,13 +12,17 @@ import { DeleteToast } from '../features/meeting/DeleteToast'
 import { AskPanel } from '../features/meeting/AskView'
 import type { SetupNote } from '../features/home/FirstHome'
 import { MeetingPane } from '../features/meeting/MeetingPane'
+import { useNoteDrafts } from '../features/meeting/noteDraftsContext'
+import { NotesPanel } from '../features/meeting/NotesPanel'
 import { TranscriptDrawer } from '../features/meeting/TranscriptDrawer'
 import { DRAWER_OVERLAY_QUERY } from '../features/meeting/transcriptToggle'
+import { quickCompares } from '../features/meeting/quickCompares'
 import { usePendingDeletes, usePendingDeletesState } from '../features/meeting/pendingDeletesContext'
 import { RecordButton } from '../features/recording/RecordButton'
 import { RecordingPill } from '../features/recording/RecordingPill'
-import { barFloats } from '../features/recording/recorderKind'
+import { barFloats, isRecording } from '../features/recording/recorderKind'
 import { ImportAudioDialog } from '../features/recording/ImportAudioDialog'
+import { useUpdateProgressEvents } from '../features/updates/useUpdate'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { WhatsNew } from '../features/updates/ReleaseNotes'
 import { SearchBox } from '../features/sidebar/SearchBox'
@@ -29,13 +33,14 @@ import {
   readBarSlot,
   SIDEBAR_FOLD_ID,
   SIDEBAR_FOLDED_KEY,
+  SIDEBAR_ID,
   SIDEBAR_OVERLAY_QUERY,
   SIDEBAR_SHOW_ID,
   SidebarToggleContext,
   subscribeBarSlot,
   TITLEBAR_SIDEBAR_ID,
 } from '../features/sidebar/sidebarToggle'
-import { filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
+import { filterWords, filtersToQuery, NO_FILTERS, withoutMissingTag, type Filters } from '../lib/filters'
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { hasRetention } from '../lib/retention'
 import { parsePhrases, type HitFocus } from '../lib/search'
@@ -43,15 +48,18 @@ import { liveJobsByMeeting } from '../lib/status'
 import { useLeaving } from '../lib/useLeaving'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
+import { forgetOthersTold } from '../lib/toldOthers'
 import { cx } from '../lib/cx'
 import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
 import { OpenSettingsContext } from './openSettings'
 import { meetingsRoute, parseRoute, settingsRoute, type Route } from './route'
+import { focusPage, focusSideMenu, isSwitchKey } from './switchPane'
 import { useRoute } from './useRoute'
 import { useTheme } from './useTheme'
 
 export const DRAWER_KEY = 'meetingnotes.transcriptOpen'
+const NOTES_KEY = 'meetingnotes.notesBeside'
 const MAIN_ID = 'main'
 
 const focusMain = () => document.getElementById(MAIN_ID)?.focus()
@@ -65,6 +73,7 @@ const DRAWER_OUT_MS = 200
 const nothing = () => undefined
 
 export function App() {
+  useUpdateProgressEvents()
   const [route, navigate] = useRoute()
   const [chosenFilters, setFilters] = useState<Filters>(NO_FILTERS)
   const [notice, setNotice] = useState<string | null>(null)
@@ -77,6 +86,11 @@ export function App() {
   const sidebarOverlay = useMediaQuery(SIDEBAR_OVERLAY_QUERY)
   const [storedDrawer, setStoredDrawer] = useStoredFlag(DRAWER_KEY, true)
   const [overlayDrawer, setOverlayDrawer] = useState(false)
+  const [storedNotes, setStoredNotes] = useStoredFlag(NOTES_KEY, false)
+  // For the meeting shown, until another one is: chosen there, or because of how it was opened.
+  const [notesHere, setNotesHere] = useState<{ meetingId: number | null; open: boolean; live?: boolean } | null>(null)
+  const [addOthersAsked, setAddOthersAsked] = useState(0)
+  const noteDrafts = useNoteDrafts()
   const drawerOpen = drawerOverlay ? overlayDrawer : storedDrawer
   const [sidebarWanted, setSidebarOpen] = useState(false)
   const sidebarOpen = sidebarWanted && sidebarOverlay
@@ -85,6 +99,7 @@ export function App() {
   // Settings keep their menu there: it is the only way between the sections.
   const folded = foldChoice && !sidebarOverlay && route.view !== 'settings'
   const { start: startRecorder } = useRecordingControls()
+  const compareNotes = useCreateMeeting()
   const [importFile, setImportFile] = useState<string | null>(null)
   // An overlay left open must not come back by itself when the window narrows again.
   if (sidebarWanted && !sidebarOverlay) setSidebarOpen(false)
@@ -103,6 +118,8 @@ export function App() {
   )
   const sidebarTrigger = useRef<HTMLElement | null>(null)
   const sidebarWasOpen = useRef(false)
+  // Where F6 is going while the side menu comes or goes for it.
+  const switchingTo = useRef<'menu' | 'page' | null>(null)
   // A settings section chosen in the overlay: its heading takes focus once the page can.
   const settingsSection = useRef<string | null>(null)
   const theme = useTheme()
@@ -116,6 +133,10 @@ export function App() {
   const meetings = useMeetings(query)
   const liveJobs = useMemo(() => liveJobsByMeeting(live.snapshot?.jobs), [live.snapshot?.jobs])
   const recording = live.snapshot?.recording
+  const idle = recording?.active === false
+  useEffect(() => {
+    if (idle) forgetOthersTold()
+  }, [idle])
 
   // A meeting waiting to be deleted stays hidden, also when Back leads to it.
   const routeId = route.view === 'meetings' ? route.meetingId : null
@@ -124,10 +145,11 @@ export function App() {
   const focus = route.view === 'meetings' ? route.focus : null
   const searching = q.trim() !== ''
   const searchPhrases = useMemo(() => parsePhrases(q), [q])
-  const selected = useMeeting(selectedId).data?.meeting ?? meetings.data?.find((m) => m.id === selectedId)
+  const detail = useMeeting(selectedId).data
+  const selected = detail?.meeting ?? meetings.data?.find((m) => m.id === selectedId)
   // A meeting without a recording has no transcript to show.
   const drawerShown = route.view === 'meetings' && selectedId != null && drawerOpen && selected?.recorded !== false
-  const listEmpty = meetings.data?.length === 0 && filters === NO_FILTERS && !searching
+  const listEmpty = meetings.data?.length === 0 && filters === NO_FILTERS
   // An empty list may only mean that every meeting is archived; that is no first run.
   const archiving = hasRetention(useSettings().data)
   const archivedCount = useMeetings(ARCHIVED_ONLY, listEmpty && archiving).data?.length
@@ -145,9 +167,32 @@ export function App() {
   // Ask has the transcript's place while it is open.
   const askShown =
     route.view === 'meetings' && selectedId != null && focus?.tab === 'ask' && focus.line == null && selected != null && selected.status !== 'recording'
-  const transcriptShown = drawerShown && !askShown
-  const drawerBeside = (askShown || drawerShown) && !drawerOverlay
-  const leavingPanel = useLeaving(askShown ? 'ask' : transcriptShown ? 'transcript' : null, `${route.view} ${selectedId}`, DRAWER_OUT_MS)
+  const setNotesOpen = (open: boolean) => setNotesHere({ meetingId: selectedId, open })
+  const closeNotes = () => {
+    setNotesOpen(false)
+    setOverlayDrawer(false)
+    if (!drawerOverlay) setStoredNotes(false)
+  }
+  if (notesHere && notesHere.meetingId !== selectedId) setNotesHere(null)
+  // Set once, so that a summary that arrives later does not close the notes being written.
+  else if (detail && (!notesHere || notesHere.live || detail.meeting.status === 'recording')) {
+    const { recorded, status } = detail.meeting
+    const written = (noteDrafts.get(detail.meeting.id)?.text ?? detail.note).trim() !== ''
+    if (status === 'recording') {
+      if (!notesHere?.live) setNotesHere({ meetingId: selectedId, open: false, live: true })
+    }
+    // After Stop the notes stay on the screen, where somebody may be writing.
+    else if (notesHere) setNotesOpen(written || !drawerOverlay)
+    else if (!drawerOverlay) setNotesOpen(focus?.tab === 'notes' || storedNotes || (!detail.summary && (written || !recorded)))
+    // Over the page, in a narrow window, only for a search hit, or where there is nothing but notes.
+    else setNotesOpen(focus ? focus.tab === 'notes' : !recorded && !detail.comparison && !detail.other_notes?.length)
+  }
+  const notesOpen = notesHere?.meetingId === selectedId && notesHere.open
+  // Notes, Ask and the transcript have one place, so one of them is open at a time.
+  const notesShown = route.view === 'meetings' && selectedId != null && selected != null && selected.status !== 'recording' && notesOpen && !askShown
+  const transcriptShown = drawerShown && !askShown && !notesShown
+  const drawerBeside = (askShown || notesShown || drawerShown) && !drawerOverlay
+  const leavingPanel = useLeaving(askShown ? 'ask' : notesShown ? 'notes' : transcriptShown ? 'transcript' : null, `${route.view} ${selectedId}`, DRAWER_OUT_MS)
   const { rootRef: appRef, layout: paneBounds, preview: previewPane, commit: commitPane } = usePaneWidths(
     !sidebarOverlay && !folded,
     // The panel keeps its width while it moves out.
@@ -160,26 +205,35 @@ export function App() {
   const [openedFor, setOpenedFor] = useState<string | null>(null)
   if (transcriptHit !== openedFor) {
     setOpenedFor(transcriptHit)
-    if (transcriptHit && !drawerOpen) setDrawerOpen(true)
+    if (transcriptHit) {
+      setNotesOpen(false)
+      if (!drawerOpen) setDrawerOpen(true)
+    }
   }
 
   // The overlay sidebar takes focus when it opens and gives it back when it closes; a page that
   // changed underneath has lost its button, so focus goes to the page instead.
   useEffect(() => {
     if (sidebarOpen) {
-      document.getElementById(SEARCH_INPUT_ID)?.focus()
+      if (switchingTo.current === 'menu') focusSideMenu(SIDEBAR_ID)
+      else document.getElementById(SEARCH_INPUT_ID)?.focus()
     } else if (sidebarWasOpen.current) {
       const trigger = sidebarTrigger.current
       const heading = settingsSection.current && document.getElementById(`${settingsSection.current}-title`)
       settingsSection.current = null
-      if (heading) heading.focus()
+      if (switchingTo.current === 'page') focusPage(MAIN_ID)
+      else if (heading) heading.focus()
       else if (trigger?.isConnected) trigger.focus()
-      else if (!overlayDrawer) focusMain()
+      // After a delete, Undo has it already.
+      else if (!overlayDrawer && !document.getElementById(MAIN_ID)?.contains(document.activeElement)) focusMain()
     }
     sidebarWasOpen.current = sidebarOpen
+    switchingTo.current = null
   }, [sidebarOpen, overlayDrawer])
   // A time in an answer swaps the Ask panel for the transcript; focus would otherwise be lost with the panel.
   const focusTranscript = useRef(false)
+  // Set by the Notes button: notes that open by themselves leave the focus where it is.
+  const focusNotes = useRef(false)
   useEffect(() => {
     if (!transcriptShown || !focusTranscript.current) return
     focusTranscript.current = false
@@ -188,8 +242,10 @@ export function App() {
   // After the side menu is folded away or brought back by its button, focus goes to the other button.
   const foldFocus = useRef<string | null>(null)
   useEffect(() => {
-    if (foldFocus.current) document.getElementById(foldFocus.current)?.focus()
+    if (switchingTo.current === 'menu') focusSideMenu(SIDEBAR_ID)
+    else if (foldFocus.current) document.getElementById(foldFocus.current)?.focus()
     foldFocus.current = null
+    switchingTo.current = null
   }, [folded])
   const [leaving, setLeaving] = useState(false)
   const leavingTimer = useRef<number | undefined>(undefined)
@@ -217,6 +273,7 @@ export function App() {
       }
       sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setOverlayDrawer(false)
+      setNotesOpen(false)
       if (askShown) showView(null)
       setSidebarOpen(true)
     },
@@ -232,6 +289,31 @@ export function App() {
       else fold(true, TITLEBAR_SIDEBAR_ID)
     }
   })
+  const switchPane = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    switchPane.current = () => {
+      if (document.getElementById(SIDEBAR_ID)?.contains(document.activeElement)) {
+        if (!sidebarOpen) focusPage(MAIN_ID)
+        else {
+          switchingTo.current = 'page'
+          setSidebarOpen(false)
+        }
+      } else if (sidebarToggle.away && !sidebarOpen) {
+        switchingTo.current = 'menu'
+        sidebarToggle.show()
+      } else focusSideMenu(SIDEBAR_ID)
+    }
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isSwitchKey(event)) return
+      event.preventDefault()
+      // Not behind a dialog, which keeps the keyboard.
+      if (!event.repeat && !document.querySelector('dialog[open]')) switchPane.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const settingsShown = route.view === 'settings' && !sidebarOverlay
   useEffect(() => {
     if (!inBar) return
@@ -246,7 +328,11 @@ export function App() {
     setNotice(null)
     setSidebarOpen(false)
     // Also when the same hit is chosen again after the drawer was closed.
-    if (hit?.tab === 'transcript' || (opensLine(hit?.tab) && hit.line != null)) setDrawerOpen(true)
+    if (hit?.tab === 'transcript' || (opensLine(hit?.tab) && hit.line != null)) {
+      setNotesHere({ meetingId: id, open: false })
+      setDrawerOpen(true)
+    }
+    if (hit?.tab === 'notes') setNotesHere({ meetingId: id, open: true })
     navigate(meetingsRoute(id, q, hit))
   }
   const leaveMeeting = (message: string | null) => {
@@ -268,16 +354,43 @@ export function App() {
   }
   // The setup screen stays calm; a recording that runs anyway keeps its controls.
   const recorderShown = !showSetup || recording?.active === true
+  // Why an earlier start failed is old news once a recording runs, also one started from the tray.
+  const recordingRuns = isRecording(live)
+  const startFailed = startRecorder.isError
+  const forgetStart = startRecorder.reset
+  useEffect(() => {
+    if (recordingRuns && startFailed) forgetStart()
+  }, [recordingRuns, startFailed, forgetStart])
+  // Only what is over: a start still under way has to be able to say that it failed.
+  const forgetFailures = () => {
+    if (startRecorder.isError) startRecorder.reset()
+    if (compareNotes.isError) compareNotes.reset()
+  }
   // As New recording itself: only with the service in touch, a microphone, and nothing recording.
   const canRecord =
     recorderShown && live.link === 'fresh' && micAvailable !== false && !startRecorder.isPending && !(recording?.active === true && recording.state !== 'stopped')
   const startRecording = (how?: RecordAs) => {
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
+    forgetFailures()
     // No questions first: title, type, engine and speaker labels can all be changed on the meeting.
     startRecorder.mutate(how, { onSuccess: (status) => status.meeting_id != null && openMeeting(status.meeting_id) })
   }
+  const startComparing = () => {
+    forgetFailures()
+    // Starts at once, like a recording: the title can be changed on the page.
+    compareNotes.mutate(
+      { title: 'Notes comparison' },
+      {
+        onSuccess: (meeting) => {
+          quickCompares.add(meeting.id)
+          openMeeting(meeting.id, { tab: 'others', line: null })
+        },
+      },
+    )
+  }
   const startImport = () => {
+    forgetFailures()
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
     // The desktop window asks for the file first; a browser tab has only the typed path.
@@ -290,8 +403,9 @@ export function App() {
         .catch(() => setImportFile(''))
   }
   const showView = (view: 'comparison' | 'ask' | null) => {
-    // Ask and the overlay transcript share a place: neither comes back when the other closes.
+    // Ask, the notes and the overlay transcript share a place: none comes back when the other closes.
     if (view === 'ask' || askShown) setOverlayDrawer(false)
+    if (view === 'ask' && drawerOverlay) setNotesOpen(false)
     navigate(meetingsRoute(selectedId, q, view ? { tab: view, line: null } : null))
   }
   const openMeetings = () => {
@@ -305,15 +419,21 @@ export function App() {
     navigate(settingsRoute(section))
   }
   const recordButton = (place: 'side' | 'bar') =>
-    recorderShown && route.view !== 'settings' ? (
+    route.view !== 'settings' ? (
       <RecordButton
         live={live}
         place={place}
+        offersRecording={recorderShown}
         onStart={startRecording}
         starting={startRecorder.isPending}
         startError={startRecorder.error}
-        onDismissError={startRecorder.reset}
+        onDismissError={forgetFailures}
         onOpenSettings={openSettings}
+        onImport={startImport}
+        onCreated={(id) => openMeeting(id)}
+        onCompare={startComparing}
+        comparing={compareNotes.isPending}
+        compareError={compareNotes.error}
       />
     ) : null
   const menuAway = sidebarOverlay ? !sidebarOpen : folded
@@ -330,6 +450,7 @@ export function App() {
     onSearch: search,
     tags: tags.data ?? [],
     activeTagId: filters.tagId,
+    filter: filterWords(filters, tags.data?.find((t) => t.id === filters.tagId)?.name),
     onPickTag: (tagId: number) => changeFilters({ ...filters, tagId }),
   }
 
@@ -342,10 +463,15 @@ export function App() {
             <Sidebar
               open={sidebarOpen}
               leaving={leaving}
+              onDelete={(id, title) => {
+                // Undo is on the page, out of reach below the menu.
+                if (sidebarOpen) sidebarTrigger.current = null
+                setSidebarOpen(false)
+                deletes.schedule(id, title)
+                if (id === selectedId) leaveMeeting(null)
+              }}
               onClose={() => setSidebarOpen(false)}
               onFold={sidebarOverlay || inBar ? null : () => fold(true, SIDEBAR_SHOW_ID)}
-              onRecord={canRecord ? () => startRecording() : null}
-              onImport={startImport}
               recordButton={menuAway ? null : recordButton('side')}
               handle={
                 !sidebarOverlay && !leaving ? (
@@ -385,6 +511,7 @@ export function App() {
               meetings={meetings}
               archivedCount={listEmpty ? (archivedCount ?? 0) : 0}
               liveJobs={liveJobs}
+              queue={live.snapshot?.jobs}
               recording={recording}
               selectedId={selectedId}
               selectedFocus={focus}
@@ -398,7 +525,7 @@ export function App() {
             tabIndex={-1}
             inert={sidebarOpen}
           >
-            {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} />}
+            {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} overMeeting={selectedId != null} />}
             <div key={route.view} className={cx(styles.column, 'enter')}>
               {route.view === 'settings' ? (
                 <SettingsPage theme={theme} section={route.section} />
@@ -445,18 +572,29 @@ export function App() {
                   onSetupFocused={setupFocused}
                   onRecord={canRecord ? () => startRecording() : null}
                   onImport={startImport}
-                  searching={searching}
                   notice={notice}
                   onGone={leaveMeeting}
                   onDelete={(id, title) => {
                     deletes.schedule(id, title)
                     leaveMeeting(null)
                   }}
-                  drawerOpen={drawerOpen && !askShown}
+                  drawerOpen={drawerOpen && !askShown && !notesShown}
                   onToggleDrawer={() => {
                     if (askShown) showView(null)
-                    setDrawerOpen(askShown || !drawerOpen)
+                    if (notesShown) closeNotes()
+                    else setNotesOpen(false)
+                    setDrawerOpen(askShown || notesShown || !drawerOpen)
                   }}
+                  notesOpen={notesShown}
+                  onToggleNotes={() => {
+                    if (askShown) showView(null)
+                    // As with Ask, a transcript beside the page comes back when the notes close.
+                    setOverlayDrawer(false)
+                    setNotesOpen(!notesShown)
+                    if (!drawerOverlay) setStoredNotes(!notesShown)
+                    if (!notesShown) focusNotes.current = true
+                  }}
+                  addOthersAsked={addOthersAsked}
                   onOpenLine={(view, line) => openMeeting(selectedId, { tab: view, line })}
                   onShowView={showView}
                 />
@@ -474,13 +612,14 @@ export function App() {
             <WhatsNew />
             <DeleteToast
               onUndone={(ids) => {
-                if (ids.length === 1 && ids[0] != null) openMeeting(ids[0])
+                // Another one that is open, or another page, stays where it is.
+                if (ids.length === 1 && ids[0] != null && route.view === 'meetings' && selectedId == null) openMeeting(ids[0])
               }}
               focusAfter={focusMain}
             />
             {drawerBeside && (
               <ResizeHandle
-                label="Resize transcript"
+                label={notesShown ? 'Resize notes' : 'Resize transcript'}
                 growsTo="left"
                 {...paneBounds.drawer}
                 initial={PANE_LIMITS.drawer.initial}
@@ -500,6 +639,21 @@ export function App() {
                 onOpenLine={(line) => {
                   focusTranscript.current = true
                   openMeeting(selectedId, { tab: 'transcript', line })
+                }}
+              />
+            )}
+            {(notesShown || leavingPanel === 'notes') && selectedId != null && (
+              <NotesPanel
+                key={selectedId}
+                meetingId={selectedId}
+                leaving={leavingPanel === 'notes'}
+                focusFirstRef={focusNotes}
+                onClose={leavingPanel === 'notes' ? nothing : closeNotes}
+                overlay={drawerOverlay}
+                onAddOthersNotes={() => {
+                  // The form is on the page, below the notes.
+                  if (drawerOverlay) closeNotes()
+                  setAddOthersAsked(addOthersAsked + 1)
                 }}
               />
             )}

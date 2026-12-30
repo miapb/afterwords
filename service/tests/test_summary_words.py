@@ -7,21 +7,31 @@ import pytest
 
 from fakes import make_deps
 from meetingnotes import store
-from meetingnotes.core.action_items import extract, is_none_line, match_key, parse_due
-from meetingnotes.core.code_match import section_kind
+from meetingnotes.core.action_items import (
+    Due,
+    _is_day_alone,
+    extract,
+    is_none_line,
+    match_key,
+    parse_due,
+)
 from meetingnotes.core.decisions import extract as decisions
 from meetingnotes.core.speaker_names import SpeakerNames
+from meetingnotes.core.summary_lines import section_kind
 from meetingnotes.core.summary_words import (
     DANISH,
+    DUTCH,
+    FRENCH,
     GERMAN,
     LANGUAGES,
     LATER_WORDS,
+    MORE_WORDS,
     NYNORSK,
     SWEDISH,
     VERSION,
     numbered,
 )
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, known_version
 from test_action_items import items, left_out
 from test_api import client_for
 from test_compare import database_at
@@ -75,6 +85,36 @@ Lanceringen flyttes.
 ## Åbne spørgsmål
 - Hvad koster licenserne?
 """,
+    "fr": """## Résumé
+Le lancement est reporté.
+
+## Décisions
+- Le lancement est reporté au 26 janvier.
+
+## Actions à mener
+- Appeler le fournisseur - Lena - demain
+- **Chiffres** à envoyer – je – d’ici vendredi
+- Préparer le matériel - Responsable : Jonas - Échéance : fin du mois
+- Envoyer les invitations - non précisé - non précisé
+
+## Questions ouvertes
+- Combien coûtent les licences ?
+""",
+    "nl": """## Samenvatting
+De lancering is uitgesteld.
+
+## Besluiten
+- De lancering is uitgesteld tot 26 januari.
+
+## Actiepunten
+- De leverancier bellen - Lena - morgen
+- **Cijfers** sturen – ik – uiterlijk vrijdag
+- Het materiaal voorbereiden - Verantwoordelijk: Jonas - Deadline: eind van de maand
+- De uitnodigingen versturen - niet vermeld - niet vermeld
+
+## Open vragen
+- Wat kosten de licenties?
+""",
     "nn": """## Samandrag
 Opninga er flytta.
 
@@ -93,13 +133,16 @@ Opninga er flytta.
 }
 
 
+WHO_RECORDED = {"de": "ich", "sv": "jag", "da": "jeg", "nn": "eg", "fr": "je", "nl": "ik"}
+
+
 @pytest.mark.parametrize("language", SUMMARIES)
 def test_action_items_and_decisions_are_found_with_owner_and_deadline(language):
     summary = SUMMARIES[language]
     found = extract(summary, DAY)
     assert [(i.owner, i.due.date) for i in found.items] == [
         ("Lena", date(2026, 12, 4)),
-        ({"de": "ich", "sv": "jag", "da": "jeg", "nn": "eg"}[language], date(2026, 12, 4)),
+        (WHO_RECORDED[language], date(2026, 12, 4)),
         ("Jonas", date(2026, 12, 31)),
         (None, None),
     ]
@@ -111,30 +154,41 @@ def test_action_items_and_decisions_are_found_with_owner_and_deadline(language):
     assert [d.text for d in decisions(summary)] == [lines[4].removeprefix("- ")]
 
 
+ME = ("ich", "Ich", "jag", "mig", "jeg", "Jeg", "me", "je", "Je", "moi", "ik", "Ik", "mij")
+
+
 def test_the_person_who_recorded_is_named_in_each_language():
     names = SpeakerNames({}, me="Kari")
-    assert {names.person(word) for word in ("ich", "Ich", "jag", "mig", "jeg", "Jeg", "me")} == {"Kari"}
-    # Someone can be called Jag or Mig.
-    assert [names.person(name) for name in ("Lena", "Jag", "Mig")] == ["Lena", "Jag", "Mig"]
+    assert {names.person(word) for word in ME} == {"Kari"}
+    # Someone can be called Jag, Mig or Moi.
+    others = ["Lena", "Jag", "Mig", "Moi", "Mij", "JE", "IK"]
+    assert [names.person(name) for name in others] == others
 
 
 @pytest.mark.parametrize("line", [
     "Eg skal sende TASK-A", "Eg tek TASK-A", "Jeg må sende TASK-A", "I will send TASK-A",
+    "Je vais envoyer TASK-A", "Je m'occupe de TASK-A", "Ik stuur TASK-A", "Ik ga TASK-A versturen",
 ])
 def test_the_person_who_recorded_says_what_they_do(line):
     (item,) = extract(f"## Tiltak\n- {line} - fredag", DAY).items
     assert (item.task, item.owner, item.due_text) == (line, line.split()[0], "fredag")
 
 
-@pytest.mark.parametrize("words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later"))
+@pytest.mark.parametrize(
+    "words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later", "more", "fr", "nl")
+)
 def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
         for name in words.listed(kind):
             assert section_kind(name) == (None if kind == "other" else kind), name
-    if words not in (NYNORSK, LATER_WORDS):
+    if words not in (NYNORSK, LATER_WORDS, MORE_WORDS):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
-        assert empty <= {"ordinal_pattern", "part_of_today", "period_pattern"}
+        # English has no article that can be "it", and "want" is not in its does_pattern.
+        assert empty <= {
+            "it", "within_pattern", "ordinal_pattern", "part_of_today", "period_pattern", "first_me_pattern",
+            "short_me_pattern", "wants_pattern",
+        }  # fmt: skip
 
 
 def test_a_word_means_the_same_in_every_language_that_has_it():
@@ -158,7 +212,9 @@ def test_a_word_before_a_deadline_does_not_leave_out_what_it_says_in_another_lan
     assert found.items[0].due.date == date(2026, 12, 18) and left_out(found) == []
 
 
-@pytest.mark.parametrize("words", (SWEDISH, DANISH, GERMAN), ids=("sv", "da", "de"))
+@pytest.mark.parametrize(
+    "words", (SWEDISH, DANISH, GERMAN, FRENCH, DUTCH), ids=("sv", "da", "de", "fr", "nl")
+)
 def test_words_for_nothing_are_no_owner_no_deadline_and_no_task(words):
     for missing in words.listed("missing"):
         summary = f"## Action items\n- Do TASK-A - {missing} - {missing}\n"
@@ -229,6 +285,54 @@ def test_a_task_that_starts_like_none_is_still_a_task():
         ("i næste uge", date(2026, 12, 11), True),
         ("inden for to uger", date(2026, 12, 17), True),
         ("inden udgangen af måneden", date(2026, 12, 31), True),
+        ("le 5 décembre", date(2026, 12, 5), False),
+        ("d'ici le 5 décembre 2027", date(2027, 12, 5), False),
+        ("vendredi 8 janvier", date(2027, 1, 8), False),
+        ("1er février", date(2027, 2, 1), False),
+        ("aujourd’hui", date(2026, 12, 3), False),
+        ("pour demain", date(2026, 12, 4), False),
+        ("après-demain", date(2026, 12, 5), False),
+        ("au plus tard vendredi", date(2026, 12, 4), True),
+        ("vendredi au plus tard", date(2026, 12, 4), True),
+        ("avant lundi", date(2026, 12, 7), True),
+        ("lundi matin", date(2026, 12, 7), True),
+        ("lundi à 14h30", date(2026, 12, 7), True),
+        ("lundi à 14 h", date(2026, 12, 7), True),
+        ("cette semaine", date(2026, 12, 4), True),
+        ("d'ici la fin de la semaine", date(2026, 12, 4), True),
+        ("la semaine prochaine", date(2026, 12, 11), True),
+        ("d'ici la fin de la semaine prochaine", date(2026, 12, 11), True),
+        ("dans deux semaines", date(2026, 12, 17), True),
+        ("d'ici 3 jours", date(2026, 12, 6), True),
+        ("d’ici une semaine", date(2026, 12, 10), True),
+        ("avant la fin du mois", date(2026, 12, 31), True),
+        ("fin janvier", date(2027, 1, 31), True),
+        ("semaine 2", date(2027, 1, 15), True),
+        ("avant Noël", date(2026, 12, 23), True),
+        ("op 5 december", date(2026, 12, 5), False),
+        ("vrijdag 8 januari", date(2027, 1, 8), False),
+        ("15 maart 2027", date(2027, 3, 15), False),
+        ("1 mei", date(2027, 5, 1), False),
+        ("vandaag", date(2026, 12, 3), False),
+        ("uiterlijk morgen", date(2026, 12, 4), False),
+        ("overmorgen", date(2026, 12, 5), False),
+        ("uiterlijk vrijdag", date(2026, 12, 4), True),
+        ("vóór maandag", date(2026, 12, 7), True),
+        ("komende maandag", date(2026, 12, 7), True),
+        ("maandag a.s.", date(2026, 12, 7), True),
+        ("maandagochtend", date(2026, 12, 7), True),
+        ("maandag om 14.30 uur", date(2026, 12, 7), True),
+        ("deze week", date(2026, 12, 4), True),
+        ("eind van de week", date(2026, 12, 4), True),
+        ("volgende week", date(2026, 12, 11), True),
+        ("voor het einde van volgende week", date(2026, 12, 11), True),
+        ("over twee weken", date(2026, 12, 17), True),
+        ("over een week", date(2026, 12, 10), True),
+        ("binnen 3 dagen", date(2026, 12, 6), True),
+        ("voor het einde van de maand", date(2026, 12, 31), True),
+        ("eind januari", date(2027, 1, 31), True),
+        ("week 2", date(2027, 1, 15), True),
+        ("voor kerst", date(2026, 12, 23), True),
     ],
 )
 def test_deadlines_that_are_clear(text, day, approximate):
@@ -236,7 +340,12 @@ def test_deadlines_that_are_clear(text, day, approximate):
     assert (due.date, due.approximate) == (day, approximate)
 
 
-@pytest.mark.parametrize("text", ["bald", "nächsten Freitag", "nästa fredag", "næste fredag"])
+@pytest.mark.parametrize("text", [
+    "bald", "nächsten Freitag", "nästa fredag", "næste fredag", "bientôt", "vendredi prochain",
+    "volgende vrijdag", "binnenkort",
+    # More than two weeks, in English and Norwegian.
+    "over 2 weeks", "over to uker", "over 1 week",
+])
 def test_deadlines_that_are_not_clear_get_no_date(text):
     assert parse_due(text, DAY).date is None
 
@@ -249,6 +358,130 @@ def test_a_table_and_labels_in_brackets():
         assert (owner, due) == ("Lena", date(2026, 12, 4))
 
 
+def test_french_and_dutch_lines_in_other_shapes():
+    people = frozenset({"Kari", "Ola"})
+    summary = """## Points d’action :
+| Tâche | Responsable : | Échéance : |
+|---|---|---|
+| Tester | Kari | vendredi |
+
+Volgende stappen:
+- Offerte sturen (verantwoordelijke: Ola, deadline: vrijdag)
+- Kari et Ola envoient l'offre
+- Kari et Ola vont envoyer l'offre
+- Kari en Ola gaan testen
+- Kari: de klant bellen
+- Tester - l'équipe commerciale - vendredi
+- Testen - het verkoopteam - vrijdag
+- Tester - l'équipe de Berg - vendredi
+"""
+    found = extract(summary, DAY, people).items
+    assert [i.owner for i in found] == [
+        "Kari", "Ola", None, "Kari et Ola", "Kari en Ola", "Kari", "l'équipe commerciale",
+        "het verkoopteam", None,
+    ]
+    assert [i.due.date for i in found[:2]] == [date(2026, 12, 4)] * 2
+
+
+def test_a_heading_with_an_apostrophe_needs_no_marks():
+    for heading in ("Points d'action :", "Points d’action:", "**Plan d'action**", "To-do's:"):
+        assert len(extract(f"{heading}\n- Tester - Lena - vendredi\n", DAY).items) == 1, heading
+    # The earlier versions did not know them so.
+    assert extract("To-do's:\n- Testen - Lena - Freitag\n", DAY, version=4).items == []
+
+
+@pytest.mark.parametrize("line, owner", [
+    # "Et" and "en" are articles in Norwegian, and "Will" can be the start of a question or a name.
+    ("Bestille et Teams-rom - Kari - fredag", "Kari"),
+    ("Bestille en Tesla - Kari - fredag", "Kari"),
+    ("Bestill et Teams-rom - fredag - Kari", "Kari"),
+    ("Will finalise the contract", None),
+    ("Kari finalise le contrat", "Kari"),
+    ("Kari met the customer", None),
+    ("Kari bellen", None),
+    ("alle - Sjekke en Tesla - en uke", None),
+    ("Berit - Bestille et Teams-rom - fredag", None),
+    ("Envoyer l'offre - Julien et Camille - vendredi", "Julien et Camille"),
+    ("Offerte sturen - Daan en Lotte - vrijdag", "Daan en Lotte"),
+    ("Tester - Kari et Camille - vendredi", "Kari et Camille"),
+    ("Bestill et Teams-rom - til kunden - Kari", "Kari"),
+    ("Check it - Head of Sales - Friday", None),
+    ("Renew it for the van - service contract - Friday", None),
+    ("Envoyer l'offre - le service commercial - vendredi", "le service commercial"),
+])
+def test_words_that_mean_something_else_in_another_language(line, owner):
+    (item,) = extract(f"## Tiltak\n- {line}\n", DAY, frozenset({"Kari", "Will"})).items
+    assert item.owner == owner
+
+
+GERMAN_TABLE = """## Aufgaben
+
+| Aufgabe | Wer | Wie | Bis wann |
+|---|---|---|---|
+| Testen | {} | Telefon | Freitag |
+"""
+
+
+def test_the_dutch_word_for_who_is_how_in_german(tmp_path, monkeypatch):
+    found = extract(GERMAN_TABLE.format("Lena"), DAY)
+    assert [i.owner for i in found.items] == ["Lena"]
+    # The list does not say how.
+    assert left_out(found) == []
+    (item,) = extract(GERMAN_TABLE.format("Lena").replace("| Wer | Wie |", "| Wo | Wie |"), DAY).items
+    assert item.owner is None
+    dutch = "## Actiepunten\n\n| Taak | Wie | Wanneer |\n|---|---|---|\n| Testen | Lotte | vrijdag |\n"
+    found = extract(dutch, DAY)
+    assert [(i.task, i.owner, i.due.date) for i in found.items] == [("Testen", "Lotte", date(2026, 12, 4))]
+    assert len(left_out(found)) == 1
+
+    # Nor does an older meeting that is read again get another owner.
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    body = GERMAN_TABLE.format("Lena")
+    summary = store.add_summary(
+        conn, meeting.id, engine="e", model="m", template_id=None, body_markdown=body
+    )
+    conn.execute("UPDATE action_item_runs SET words = 4")
+    assert store.reread_action_items(conn, meeting.id, summary.id, body)
+    assert [i.owner for i in items(conn, meeting.id)] == ["Lena"]
+    conn.close()
+
+
+def test_a_column_of_what_is_taken_is_not_the_task():
+    table = "## Tasks\n\n| Task | Owner | Taken |\n|---|---|---|\n| Send it | Kari | yes |\n"
+    assert [(i.task, i.owner) for i in extract(table, DAY).items] == [("Send it", "Kari")]
+    for heads in ("Taken | Wie | Wanneer", "Taken | Verantwoordelijke | Deadline"):
+        dutch = f"## Actiepunten\n\n| {heads} |\n|---|---|---|\n| Testen | Lotte | vrijdag |\n"
+        found = extract(dutch, DAY)
+        assert [(i.task, i.owner) for i in found.items] == [("Testen", "Lotte")]
+        assert len(left_out(found)) == 1
+
+
+def test_a_french_summary_as_a_model_wrote_it():
+    """Qwen3 14B, for the invented bakery meeting."""
+    found = extract(
+        "# Éléments à traiter  \n"
+        "- Prévenir le journal de la nouvelle date d’ouverture – Julien – dès demain.  \n"
+        "- Imprimer les nouvelles étiquettes de prix – Camille – d’ici vendredi.  \n"
+        "- Appeler l’électricien pour les lampes – me – avant Noël.\n",
+        DAY,
+    )
+    assert [(i.owner, i.due.date) for i in found.items] == [
+        ("Julien", date(2026, 12, 4)), ("Camille", date(2026, 12, 4)), ("me", date(2026, 12, 23)),
+    ]
+
+
+def test_a_deadline_that_only_starts_on_a_day_keeps_its_word():
+    (item,) = extract("## Actiepunten\n- Testen - Lotte - vanaf 5 januari\n", DAY).items
+    assert item.due == Due(date(2027, 1, 5)) and not _is_day_alone(item.due_text, item.due.date)
+
+
+def test_a_heading_of_two_names_needs_someone_the_app_knows_when_it_may_be_a_task():
+    for label, owner in (("Kari et Camille", "Kari et Camille"), ("Bestille et Teams-rom", None)):
+        summary = f"## Tiltak\n### {label}\n- Tester\n"
+        assert extract(summary, DAY, frozenset({"Kari"})).items[0].owner == owner
+
+
 def test_group_labels():
     summary = (
         "## Aufgaben\n### Lena\n- Testen\n### Sonstiges\n- Aufräumen\n### Nach dem Start\n- Messen\n"
@@ -258,15 +491,17 @@ def test_group_labels():
 
 
 def test_an_unsure_owner_is_no_owner():
-    for owner in ("vermutlich Lena", "Lena oder Jonas", "kanske Lena", "Lena eller Jonas", "måske Lena"):
+    for owner in ("vermutlich Lena", "Lena oder Jonas", "kanske Lena", "Lena eller Jonas",
+                  "måske Lena", "peut-être Lena", "Lena ou Jonas", "misschien Lena"):
         assert extract(f"## Aufgaben\n- Testen - {owner} - Freitag\n", DAY).items[0].owner is None, owner
 
 
 def test_words_that_are_first_names_too_stay_owners():
     # As a label over a group, "Andra" and "Alla" are "Others" and "Everyone"; the section stays shown then.
-    for name in ("Inga", "Till", "Andra", "Alla", "Mai", "Ab"):
+    for name in ("Inga", "Till", "Andra", "Alla", "Mai", "Ab", "Mei", "Avril", "Anders",
+                 "Allen"):
         assert extract(f"## Aufgaben\n- Testen - {name} - Freitag\n", DAY).items[0].owner == name
-    for name in ("Inga", "Till", "Till Berg", "Mai", "Ab"):
+    for name in ("Inga", "Till", "Till Berg", "Mai", "Ab", "Mei", "Avril", "Anders", "Allen", "Na Li"):
         assert extract(f"## Aufgaben\n### {name}\n- Testen\n", DAY).items[0].owner == name
 
 
@@ -291,6 +526,40 @@ def test_an_older_version_reads_a_line_as_it_did():
     now, before = (extract(summary, DAY, version=version).items[0] for version in (VERSION, 2))
     assert (now.task, now.owner) == ("Send it", "Kari, Ola, Per, Anne and Ida")
     assert before.task == "Send it - Owners: Kari, Ola, Per, Anne and Ida - Friday"
+
+
+@pytest.mark.parametrize("words", [3, 4])
+def test_older_french_and_dutch_meetings_are_read_once_more(tmp_path, monkeypatch, words):
+    """The headings were in English then, and "non précisé" and "Aucun" were a deadline and a name."""
+    conn = connect(make_deps(tmp_path, monkeypatch).db_path)
+    def add(body: str, *rows: tuple[str, str | None, str | None]) -> int:
+        meeting = store.create_notes_meeting(
+            conn, title="Sync", space="work", engine="claude_api", started_at="2026-12-03T12:00:00+00:00"
+        )
+        read_by_0_3_1(conn, meeting.id, body, *((*row, 0) for row in rows))
+        conn.execute("UPDATE action_item_runs SET words = ? WHERE meeting_id = ?", (words, meeting.id))
+        return meeting.id
+
+    sentence = "Aucune action n'a été définie pendant la réunion."
+    english = add(
+        "## Action items\n- Appeler Berg - Aucun - non précisé\n- Tester - Lena - vendredi\n"
+        "- Supprimé - Lena - vendredi",
+        ("Appeler Berg", "Aucun", "non précisé"), ("Tester", "Lena", "vendredi"),
+    )
+    empty = add(f"## Action items\n- {sentence}", (sentence, None, None))
+    dutch = add("## Actiepunten\n- Berg bellen - Lena - vrijdag")
+    assert store.backfill_action_items(conn) == 3
+    found = {
+        meeting_id: {(i.task, i.owner, i.due_text, i.due_date) for i in items(conn, meeting_id)}
+        for meeting_id in (english, empty, dutch)
+    }
+    # What the person deleted stays away.
+    assert found == {
+        english: {("Appeler Berg", None, None, None), ("Tester", "Lena", "vendredi", "2026-12-04")},
+        empty: set(),
+        dutch: {("Berg bellen", "Lena", "vrijdag", "2026-12-04")},
+    }
+    conn.close()
 
 
 # Summaries from before the app knew these words
@@ -358,6 +627,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     # labels over a part of the section, or lines of it.
     known = [f"## {' '.join(name.split()).capitalize()}" for name in KNOWN_BEFORE.split("|")]
     known += [
+        "## Actions\n### Tâches", "## Tasks\n**Suivi**", "## Action items\nTaken:",
         "## Action items\n### Aufgaben", "## Oppgaver\n### Handlinger", "## Tiltak\n### Oppgåver",
         "## Action items\n**To-do**",
         "## Action items\n### Handlingar", "## Action items\n**Handlungsaufgaben**",
@@ -376,7 +646,7 @@ def test_older_summaries_are_looked_through_once_more_for_what_was_not_known(tmp
     old.close()
 
     conn = connect(deps.db_path)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 36
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == known_version()
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     assert store.backfill_action_items(conn) == 10 + len(known)
     assert store.backfill_action_items(conn) == 0

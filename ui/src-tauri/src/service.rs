@@ -19,11 +19,14 @@ use crate::{service_log, token};
 /// The service is asked for these ports in order; the CSP in tauri.conf.json allows exactly these.
 pub const PORTS: [u16; 5] = [47615, 47616, 47617, 47618, 47619];
 pub const TOKEN_ENV: &str = "MEETINGNOTES_TOKEN";
+/// The app's version, by which the service knows that it is a test version.
+pub const VERSION_ENV: &str = "MEETINGNOTES_APP_VERSION";
 /// `uv run` installs packages on a first start, which can take minutes.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(300);
 const STDERR_TAIL: usize = 8;
 const DEV_ORIGIN: &str = "http://127.0.0.1:5173";
-/// Covers uvicorn's 5 s graceful shutdown plus the worker's 10 s stop limit, with room to spare.
+/// Covers uvicorn's 5 s graceful shutdown, 5 s for a sound server that does not answer, the worker's 10 s
+/// stop limit and the last 3 s, in which the text of a meeting deleted just before is removed.
 pub const STOP_WAIT: Duration = Duration::from_secs(25);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -269,6 +272,7 @@ fn try_port(command: &ServiceCommand, token: &str, port: u16) -> Result<Started,
         .arg(port.to_string())
         .arg("--exit-on-stdin-eof")
         .env(TOKEN_ENV, token)
+        .env(VERSION_ENV, env!("CARGO_PKG_VERSION"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

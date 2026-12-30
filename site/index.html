@@ -84,17 +84,18 @@
         <h2>Talk now, read later</h2>
         <p class="lead">
           Start a recording and hold the meeting as usual. AfterWords hears your microphone and the sound your
-          PC plays, so it should work with Teams, Zoom and Google Meet. The transcript is written
+          PC plays, so it should work with Teams, Zoom and Google Meet. When a call starts, it asks if you want to
+          record it. The transcript is written
           while you talk, a few seconds behind on a PC with fast graphics, and the summary when you stop. Claude can write the
           summary, or a free model on your own PC, or another engine you choose.
         </p>
       </section>
       <figure class="wrap shot">
         <picture>
-          <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/meeting-phone-dark.webp" width="1480" height="1368" />
-          <source media="(max-width: 700px)" srcset="images/meeting-phone-light.webp" width="1480" height="1368" />
+          <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/meeting-phone-dark.webp" width="1480" height="1264" />
+          <source media="(max-width: 700px)" srcset="images/meeting-phone-light.webp" width="1480" height="1264" />
           <source media="(prefers-color-scheme: dark)" srcset="images/meeting-dark.webp" />
-          <img src="images/meeting-light.webp" width="2700" height="1194" alt="A meeting in AfterWords: the summary with its decisions, and the transcript beside it." />
+          <img src="images/meeting-light.webp" width="2700" height="1264" alt="A meeting in AfterWords: the summary with its decisions, and the transcript beside it." />
         </picture>
       </figure>
 
@@ -126,10 +127,10 @@
             </p>
           </div>
           <picture>
-            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/action-items-phone-dark.webp" width="1212" height="1440" />
-            <source media="(max-width: 700px)" srcset="images/action-items-phone-light.webp" width="1212" height="1440" />
+            <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="images/action-items-phone-dark.webp" width="1212" height="1172" />
+            <source media="(max-width: 700px)" srcset="images/action-items-phone-light.webp" width="1212" height="1172" />
             <source media="(prefers-color-scheme: dark)" srcset="images/action-items-dark.webp" />
-            <img src="images/action-items-light.webp" width="1976" height="1278" loading="lazy" alt="The Action items page, with tasks grouped as overdue, later and no date." />
+            <img src="images/action-items-light.webp" width="1976" height="1406" loading="lazy" alt="The Action items page, with tasks grouped by when they are due." />
           </picture>
         </article>
 
@@ -156,7 +157,7 @@
           <li><b>Ask about a meeting</b> The answer points to the lines in the transcript it builds on.</li>
           <li><b>Meeting types</b> A 1-1, a retro and a customer meeting each get a summary with their own sections. Make your own types too.</li>
           <li><b>Standup log</b> Each person’s done, next and blockers, day by day, with the ones that keep coming back.</li>
-          <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings.</li>
+          <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings, and their titles, series and tags.</li>
           <li><b>Take it with you</b> Word, PDF, Markdown, Obsidian and Logseq.</li>
           <li><b>Notes without a recording</b> Write your own, with screenshots in them.</li>
         </ul>
@@ -164,7 +165,7 @@
 
       <section class="privacy" id="privacy">
         <div class="wrap">
-          <h2>The sound never leaves your PC. The text might.</h2>
+          <h2>The sound stays on your PC, unless you back it up to a shared folder. The text might go online.</h2>
           <p class="lead">
             There is no AfterWords server, no account and no usage reporting.
           </p>
@@ -182,8 +183,9 @@
             <div>
               <h3>Goes online</h3>
               <ul>
-                <li>The text of a meeting, to the engine you chose for summaries. With Ollama on your PC, it never leaves</li>
-                <li>Two one-time model downloads and a daily check for a new version</li>
+                <li>The text of a meeting, and your questions with the earlier answers, to the engine you chose for summaries. With Ollama on your PC, this is not sent anywhere</li>
+                <li>Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced</li>
+                <li>One-time downloads of the speech and speaker models, and a daily check for a new version</li>
               </ul>
             </div>
           </div>
@@ -197,13 +199,17 @@
                 </thead>
                 <tbody>
                   <tr><th scope="row">Transcript with the names you typed, your own too, and notes, as text, with the meeting’s title, date, length and language</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When a summary, a title or a comparison is written, and when you ask a question</td></tr>
-                  <tr><th scope="row">Pieces of code from folders you linked, with the summary</th><td>The engine you chose</td><td>Only when you press “Write code insights”</td></tr>
-                  <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export, and on the backup schedule</td></tr>
+                  <tr><th scope="row">Your question, with the summary and your earlier questions and the answers</th><td>The engine you chose. With Ollama on your PC, nowhere</td><td>When you ask a question about a meeting</td></tr>
+                  <tr><th scope="row">The finished summary, as text</th><td>The engine you chose</td><td>Right after it is written, to give a recording you have not named a title</td></tr>
+                  <tr><th scope="row">The transcript once more, in a meeting of a standup series</th><td>The engine you chose</td><td>Right after its summary is written, to find each person’s update</td></tr>
+                  <tr><th scope="row">Decisions from the new summary and from earlier meetings in the same series, as text</th><td>The engine you chose. A service outside your PC only gets earlier decisions from meetings it already had</td><td>Right after the summary is written, to see which decisions are new</td></tr>
+                  <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export or back up, and by itself on the backup schedule</td></tr>
                   <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
                   <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
                   <tr><th scope="row">A request for the speaker model</th><td>Hugging Face</td><td>Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off</td></tr>
                   <tr><th scope="row">A request for a second speaker model</th><td>GitHub</td><td>Once, if the number of people you give is more than eight, or more than the first model finds</td></tr>
-                  <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open</td></tr>
+                  <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open, and when you press Check for updates</td></tr>
+                  <tr><th scope="row">A check for a new test version</th><td>GitHub</td><td>Only while Get test versions is on: when you turn it on, and with the check above</td></tr>
                 </tbody>
               </table>
             </details>
@@ -332,7 +338,7 @@
           </details>
           <details>
             <summary>Which languages does it understand?</summary>
-            <p>English, Norwegian, Swedish, Danish and German. Danish gets more words wrong than the others.</p>
+            <p>English, Norwegian, Swedish, Danish, German, French and Dutch. Danish gets more words wrong than the others.</p>
           </details>
           <details>
             <summary>How good are the transcripts?</summary>

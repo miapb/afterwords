@@ -102,7 +102,7 @@ function Day({ day, entries }: { day: string; entries: StandupEntry[] }) {
         {dayText(day)}
         {meetings.length === 1 && (
           <a className={decisions.logLink} href={`#/meetings/${String(meetings[0])}`}>
-            {entries[0]?.meeting_title ?? 'Open meeting'}
+            {entries[0]?.meeting_title ? <span lang={entries[0].title_language ?? undefined}>{entries[0].meeting_title}</span> : 'Open meeting'}
           </a>
         )}
       </h2>
@@ -116,7 +116,7 @@ function Day({ day, entries }: { day: string; entries: StandupEntry[] }) {
                   {PART_WORDS[e.part]}
                 </span>
                 <p className={decisions.entryText}>
-                  {e.text}
+                  <span lang={e.meeting_language ?? undefined}>{e.text}</span>
                   {e.also_on.length > 0 && (
                     <span className={styles.repeat}>
                       Also said {e.also_on.map(dayText).join(', ')}

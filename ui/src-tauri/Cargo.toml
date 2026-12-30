@@ -1,6 +1,6 @@
 [package]
 name = "meetingnotes-shell"
-version = "0.4.0"
+version = "0.5.0"
 description = "Desktop shell for the meeting notes app"
 license = "Apache-2.0"
 edition = "2024"
@@ -26,9 +26,12 @@ serde_json = "=1.0.157"
 log = "=0.4.35"
 getrandom = "=0.4.4"
 ureq = { version = "=3.6.0", default-features = false }
+# To ask GitHub which test versions there are; both are what the updater plugin brings.
+reqwest = { version = "=0.13.5", default-features = false, features = ["native-tls", "system-proxy"] }
+semver = "=1.0.28"
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # To ask whether the desktop shows tray icons; the same version the notification plugin brings.

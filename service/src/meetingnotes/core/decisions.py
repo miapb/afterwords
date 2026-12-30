@@ -9,7 +9,7 @@ from typing import Literal
 
 from meetingnotes.core.action_items import is_none_line, match_key
 from meetingnotes.core.ask import STOP_WORDS
-from meetingnotes.core.code_match import BULLET, summary_lines
+from meetingnotes.core.summary_lines import BULLET, summary_lines
 
 Kind = Literal["agreed", "changed", "dropped"]
 MAX_TEXT_CHARS = 1000

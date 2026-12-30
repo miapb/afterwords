@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type DragEvent, type Ref, type SubmitEvent } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type Ref, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useOtherNotes, type OtherNoteInput } from '../../api/queries'
 import type { Job, MeetingDetail, OtherNote } from '../../api/types'
@@ -23,16 +23,23 @@ const count = (n: number) => n.toLocaleString('en-GB')
 interface Props {
   detail: MeetingDetail
   liveJob: Job | undefined
+  /** Counts up each time a button elsewhere asks for the form. One that is open keeps what is in it. */
+  addAsked: number
   ref?: Ref<HTMLElement>
 }
 
-export function OtherNotesSection({ detail, liveJob, ref }: Props) {
+export function OtherNotesSection({ detail, liveJob, addAsked, ref }: Props) {
   const meetingId = detail.meeting.id
   const notes = detail.other_notes ?? []
   // A meeting made to compare notes in has nothing else to do first, so the form is open until
   // there are two sets to compare.
   const pasteFirst = quickCompares.has(meetingId)
-  const [chosen, setAdding] = useState<boolean | null>(null)
+  const [chosen, setAdding] = useState<boolean | null>(addAsked > 0 ? true : null)
+  const [answered, setAnswered] = useState(addAsked)
+  if (answered !== addAsked) {
+    setAnswered(addAsked)
+    setAdding(true)
+  }
   const adding = chosen ?? (pasteFirst && notes.length < 2)
   const { add } = useOtherNotes(meetingId)
   const headingId = useId()
@@ -40,6 +47,9 @@ export function OtherNotesSection({ detail, liveJob, ref }: Props) {
   const saved = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const full = notes.length >= MAX_OTHER_NOTES
+  useEffect(() => {
+    if (addAsked > 0) heading.current?.parentElement?.querySelector<HTMLElement>('form input')?.focus()
+  }, [addAsked])
 
   return (
     <section ref={ref} className={styles.section} aria-labelledby={headingId}>
@@ -396,9 +406,6 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
         {read}
       </span>
       <div className={styles.formActions}>
-        <Button size="sm" type="submit" variant="primary" disabled={saving}>
-          {saving ? 'Saving…' : submitLabel}
-        </Button>
         <div className={floating.anchor} ref={cancelAnchor}>
           <Button
             ref={cancelButton}
@@ -412,7 +419,7 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
             Cancel
           </Button>
           {discarding && (
-            <Popover label="Discard these notes?" anchor={cancelAnchor} trigger={cancelButton} onClose={() => setDiscarding(false)}>
+            <Popover label="Discard these notes?" anchor={cancelAnchor} trigger={cancelButton} align="end" onClose={() => setDiscarding(false)}>
               <div className={bar.confirm}>
                 <p className={bar.confirmTitle}>Discard these notes?</p>
                 <p className={bar.confirmText}>What you wrote here is not saved.</p>
@@ -436,6 +443,9 @@ function NoteForm({ title, submitLabel, initial, onSave, onDone }: FormProps) {
             </Popover>
           )}
         </div>
+        <Button size="sm" type="submit" variant="primary" disabled={saving}>
+          {saving ? 'Saving…' : submitLabel}
+        </Button>
       </div>
     </form>
   )

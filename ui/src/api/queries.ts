@@ -4,8 +4,9 @@ import { MAX_PICTURE_BYTES, toBase64, TOO_LARGE } from '../lib/pictures'
 import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
+import { isGone } from '../lib/pendingDeletes'
 import { liveLink, type LiveLink } from '../lib/status'
-import { api, IMPORT_TIMEOUT_MS, timedFetch } from './client'
+import { api, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
 import type {
   ActionItem,
   ActionItemCreate,
@@ -15,10 +16,8 @@ import type {
   BackupStatus,
   RestoreStatus,
   BatchExportRequest,
-  CodeInsights,
+  CallAnswer,
   DecisionKind,
-  CodeRepo,
-  CodeRepoCreate,
   Comparison,
   Disagreement,
   EngineName,
@@ -86,10 +85,7 @@ export const keys = {
   compareInfo: (id: number) => ['compareInfo', id] as const,
   comparisons: (id: number) => ['comparisons', id] as const,
   comparison: (id: number, comparisonId: number) => ['comparison', id, comparisonId] as const,
-  codeRepos: ['codeRepos'] as const,
-  codeMatches: (id: number) => ['codeMatches', id] as const,
   questions: (id: number) => ['questions', id] as const,
-  codeInsights: (id: number) => ['codeInsights', id] as const,
   backup: ['backup'] as const,
   restores: ['restore'] as const,
   restore: (folder: string) => ['restore', folder] as const,
@@ -108,7 +104,7 @@ const POLL_TIMEOUT_MS = 3000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
-  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'codeRepos', 'codeMatches', 'codeInsights', 'questions', 'actionItems', 'people', 'usage', 'retention', 'retentionPreview']) {
+  for (const key of ['meetings', 'search', 'meeting', 'summaries', 'summary', 'transcript', 'tags', 'series', 'export', 'pictures', 'compareInfo', 'comparisons', 'comparison', 'questions', 'actionItems', 'people', 'usage', 'retention', 'retentionPreview']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -124,7 +120,8 @@ export interface Live {
 
 /**
  * Polls the state snapshot, refetches content when its revision moves or the service comes back (then also
- * what failed meanwhile), and says how much the last answer can be trusted.
+ * what failed meanwhile), and says how much the last answer can be trusted. A service that was only slow
+ * has not been away: its revision says whether anything changed, and reading it all again keeps it slow.
  */
 export function useLiveState(): Live {
   const queryClient = useQueryClient()
@@ -144,15 +141,30 @@ export function useLiveState(): Live {
     seen.current = revision
   }, [revision, queryClient])
 
+  // The question is in a window of its own, and "Never ask for" there changes the settings.
+  const asked = query.data?.call_question?.call_id
+  const wasAsked = useRef(asked)
+  useEffect(() => {
+    if (wasAsked.current !== undefined && wasAsked.current !== asked) void queryClient.invalidateQueries({ queryKey: keys.settings })
+    wasAsked.current = asked
+  }, [asked, queryClient])
+
   const failing = query.isError
   const answered = query.isSuccess
+  const failure = query.error
   const wasFailing = useRef(false)
+  const wasGone = useRef(false)
   useEffect(() => {
     if (failing) wasFailing.current = true
+    // Before the first answer no revision is known to tell a change by.
+    if (failing && (!(failure instanceof TimeoutError) || seen.current === undefined)) wasGone.current = true
     // A new try before the first answer has neither failed nor been answered.
     if (!answered || !wasFailing.current) return
+    const gone = wasGone.current
     wasFailing.current = false
-    invalidateContent(queryClient)
+    wasGone.current = false
+    if (gone) invalidateContent(queryClient)
+    // The revision does not cover the settings.
     void queryClient.invalidateQueries({ queryKey: keys.settings })
     // What was asked meanwhile has given up, and nothing else asks for it again. Not the models of an engine:
     // that sends the stored key, which only a person's action does.
@@ -160,7 +172,7 @@ export function useLiveState(): Live {
       { type: 'active', predicate: ({ queryKey, state }) => state.status === 'error' && queryKey[0] !== 'engineModels' },
       { cancelRefetch: false },
     )
-  }, [failing, answered, queryClient])
+  }, [failing, failure, answered, queryClient])
 
   // A hung poll changes nothing, so a clock keeps the age of the last answer current.
   const [startedAt] = useState(() => Date.now())
@@ -392,70 +404,6 @@ export function useComparison(id: number, comparisonId: number | null) {
   })
 }
 
-/** Linked repo folders; polled while one is being indexed, since the revision only moves at the end. */
-export function useCodeRepos() {
-  return useQuery({
-    queryKey: keys.codeRepos,
-    queryFn: () => api((c) => c.GET('/code/repos')),
-    refetchInterval: (query) => (query.state.data?.some((r) => r.index_state === 'indexing') ? POLL_MS : false),
-  })
-}
-
-export function useCodeMatches(id: number, enabled = true) {
-  return useQuery({
-    queryKey: keys.codeMatches(id),
-    enabled,
-    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
-  })
-}
-
-/** An older service has no such route: then the query fails at once and nothing is shown. */
-export function useCodeInsights(id: number) {
-  return useQuery({
-    queryKey: keys.codeInsights(id),
-    queryFn: () => api((c) => c.GET('/meetings/{meeting_id}/code-insights', { params: { path: { meeting_id: id } } })),
-    retry: false,
-  })
-}
-
-/** Write, retry or delete a version; the list shows the change before the next refetch. */
-export function useCodeInsightActions(id: number) {
-  const queryClient = useQueryClient()
-  const path = (insightId: number) => ({ params: { path: { meeting_id: id, insight_id: insightId } } })
-  const update = (change: (data: CodeInsights) => CodeInsights) =>
-    queryClient.setQueryData<CodeInsights>(keys.codeInsights(id), (data) => (data ? change(data) : data))
-  const settle = () => {
-    invalidateAfterJob(queryClient, id)
-    void queryClient.invalidateQueries({ queryKey: keys.codeInsights(id) })
-  }
-  const write = useMutation({
-    // The engine the cloud notice was shown for, so a meeting switched meanwhile is not sent elsewhere.
-    mutationFn: (engine: EngineName) =>
-      api((c) => c.POST('/meetings/{meeting_id}/code-insights', { params: { path: { meeting_id: id } }, body: { engine } })),
-    onSuccess: ({ insight }) => {
-      update((d) => ({ ...d, can_write: false, versions: [insight, ...d.versions] }))
-      settle()
-    },
-  })
-  const retry = useMutation({
-    mutationFn: (insightId: number) =>
-      api((c) => c.POST('/meetings/{meeting_id}/code-insights/{insight_id}/retry', path(insightId))),
-    onSuccess: ({ insight }) => {
-      update((d) => ({ ...d, can_write: false, versions: d.versions.map((v) => (v.id === insight.id ? insight : v)) }))
-      settle()
-    },
-  })
-  const remove = useMutation({
-    mutationFn: (insightId: number) =>
-      api((c) => c.DELETE('/meetings/{meeting_id}/code-insights/{insight_id}', path(insightId))),
-    onSuccess: (_, insightId) => {
-      update((d) => ({ ...d, versions: d.versions.filter((v) => v.id !== insightId) }))
-      settle()
-    },
-  })
-  return { write, retry, remove }
-}
-
 export function useActionItems(query: ActionItemsQuery, enabled = true) {
   return useQuery({
     queryKey: keys.actionItems(query),
@@ -543,10 +491,13 @@ export function useTemplates() {
   return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
 }
 
-/** The meeting types: the summary templates, the general one first, the person's own last. */
+const byName = <T extends { label: string }>([general, ...rest]: T[]): T[] =>
+  general ? [general, ...rest.sort((a, b) => a.label.localeCompare(b.label))] : []
+
+/** The meeting types: the summary templates, the general one first, the others by name. */
 export function useMeetingTypes() {
   const templates = useTemplates()
-  return { ...templates, data: templates.data?.filter((t) => t.kind === 'summary') }
+  return { ...templates, data: templates.data && byName(templates.data.filter((t) => t.kind === 'summary')) }
 }
 
 // Mutations
@@ -561,8 +512,8 @@ export function useUpdateMeeting(id: number) {
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
       // Which meetings of a series come before which.
       if ('started_at' in patch || 'archived' in patch) void queryClient.invalidateQueries({ queryKey: keys.series })
+      if ('archived' in patch || 'title' in patch) void queryClient.invalidateQueries({ queryKey: ['search'] })
       if ('archived' in patch) {
-        void queryClient.invalidateQueries({ queryKey: ['search'] })
         void queryClient.invalidateQueries({ queryKey: keys.actionItems() })
       }
       if ('archived' in patch || 'keep' in patch) void queryClient.invalidateQueries({ queryKey: ['retentionPreview'] })
@@ -570,10 +521,27 @@ export function useUpdateMeeting(id: number) {
   })
 }
 
-/** Deletes a meeting, then waits until the lists no longer have it. */
+/** What is kept of one meeting, each as [kind, meeting id, ...]. */
+const ONE_MEETING = [
+  'meeting', 'transcript', 'summaries', 'summary', 'export', 'pictures', 'pictureData', 'compareInfo', 'comparisons',
+  'comparison', 'questions',
+]
+
+/**
+ * Deletes a meeting, then waits until the lists no longer have it. Nothing of it may stay: the service gives the id
+ * of a deleted meeting to the next one.
+ */
 export async function deleteMeeting(queryClient: QueryClient, id: number) {
-  await api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } }))
-  queryClient.removeQueries({ queryKey: keys.meeting(id) })
+  try {
+    await api((c) => c.DELETE('/meetings/{meeting_id}', { params: { path: { meeting_id: id } } }))
+  } catch (error) {
+    // Deleted elsewhere already, so the rest is still to be done.
+    if (!isGone(error)) throw error
+  }
+  for (const kind of ONE_MEETING) queryClient.removeQueries({ queryKey: [kind, id] })
+  queryClient.removeQueries({ queryKey: keys.earlierMeetings(id) })
+  queryClient.removeQueries({ queryKey: keys.meetingUsage(id) })
+  queryClient.removeQueries({ queryKey: keys.actionItems({ meeting_id: id }) })
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: keys.meetings() }),
     queryClient.invalidateQueries({ queryKey: ['search'] }),
@@ -644,6 +612,44 @@ export function useAddSpeakerLabels(id: number) {
         c.POST('/meetings/{meeting_id}/speaker-labels', {
           params: { path: { meeting_id: id } },
           body: { with_summary: withSummary, other_voices: otherVoices, room_voices: roomVoices },
+        }),
+      ),
+    onSuccess: () => invalidateAfterJob(queryClient, id),
+  })
+}
+
+export function useTranscriptLanguages(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['transcript-languages', id],
+    queryFn: () =>
+      api((c) => c.GET('/meetings/{meeting_id}/transcript-languages', { params: { path: { meeting_id: id } } })),
+    enabled,
+  })
+}
+
+/** Whether a backup still has the sound of a meeting that has none any more; '' is the backup folder. */
+export function useSoundInBackups(id: number, folder: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['sound-in-backups', id, folder],
+    queryFn: () =>
+      api((c) =>
+        c.GET('/meetings/{meeting_id}/sound-in-backups', { params: { path: { meeting_id: id }, query: { folder } } }),
+      ),
+    enabled,
+    // A drive can have been connected, or a backup deleted, since the last look.
+    gcTime: 0,
+  })
+}
+
+export function useTranscribeAgain(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    /** `backupFolder`: where a backup with the sound is, when the meeting has none itself any more. */
+    mutationFn: ({ language, backupFolder }: { language: string; backupFolder: string | null }) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/transcribe-again', {
+          params: { path: { meeting_id: id } },
+          body: { language, backup_folder: backupFolder },
         }),
       ),
     onSuccess: () => invalidateAfterJob(queryClient, id),
@@ -949,6 +955,7 @@ export function useMeetingTag(id: number) {
         old ? { ...old, meeting: { ...old.meeting, tags } } : old,
       )
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
       void queryClient.invalidateQueries({ queryKey: keys.tags })
     },
   })
@@ -982,6 +989,7 @@ export function useDeleteTag() {
 function invalidateTagged(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: keys.tags })
   void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+  void queryClient.invalidateQueries({ queryKey: ['search'] })
   void queryClient.invalidateQueries({ queryKey: ['meeting'] })
 }
 
@@ -1184,50 +1192,6 @@ export function useDeleteMeetingType() {
   })
 }
 
-function invalidateCode(queryClient: QueryClient) {
-  void queryClient.invalidateQueries({ queryKey: keys.codeRepos })
-  void queryClient.invalidateQueries({ queryKey: ['codeMatches'] })
-}
-
-export function useAddCodeRepo() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: CodeRepoCreate) => api((c) => c.POST('/code/repos', { body })),
-    onSuccess: () => invalidateCode(queryClient),
-  })
-}
-
-/** Unlinks the folder and drops its index and matches; the folder itself is not touched. */
-export function useRemoveCodeRepo() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api((c) => c.DELETE('/code/repos/{repo_id}', { params: { path: { repo_id: id } } })),
-    onSuccess: (_, id) => {
-      queryClient.setQueryData<CodeRepo[]>(keys.codeRepos, (old) => old?.filter((r) => r.id !== id))
-      invalidateCode(queryClient)
-    },
-  })
-}
-
-export function useIndexCodeRepo() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api((c) => c.POST('/code/repos/{repo_id}/index', { params: { path: { repo_id: id } } })),
-    // The answer already says indexing, which starts the polling.
-    onSuccess: (repo) =>
-      queryClient.setQueryData<CodeRepo[]>(keys.codeRepos, (old) => old?.map((r) => (r.id === repo.id ? repo : r))),
-  })
-}
-
-export function useFindCodeMatches(id: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api((c) => c.POST('/meetings/{meeting_id}/code-matches', { params: { path: { meeting_id: id } } })),
-    onSuccess: (matches) => queryClient.setQueryData(keys.codeMatches(id), matches),
-  })
-}
-
 /**
  * Tick, edit, add and delete action items. A tick shows at once in every list that holds the item and
  * is put back if the service refuses it; the other changes show when the service answers.
@@ -1327,19 +1291,31 @@ export const useCancelRestore = (folder: string) =>
 
 export function useRecordingControls() {
   const queryClient = useQueryClient()
+  // Waits until the new state is in, so a button is busy for as long as it still shows the old one.
   const settle = () => {
-    void queryClient.invalidateQueries({ queryKey: keys.state })
     void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+    return queryClient.invalidateQueries({ queryKey: keys.state })
   }
   const start = useMutation({
     // The service takes engine and speaker labels from the settings.
     mutationFn: (how: RecordAs | undefined) => api((c) => c.POST('/recording/start', { body: how ?? {} })),
-    onSuccess: settle,
+    // The meeting opens as soon as the recording runs.
+    onSuccess: () => void settle(),
   })
   const pause = useMutation({ mutationFn: () => api((c) => c.POST('/recording/pause')), onSuccess: settle })
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
   const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
   return { start, pause, resume, stop }
+}
+
+/** A no to the question about a call. The yes is starting or stopping the recording. */
+export function useAnswerCall() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ callId, answer }: { callId: number; answer: CallAnswer['answer'] }) =>
+      api((c) => c.POST('/calls/{call_id}/answer', { params: { path: { call_id: callId } }, body: { answer } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.state }),
+  })
 }
 
 interface FileExport {
@@ -1429,7 +1405,10 @@ export function useRenameSeries() {
   return useMutation({
     mutationFn: ({ id, name }: { id: number; name: string }) =>
       api((c) => c.PATCH('/series/{series_id}', { params: { path: { series_id: id } }, body: { name } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.series }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      return queryClient.invalidateQueries({ queryKey: keys.series })
+    },
   })
 }
 
@@ -1444,6 +1423,7 @@ export function useDeleteSeries() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: keys.series })
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
       // Its meetings, and what their Decisions tabs say about the log.
       void queryClient.invalidateQueries({ queryKey: ['meeting'] })
     },
@@ -1458,7 +1438,7 @@ export function useSeriesDecisions(seriesId: number | null) {
   })
 }
 
-/** The newest meetings with found decisions nobody has answered yet. */
+/** The meetings with found decisions nobody has answered yet, newest first. */
 export function usePendingDecisions() {
   return useQuery({ queryKey: keys.pendingDecisions, queryFn: () => api((c) => c.GET('/decisions/pending')) })
 }
@@ -1559,6 +1539,7 @@ export function useSetMeetingSeries(meetingId: number) {
       void queryClient.invalidateQueries({ queryKey: keys.series })
       void queryClient.invalidateQueries({ queryKey: keys.meetingDecisions(meetingId) })
       void queryClient.invalidateQueries({ queryKey: keys.meetings() })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
     },
   })
 }

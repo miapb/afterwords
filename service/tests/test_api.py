@@ -38,8 +38,12 @@ ROUTES = [
     ("POST", "/recording/resume"),
     ("POST", "/recording/stop"),
     ("GET", "/recording/status"),
+    ("POST", "/calls/1/answer"),
     ("POST", "/meetings/1/speaker-labels"),
     ("DELETE", "/meetings/1/speaker-labels"),
+    ("GET", "/meetings/1/transcript-languages"),
+    ("GET", "/meetings/1/sound-in-backups"),
+    ("POST", "/meetings/1/transcribe-again"),
     ("GET", "/speakers"),
     ("PUT", "/speakers/token"),
     ("DELETE", "/speakers/token"),
@@ -581,6 +585,31 @@ def test_a_note_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypa
 
         connections[0].execute("PRAGMA max_page_count = 1000000")
         assert save("A long note. " * 5000).status_code == 200
+
+
+def test_a_stop_while_another_program_holds_the_database_says_so_and_ends_by_itself(deps, monkeypatch):
+    real_connect = app.Deps.connect
+
+    def connect(self):
+        conn = real_connect(self)
+        conn.execute("PRAGMA busy_timeout = 10")
+        return conn
+
+    monkeypatch.setattr(app.Deps, "connect", connect)
+    monkeypatch.setattr(api, "CALL_END_POLL_S", 0.01)
+    with client_for(deps) as client:
+        client.post("/recording/start")
+        other = real_connect(deps)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            response = client.post("/recording/stop")
+            assert response.status_code == 503
+            assert "another program" in response.json()["detail"]
+            status = client.get("/recording/status").json()
+            assert status["active"] is True and status["state"] == "stopped"
+        finally:
+            other.close()
+        assert wait_until_idle(client)
 
 
 def test_a_changed_meeting_that_does_not_fit_on_the_disk_says_so_to_the_page(deps, monkeypatch):

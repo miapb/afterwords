@@ -28,18 +28,21 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
-from meetingnotes import backup
+from meetingnotes import backup, trial_copy
 from meetingnotes.app import DB_NAME, DELETED_MARK, RECORDER_LOCK_NAME, RETENTION_LOCK_NAME, WORKER_LOCK_NAME
 from meetingnotes.config import Settings, replace_file
 from meetingnotes.db import safety
 from meetingnotes.db.connection import connect, known_version, migrate
+from meetingnotes.engines.status import destination, destination_key, is_local
 from meetingnotes.locks import FileLock
 from meetingnotes.paths import extended, is_link, real_dir, regular_file, remove_tree, scan
 from meetingnotes.pipeline import TRACK_FILES, iso
 
 log = logging.getLogger(__name__)
 
-Kind = Literal["full", "daily", "upgrade", "retention", "set_aside"]
+Kind = Literal["full", "daily", "upgrade", "retention", "before_test", "set_aside"]
+# Why the database cannot be opened. newer: a newer version of the app changed how it is built.
+Reason = Literal["damaged", "missing", "newer"]
 # everything: database, settings and audio. database: the audio that belongs to it stays where it is.
 Contents = Literal["everything", "database"]
 
@@ -64,6 +67,7 @@ _COPY_KINDS: tuple[tuple[Kind, str], ...] = (
     ("daily", safety.DAILY_PREFIX),
     ("upgrade", safety.AUTO_PREFIX),
     ("retention", safety.RETENTION_PREFIX),
+    ("before_test", safety.TRIAL_PREFIX),
 )
 _TRACKS = "|".join(re.escape(name) for name in TRACK_FILES.values())
 # The only files a restore takes from a backup.
@@ -122,11 +126,11 @@ def list_items(data_dir: Path, folder: Path | None) -> list[Item]:
     copies, and the data set aside by earlier restores."""
     found = [*_own_copies(data_dir), *_set_aside(data_dir)]
     if folder is not None:
-        found += _full_backups(folder)
+        found += full_backups(folder)
     return sorted(found, key=lambda item: item.created_at, reverse=True)
 
 
-def _full_backups(folder: Path) -> list[Item]:
+def full_backups(folder: Path) -> list[Item]:
     """The backups inside folder, or the folder itself when it is one."""
     itself = _full_backup(Path(extended(folder)), "full:.")
     if itself is not None:
@@ -141,7 +145,7 @@ def _full_backups(folder: Path) -> list[Item]:
 
 
 def _full_backup(path: Path, item_id: str) -> Item | None:
-    manifest = _manifest(path)
+    manifest = read_manifest(path)
     if manifest is None:
         return None
     created = backup.parse_time(manifest.get("created_at"))
@@ -155,7 +159,7 @@ def _full_backup(path: Path, item_id: str) -> Item | None:
     )
 
 
-def _manifest(path: Path) -> dict[str, Any] | None:
+def read_manifest(path: Path) -> dict[str, Any] | None:
     manifest = path / backup.MANIFEST_NAME
     data = None if is_link(manifest) else _read_json(manifest)
     return data if data is not None and data.get("app") == "meetingnotes" else None
@@ -163,11 +167,13 @@ def _manifest(path: Path) -> dict[str, Any] | None:
 
 def _own_copies(data_dir: Path) -> list[Item]:
     known = known_version()
+    before_test_until = trial_copy.expires_at(data_dir)
     return [
         Item(
             id=f"copy:{copy.path.name}", kind=kind, created_at=copy.created_at, size=copy.size,
             contents="database", path=copy.path, version=copy.version,
             problem=NEWER_VERSION if copy.version > known else None,
+            expires_at=before_test_until if kind == "before_test" else None,
         )
         for kind, prefix in _COPY_KINDS
         for copy in safety.list_auto_backups(data_dir, prefix)
@@ -363,7 +369,7 @@ class RestoreRun:
         if item.kind != "full":
             self._copy_file(item.path, DB_NAME, stop)
             return item.version
-        manifest = _manifest(item.path)
+        manifest = read_manifest(item.path)
         files = manifest.get("files") if manifest else None
         if manifest is None or not isinstance(files, list):
             raise _bad_backup("its backup.json cannot be read")
@@ -416,6 +422,7 @@ class RestoreRun:
         try:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA secure_delete = ON")
             upgraded = migrate(conn, copy_first=False)
             # Full paths, which another PC or user name would leave pointing elsewhere.
             root = str(self.data_dir / backup.AUDIO_FOLDER) + os.sep
@@ -611,6 +618,22 @@ def settle(data_dir: Path, *, apply: bool) -> bool:
         return True
 
 
+def _now_sent_to(data_dir: Path, incoming: Path | None) -> str | None:
+    """The service outside this PC that new summaries go to when the settings that come back name another
+    one than those in use, for example because the backup is from before a change."""
+    if incoming is None or not regular_file(incoming / backup.SETTINGS_NAME):
+        return None  # the settings stay
+    after = _load_settings(incoming)
+    if after is None:
+        return None
+    before = _load_settings(data_dir) or Settings()
+    engine = after.default_engine
+    if destination_key(after, engine) == destination_key(before, before.default_engine):
+        return None
+    where, host = destination(after, engine)
+    return None if host is None or is_local(after, engine) else where
+
+
 def _swap(data_dir: Path, record: dict[str, Any]) -> None:
     incoming = _incoming(data_dir, record)
     if incoming is not None and not regular_file(incoming / DB_NAME):
@@ -618,6 +641,7 @@ def _swap(data_dir: Path, record: dict[str, Any]) -> None:
     # Both databases are read before the files are listed: SQLite removes the write-ahead log beside a
     # database when it closes it, so a list made before that would name files that are gone.
     aside, info = _new_aside(data_dir, record)
+    now_sent_to = _now_sent_to(data_dir, incoming)
     stays = _audio_that_stays(data_dir, record, incoming)
     moves_in = _data_in(incoming) if incoming is not None else []
     moves_out = _moves_out(data_dir, stays, moves_in)
@@ -642,6 +666,7 @@ def _swap(data_dir: Path, record: dict[str, Any]) -> None:
         "kind": record.get("kind"),
         "created_at": record.get("created_at"),
         "delete_rule_off": bool(record.get("delete_rule_off")),
+        "now_sent_to": now_sent_to,
         "undo_id": f"aside:{aside.name}" if moves_out and info["sound"] else None,
     })
 
@@ -860,11 +885,13 @@ def _all_locks(data_dir: Path):
 # The database at the start
 
 
-def why_not_open(data_dir: Path, exc: BaseException | None = None) -> Literal["damaged", "missing"] | None:
-    """Whether the app should offer a restore instead of starting: the database is damaged (exc is what
-    opening it gave), or it is gone while there are copies of it or it was backed up before. None when it
-    can be opened, or when a restore would not help."""
+def why_not_open(data_dir: Path, exc: BaseException | None = None) -> Reason | None:
+    """Whether the app should offer a restore instead of starting: the database is damaged or from a newer
+    version (exc is what opening it gave), or it is gone while there are copies of it or it was backed up
+    before. None when it can be opened, or when a restore would not help."""
     database = data_dir / DB_NAME
+    if isinstance(exc, safety.DatabaseTooNewError):
+        return "newer"
     if exc is not None:
         # An upgrade that cannot make its copy says nothing about why, so the database is looked at.
         return "damaged" if safety.is_damage(exc) or safety.database_damaged(database) else None

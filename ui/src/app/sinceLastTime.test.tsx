@@ -67,6 +67,20 @@ describe('since last time', () => {
     await waitFor(() => expect(db.actionItems.find((i) => i.task === task)?.done).toBe(false))
   })
 
+  it('says in words that an item is overdue', async () => {
+    renderApp('#/meetings/1', (d) => {
+      const before = inSeries(d)
+      d.summaries = d.summaries.filter((s) => s.meeting_id !== 1)
+      const open = d.actionItems.find((i) => i.meeting_id === before.id && !i.done)
+      if (!open) throw new Error('no open item')
+      d.actionItems.push({ ...open, id: 700, task: 'Late', due_date: '2020-01-02', due_approximate: false }, { ...open, id: 701, task: 'In time', due_date: '2099-01-02', due_approximate: false })
+    })
+    const row = async (task: string) => (await screen.findByRole('checkbox', { name: `Done: ${task}` })).closest('li')
+    expect(await row('Late')).toHaveTextContent(/Overdue, was due .*2020/)
+    expect(await row('In time')).toHaveTextContent(/Due .*2099/)
+    expect(await row('In time')).not.toHaveTextContent('Overdue')
+  })
+
   it('is open before there is a summary', async () => {
     renderApp('#/meetings/1', (d) => {
       inSeries(d)
@@ -101,6 +115,42 @@ describe('since last time', () => {
     await user.click(screen.getByRole('button', { name: 'Show all' }))
     expect(list.getAllByRole('checkbox').length).toBeGreaterThan(5)
     expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveFocus()
+  })
+
+  it('shows what the latest meeting left first, and keeps a ticked item in its place', async () => {
+    const { db, user } = renderApp('#/meetings/1', (d) => {
+      const [now, last, older] = [1, 2, 3].map((id) => d.meetings.find((m) => m.id === id))
+      const some = d.actionItems[0]
+      if (!now || !last || !older || !some) throw new Error('no meetings 1 to 3 or no action item')
+      for (const m of d.meetings) m.series_id = [1, 2, 3].includes(m.id) ? 90 : null
+      now.started_at = '2026-11-20T09:00:00Z'
+      last.started_at = '2026-11-13T09:00:00Z'
+      older.started_at = '2026-03-06T09:00:00Z'
+      const item = (id: number, meeting_id: number, task: string, due_date: string | null) => ({
+        ...some,
+        id,
+        meeting_id,
+        task,
+        due_date,
+        due_approximate: false,
+        position: id,
+        done: false,
+        done_at: null,
+      })
+      d.actionItems = [
+        ...[1, 2, 3, 4, 5].map((n) => item(700 + n, 3, `Old ${String(n)}`, `2020-01-0${String(n)}`)),
+        item(710, 2, 'Last week, late', '2020-02-01'),
+        item(711, 2, 'Last week, no date', null),
+      ]
+    })
+    await user.click(await screen.findByRole('button', { name: /^Since last time/ }))
+    const list = within(screen.getByRole('list', { name: 'Open action items from earlier meetings' }))
+    const names = () => list.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))
+    const expected = ['Last week, late', 'Last week, no date', 'Old 1', 'Old 2', 'Old 3'].map((task) => `Done: ${task}`)
+    expect(names()).toEqual(expected)
+    await user.click(list.getByRole('checkbox', { name: 'Done: Last week, late' }))
+    await waitFor(() => expect(db.actionItems.find((i) => i.id === 710)?.done).toBe(true))
+    expect(names()).toEqual(expected)
   })
 
   it('shows three meetings with decisions and the rest on demand', async () => {

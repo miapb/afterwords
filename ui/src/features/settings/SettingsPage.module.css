@@ -54,7 +54,7 @@
 .sectionText {
   margin: 0;
   color: var(--muted);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-meta);
 }
 
 .hint {
@@ -212,6 +212,11 @@
   gap: var(--space-2);
 }
 
+/* Cancel, then the button that does it, to the right as in a small window. */
+.formEnd {
+  justify-content: flex-end;
+}
+
 .template {
   display: grid;
   gap: var(--space-2);
@@ -300,30 +305,6 @@
   white-space: nowrap;
 }
 
-/* Linked code folders: text on the left, actions on the right, wrapping under it when narrow. */
-.repos {
-  display: grid;
-  gap: var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.repo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-}
-
-.repoText {
-  display: grid;
-  flex: 1 1 320px;
-  gap: 2px;
-  min-width: 0;
-}
-
 .dialogFields {
   display: grid;
   gap: var(--space-3);
@@ -331,51 +312,6 @@
 
 .dialogFields p {
   margin: 0;
-}
-
-.repoName {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.repoPath {
-  color: var(--muted);
-  font-size: var(--fs-label);
-  overflow-wrap: anywhere;
-}
-
-.repoState {
-  margin-top: var(--space-1);
-  color: var(--muted);
-  font-size: var(--fs-label);
-}
-
-.repoProgress {
-  max-width: 360px;
-  margin-top: var(--space-1);
-}
-
-/* A missing folder or a failed run is said in plain text, not muted. */
-.repoTrouble {
-  color: var(--text);
-}
-
-.repoActions {
-  display: flex;
-  flex: none;
-  gap: var(--space-1);
-}
-
-.repoForm {
-  display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
-}
-
-.repoFormRow {
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(200px, 2fr);
-  gap: var(--space-3) var(--space-4);
 }
 
 .themes {
@@ -407,10 +343,6 @@
 
   .scroll {
     padding: 20px 24px 120px;
-  }
-
-  .repoFormRow {
-    grid-template-columns: 1fr;
   }
 }
 
