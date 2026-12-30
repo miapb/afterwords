@@ -119,7 +119,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   if (id === 'types') return <MeetingTypesSettings />
   if (id === 'usage') return <UsageSettings />
   if (id === 'speakers') return <SpeakersSettings settings={settings} />
-  if (id === 'calendar') return <CalendarSettings />
+  if (id === 'calendar') return <CalendarSettings settings={settings} />
   if (id === 'words') return <WordsSettings />
   if (id === 'tags') return <TagsSettings />
   if (id === 'series') return <SeriesSettings />

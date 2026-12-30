@@ -487,6 +487,9 @@ recorders are never a call.
   and its program used the microphone while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
   seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
+- `meeting`: with `ask_at_meetings`, a meeting in the calendar has started less than 5 minutes ago, no call goes on and
+  nothing records. `call_id` and `program` are null. `POST /calendar/meetings/{id}/not-now` takes the no, which also
+  holds for a call in that meeting. It is kept in memory only.
 
 No microphone is opened, nothing is saved, and the name of a program is never logged. On Linux the name of a stream is
 never read: Firefox puts the title of the page in it. When looking fails twice in a row, `call` is null, and it is tried
@@ -1084,6 +1087,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
 | `notice_calls` | `true` | Look every 0.4 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
+| `ask_at_meetings` | `false` | Ask to record when a meeting in the connected calendar starts and no call is noticed (see Calls) |
 | `calls_left_alone` | empty | Programs that are never taken for a call, by the names the app shows, such as `Zoom` |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |

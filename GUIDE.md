@@ -135,6 +135,10 @@ Connect a calendar in Settings > Calendar, and the front page shows your next me
 gets that title. When two meetings are on at the same time, it shows no title. Whole days, cancelled meetings and, where
 the calendar says so, meetings you said no to are left out.
 
+For meetings in a room, turn on **Ask to record when a meeting starts** in Settings > Calendar. The small window then
+comes when a meeting in your calendar starts and you are not on a call. It leaves after five minutes. **Not now** holds
+for the whole meeting, also for a call in it.
+
 You paste a private link that your calendar has for this. **Where do I find the link?** has the steps for Google,
 Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
 anyone who has the link can read it.
