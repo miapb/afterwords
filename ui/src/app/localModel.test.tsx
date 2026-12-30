@@ -16,7 +16,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function renderApp(scenario: Scenario, hash: string, prepare?: (db: ReturnType<typeof createMockServer>['db']) => void) {
+function renderApp(scenario: Scenario, hash: string, prepare?: (db: ReturnType<typeof createMockServer>['db']) => unknown) {
   const { server, db } = createMockServer(scenario)
   prepare?.(db)
   server.listen({ onUnhandledFrame: 'error' })
@@ -181,6 +181,39 @@ describe('a meeting that waits for the model', () => {
     expect(await screen.findByText(/^The summary is written by itself when the model is downloaded\./)).toBeInTheDocument()
     const list = await screen.findByRole('region', { name: 'All meetings' })
     expect(within(list).getByText('Waits for the model')).toBeInTheDocument()
+  })
+})
+
+describe('a new recording whose model did not come', () => {
+  const failed = (db: ReturnType<typeof createMockServer>['db']) => {
+    db.engines.ollamaRunning = true
+    const job = db.jobs.find((j) => j.meeting_id === 2)
+    const meeting = db.meetings.find((m) => m.id === 2)
+    if (!job || !meeting) throw new Error('not found')
+    meeting.engine = 'local'
+    meeting.status = 'failed'
+    Object.assign(job, { kind: 'process', state: 'failed', step: 'summarize', engine: null, error: 'The model is not downloaded yet.' })
+    return job
+  }
+
+  it('gets its summary from another engine', async () => {
+    const { db, user } = renderApp('default', '#/meetings/2', failed)
+    const now = () => [db.meetings.find((m) => m.id === 2)?.engine, db.jobs.findLast((j) => j.meeting_id === 2)?.state !== 'failed']
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(status).toHaveTextContent('The model is not downloaded yet.')
+    await user.click(within(status).getByRole('button', { name: 'Engine for the new try: On this PC' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: /Ollama/ }))
+    // Nothing is sent before Retry is pressed.
+    expect(now()).toEqual(['local', false])
+    await user.click(within(status).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(now()).toEqual(['ollama', true]))
+  })
+
+  it('offers no other engine when the transcript failed', async () => {
+    renderApp('default', '#/meetings/2', (db) => Object.assign(failed(db), { step: 'transcribe' }))
+    const status = await screen.findByRole('region', { name: 'Status' })
+    expect(within(status).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(within(status).queryByRole('button', { name: /^Engine/ })).not.toBeInTheDocument()
   })
 })
 

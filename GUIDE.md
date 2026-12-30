@@ -35,7 +35,7 @@ action items, so read those through.
    meanwhile. A meeting you record waits for the model, and gets its summary by itself afterwards.
 3. The download goes on by itself after a lost connection, and the next time you open the app. If you press **Stop**
    or it fails, choose **Go on with the download** in Settings > Engines: it goes on where it was. A meeting that
-   waited then says that the model is not here. Press **Try again** there when it is, or choose another engine.
+   waited then says that the model is not here. Press **Retry** there when it is, or choose another engine beside it.
 
 A short meeting takes about a minute on a newer PC, and longer on an older one. While it writes, the model uses up to
 12 GB of memory. The model lies in the app's data folder and stays there when you uninstall AfterWords, like your

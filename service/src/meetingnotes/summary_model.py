@@ -231,9 +231,13 @@ class SummaryModel:
             self._wanted.unlink(missing_ok=True)
 
     def _held_up(self) -> None:
-        if self._wanted.exists():
-            with contextlib.suppress(OSError):
-                self._wanted.write_bytes(local.HELD_UP)
+        if not self._wanted.exists():
+            return
+        try:
+            self._wanted.write_bytes(local.HELD_UP)
+        except OSError:
+            # An empty mark, as a full disk can leave it, would let the meetings wait for ever.
+            self._no_longer_wanted()
 
     def _is_present(self) -> bool:
         return not modelfiles.missing(self._folder, [self._item])
