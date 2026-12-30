@@ -1,1 +1,0 @@
-The side menu has one button to start from, New recording. The arrow beside it has everything New meeting had: notes without a recording, an audio file, and comparing notes. While a recording runs, the button is Add notes or a file.
