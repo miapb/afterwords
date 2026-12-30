@@ -42,6 +42,7 @@ export type Scenario =
   | 'call-calendar'
   | 'room-meeting'
   | 'calendar'
+  | 'outlook'
   | 'nosignal'
   | 'lowdisk'
   | 'empty'
@@ -237,7 +238,7 @@ export interface MockDb {
   actionItems: MockActionItem[]
 }
 
-export const NO_CALENDAR: Calendar = { connected: false, host: null, problem: null, read_at: null, meetings: [] }
+export const NO_CALENDAR: Calendar = { connected: false, host: null, outlook: false, outlook_here: false, names_left_out: false, problem: null, read_at: null, meetings: [] }
 
 /** Read at `now`: one meeting that is on and some later ones. */
 export function mockCalendar(now: Date): Calendar {
@@ -251,6 +252,9 @@ export function mockCalendar(now: Date): Calendar {
   return {
     connected: true,
     host: 'calendar.google.com',
+    outlook: false,
+    outlook_here: false,
+    names_left_out: false,
     problem: null,
     read_at: now.toISOString(),
     meetings: [
@@ -1308,7 +1312,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         : { ...DEVICES },
     recording: null,
     callQuestion: scenario === 'room-meeting' ? { kind: 'meeting', call_id: null, program: null, calendar_meeting: mockCalendar(now).meetings[0] } : scenario.startsWith('call') ? { kind: scenario === 'call-over' ? 'stop' : 'record', call_id: 1, program: 'Microsoft Teams', calendar_meeting: scenario === 'call-calendar' ? mockCalendar(now).meetings[0] : null } : null,
-    calendar: scenario === 'calendar' || scenario === 'call-calendar' || scenario === 'room-meeting' ? mockCalendar(now) : null,
+    calendar: scenario === 'calendar' || scenario === 'call-calendar' || scenario === 'room-meeting' ? mockCalendar(now) : scenario === 'outlook' ? { ...NO_CALENDAR, outlook_here: true } : null,
     nextId: 100,
     exported: new Map(),
     exportedParts: null,

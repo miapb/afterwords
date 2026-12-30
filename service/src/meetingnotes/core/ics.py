@@ -235,8 +235,8 @@ class _Calendar:
             for meeting in self._of(event, moved):
                 result.setdefault(meeting.id, meeting)
             if len(result) > 4 * MEETINGS_MAX:
-                result = {m.id: m for m in _first(result.values())}
-        return _first(result.values())
+                result = {m.id: m for m in first(result.values())}
+        return first(result.values())
 
     def _near(self, when: _When) -> bool:
         return self._from <= when.local.date() <= self._to
@@ -327,15 +327,13 @@ class _Calendar:
         self._budget.take(1 + len(people))
         # Somebody who said no is not there because they made the meeting either.
         gone = {_address(p) for p in people if _said_no(p.params)} | ({self._owner} if self._owner else set())
-        names: dict[str, str] = {}
-        for person in people:
-            kind = person.params.get("CUTYPE", "INDIVIDUAL").upper()
-            if _address(person) in gone or _said_no(person.params) or kind in ("ROOM", "RESOURCE", "GROUP"):
-                continue
-            name = _person(person)
-            if name:
-                names.setdefault(name.casefold(), name)
-        return tuple(sorted(names.values(), key=str.casefold)[:INVITED_MAX])
+        return names(
+            _person(p)
+            for p in people
+            if _address(p) not in gone
+            and not _said_no(p.params)
+            and p.params.get("CUTYPE", "INDIVIDUAL").upper() not in ("ROOM", "RESOURCE", "GROUP")
+        )
 
     def _utc(self, when: _When) -> datetime:
         if when.utc:
@@ -494,8 +492,11 @@ def _title(text: str) -> str:
 
 
 def _plain(text: str, most: int) -> str:
-    plain = re.sub(r"\\(.)", lambda c: " " if c[1] in "nN" else c[1], text)
-    plain = "".join(c if c.isprintable() else " " for c in plain)
+    return tidy(re.sub(r"\\(.)", lambda c: " " if c[1] in "nN" else c[1], text), most)
+
+
+def tidy(text: str, most: int) -> str:
+    plain = "".join(c if c.isprintable() else " " for c in text)
     return " ".join(plain.split())[:most].rstrip()
 
 
@@ -508,17 +509,30 @@ def _address(person: _Property) -> str:
 
 
 def _person(person: _Property) -> str:
-    """The name in the invitation, or the one that the address is made of: kim.berg@ is Kim Berg. Empty for
-    any other address, as no address is kept."""
     if _address(person).endswith(("@resource.calendar.google.com", "@group.calendar.google.com")):
         return ""
-    name = _plain(person.params.get("CN", ""), LINE_MAX).strip("\"' ")
+    return name_of(_plain(person.params.get("CN", ""), LINE_MAX), _address(person))
+
+
+def name_of(name: str, address: str) -> str:
+    """The name in the invitation, or the one that the address is made of: kim.berg@ is Kim Berg. Empty for
+    any other address, as no address is kept."""
+    name = tidy(name, LINE_MAX).strip("\"' ")
     if name and "@" not in name:
         return name[:NAME_MAX].rstrip()
-    parts = _address(person).partition("@")[0].split(".")
+    parts = address.strip().casefold().partition("@")[0].split(".")
     if len(parts) < 2 or not all(part.replace("-", "").isalpha() for part in parts):
         return ""
     return " ".join(part.title() for part in parts)[:NAME_MAX]
+
+
+def names(people: Iterable[str]) -> tuple[str, ...]:
+    """Each name once, by the alphabet."""
+    found: dict[str, str] = {}
+    for name in people:
+        if name:
+            found.setdefault(name.casefold(), name)
+    return tuple(sorted(found.values(), key=str.casefold)[:INVITED_MAX])
 
 
 def _parts_of(rule: str) -> dict[str, str]:
@@ -690,5 +704,5 @@ def _listed(text: str) -> list[str]:
     return found
 
 
-def _first(meetings: Iterable[CalendarMeeting]) -> list[CalendarMeeting]:
+def first(meetings: Iterable[CalendarMeeting]) -> list[CalendarMeeting]:
     return sorted(meetings, key=lambda m: (m.start, m.end, m.title))[:MEETINGS_MAX]

@@ -1,4 +1,5 @@
-"""The person's calendar, read through its private link while the app is open.
+"""The person's calendar, read while the app is open: through its private link, or from classic
+Outlook on this PC.
 
 Whoever has the link can read the calendar, so it is a secret: it is kept in the credential store, and never
 logged, returned or put in an error. What the calendar says is kept in memory only, and no title or name is
@@ -21,12 +22,18 @@ import httpx
 from meetingnotes import secrets
 from meetingnotes.core import ics
 from meetingnotes.core.ics import CalendarMeeting
+from meetingnotes.outlook import NoAnswerError, NotOpenError, Outlook
 
 log = logging.getLogger(__name__)
 
 LINK_NAME = "calendar_link"
 # The Windows Credential Manager takes no more than this.
 MAX_LINK_CHARS = 1200
+# Kept in place of a link, so that all that goes for a link goes for Outlook too.
+OUTLOOK = "outlook:"
+# Outlook asks the person before it gives names, so AfterWords does not ask it for them again.
+OUTLOOK_WITHOUT_NAMES = "outlook:titles"
+_OUTLOOKS = (OUTLOOK, OUTLOOK_WITHOUT_NAMES)
 MAX_BYTES = 30 * 2**20
 MAX_REDIRECTS = 5
 TIMEOUT = httpx.Timeout(20.0)
@@ -61,9 +68,15 @@ NO_ANSWER = "The calendar did not answer. Check that this PC is on the internet.
 NO_SECURE_CONNECTION = (
     "There is no secure connection to the calendar. A company network or a proxy may be blocking it."
 )
-LINK_GONE = "The link to your calendar is not on this PC any more. Connect the calendar again."
-STILL_STORED = "The calendar is disconnected, but its link could not be removed from " + secrets.STORE + "."
-STORE_PROBLEM = "The link to your calendar could not be {} " + secrets.STORE + ". Try again."
+NO_OUTLOOK = "Classic Outlook is not on this PC. Connect the calendar with a link."
+OUTLOOK_CLOSED = (
+    "Outlook is not open. AfterWords reads the calendar only while classic Outlook is open, and does not open"
+    " it by itself. If you have just opened it, wait a moment and try again."
+)
+OUTLOOK_SILENT = "Outlook did not answer. See if it is asking you something, then try again."
+LINK_GONE = "The connection to your calendar is not on this PC any more. Connect the calendar again."
+STILL_STORED = "The calendar is disconnected, but its entry could not be removed from " + secrets.STORE + "."
+STORE_PROBLEM = "The connection to your calendar could not be {} " + secrets.STORE + ". Try again."
 
 _GOOGLE_OWNER = re.compile(r"/calendar/ical/([^/]+)/")
 
@@ -99,10 +112,21 @@ class CalendarStatus:
     connected: bool
     # Where the calendar is, such as calendar.google.com. None while that is not known.
     host: str | None
+    # It is read from Outlook on this PC.
+    outlook: bool
+    # Outlook would ask the person before it gives the names of who is invited.
+    names_left_out: bool
     # Why it could not be read the last time, in words for the person.
     problem: str | None
     # When it was last read, in UTC.
     read_at: datetime | None
+
+
+@dataclass(frozen=True)
+class _Reading:
+    # What to read the next time: Outlook can turn out not to give names.
+    link: str
+    meetings: list[CalendarMeeting]
 
 
 def check_link(value: str) -> str:
@@ -157,10 +181,11 @@ class CalendarLink:
         remember: Callable[[bool], None],
         *,
         transport: httpx.BaseTransport | None = None,
+        outlook: Outlook | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._connected, self._remember = connected, remember
-        self._transport, self._now = transport, now
+        self._transport, self._outlook, self._now = transport, outlook, now
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         # One change of the link at a time, and one reading.
@@ -190,9 +215,15 @@ class CalendarLink:
         connected = self._connected()
         with self._lock:
             if not connected:
-                return CalendarStatus(False, None, None, None)
-            host = httpx.URL(self._link).host if self._link else None
-            return CalendarStatus(True, host, self._problem, self._read_at)
+                return CalendarStatus(False, None, False, False, None, None)
+            outlook = self._link in _OUTLOOKS
+            host = httpx.URL(self._link).host if self._link and not outlook else None
+            nameless = self._link == OUTLOOK_WITHOUT_NAMES
+            return CalendarStatus(True, host, outlook, nameless, self._problem, self._read_at)
+
+    def outlook_here(self) -> bool:
+        """Whether this PC has a classic Outlook to connect."""
+        return self._outlook is not None and self._outlook.installed()
 
     def upcoming(self) -> list[CalendarMeeting]:
         """What is on now and in the next days."""
@@ -230,17 +261,25 @@ class CalendarLink:
 
     def connect(self, value: str) -> None:
         """Reads the calendar before anything is saved. Raises CalendarError."""
-        link = check_link(value)
+        self._connect(check_link(value))
+
+    def connect_outlook(self) -> None:
+        """As `connect`, for the Outlook on this PC."""
+        if not self.outlook_here():
+            raise CalendarError(NO_OUTLOOK)
+        self._connect(OUTLOOK)
+
+    def _connect(self, link: str) -> None:
         begun = time.monotonic()
         try:
-            meetings = self._fetch(link)
+            found = self._fetch(link)
         except _Stopped:
             raise CalendarError(NO_ANSWER) from None
         if time.monotonic() - begun > CONNECT_S:
             raise CalendarError(NO_ANSWER)
         with self._changing:
             try:
-                secrets.set_secret(LINK_NAME, link)
+                secrets.set_secret(LINK_NAME, found.link)
             except Exception as exc:
                 raise _store_error("saved in", exc) from None
             try:
@@ -249,7 +288,7 @@ class CalendarLink:
                 self._set(None)
                 _forget_link()
                 raise
-            self._set(link, meetings)
+            self._set(found)
         log.info("calendar connected")
 
     def disconnect(self) -> None:
@@ -257,15 +296,17 @@ class CalendarLink:
             # First, so that it is also possible without a credential store, as after a move to another PC.
             self._remember(False)
             self._set(None)
+            if self._outlook is not None:
+                self._outlook.forget()
             log.info("calendar disconnected")
             if not _forget_link():
                 raise CalendarStoreError(STILL_STORED)
 
-    def _set(self, link: str | None, meetings: list[CalendarMeeting] | None = None) -> None:
+    def _set(self, found: _Reading | None) -> None:
         with self._lock:
             self._version += 1
-            self._link, self._meetings = link, meetings or []
-            self._read_at = self._tried_at = self._now() if link else None
+            self._link, self._meetings = (found.link, found.meetings) if found else (None, [])
+            self._read_at = self._tried_at = self._now() if found else None
             self._problem, self._store_refused = None, False
 
     def read(self) -> None:
@@ -275,10 +316,10 @@ class CalendarLink:
                 version, link = self._version, self._link
             if not self._connected():
                 return
-            meetings, problem, refused = None, None, False
+            found, problem, refused = None, None, False
             try:
                 link = link or _saved_link()
-                meetings = self._fetch(link)
+                found = self._fetch(link)
             except CalendarStoreError as exc:
                 problem, refused = str(exc), True
             except CalendarError as exc:
@@ -290,8 +331,20 @@ class CalendarLink:
                     return
                 self._tried_at = self._now()
                 self._problem, self._store_refused, self._link = problem, refused, link
-                if meetings is not None:
-                    self._meetings, self._read_at = meetings, self._tried_at
+                if found is not None:
+                    self._link, self._meetings, self._read_at = found.link, found.meetings, self._tried_at
+        if found is not None and found.link != link:
+            self._keep(found.link, version)
+
+    def _keep(self, link: str, version: int) -> None:
+        with self._changing:
+            if version != self._version:
+                return
+            try:
+                secrets.set_secret(LINK_NAME, link)
+            except Exception as exc:
+                # It is known until the app closes.
+                log.warning("calendar not saved again: %s", type(exc).__name__)
 
     def _loop(self) -> None:
         while True:
@@ -317,8 +370,10 @@ class CalendarLink:
             # Below zero when the PC's clock was put back.
             return passed < timedelta(0) or passed >= (RETRY_AFTER if self._problem else READ_EVERY)
 
-    def _fetch(self, link: str) -> list[CalendarMeeting]:
+    def _fetch(self, link: str) -> _Reading:
         now = self._now()
+        if link in _OUTLOOKS:
+            return self._from_outlook(link, now - EARLY, now + READ_AHEAD)
         _quiet.on = True
         try:
             with _client(self._transport) as client:
@@ -343,7 +398,23 @@ class CalendarLink:
             log.info("calendar not understood: %s", type(exc).__name__)
             raise CalendarError(NOT_A_CALENDAR) from None
         log.info("calendar read: %d meetings in the next days", len(found))
-        return found
+        return _Reading(link, found)
+
+    def _from_outlook(self, link: str, start: datetime, end: datetime) -> _Reading:
+        if self._outlook is None:
+            raise CalendarError(NO_OUTLOOK)
+        try:
+            found = self._outlook.read(
+                start, end, names=link == OUTLOOK, stop=self._stop.is_set
+            )
+        except ics.StoppedError:
+            raise _Stopped from None
+        except NotOpenError:
+            raise CalendarError(OUTLOOK_CLOSED) from None
+        except NoAnswerError:
+            raise CalendarError(OUTLOOK_SILENT) from None
+        log.info("Outlook read: %d meetings in the next days", len(found.meetings))
+        return _Reading(OUTLOOK_WITHOUT_NAMES if found.refused else link, found.meetings)
 
     def _download(self, client: httpx.Client, link: str) -> io.BytesIO:
         url = httpx.URL(link)
@@ -390,7 +461,7 @@ def _saved_link() -> str:
     if not link:
         # Settings from a backup, on another PC.
         raise CalendarStoreError(LINK_GONE)
-    return check_link(link)
+    return link if link in _OUTLOOKS else check_link(link)
 
 
 def _forget_link() -> bool:

@@ -1680,6 +1680,11 @@ class Calendar(BaseModel):
     host: str | None = Field(
         description="Where the calendar is, such as calendar.google.com; null while that is not known"
     )
+    outlook: bool = Field(description="It is read from classic Outlook on this PC, without a link")
+    outlook_here: bool = Field(description="This PC has a classic Outlook that can be connected")
+    names_left_out: bool = Field(
+        description="The invited people are left out, because Outlook would ask the person each time"
+    )
     problem: str | None = Field(description="Why it could not be read the last time")
     read_at: str | None = Field(description="When it was last read")
     meetings: list[CalendarMeeting] = Field(
