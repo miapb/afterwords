@@ -1,5 +1,5 @@
 """Speaks the lines of hour/<language>.json for a language without voices of its own in hour.py, and writes
-speech/hour-<language>/<name>.ogg. Swedish and Danish have none.
+speech/hour-<language>/<name>.ogg: Norwegian, Swedish and Danish.
 
 Speaks what is not there yet, and takes away what nobody says any more. Listen to them, or let the app write
 them: to say a line once more, delete its file and give another number for --take. It takes five times as long
@@ -12,8 +12,12 @@ make_phone.py:
 import argparse
 from pathlib import Path
 
+import soundfile as sf
 from hour import SHOPS, meeting, spoken
 from make_phone import Speaker
+
+# About 20 kbit/s, which the speech model hears as well as the whole sound.
+SMALL = 0.95
 
 
 def main() -> None:
@@ -34,7 +38,8 @@ def main() -> None:
     speaker = Speaker(asked.model)
     for n, (file, (person, text)) in enumerate(files.items()):
         if n % parts == part - 1 and not file.exists():
-            speaker.says(person, text, asked.language, asked.take * 1000 + n, file)
+            sound, rate = speaker.says(person, text, asked.language, asked.take * 1000 + n)
+            sf.write(file, sound, rate, "OPUS", compression_level=SMALL)
             print(file.stem, person, text, flush=True)
 
 

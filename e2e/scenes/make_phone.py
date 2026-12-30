@@ -45,13 +45,13 @@ class Speaker:
             self._model.prepare_conditionals(voice(lines, folder / f"like-{person}.wav"))
             self._voices[person] = self._model.conds
 
-    def says(self, person: str, text: str, language: str, seed: int, file: Path) -> None:
+    def says(self, person: str, text: str, language: str, seed: int) -> tuple[np.ndarray, int]:
         torch.manual_seed(seed)
         self._model.conds = self._voices[person]
         sound = self._model.generate(text, language_id=language, temperature=0.7).squeeze(0).numpy()
         loud = np.flatnonzero(np.abs(sound) > 0.01 * np.abs(sound).max())
         sound = sound[loud[0] : loud[-1] + 1]
-        sf.write(file, 0.5 * sound / np.abs(sound).max(), self._model.sr, "VORBIS")
+        return 0.5 * sound / np.abs(sound).max(), self._model.sr
 
 
 def main() -> None:
@@ -65,8 +65,8 @@ def main() -> None:
     speaker = Speaker(args.model)
     for n, (person, text) in enumerate(zip(call["people"], call["lines"][args.language], strict=True), 1):
         if not args.lines or n in args.lines:
-            file = SPEECH / f"phone-{args.language}-{n}.ogg"
-            speaker.says(person, text, args.language, args.take * 1000 + n, file)
+            sound, rate = speaker.says(person, text, args.language, args.take * 1000 + n)
+            sf.write(SPEECH / f"phone-{args.language}-{n}.ogg", sound, rate, "VORBIS")
 
 
 if __name__ == "__main__":
