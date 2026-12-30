@@ -75,7 +75,7 @@ function Status({ state, recorder }: { state: MeetingState; recorder: Props['rec
       return (
         <span className={styles.status}>
           <span className={cx(styles.dot, styles.dotMuted)} aria-hidden="true" />
-          {state.redo ? 'Summary redo queued' : state.labels ? 'Speaker labels queued' : 'Queued'}
+          {state.model ? 'Waits for the model' : state.redo ? 'Summary redo queued' : state.labels ? 'Speaker labels queued' : 'Queued'}
         </span>
       )
     case 'comparing':

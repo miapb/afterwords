@@ -31,7 +31,8 @@ class EngineConfigError(EngineError, ValueError):
 
 
 class EngineWaits(EngineError):
-    """The engine makes room for a recording. Nothing is wrong: the job runs again after it."""
+    """The engine makes room for a recording, or its model is still being downloaded. Nothing is wrong: the
+    job runs again after it."""
 
 
 class TextTooLong(EngineError):

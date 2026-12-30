@@ -482,6 +482,7 @@ function StatusMeta({ state, recorder, left, waitsForOther }: StatusProps) {
         </span>
       )
     case 'queued': {
+      if (state.model) return <span>The summary waits for the model, which is being downloaded</span>
       const what = state.redo
         ? 'Summary redo queued'
         : state.again
@@ -566,26 +567,42 @@ function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
       ) : (
-        <Retry meetingId={detail.meeting.id} engine={state.engine} failedDestination={detail.meeting.job?.destination} />
+        <Retry detail={detail} engine={state.engine} canChange={state.summary} />
       )}
     </section>
   )
 }
 
-/** A retry sends to where the engine points now, so a moved address is named on the button. */
-function Retry({ meetingId, engine, failedDestination }: { meetingId: number; engine: EngineName; failedDestination: string | null | undefined }) {
-  const retry = useRetryMeeting(meetingId)
+/** A retry sends to where the engine points now, so a moved address is named on the button. `canChange`: only the
+ * summary is missing, and the engine may be the reason. */
+function Retry({ detail, engine, canChange }: { detail: MeetingDetail; engine: EngineName; canChange: boolean }) {
+  const { id, job } = detail.meeting
+  const update = useUpdateMeeting(id)
+  const retry = useRetryMeeting(id)
   const engines = useEngines()
-  const status = findEngine(engines.data, engine)
-  const moved = movedDestination(failedDestination, status)
+  const [picked, setPicked] = useState<EngineName | null>(null)
+  const changed = picked != null && picked !== engine
+  const moved = changed ? null : movedDestination(job?.destination, findEngine(engines.data, engine))
+  const busy = update.isPending || retry.isPending
+  const error = update.error ?? retry.error
+  const pick = (name: EngineName) => {
+    // What went wrong with the one before says nothing about this one.
+    update.reset()
+    setPicked(name)
+  }
+  const run = () => {
+    if (changed) update.mutate({ engine: picked }, { onSuccess: () => retry.mutate() })
+    else retry.mutate()
+  }
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" onClick={() => retry.mutate()} busy={retry.isPending}>
-          {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
+        <Button size="sm" onClick={run} busy={busy}>
+          {busy ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
+        {canChange && <EngineMenu value={picked ?? engine} onChange={pick} label="Engine for the new try" />}
       </div>
-      {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
+      {error && <p className={styles.problem}>{errorText(error)}</p>}
     </>
   )
 }
