@@ -50,6 +50,7 @@ from meetingnotes.models import (
     SearchHit,
     SearchPage,
     Segment,
+    Sleep,
     Space,
     Speaker,
     Summary,
@@ -627,6 +628,21 @@ def list_speakers(conn: sqlite3.Connection, meeting_id: int) -> list[Speaker]:
         Speaker(r["label"], r["display_name"], bool(r["is_me"]), bool(r["added"]), bool(r["on_mic"]))
         for r in rows
     ]
+
+
+def add_sleep(conn: sqlite3.Connection, meeting_id: int, sleep: Sleep) -> None:
+    """Once, however often it is said."""
+    conn.execute(
+        "INSERT OR IGNORE INTO sleeps (meeting_id, after_ms, slept_ms, at_ms) VALUES (?, ?, ?, ?)",
+        (meeting_id, sleep.after_ms, sleep.slept_ms, sleep.at_ms),
+    )
+
+
+def sleeps(conn: sqlite3.Connection, meeting_id: int) -> list[Sleep]:
+    rows = conn.execute(
+        "SELECT after_ms, slept_ms, at_ms FROM sleeps WHERE meeting_id = ? ORDER BY after_ms", (meeting_id,)
+    )
+    return [Sleep(**dict(r)) for r in rows]
 
 
 def set_invited(conn: sqlite3.Connection, meeting_id: int, names: Iterable[str]) -> None:

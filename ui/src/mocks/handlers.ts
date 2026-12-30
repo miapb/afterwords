@@ -1456,6 +1456,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         speakers: m.speakers,
         mentioned_labels: mentionedLabels(m),
         invited: invited(m),
+        sleeps: m.sleeps ?? [],
         other_notes: m.otherNotes,
         comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
         ...whereSent(m.id),

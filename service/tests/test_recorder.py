@@ -3,6 +3,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
@@ -855,6 +856,16 @@ def test_time_the_pc_slept_is_left_out_of_the_recording(tmp_path):
     result = rec.stop()
     assert result.duration_ms == pytest.approx(2000, abs=100)
     assert len(read(result.mic_path)) == len(read(result.system_path)) <= 2.1 * TARGET_RATE
+    (slept,) = rec.sleeps()
+    assert slept.at_ms == pytest.approx(1000, abs=100)
+    assert slept.slept_ms == pytest.approx(8 * 3600_000, abs=100)
+    assert (datetime.now(UTC) - slept.began).total_seconds() == pytest.approx(8 * 3600, abs=30)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="elsewhere the ordinary clock counts")
+def test_the_recorders_clock_goes_on_while_the_pc_sleeps(tmp_path):
+    assert core.pc_clock() == pytest.approx(time.clock_gettime(time.CLOCK_BOOTTIME), abs=5)
+    assert Recorder(tmp_path, FakeSource(), FakeSource())._clock is core.pc_clock
 
 
 def test_a_stall_shorter_than_sleep_is_still_padded(tmp_path):
@@ -875,6 +886,7 @@ def test_a_long_pause_does_not_count_as_sleep_after_resuming(tmp_path):
     rec.resume()
     run(rec, clock, 1.0, mic, system)
     assert rec.stop().duration_ms == pytest.approx(2000, abs=100)
+    assert rec.sleeps() == ()
 
 
 def test_a_slow_reopen_of_one_source_cuts_nothing_from_the_other(tmp_path):

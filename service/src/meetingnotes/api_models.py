@@ -471,6 +471,12 @@ class SentTo(BaseModel):
     host: str
 
 
+class Sleep(BaseModel):
+    started_at: datetime
+    ended_at: datetime
+    at_ms: int = Field(description="The place in the recording, where this time is missing")
+
+
 class MeetingDetail(BaseModel):
     meeting: Meeting
     summary: Summary | None
@@ -487,6 +493,11 @@ class MeetingDetail(BaseModel):
         default_factory=list,
         description="Names from the invitation in the person's calendar that nobody in the meeting has yet,"
         " to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent",
+    )
+    sleeps: list[Sleep] = Field(
+        default_factory=list,
+        description="When the PC slept for a minute or more during the recording, oldest first. That time was"
+        " not recorded. Always sent",
     )
     other_notes: list[OtherNote] = Field(
         default_factory=list, description="Notes added from other people, oldest first. Always sent"

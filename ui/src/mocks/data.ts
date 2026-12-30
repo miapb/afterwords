@@ -1,6 +1,7 @@
 // Invented sample data for the mock mode and the tests. Times are relative to "now" so the list
 // always has a Today and a Yesterday.
 import type {
+  Sleep,
   ActionItem,
   AudioDevices,
   BackupFailure,
@@ -98,6 +99,8 @@ export interface MockMeeting {
   other_language?: boolean
   /** A part of the recording seems to be in it. */
   second_language?: string | null
+  /** When the PC slept during the recording. */
+  sleeps?: Sleep[]
   space: Space
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
   /** False for a meeting made without a recording, for notes only. */

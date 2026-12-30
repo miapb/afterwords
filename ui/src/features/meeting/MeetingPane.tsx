@@ -14,6 +14,7 @@ import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength, languageName } from '../../lib/format'
 import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
+import { sleptText } from '../../lib/sleeps'
 import { speechModelBytes } from '../../lib/speechModel'
 import { failureText, isAnswering, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { useFocusAfter } from '../../lib/useFocusAfter'
@@ -208,6 +209,7 @@ function MeetingView({
   const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
   const second = meeting.second_language ? languageName(meeting.second_language) : null
+  const sleeps = detail.sleeps ?? []
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   // Hard to guess what it is for before there are notes from others, so its tab waits for them. Once opened
@@ -365,10 +367,11 @@ function MeetingView({
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
           {language && second && isProcessed(state) && (
-            <p className={styles.twoLanguages}>
+            <p className={styles.partNote}>
               Part of this meeting seems to be in {second}. All of it is written in {language}, so that part can have mistakes.
             </p>
           )}
+          {sleeps.length > 0 && <p className={styles.partNote}>{sleptText(sleeps)}</p>}
           <MeetingDetails detail={detail} state={state} />
           {settings?.remind_to_tell_others && (liveRecording?.state === 'recording' || liveRecording?.state === 'paused') && (
             <TellOthers
