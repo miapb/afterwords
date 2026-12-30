@@ -45,7 +45,8 @@ with the package and run by OpenVINO on the CPU) finds the speech first and only
 so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
 phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
 speech model never hears that copy. The first load compiles the model for the device; the compiled
-model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
+model is cached in `openvino-cache` in the data folder, in a folder for each version of OpenVINO and without the
+model's weights, which makes later starts faster. What earlier versions compiled is deleted after a load. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
 which speaker labels and live text use, and the start of a line that the model puts too long before its first

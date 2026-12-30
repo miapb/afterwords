@@ -1,4 +1,5 @@
 """Local transcription with an OpenVINO Whisper model. Only speech found by voice detection reaches it."""
+import contextlib
 import inspect
 import logging
 import os
@@ -6,6 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
+from importlib import metadata
 from itertools import groupby, pairwise, zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -55,6 +57,8 @@ from meetingnotes.transcribe import (
 log = logging.getLogger(__name__)
 
 FALLBACK_DEVICE = "CPU"
+# What OpenVINO writes in the folder for compiled models: the models, and programs for the graphics.
+COMPILED_FILES = (".blob", ".cl_cache")
 # How much of a recording is looked through for speech before the model's first download.
 EARLY_SPEECH_S = 120.0
 # Language is detected from up to this many windows of speech per track. Each costs a full pass of the
@@ -165,6 +169,7 @@ class OpenVinoTranscriber:
     ) -> None:
         self._settings = settings
         self._cache_dir = cache_dir
+        self._cleared = False
         self._pipeline_factory = pipeline_factory or _default_pipeline_factory
         self._speech_regions = speech_regions or silero_regions
         self._resolve_model = resolve_model or resolve_model_path
@@ -741,14 +746,22 @@ class OpenVinoTranscriber:
 
     def _load(self, path: str, device: str) -> Any:
         properties = {}
+        folder = None
         if self._cache_dir is not None:
             # Compiled-model cache: later GPU loads take about 1 s instead of 4 s.
-            self._cache_dir.mkdir(parents=True, exist_ok=True)
-            properties["CACHE_DIR"] = str(self._cache_dir)
+            folder = self._cache_dir / compiled_folder_name()
+            folder.mkdir(parents=True, exist_ok=True)
+            properties["CACHE_DIR"] = str(folder)
+            # Without the weights, which are in the model already: a few MB instead of all of it again.
+            properties["CACHE_MODE"] = "OPTIMIZE_SIZE"
         if device.upper() == FALLBACK_DEVICE and os.environ.get(ENV_PLAIN_CPU):
             # Slower on some processors, so only after a crash: without the newest instructions (BF16, FP16).
             properties["INFERENCE_PRECISION_HINT"] = "f32"
-        return self._pipeline_factory(path, device, properties)
+        pipe = self._pipeline_factory(path, device, properties)
+        if folder is not None and not self._cleared:
+            self._cleared = True
+            remove_old_compiled(folder)
+        return pipe
 
     def _compile(self, path: str) -> tuple[Any, str]:
         device = FALLBACK_DEVICE if self._processor_only else self._settings.openvino_device.strip()
@@ -768,6 +781,43 @@ class OpenVinoTranscriber:
                 FALLBACK_DEVICE,
             )
         return self._load(path, FALLBACK_DEVICE), FALLBACK_DEVICE
+
+
+def compiled_folder_name() -> str:
+    """A folder for each version of OpenVINO: it never uses what another one compiled, and never deletes it.
+    A model compiled with its weights has the same file name as one without, so those can't share a folder."""
+    try:
+        version = metadata.version("openvino")
+    except metadata.PackageNotFoundError:
+        version = "unknown"
+    return f"openvino-{version}"
+
+
+def remove_old_compiled(current: Path) -> None:
+    """Deletes what earlier versions of the app compiled, beside the current folder. Best effort: a file
+    that is in use stays until the next start."""
+    try:
+        beside = [p for p in current.parent.iterdir() if p != current and not p.is_symlink()]
+        folders = [p for p in beside if p.name.startswith("openvino-") and p.is_dir()]
+        old = [p for p in beside if p.is_file()] + [p for f in folders for p in f.iterdir() if p.is_file()]
+    except OSError as exc:
+        log.warning("old compiled speech models not looked for (%s)", type(exc).__name__)
+        return
+    freed = failed = 0
+    for path in old:
+        if path.suffix not in COMPILED_FILES:
+            continue
+        try:
+            size = path.stat().st_size
+            path.unlink()
+            freed += size
+        except OSError:
+            failed += 1
+    for folder in folders:
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+    if freed or failed:
+        log.info("old compiled speech models removed: %d MB, %d files still in use", freed // 10**6, failed)
 
 
 class PassCounter:

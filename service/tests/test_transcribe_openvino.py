@@ -24,6 +24,7 @@ from meetingnotes.transcribe_openvino import (
     MODEL_FILES,
     OpenVinoTranscriber,
     _default_pipeline_factory,
+    compiled_folder_name,
     detection_samples,
     is_repo_id,
     language_code,
@@ -428,9 +429,66 @@ def test_model_and_device_come_from_settings_and_the_cache_dir_is_used(wav, tmp_
     transcriber = make(factory, cache_dir=cache, openvino_model="local/model", openvino_device="NPU")
     transcriber.transcribe(wav(), "mic", language="en")
 
-    assert factory.calls == [("resolved/local/model", "NPU", {"CACHE_DIR": str(cache)})]
-    assert cache.is_dir()
+    folder = cache / compiled_folder_name()
+    given = {"CACHE_DIR": str(folder), "CACHE_MODE": "OPTIMIZE_SIZE"}
+    assert factory.calls == [("resolved/local/model", "NPU", given)]
+    assert folder.is_dir()
     assert transcriber.device == "NPU"
+
+
+def old_and_new_compiled(tmp_path):
+    """The folder as an earlier version left it, with something in it that OpenVINO did not write."""
+    cache = tmp_path / "openvino-cache"
+    earlier = cache / "openvino-2020.1"
+    earlier.mkdir(parents=True)
+    old = [cache / "1.blob", cache / "2.cl_cache", cache / "3.onednn.cl_cache", earlier / "4.blob"]
+    kept = [cache / "mine.txt", tmp_path / "meetingnotes.db", tmp_path / "5.blob"]
+    for path in [*old, *kept]:
+        path.write_bytes(b"x")
+    return cache, old, kept
+
+
+def test_what_an_earlier_version_compiled_goes_once_the_model_is_loaded(wav, tmp_path):
+    cache, old, kept = old_and_new_compiled(tmp_path)
+    seen = []
+
+    class Compiling(Factory):
+        def __call__(self, path, device, properties):
+            seen.append(all(p.exists() for p in old))
+            (Path(properties["CACHE_DIR"]) / "1.blob").write_bytes(b"new")
+            return super().__call__(path, device, properties)
+
+    make(Compiling(), cache_dir=cache).transcribe(wav(), "mic", language="en")
+
+    assert seen == [True]
+    assert not any(p.exists() for p in old) and not (cache / "openvino-2020.1").exists()
+    assert all(p.exists() for p in kept)
+    assert (cache / compiled_folder_name() / "1.blob").read_bytes() == b"new"
+
+
+def test_what_an_earlier_version_compiled_stays_when_no_model_loads(wav, tmp_path):
+    cache, old, _ = old_and_new_compiled(tmp_path)
+    with pytest.raises(RuntimeError):
+        make(Factory(fail_on={"GPU", "CPU"}), cache_dir=cache).transcribe(wav(), "mic", language="en")
+    assert all(p.exists() for p in old)
+
+
+def test_an_old_compiled_model_in_use_does_not_stop_the_transcript(wav, tmp_path, monkeypatch):
+    cache, old, _ = old_and_new_compiled(tmp_path)
+    unlink = Path.unlink
+
+    def refuse(self, *args, **kwargs):
+        if self == old[0]:
+            raise PermissionError("in use")
+        unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    make(Factory(), cache_dir=cache).transcribe(wav(), "mic", language="en")
+    assert [p.exists() for p in old] == [True, False, False, False]
+
+    monkeypatch.undo()
+    make(Factory(), cache_dir=cache).transcribe(wav(), "mic", language="en")
+    assert not old[0].exists()
 
 
 @pytest.mark.parametrize("device", ["GPU", "CPU"])
