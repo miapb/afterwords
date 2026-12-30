@@ -208,14 +208,14 @@ def _versions(conn: sqlite3.Connection, where: str, args: tuple, order: str) -> 
 
 def _named_title(conn: sqlite3.Connection, title: str, first: Version | None) -> str:
     """A decision is named after its first version, so that meeting's speakers are the ones in it."""
-    if first is None or first.meeting_id is None:
+    if first is None:
         return title
     if title.endswith("…"):
         # Titles from before 0.6.0 can be cut in the middle of a speaker's label.
         body = conn.execute("SELECT text FROM decision_versions WHERE id = ?", (first.id,)).fetchone()[0]
         if text.is_cut_from(title, body):
-            title = text.title_of(body)
-    return store.speaker_names(conn, first.meeting_id).in_text(title)
+            title = min(title, text.title_of(body), key=len)
+    return title if first.meeting_id is None else store.speaker_names(conn, first.meeting_id).in_text(title)
 
 
 def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]:

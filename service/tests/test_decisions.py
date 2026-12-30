@@ -1061,17 +1061,25 @@ def test_a_title_that_was_cut_inside_a_label_shows_no_other_speaker(deps):
             "INSERT INTO speakers (meeting_id, label, display_name) VALUES (?, ?, ?)",
             (meeting_id, label, name),
         )
+    fits = "x" * 68 + " Speaker 12 sends it"
+    decisions.record(conn, meeting_id, kind="agreed", body=fits, person=None)
     body = "x" * 69 + " Speaker 12 sends it"
     logged = decisions.record(conn, meeting_id, kind="agreed", body=body, person=None)
+    by_hand = decisions.record(conn, meeting_id, kind="agreed", body=body, person=None)
+    conn.execute(
+        "UPDATE decision_versions SET meeting_id = NULL WHERE decision_id = ?", (by_hand.decision_id,)
+    )
     # As 0.5.0 saved it.
-    conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (body[:79] + "…", logged.decision_id))
+    for decision_id in (logged.decision_id, by_hand.decision_id):
+        conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (body[:79] + "…", decision_id))
 
     def titles():
         return [d.title for d in decisions.series_decisions(conn, series.id)]
 
-    assert titles() == ["x" * 69 + "…"]
+    shown = ["x" * 68 + " Bo…", "x" * 69 + "…", "x" * 69 + "…"]
+    assert titles() == shown
     assert app.delete_meeting(deps, conn, store.get_meeting(conn, meeting_id))
-    assert titles() == ["x" * 69 + "…"]
+    assert titles() == shown
 
 
 def test_a_logged_decision_keeps_its_names_when_its_meeting_is_deleted(deps):
