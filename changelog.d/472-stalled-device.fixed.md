@@ -1,1 +1,0 @@
-When the microphone or the computer's sound stops for a moment during a recording and then comes back all at once, as it can on a busy PC, what was held back is now in the recording. Before, most of it was lost.

@@ -26,8 +26,8 @@ npm test -- --headed   # watch it happen
 npx playwright show-report out/report
 ```
 
-CI runs them on every pull request. When one fails, its log shows what was on the page and what the service wrote,
-and the pictures are in the run's `e2e-report`.
+CI runs them on every pull request that changes the interface, the service or these tests. When one fails, its log
+shows what was on the page and what the service wrote, and the pictures are in the run's `e2e-report`.
 
 ## What they cover
 
