@@ -63,6 +63,15 @@ describe('markWords', () => {
     expect(marked('예산회의', '회의')).toEqual([])
   })
 
+  it('marks a Latin word or a number inside such a sentence, but not inside another Latin word', () => {
+    const marked = (text: string, query: string) =>
+      markWords(text, parsePhrases(query)).filter((p) => p.match).map((p) => p.text)
+    expect(marked('来週のZoom会議は2026年です', 'zoo 2026')).toEqual(['Zoom', '2026'])
+    expect(marked('ประชุมทางZoomวันนี้', 'zoom')).toEqual(['Zoom'])
+    expect(marked('来週のZoom会議', 'oom')).toEqual([])
+    expect(marked('来週のZoom Rooms会議', '"zoom ro"')).toEqual(['Zoom Rooms'])
+  })
+
   it('marks words that start with a term, whatever the case', () => {
     expect(markWords('Til Ørsta og øya, ikke oya.', [['ørst'], ['øya']])).toEqual([
       { text: 'Til ', match: false },

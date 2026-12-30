@@ -88,6 +88,17 @@ class Meeting:
 
 
 @dataclass(frozen=True)
+class Sleep:
+    """The PC slept during a recording, so that time is not in it."""
+
+    # Since the meeting started.
+    after_ms: int
+    slept_ms: int
+    # The place in the recording.
+    at_ms: int
+
+
+@dataclass(frozen=True)
 class Segment:
     """One utterance. speaker is a label such as "me", "others" or "S1"; None before merging."""
 

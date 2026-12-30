@@ -14,7 +14,7 @@ import threading
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, TypeVar, cast
@@ -412,6 +412,12 @@ def _action_item(item: models.ActionItem) -> m.ActionItem:
     return m.ActionItem.model_validate(asdict(item))
 
 
+def _sleep(meeting: m.Meeting, sleep: models.Sleep) -> m.Sleep:
+    began = meeting.started_at + timedelta(milliseconds=sleep.after_ms)
+    ended = began + timedelta(milliseconds=sleep.slept_ms)
+    return m.Sleep(started_at=began, ended_at=ended, at_ms=sleep.at_ms)
+
+
 def _other_note(note: models.OtherNote) -> m.OtherNote:
     return m.OtherNote.model_validate(asdict(note))
 
@@ -737,6 +743,10 @@ def create_app(
             if session is None:
                 silent = None
                 continue
+            try:
+                session.save_sleeps()
+            except sqlite3.Error as exc:
+                log.debug("when the PC slept is not saved yet: %s", type(exc).__name__)
             # A stop that could not be written, as on a full disk, is tried again until it is.
             again = session.stop_failed
             if not again:
@@ -1095,6 +1105,7 @@ def create_app(
                 m.MentionedLabel.model_validate(asdict(x)) for x in store.mentioned_labels(conn(), meeting_id)
             ],
             invited=store.invited(conn(), meeting_id),
+            sleeps=[_sleep(meeting, s) for s in store.sleeps(conn(), meeting_id)],
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
             sent_to=[

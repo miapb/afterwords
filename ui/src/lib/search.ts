@@ -22,6 +22,17 @@ const HAS_NO_SPACES = new RegExp(`[${NO_SPACES}]`, 'u')
 // Letters and digits, split as the service splits words.
 const WORD = new RegExp(`[\\p{L}\\p{N}${NO_SPACES}]+`, 'gu')
 const BETWEEN_WORDS = `(?:(?![${NO_SPACES}])[^\\p{L}\\p{N}])+`
+const WORD_START = `(?:(?<=[${NO_SPACES}])|(?<![\\p{L}\\p{N}]))`
+const WORD_REST = `(?:(?![${NO_SPACES}])[\\p{L}\\p{N}])*`
+
+/** Finds a phrase anywhere in a text with sentences without spaces. Around a word in Latin letters, only a
+ * character of these scripts counts as a space. Words hold only letters, digits and marks, so nothing in
+ * them is read as part of the pattern. */
+function anywhere(phrase: Phrase): RegExp {
+  const parts = phrase.map((w) => (HAS_NO_SPACES.test(w) ? w : WORD_START + w))
+  const end = HAS_NO_SPACES.test(phrase.at(-1) ?? '') ? '' : WORD_REST
+  return new RegExp(parts.join(BETWEEN_WORDS) + end, 'giu')
+}
 
 export function wordsOf(text: string): string[] {
   return [...text.matchAll(WORD)].map((m) => m[0].toLowerCase())
@@ -66,28 +77,25 @@ export function canSearch(query: string): boolean {
 }
 
 /** Where the search matched: each phrase's words in a row, all exact but the last, which is a prefix.
- * A phrase in a script without spaces matches anywhere, and only its own characters are marked. */
+ * In a text with sentences without spaces a phrase matches anywhere, and only its own words are marked. */
 export function matchSpans(text: string, phrases: readonly Phrase[]): [number, number][] {
+  if (HAS_NO_SPACES.test(text)) {
+    return joined(
+      phrases.flatMap((p) => [...text.matchAll(anywhere(p))].map((m): [number, number] => [m.index, m.index + m[0].length])),
+    )
+  }
   const found = [...text.matchAll(WORD)]
   const spans = found.map((m): [number, number] => [m.index, m.index + m[0].length])
   const lowered = found.map((m) => m[0].toLowerCase())
   const marked = new Set<number>()
-  const anywhere: [number, number][] = []
   for (const phrase of phrases) {
-    if (phrase.some((w) => HAS_NO_SPACES.test(w))) {
-      // Words hold only letters, digits and marks, so nothing in them is read as part of the pattern.
-      const pattern = new RegExp(phrase.join(BETWEEN_WORDS), 'giu')
-      for (const m of text.matchAll(pattern)) anywhere.push([m.index, m.index + m[0].length])
-      continue
-    }
     const last = phrase.length - 1
     for (let i = 0; i + phrase.length <= found.length; i++) {
       const hit = phrase.every((w, k) => (k === last ? lowered[i + k]?.startsWith(w) : lowered[i + k] === w))
       if (hit) phrase.forEach((_, k) => marked.add(i + k))
     }
   }
-  const whole = spans.filter((_, i) => marked.has(i))
-  return anywhere.length > 0 ? joined([...whole, ...anywhere]) : whole
+  return spans.filter((_, i) => marked.has(i))
 }
 
 /** In order, with those that overlap made one. */

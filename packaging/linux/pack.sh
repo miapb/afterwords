@@ -41,5 +41,8 @@ needs="$(find "$app/usr" -type f \( -name '*.so*' -o -perm -u+x \) -exec readelf
 
 cp -a "$runtime" "$app/usr/lib/AfterWords/runtime"
 rm -f "$file"
+# Blocks of 1 MB, the largest there are, make the file 19 MB smaller than the usual 128 KB. A first start takes
+# about 0.2 s longer, later ones the same.
 ARCH=x86_64 "$appimagetool" --no-appstream --runtime-file "$start" \
+  --mksquashfs-opt -b --mksquashfs-opt 1M \
   --mksquashfs-opt -Xcompression-level --mksquashfs-opt 19 "$app" "$file"
