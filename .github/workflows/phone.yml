@@ -64,7 +64,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: phone/package-lock.json
-      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - run: rustup target add aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: phone
@@ -85,8 +85,30 @@ jobs:
           path: ${{ runner.temp }}/simulator
           if-no-files-found: ignore
           retention-days: 14
-      # What goes to a real iPhone is a release build for another processor, so it must build too.
-      - name: Build for an iPhone, unsigned
+
+  # What goes to a real iPhone is a release build for another processor, so it must build too.
+  iphone-build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: phone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - run: rustup target add aarch64-apple-ios
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: phone
+      - run: npm ci
+      - run: npm run ios:init
+      - name: Build, unsigned
         run: npx tauri ios build --ci --no-sign --archive-only --target aarch64
       - name: Check what Apple asks for
         run: scripts/check-app.sh src-tauri/gen/apple/build/*.xcarchive/Products/Applications/AfterWords.app
