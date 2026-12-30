@@ -51,6 +51,15 @@ export const windowInFront = () =>
     [void]$w::GetWindowText($w::GetForegroundWindow(), $text, 256)
     $text.ToString()`)
 
+/** Whether Windows leaves a window out of a shared screen and of screenshots. */
+export const keptOffSharedScreens = (title: string) =>
+  powershell(`$w = Add-Type -PassThru -Namespace Rig -Name Shared -MemberDefinition '
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);'
+    $affinity = [uint32]0
+    [void]$w::GetWindowDisplayAffinity($w::FindWindow([NullString]::Value, '${title}'), [ref]$affinity)
+    $affinity`) === '17' // WDA_EXCLUDEFROMCAPTURE
+
 interface Invoke {
   __TAURI_INTERNALS__: { invoke: (command: string) => Promise<unknown>; metadata: { currentWindow: { label: string } } }
 }

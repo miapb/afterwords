@@ -27,8 +27,15 @@
 }
 
 .side {
+  display: grid;
   flex: 1 1 320px;
+  gap: var(--space-6);
   min-width: 0;
+}
+
+/* Without anything in it the page has one column. */
+.side:empty {
+  display: none;
 }
 
 .group {
@@ -169,6 +176,43 @@ a.text:hover .task {
 
 .none {
   margin: 0;
+}
+
+
+/* As wide as the widest time, so the titles stand under each other; also with "11:30 AM". */
+.nextList {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-4) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nextList .next {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+
+/* Without a button the title has its place too. */
+.next > .text:last-child {
+  grid-column: 2 / -1;
+}
+
+.time {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.nextTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .pill {

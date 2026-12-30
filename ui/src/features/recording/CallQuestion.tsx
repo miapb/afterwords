@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorText } from '../../api/errors'
 import { useAnswerCall, useLiveState, useRecordingControls } from '../../api/queries'
+import type { CalendarMeeting } from '../../api/types'
 import { useTheme } from '../../app/useTheme'
 import { Icon } from '../../components/Icon'
 import { LogoMark } from '../../components/LogoMark'
@@ -30,7 +31,7 @@ export function CallQuestion() {
       {question.kind === 'stop' ? (
         <Stop key={`stop ${question.call_id}`} callId={question.call_id} program={question.program} />
       ) : (
-        <Record key={question.call_id} callId={question.call_id} program={question.program} />
+        <Record key={question.call_id} callId={question.call_id} program={question.program} planned={question.calendar_meeting ?? null} />
       )}
     </div>
   )
@@ -110,7 +111,7 @@ function Stop({ callId, program }: { callId: number; program: string }) {
   )
 }
 
-function Record({ callId, program }: { callId: number; program: string }) {
+function Record({ callId, program, planned }: { callId: number; program: string; planned: CalendarMeeting | null }) {
   const { start } = useRecordingControls()
   const answer = useAnswerCall()
   const [more, setMore] = useState(false)
@@ -124,7 +125,7 @@ function Record({ callId, program }: { callId: number; program: string }) {
   const told = useRef(false)
   const record = () => {
     if (busy) return
-    start.mutateAsync(undefined).then(
+    start.mutateAsync(planned ? { calendar_meeting_id: planned.id } : undefined).then(
       ({ meeting_id }) => {
         if (told.current && meeting_id != null) markOthersTold(meeting_id)
       },
@@ -152,7 +153,7 @@ function Record({ callId, program }: { callId: number; program: string }) {
   return (
     <Ask
       title="Start recording with AfterWords?"
-      text={`${program} is using the microphone.`}
+      text={planned ? `${planned.title}. ${program} is using the microphone.` : `${program} is using the microphone.`}
       error={start.error ?? answer.error}
       onEscape={() => {
         if (more) {
@@ -176,8 +177,8 @@ function Record({ callId, program }: { callId: number; program: string }) {
         )
       }
     >
-      <span className={styles.name} data-tauri-drag-region>
-        AfterWords
+      <span className={styles.name} title={planned?.title} data-tauri-drag-region>
+        {planned?.title ?? 'AfterWords'}
       </span>
       <button
         type="button"
