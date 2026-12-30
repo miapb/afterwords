@@ -31,7 +31,7 @@ export function EngineMenu({ value, onChange, label }: Props) {
       onSelect: () => onChange(name),
     }
   })
-  if (engines.data?.some((s) => !s.usable)) {
+  if (engines.data?.some((s) => !s.usable && s.included !== false)) {
     items.push({ key: 'set-up', label: 'Set up engines in Settings', onSelect: () => openSettings(ENGINES_SECTION_ID) })
   }
   return (

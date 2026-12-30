@@ -169,3 +169,24 @@ describe('a meeting that waits for the model', () => {
     expect(within(list).getByText('Waits for the model')).toBeInTheDocument()
   })
 })
+
+describe('the choice of engine in a meeting', () => {
+  it.each([
+    [false, 'offers to set the model up'],
+    [true, 'leaves a model that this PC is too small for out, and does not send people to Settings for it'],
+  ])('with a PC that is too small: %s, it %s', async (tooSmall) => {
+    const { user } = renderApp('default', '#/meetings/1', (db) => {
+      db.engines.ollamaRunning = true
+      db.engines.local.tooSmall = tooSmall
+      db.engines.claudeApi.keySet = true
+      Object.assign(db.engines.openai, { baseUrl: 'https://api.groq.com/openai/v1', name: 'Groq', model: 'openai/gpt-oss-120b', keySet: true })
+      const job = db.jobs.find((j) => j.meeting_id === 2)
+      if (!job) throw new Error('job not found')
+      Object.assign(job, { meeting_id: 1, kind: 'redo', state: 'failed', step: 'summarize', step_index: 3, error: 'The key was refused.' })
+    })
+    await user.click(await screen.findByRole('button', { name: /^Engine for the new try/ }))
+    expect(await screen.findByRole('menuitemradio', { name: /Ollama/ })).toBeInTheDocument()
+    expect(screen.queryAllByRole('menuitemradio', { name: /^On this PC/ })).toHaveLength(tooSmall ? 0 : 1)
+    expect(screen.queryAllByRole('menuitem', { name: 'Set up engines in Settings' })).toHaveLength(tooSmall ? 0 : 1)
+  })
+})
