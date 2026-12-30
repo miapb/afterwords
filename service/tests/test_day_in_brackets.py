@@ -1,12 +1,11 @@
 """ "Send the offer - Lena (Friday)": the deadline can stand in brackets after who it is for."""
 
 import json
-import time
 from datetime import date
 
 import pytest
 
-from fakes import make_deps
+from fakes import assert_keeps_pace, make_deps
 from meetingnotes import store
 from meetingnotes.core import action_items
 from meetingnotes.db.connection import connect
@@ -163,13 +162,14 @@ def test_a_table_is_read_the_same_way(head, row, wanted):
     assert (item.task, item.owner, item.due_text) == ("Print it", *wanted)
 
 
-def test_a_long_line_does_not_hold_up_the_app():
-    for line in (
-        "a - " * 20_000, "a (" * 20_000, "- Lena " * 20_000 + "(Friday)", "a" * 100_000 + " - Lena (Friday"
-    ):
-        start = time.perf_counter()
-        action_items.extract(f"## Action items\n- {line}", THURSDAY, KNOWN)
-        assert time.perf_counter() - start < 2
+@pytest.mark.parametrize("line, times", [
+    (lambda n: "a - " * n, 20_000),
+    (lambda n: "a (" * n, 20_000),
+    (lambda n: "- Lena " * n + "(Friday)", 20_000),
+    (lambda n: "a" * n + " - Lena (Friday", 100_000),
+], ids=range(4))
+def test_a_long_line_does_not_hold_up_the_app(line, times):
+    assert_keeps_pace(lambda n: action_items.extract(f"## Action items\n- {line(n)}", THURSDAY, KNOWN), times)
 
 
 @pytest.fixture

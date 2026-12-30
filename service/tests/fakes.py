@@ -1,12 +1,14 @@
 """Fakes and helpers shared by the tests: no audio device, model or service is ever touched."""
 import shutil
 import threading
+import time
 import types
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
+import pytest
 import soundfile as sf
 
 from meetingnotes import app, store
@@ -300,3 +302,22 @@ def keyring_errors(password_delete_error):
         KeyringLocked=type("KeyringLocked", (Exception,), {}),
         InitError=type("InitError", (Exception,), {}),
     )
+
+
+def assert_keeps_pace(read: Callable[[int], object], times: int) -> None:
+    """One long text takes `read` about as long as four texts of a quarter of the length, also on a slow
+    machine. When it tries every place in the text against every other, it takes four times as long."""
+
+    def took(size: int, texts: int) -> float:
+        started = time.perf_counter()
+        for _ in range(texts):
+            read(size)
+        return time.perf_counter() - started
+
+    parts = whole = float("inf")
+    for turn in range(1, 11):
+        parts, whole = min(parts, took(times // 4, 4)), min(whole, took(times, 1))
+        # Other tests run at the same time, so one turn says little. Three do, or more on a busy machine.
+        if turn >= 3 and whole < 2 * parts:
+            return
+    pytest.fail(f"the long text took {whole / parts:.1f} times as long as its parts ({whole:.2f} s)")

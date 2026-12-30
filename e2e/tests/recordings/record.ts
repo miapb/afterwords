@@ -174,6 +174,8 @@ export async function recordScene(app: App, sound: Sound, name: string, settings
     readyAfter,
     // Some of GitHub's machines need nearly as long as the meeting took. There the live text comes too late to be judged.
     slow: readyAfter > scene.length / 2,
+    // Of more than 400 sides of a meeting under this, none broke LIVE. The first that did was done after 0.485.
+    quick: readyAfter < scene.length * 0.4,
   }
   tabulate(result)
   const { language, mic, system, people } = result

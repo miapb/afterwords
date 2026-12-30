@@ -8,11 +8,13 @@ export interface Limits {
   person: Record<string, number>
   /** How many lines may be missing. */
   missing: number
+  /** How many lines may stand there twice. */
+  twice: number
   /** How many of the lines that were written, if only in part, have to carry the name of the one who said them. */
   people: number
 }
 /** The app does up to 4 % each, and now and then gives one line the wrong name. */
-const USUAL: Limits = { words: 0.12, person: {}, missing: 0, people: 0.9 }
+const USUAL: Limits = { words: 0.12, person: {}, missing: 0, twice: 0, people: 0.9 }
 const PERSON = 0.2
 /** The most seconds that a line may stand before or after its time. */
 const TIME_S = 4
@@ -22,6 +24,8 @@ const TIME_S = 4
  * is normal.
  */
 const LIVE = { shown: 0.3, behind: 45 }
+/** The same on a computer that is only just fast enough, where as little as a quarter is shown, 54 seconds behind. */
+const LIVE_LATE = { shown: 0.1, behind: 60 }
 
 export const BOTH: Track[] = ['mic', 'system']
 
@@ -31,7 +35,7 @@ export function inTime(track: Track, live: { shown: number; middle?: number }, l
 }
 
 /** What has to be right in every recording. `tracks` are those that have text while the meeting still goes on. */
-export function expectWritten({ language, people, live, liveState, slow, wrongBy, ...heard }: Awaited<ReturnType<typeof recordScene>>, tracks: Track[], other: Partial<Limits> = {}) {
+export function expectWritten({ language, people, live, liveState, quick, slow, wrongBy, ...heard }: Awaited<ReturnType<typeof recordScene>>, tracks: Track[], other: Partial<Limits> = {}) {
   const limits = { ...USUAL, ...other }
   expect.soft(language.written, 'the language of the meeting').toBe(language.spoken)
   expect.soft(people.tags, 'how many people the transcript names').toBe(Object.keys(people.own).length)
@@ -40,7 +44,7 @@ export function expectWritten({ language, people, live, liveState, slow, wrongBy
     expect.soft(lost, `lost on ${track}`).toBeLessThan(limits.words)
     expect.soft(missing.length > limits.missing ? missing : [], `lines missing on ${track}`).toEqual([])
     expect.soft(added, `added on ${track}`).toBeLessThan(limits.words)
-    expect.soft(twice, `lines written twice on ${track}`).toEqual([])
+    expect.soft(twice.length > limits.twice ? twice : [], `lines written twice on ${track}`).toEqual([])
     expect.soft(joined, `lines that go on after a long pause on ${track}`).toEqual([])
   }
   for (const [person, lost] of Object.entries(people.lost)) expect.soft(lost, `lost of ${person}`).toBeLessThan(limits.person[person] ?? PERSON)
@@ -53,5 +57,5 @@ export function expectWritten({ language, people, live, liveState, slow, wrongBy
   // The app only gives up on live text in meetings this short when something breaks.
   expect.soft(['starting', 'on'], 'live text').toContain(liveState)
   if (slow) return
-  for (const track of tracks) inTime(track, live[track], LIVE)
+  for (const track of tracks) inTime(track, live[track], quick ? LIVE : LIVE_LATE)
 }
