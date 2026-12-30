@@ -102,6 +102,7 @@ function SeriesRow({ series, rename, setType }: RowProps) {
       >
         <p>
           {series.decisions > 0 && `Its ${count(series.decisions, 'logged decision')} ${series.decisions === 1 ? 'is' : 'are'} gone for good. `}
+          {series.kind === 'standup' && 'It leaves the standup log. '}
           {series.meetings > 0 ? 'The meetings are kept.' : series.decisions === 0 && 'It has no meetings.'}
         </p>
         {remove.error && (

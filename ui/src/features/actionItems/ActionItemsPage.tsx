@@ -337,7 +337,11 @@ function SelectBar({ shown, picked, onPick, onDone }: SelectBarProps) {
           </>
         }
       >
-        <p>They cannot be brought back.</p>
+        <p>
+          {picked.some((item) => item.source === 'summary' && item.in_summary)
+            ? 'A new summary can bring some of them back.'
+            : 'They cannot be brought back.'}
+        </p>
       </Dialog>
     </div>
   )
