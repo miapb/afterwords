@@ -139,13 +139,13 @@ class _Matching:
                     is_another = bool(item.who and task.who) or not is_line
                     if i not in self.listed and not names and is_another:
                         continue
-                    if self._has_its_own(i, t):
-                        continue
                     details = (item.due == task.due != "") + is_line + (stayed.get(t) == i)
                     alike[names + _SAME_DETAIL * details].append((i, t))
         for likeness in sorted(alike, reverse=True):
             free = [(i, t) for i, t in alike[likeness] if i in self.left and self.found[t] is None]
-            for group in _groups(free):
+            not_theirs = {pair for pair in free if self._has_its_own(*pair)}
+            self.unclear |= {i for i, _ in not_theirs}
+            for group in _groups([pair for pair in free if pair not in not_theirs]):
                 group = self._others_first(group)
                 of_mine, new = sorted({i for i, _ in group}), sorted({t for _, t in group})
                 is_any = len(group) == len(of_mine) * len(new)
@@ -194,8 +194,9 @@ class _Matching:
     def _has_its_own(self, i: int, t: int) -> bool:
         """Whether the task is someone's who has an item of their own for it that is left, and this is another
         one that is touched: then it is not the same task with a corrected owner."""
-        own = self.own.get(t, set())
-        return self.items[i].is_touched and i not in own and not own.isdisjoint(self.left)
+        if not self.items[i].is_touched or i in (own := self.own.get(t, set())):
+            return False
+        return not own.isdisjoint(self.left)
 
     def _is_someone_elses(self, i: int, t: int) -> bool:
         """Whether a touched item is one person's and the task another's. It can be the same task with a
@@ -205,7 +206,9 @@ class _Matching:
         is_only_one = i in self.listed and self.with_words[item.short] == 1
         if not item.is_touched or is_only_one or self.stood.get(t) == i:
             return False
-        return bool(item.people and task.people) and not _share_people(item, task)
+        # "Testing - de Vries" gets another person only from the label over it.
+        is_same_line = item.line == task.line != "" and not (item.label and task.label)
+        return bool(item.people and task.people) and not is_same_line and not _share_people(item, task)
 
     def _pair_any(self, mine: list[int], new: list[int], is_any: bool = True) -> None:
         """Pair these in their order, as far as nothing that the person touched can go to another task.
@@ -284,9 +287,6 @@ def _names_in_common(item: Said, task: Said, shared: int) -> int:
 
 
 def _share_people(item: Said, task: Said) -> bool:
-    # "Testing - de Vries" gets another person only from the label over it.
-    if item.line == task.line != "" and not (item.label and task.label):
-        return True
     return any(may_be_same(name, other) for name in item.people for other in task.people)
 
 
