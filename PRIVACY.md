@@ -42,7 +42,7 @@ installed.
 | The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
-| A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
+| A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup, when you press Download for the engine "On this PC", or the first time a meeting is transcribed |
 | A request for the summary model file (10 GB), with no meeting text | Hugging Face | Only when you press Download for the engine "On this PC", and again after a break in the download, also at the next start of the app |
 | A request for the speaker model file | Hugging Face | Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off |
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |

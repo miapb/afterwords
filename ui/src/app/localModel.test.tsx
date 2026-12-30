@@ -125,7 +125,11 @@ describe('the model on this PC in Settings', () => {
       d.engines.local.started = Date.now() - SUMMARY_DOWNLOAD_MS + 500
     })
     await card.findByRole('button', { name: 'Stop' })
-    await user.click(await card.findByRole('button', { name: 'Test' }, { timeout: 4000 }))
+    card.getByRole('button', { name: 'Stop' }).focus()
+    const test = await card.findByRole('button', { name: 'Test' }, { timeout: 4000 })
+    // Stop has gone away by itself; the focus must not be lost with it.
+    await waitFor(() => expect(test).toHaveFocus())
+    await user.click(test)
     expect(await card.findByText(/^Works \(/, undefined, { timeout: 3000 })).toBeInTheDocument()
     expect(await card.findByText('Ready.')).toBeInTheDocument()
 
@@ -135,6 +139,16 @@ describe('the model on this PC in Settings', () => {
     await user.click(question.getByRole('button', { name: 'Remove' }))
     expect(await card.findByRole('button', { name: DOWNLOAD })).toBeInTheDocument()
     expect(db.engines.local.present).toBe(false)
+  })
+
+  it('keeps the focus when what is here of a download is removed', async () => {
+    const { card, user } = await open((d) => {
+      d.engines.local.done = 4_100_000_000
+    })
+    await user.click(await card.findByRole('button', { name: 'Remove what is here' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    const download = await card.findByRole('button', { name: DOWNLOAD })
+    await waitFor(() => expect(download).toHaveFocus())
   })
 
   it('says why it cannot be downloaded now, without a button that would only fail', async () => {

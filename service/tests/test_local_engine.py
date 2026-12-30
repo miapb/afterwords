@@ -384,6 +384,21 @@ def test_a_meeting_waits_for_the_model_and_gets_its_summary_afterwards(local_dep
     conn.close()
 
 
+def test_a_meeting_does_not_wait_for_a_download_that_failed(local_deps, monkeypatch):
+    conn = local_deps.connect()
+    monkeypatch.delenv(local.ENV_MODEL)
+    mark = asked_for(local_deps.data_dir)
+    _, job = meeting_to_summarize(local_deps, conn)
+    runner = local_deps.job_runner(conn)
+    assert not runner.run_next()
+    mark.write_bytes(local.HELD_UP)
+    assert local.not_ready(local_deps.data_dir) == local.NO_MODEL
+    assert runner.run_next()
+    job = store.get_job(conn, job.id)
+    assert (job.state, local.NO_MODEL_FOR_JOB in job.error) == ("failed", True)
+    conn.close()
+
+
 def test_the_engine_waits_only_for_a_model_that_was_asked_for(tmp_path, monkeypatch):
     monkeypatch.delenv(local.ENV_MODEL)
     with pytest.raises(EngineConfigError, match=local.NO_MODEL):

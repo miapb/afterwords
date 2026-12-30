@@ -166,7 +166,7 @@ class SummaryModel:
                 raise CannotDownload(problem)
             try:
                 self._folder.mkdir(parents=True, exist_ok=True)
-                self._wanted.touch()
+                self._wanted.write_bytes(b"")
             except OSError as exc:
                 log.warning("the summary model download did not start: %s", type(exc).__name__)
                 raise CannotDownload(NOT_SAVED) from None
@@ -189,6 +189,7 @@ class SummaryModel:
                 self.start()
             except CannotDownload as exc:
                 self._not_gone_on = str(exc)
+                self._held_up()
 
     def stop(self) -> None:
         """What is here stays, and the next start goes on from there."""
@@ -228,6 +229,11 @@ class SummaryModel:
     def _no_longer_wanted(self) -> None:
         with contextlib.suppress(OSError):
             self._wanted.unlink(missing_ok=True)
+
+    def _held_up(self) -> None:
+        if self._wanted.exists():
+            with contextlib.suppress(OSError):
+                self._wanted.write_bytes(local.HELD_UP)
 
     def _is_present(self) -> bool:
         return not modelfiles.missing(self._folder, [self._item])
@@ -280,6 +286,8 @@ class SummaryModel:
             log.error("summary model download failed: %s", type(exc).__name__)
             run.error = "The download failed."
         finally:
+            if run.error and not run.stop.is_set():
+                self._held_up()
             run.phase = None
 
     def _download(self, run: _Run) -> None:

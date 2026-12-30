@@ -30,10 +30,12 @@ in your browser. You can change it later in Settings.
 account, no key and no other program. It works best for short, clear meetings. In long ones it can miss decisions and
 action items, so read those through.
 
-1. You need a PC with 24 GB of memory and about 12 GB of free disk space. The app says so when the PC is too small.
+1. You need a PC with 24 GB of memory and about 13 GB of free disk space. The app says so when the PC is too small.
 2. Choose **On this PC** and then **Download (10 GB)**. You can finish the setup, record, and use the app
    meanwhile. A meeting you record waits for the model, and gets its summary by itself afterwards.
-3. The download goes on where it was when you close the app, lose the connection or press **Stop**.
+3. The download goes on by itself after a lost connection, and the next time you open the app. If you press **Stop**
+   or it fails, choose **Go on with the download** in Settings > Engines: it goes on where it was. A meeting that
+   waited then says that the model is not here. Press **Try again** there when it is, or choose another engine.
 
 A short meeting takes about a minute on a newer PC, and longer on an older one. While it writes, the model uses up to
 12 GB of memory. The model lies in the app's data folder and stays there when you uninstall AfterWords, like your

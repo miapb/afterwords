@@ -25,7 +25,7 @@ to use it is in [GUIDE.md](GUIDE.md).
   gets speaker labels.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot
   joins the call.
-- One summary engine, see below. The free one that runs on your PC needs 24 GB of memory and about 12 GB of
+- One summary engine, see below. The free one that runs on your PC needs 24 GB of memory and about 13 GB of
   free disk space.
 
 There is no Mac version yet.
@@ -122,10 +122,12 @@ leaked key costs no more than that. Delete it there when you stop using the app.
 On Linux the first is `~/.local/share/MeetingNotes`, with the summary model in it, the second is under
 `~/.cache/huggingface/hub`, and keys are in the desktop's password store.
 
-Uninstalling removes the app and leaves these in place. **Remove the model** in Settings > Engines frees the 10 GB first. To remove them too, delete the `MeetingNotes`
+Uninstalling removes the app and leaves these in place. To remove them too, delete the `MeetingNotes`
 folder and the speech model folder (not the whole `huggingface` folder, which other programs may use),
 and remove the `MeetingNotes` entries in Credential Manager. The folder and the entries keep the app's
 earlier working name, MeetingNotes, so meetings recorded before the rename stay where they were.
+To free only the 10 GB of the summary model, choose **Remove the model** in Settings > Engines before you
+uninstall.
 
 Settings has a backup of your meetings, settings and audio, made every week by itself once you choose a
 folder, and whenever you press Back up now. It does not include keys. Restore, in the same place, goes back

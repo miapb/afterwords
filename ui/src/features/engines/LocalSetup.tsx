@@ -43,22 +43,28 @@ function Model({ model }: { model: SummaryModelStatus }) {
   const change = useChangeSummaryModel()
   const root = useRef<HTMLDivElement>(null)
   const shown = model.present ? 'here' : model.phase ? 'coming' : 'missing'
-  const pressed = useRef(false)
-  // The button that was pressed goes away with the change: the focus goes to the one that takes its place.
+  const focused = useRef<HTMLElement | null>(null)
+  // A button goes away when it was pressed or when the download ends: the focus goes to the one in its place.
   useEffect(() => {
-    if (!pressed.current) return
-    pressed.current = false
-    root.current?.querySelector('button')?.focus()
-  }, [shown])
+    if (!focused.current || focused.current.isConnected) return
+    focused.current = null
+    if (document.activeElement === document.body) root.current?.querySelector('button')?.focus()
+  })
   const run = (what: 'download' | 'stop' | 'remove') => {
     if (change.isPending) return
-    pressed.current = true
-    change.mutate(what, { onError: () => (pressed.current = false) })
+    change.mutate(what)
   }
   const failed = change.error ? errorText(change.error) : null
 
   return (
-    <div className={styles.key} ref={root}>
+    <div
+      className={styles.key}
+      ref={root}
+      onFocus={(e) => (focused.current = e.target)}
+      onBlur={(e) => {
+        if (e.target.isConnected) focused.current = null
+      }}
+    >
       {/* What changes each second is only on the screen. */}
       <p className="visually-hidden" role="status">
         {shown === 'here' ? 'The model is on this PC.' : shown === 'coming' ? downloadText(model, false) : ''}
@@ -118,7 +124,7 @@ function Missing({ model, pending, failed, onChange }: MissingProps) {
         {begun && <Remove model={model} pending={pending} onRemove={() => onChange('remove')} />}
       </div>
       <p className={styles.status}>
-        {begun ? `${downloadedGigabytes(model)} is here.` : 'One download, from Hugging Face.'} The model uses up to 12 GB of
+        {begun ? `${downloadedGigabytes(model)} is here.` : 'One download, from Hugging Face. The speech model comes first, if it is not here yet.'} The model uses up to 12 GB of
         memory while it writes.
         {model.free_bytes != null && ` This disk has ${gigabytes(model.free_bytes)} free.`}
       </p>
