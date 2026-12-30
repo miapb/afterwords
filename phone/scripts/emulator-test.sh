@@ -46,9 +46,9 @@ adb logcat -c
 
 echo "Record"
 open_app
-sleep 7
+sleep 9
 picture paused
-sleep 5
+sleep 3
 picture recording
 own cat recorder.txt > "$out/recorder.txt" || fail "the app wrote no log, so it did not start"
 service_runs || fail "the phone doesn't know that a recording runs"

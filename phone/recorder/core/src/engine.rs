@@ -140,6 +140,16 @@ impl Engine {
         }
     }
 
+    /// The news that `push` would give, for a pause, when there is no sound to hand over.
+    pub fn news(&self) -> Push {
+        let mut shared = lock(&self.shared);
+        match shared.notices.pop_front() {
+            Some(notice) => Push::Tell(notice),
+            None if shared.sender.is_some() => Push::Taken,
+            None => Push::NotRecording,
+        }
+    }
+
     pub fn pause(&self, at: u64) {
         let shared = lock(&self.shared);
         if let Some(sender) = &shared.sender {

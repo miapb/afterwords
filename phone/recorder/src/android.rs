@@ -43,9 +43,7 @@ pub extern "system" fn Java_app_afterwords_recorder_Core_push(
 /// Gives the news that `push` would give, for a pause, when there is no sound to hand over.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_afterwords_recorder_Core_check(_env: JNIEnv, _class: JClass) -> jint {
-    let Some(engine) = ENGINE.get() else { return code(Push::NotRecording) };
-    // While it runs, a push would end the pause.
-    if engine.status().id.is_some() { code(Push::Taken) } else { code(engine.push(Vec::new(), 0, 0)) }
+    code(ENGINE.get().map_or(Push::NotRecording, |engine| engine.news()))
 }
 
 /// Passes over sound that is not the microphone's: the phone gives zeros while a call has it.

@@ -60,13 +60,13 @@ internal class RecordService : Service() {
     private fun stopByPerson() {
         val context = applicationContext
         val ending = recorder
-        // Also when there is nothing to stop, or when the phone refused.
-        if (ending == null || !inForeground) stopSelf()
-        if (ending == null) return
+        if (ending == null) return stopSelf()
         Thread {
             ending.stop()
             Core.finish()
             stop(context, ending)
+            // Also when the phone refused, and only when the file is whole.
+            stopSelf()
         }.start()
     }
 

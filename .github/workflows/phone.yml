@@ -154,6 +154,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null || true
+          # Otherwise avdmanager and the emulator look in different folders here.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_8_pro
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.txt" 2>&1 &
@@ -161,6 +164,9 @@ jobs:
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 "$ANDROID_HOME/platform-tools/adb" shell \
             'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+      - name: What the emulator said
+        if: failure()
+        run: tail -50 "$RUNNER_TEMP/emulator.txt"
       - name: Record, lock, swipe away, end the app and check the recording
         run: |
           scripts/emulator-test.sh src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
