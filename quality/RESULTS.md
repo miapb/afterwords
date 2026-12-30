@@ -3,6 +3,29 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-30, two languages in one meeting
+
+**A meeting that changes language half-way says so (#568).** Before the words, one stretch of at most 30 seconds of each
+quarter of the recording is heard once more, and what is beside one in another language. Two side by side, or three
+anywhere, make a second language. Recordings of 4 to 6 minutes, put together from the test rig's invented lines in seven
+languages, on a processor:
+
+| Recordings | Right |
+| --- | --- |
+| Two languages, half each: English and Norwegian both ways, German and English, French and Dutch, one where nobody pauses, one with two tracks | 6 of 6 |
+| The same without the one where nobody pauses, other lines | 5 of 5 |
+| Two languages, the second for one minute of six | 2 of 4, the others say nothing |
+| One language, clean: English, Norwegian, Swedish | 3 of 3 say nothing |
+| One language, seven of them, only 300 to 2,600 Hz and noise a little louder than the voice | 7 of 7 say nothing |
+| The same with noise twice as loud as the voice, four languages | 3 of 4, Danish was heard as English |
+| English and Norwegian with noise a little louder than the voice, somebody with Norwegian meetings | 1 of 1 |
+| The same with noise twice as loud | Heard as Swedish |
+
+- **Passes.** Four for one language, four to six for two.
+- **Neighbours.** With noise, Norwegian was heard as Swedish. The language of the person's other meetings now decides
+  between neighbours, unless three stretches say the same.
+- **Not measured:** real meetings, people who mix two languages in one sentence, and neighbours other than the Nordic ones.
+
 ## 2026-12-28, silence around a call
 
 **A late line with the wrong name, and still an early one now and then (#542).** The voice model gets the recording
