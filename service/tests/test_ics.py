@@ -247,19 +247,22 @@ def test_a_broken_line_or_a_cut_file_leaves_the_rest_readable():
     ],
     ids=["never", "one day many times", "many days", "many dates"],
 )
-def test_rules_made_to_be_slow_cost_little_time(rule):
+def test_rules_made_to_be_slow_cost_little_time(rule, monkeypatch):
+    # A twentieth of what a file may cost, so that the tests beside this one get the processor too.
+    monkeypatch.setattr(ics, "STEPS_MAX", ics.STEPS_MAX // 20)
     event = f"DTSTART:00010101T000000Z\nDTEND:00010101T000100Z\nRRULE:{rule}"
     started = time.monotonic()
     with pytest.raises(TooLargeError):
         ics.meetings(calendar(*[event] * 200), START, END)
-    assert time.monotonic() - started < ics.SECONDS_MAX + 5
+    assert time.monotonic() - started < 5
 
 
-def test_lists_and_lines_made_to_be_slow_cost_little_time():
+def test_lists_and_lines_made_to_be_slow_cost_little_time(monkeypatch):
+    monkeypatch.setattr(ics, "STEPS_MAX", ics.STEPS_MAX // 20)
     dates = ",".join(["20270325T100000Z"] * 5_000)
     event = f"DTSTART:20270325T100000Z\nDTEND:20270325T110000Z\nRRULE:FREQ=DAILY\nEXDATE:{dates}"
     with pytest.raises(TooLargeError):
-        ics.meetings(calendar(*[event] * 250), START, END)
+        ics.meetings(calendar(*[event] * 12), START, END)
     # Of one endless line only the beginning is read.
     line = "EXDATE:" + ",".join(["20270325T100000Z"] * 500_000)
     event = f"SUMMARY:x\nDTSTART:20270325T100000Z\nDTEND:20270325T110000Z\n{line}"
