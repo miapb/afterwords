@@ -10,10 +10,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from meetingnotes import priority, runtime, store
+from meetingnotes import decisions, priority, runtime, store
 from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import titles
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, rollback
 from meetingnotes.db.safety import is_disk_full
 from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
@@ -368,7 +368,16 @@ def delete_meeting(
     the row did not go (see store.delete_meeting); the audio is then left as it is."""
     # Row first: a failed database write must not leave a meeting without its audio. Files that
     # cannot go now are removed at the next start (delete_orphan_audio).
-    if not store.delete_meeting(conn, meeting.id, only_if_open=only_if_open):
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # The names go with the meeting; its decisions stay in their log.
+        decisions.keep_names(conn, meeting.id)
+        gone = store.delete_meeting(conn, meeting.id, only_if_open=only_if_open)
+        conn.execute("COMMIT" if gone else "ROLLBACK")
+    except BaseException:
+        rollback(conn)
+        raise
+    if not gone:
         return False
     try:
         delete_audio(meeting.audio_dir or str(deps.audio_dir_for(meeting.id)))
