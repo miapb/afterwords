@@ -76,6 +76,7 @@ jobs:
         with:
           name: appimage-test
           path: ${{ runner.temp }}/appimage-test
+          retention-days: 7
       - name: Checksum
         working-directory: packaging/out/installer
         run: sha256sum ./*.AppImage | sed 's| \./| |' | tee SHA256SUMS-linux.txt
@@ -86,3 +87,4 @@ jobs:
           path: |
             packaging/out/installer/*.AppImage
             packaging/out/installer/SHA256SUMS-linux.txt
+          retention-days: 7

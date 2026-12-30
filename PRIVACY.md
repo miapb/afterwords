@@ -23,7 +23,7 @@ nothing from it: no meetings, no statistics, no crash reports.
   program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
   no microphone for this, never reads the title of a window or a page, and saves nothing except the list of
   programs you leave alone. Settings > Recording turns it off, and then nothing is looked at.
-- Your calendar, if you connect one in Settings > Calendar. The app reads the title and the time of your
+- Your calendar, if you connect one in Settings > Calendar, with a link or from classic Outlook on this PC. The app reads the title and the time of your
   meetings from it, whether you said no to one, and the names of the people who are invited. It uses nothing else, such
   as descriptions and places, and keeps what it read only in memory, until you disconnect or close the app.
   When you record a meeting from the calendar, it saves two things. The title becomes the title of the recording, and
@@ -59,7 +59,7 @@ installed.
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates or turn on Get test versions |
 | A request for the list of versions, and for the newest test version | GitHub | Only while **Get test versions** in Settings > Updates is on: when you turn it on, and together with the look above. It is off until you turn it on |
-| A request for your calendar, with its private link | The address in that link, such as Google's or Microsoft's | Only when you have connected a calendar: when you connect it, when the app starts, every 15 minutes while it is open (every 2 minutes after a failure), and when you choose Read now. Nothing about your recordings is sent |
+| A request for your calendar, with its private link | The address in that link, such as Google's or Microsoft's | Only when you have connected a calendar: when you connect it, when the app starts, every 15 minutes while it is open (every 2 minutes after a failure), and when you choose Read now. Nothing about your recordings is sent. Classic Outlook is read on your PC, and AfterWords sends nothing for it |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
 The app never sends sound to a service. With an engine on this PC ("On this PC" or

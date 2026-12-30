@@ -10203,6 +10203,68 @@
         }
       }
     },
+    "/calendar/outlook": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Connect Outlook",
+        "description": "Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when\nthere is none, or it is closed. It is disconnected like a link.",
+        "operationId": "connectOutlook",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/calendar/meetings/{meeting_id}/not-now": {
       "post": {
         "tags": [
@@ -11435,6 +11497,21 @@
             "title": "Host",
             "description": "Where the calendar is, such as calendar.google.com; null while that is not known"
           },
+          "outlook": {
+            "type": "boolean",
+            "title": "Outlook",
+            "description": "It is read from classic Outlook on this PC, without a link"
+          },
+          "outlook_here": {
+            "type": "boolean",
+            "title": "Outlook Here",
+            "description": "This PC has a classic Outlook that can be connected"
+          },
+          "names_left_out": {
+            "type": "boolean",
+            "title": "Names Left Out",
+            "description": "The invited people are left out, because Outlook would ask the person each time"
+          },
           "problem": {
             "anyOf": [
               {
@@ -11472,6 +11549,9 @@
         "required": [
           "connected",
           "host",
+          "outlook",
+          "outlook_here",
+          "names_left_out",
           "problem",
           "read_at",
           "meetings"
@@ -14226,6 +14306,18 @@
             ],
             "title": "Summary Type Id",
             "description": "The type its latest summary was written with; null without one, or when that type is deleted. Always sent"
+          },
+          "second_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Language",
+            "description": "A part of the recording seems to be in this language, as a code such as no, though all of the transcript is written in language; null without one, and for meetings transcribed before this was looked for. Always sent"
           },
           "text_language": {
             "anyOf": [

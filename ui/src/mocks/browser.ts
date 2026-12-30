@@ -29,6 +29,7 @@ const SCENARIOS: readonly Scenario[] = [
   'manyseries',
   'call-calendar',
   'room-meeting',
+  'outlook',
   'calendar',
 ]
 

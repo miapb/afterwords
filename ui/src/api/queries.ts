@@ -741,17 +741,18 @@ export function useCalendar() {
   })
 }
 
+/** Connects a calendar by its link, or the Outlook on this PC; null disconnects it. */
 export function useCalendarLink() {
   const queryClient = useQueryClient()
   return useMutation({
     // As for the Logseq token: the link is a secret, so it leaves the cache at once.
     gcTime: 0,
-    mutationFn: (link: string | null) =>
-      api((c) =>
-        link == null
-          ? c.DELETE('/calendar/link')
-          : c.PUT('/calendar/link', { body: { link }, fetch: timedFetch(CALENDAR_TIMEOUT_MS) }),
-      ),
+    mutationFn: (to: { link: string } | 'outlook' | null) =>
+      api((c) => {
+        if (to == null) return c.DELETE('/calendar/link')
+        const fetch = timedFetch(CALENDAR_TIMEOUT_MS)
+        return to === 'outlook' ? c.PUT('/calendar/outlook', { fetch }) : c.PUT('/calendar/link', { body: to, fetch })
+      }),
     onSuccess: (calendar) => queryClient.setQueryData(keys.calendar, calendar),
     // Disconnecting can fail and still have ended the reading.
     onError: () => queryClient.invalidateQueries({ queryKey: keys.calendar }),

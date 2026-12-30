@@ -164,6 +164,12 @@ You paste a private link that your calendar has for this. **Where do I find the 
 Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
 anyone who has the link can read it.
 
+With classic Outlook on Windows you need no link: press **Connect Outlook** while Outlook is open. AfterWords reads your
+own calendar in it, only while Outlook is open, and never opens it by itself. The new Outlook can't be read this way. If
+Outlook asks whether a program may read your contacts, AfterWords leaves out the names from then on. To try again,
+disconnect and connect Outlook again. Names are also left out while Windows says that the antivirus is off or out of
+date.
+
 AfterWords only reads the calendar, never changes it, and reads it again every 15 minutes while it is open. A change
 made a moment ago may not show yet: **Read now** in Settings > Calendar reads it at once. Some calendars, such as
 Google's, can take hours to put a change behind the link. **Disconnect** removes the link and the
@@ -224,6 +230,10 @@ deleted 24 hours after the meeting was first transcribed, or sooner if you chose
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
 than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
+
+When a part of a meeting seems to be in another language, its page says so under the title. The whole meeting
+is still written in one language, so read that part with care. A shorter part can be missed, above all in
+a long meeting, and languages that are close to each other, such as Norwegian and Swedish, count as one here.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.

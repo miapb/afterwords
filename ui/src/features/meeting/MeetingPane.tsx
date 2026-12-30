@@ -207,6 +207,7 @@ function MeetingView({
   const answering = isAnswering(queue, meeting.id)
   const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
+  const second = meeting.second_language ? languageName(meeting.second_language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   // Hard to guess what it is for before there are notes from others, so its tab waits for them. Once opened
@@ -363,6 +364,11 @@ function MeetingView({
             {meeting.archived && <span>Archived</span>}
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
+          {language && second && isProcessed(state) && (
+            <p className={styles.twoLanguages}>
+              Part of this meeting seems to be in {second}. All of it is written in {language}, so that part can have mistakes.
+            </p>
+          )}
           <MeetingDetails detail={detail} state={state} />
           {settings?.remind_to_tell_others && (liveRecording?.state === 'recording' || liveRecording?.state === 'paused') && (
             <TellOthers
