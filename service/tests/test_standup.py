@@ -46,7 +46,8 @@ def test_parse_keeps_well_formed_lines_once():
     "nothing",
     [
         *("NONE", "none", "None.", "**None**", "(none)", "-", "–", "N/A", "Nothing", "Not stated"),
-        *("Not mentioned", "No blockers", "No blockers mentioned", "There are no blockers"),
+        *("Not mentioned", "No blockers", "No blockers mentioned", "There are no blockers", "Ingen hindring"),
+        *("Kein Hindernis", "Es gibt keine Probleme", "Il n'y a aucun blocage", "Er is geen blokkade"),
         *("Nothing to report", "Ingen", "Ingen hindringer", "Ikke oppgitt", "Ingenting å melde"),
         *("Ikkje oppgitt", "Ingen hindringar"),
         *("Inget", "Inga hinder", "Inga hinder nämndes", "Ej angivet", "Intet", "Ingen forhindringer"),
@@ -99,6 +100,10 @@ def test_updates_that_are_logged_already_are_one_person_with_any_hyphen(deps, hy
             decisions.set_meeting_series(conn, meeting_id, series.id)
             standups.set_found(conn, meeting_id, [Update(name, "blocker", "Waiting for the test database")])
             assert standups.log_found_if_new(conn, meeting_id)
+        # Saved under both spellings before, now shown once.
+        twice = [Update(name, "next", "The invoices") for name in ("Anne-Marie", f"Anne{hyphen}Marie")]
+        standups.set_found(conn, first, twice)
+        assert standups.meeting_standup(conn, first).found == twice[:1]
         for meeting_id in (first, second):
             shown = standups.meeting_standup(conn, meeting_id)
             assert {u.person for u in shown.found + shown.logged} == {"Anne-Marie"}
@@ -296,7 +301,10 @@ def test_correcting_a_meetings_date_moves_its_updates_in_the_log(deps):
 
 @pytest.mark.parametrize(
     "name",
-    "Ben Dan Alla Andra Anders Inga Klara Mina Till Ville Hans Mine Ned Sine Tage Lasse Sina Ute".split(),
+    (
+        "Ben Dan Alla Andra Anders Inga Klara Mange Mina Till Vår Ville Hans Kun Mine Ned Sine Tage Ved Bin "
+        "Hennes Lasse Nur Sina Ute"
+    ).split(),
 )
 def test_a_first_name_is_no_small_word(name):
     other = "Waiting for Ida to review the contract"
@@ -310,6 +318,9 @@ def test_a_first_name_is_no_small_word(name):
         ("Ruf den Kunden an: Kunde Nord", "Ruf den Lieferanten an: Lieferant Nord"),
         # Danish "us" is an operating system.
         ("Update the OS", "Update the app"),
+        # Norwegian "enough" is the currency, and German "am" is where deleted notes are.
+        ("Show the prices in NOK", "Show the prices in EUR"),
+        ("Restore notes from the bin", "Restore notes from the backup"),
     ],
 )
 def test_a_small_word_is_not_the_thing_itself_in_another_language(one, other):

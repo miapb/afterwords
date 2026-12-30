@@ -102,9 +102,9 @@ def _person(names: SpeakerNames, written: str) -> str:
 
 def _updates(conn: sqlite3.Connection, sql: str, meeting_id: int) -> list[Update]:
     names = store.speaker_names(conn, meeting_id)
-    return [
-        Update(_person(names, r[0]), r[1], names.in_text(r[2])) for r in conn.execute(sql, (meeting_id,))
-    ]
+    rows = conn.execute(sql, (meeting_id,))
+    # Once each, also when the same update was saved under two spellings of the name.
+    return list(dict.fromkeys(Update(_person(names, r[0]), r[1], names.in_text(r[2])) for r in rows))
 
 
 def meeting_standup(conn: sqlite3.Connection, meeting_id: int) -> MeetingStandup:
