@@ -16,6 +16,8 @@ def connect(path: Path | str) -> sqlite3.Connection:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
+        # Overwrites what is deleted, so that a deleted meeting is gone from the file too (see tidy.py).
+        conn.execute("PRAGMA secure_delete = ON")
         migrate(conn)
     except BaseException:
         # Not left to Python, which can keep it open for a while: Windows does not move an open file, and a

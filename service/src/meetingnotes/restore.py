@@ -422,6 +422,7 @@ class RestoreRun:
         try:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA secure_delete = ON")
             upgraded = migrate(conn, copy_first=False)
             # Full paths, which another PC or user name would leave pointing elsewhere.
             root = str(self.data_dir / backup.AUDIO_FOLDER) + os.sep

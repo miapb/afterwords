@@ -106,9 +106,13 @@ def test_the_model_hears_no_silent_gap_in_speech_and_the_file_keeps_it(tmp_path)
     assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize("seconds", [0, 0.5, 1, 3])
-def test_the_model_begins_where_the_call_does_and_the_turns_keep_their_place(tmp_path, seconds):
-    """After complete silence it gives an early line of a second person the first one's name."""
+@pytest.mark.parametrize("seconds", [0, 0.25, 0.5, 1, 3])
+@pytest.mark.parametrize("after", [0, 1500, RATE])
+def test_the_model_hears_the_call_without_the_silence_around_it_and_the_turns_keep_their_place(
+    tmp_path, seconds, after
+):
+    """After complete silence it gives an early line of a second person the first one's name, and before it a
+    late one."""
     heard = []
 
     class Listening(FakeModel):
@@ -120,10 +124,11 @@ def test_the_model_begins_where_the_call_does_and_the_turns_keep_their_place(tmp
     path = tmp_path / "call.wav"
     # A click right before the call makes a short gap in the silence, which must not be filled first.
     quiet = np.zeros(int(seconds * RATE), dtype=np.float32)
-    quiet[-6000:-5999] = 0.01
-    sf.write(path, np.concatenate([quiet, call]), RATE)
+    quiet[-6000:-5999] = 0.01 if seconds >= 0.5 else 0
+    sf.write(path, np.concatenate([quiet, call, np.zeros(after)]), RATE)
     turns = nemotron(tmp_path, Listening()).diarize(path)
     assert min(t.start_ms for t in turns) == seconds * 1000
+    assert max(t.end_ms for t in turns) <= (seconds + 3) * 1000
     assert sum(len(frames) for frames in heard) == pytest.approx(3 * RATE / HOP, abs=8)
 
 

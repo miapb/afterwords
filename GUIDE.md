@@ -101,10 +101,10 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 
 ### When a call starts
 
-When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window comes up
-in the corner with **Start recording**. The cross means not now. It asks once for each call, and goes away when the call
-ends. AfterWords never starts a recording by itself. The window does not take the keyboard from your call: Alt+Tab
-reaches it.
+When a program such as Teams, Zoom or a browser starts to use the microphone, a small window comes up in the corner
+within a second or two, with **Start recording**. The cross means not now. It asks once for each call, and goes away
+when the call ends. AfterWords never starts a recording by itself. The window does not take the keyboard from your call:
+Alt+Tab reaches it.
 
 Behind the three dots, **Copy recording notice** copies a sentence for the call chat, so the others know, and **Never
 ask for ...** leaves that program alone from then on.
@@ -112,7 +112,8 @@ ask for ...** leaves that program alone from then on.
 To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
 does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
 in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
-microphone for a while, such as a voice message, can bring up the question too.
+microphone, such as a voice search or a voice message, brings up the question too. It goes away by itself a few seconds
+after a short use.
 
 **Ask when a call starts or ends** in Settings > Recording turns it off, and then nothing is looked at. The programs
 it never asks for are listed there too, and you can take them off the list.
@@ -141,6 +142,9 @@ MP3, FLAC, OGG, M4A or MP4 file, such as a recording from your phone or a call t
 While a recording runs, they are under **Add notes or a file** in the side menu. On Linux, M4A and MP4
 need the program ffmpeg (`sudo apt install ffmpeg` on Ubuntu).
 
+The same arrow starts the next meeting of a series, or a recording as one type of meeting. With five or more
+series it shows the three you used last, and a line that shows them all.
+
 While you record, the bar at the bottom shows the time and has Pause and Stop. When you work in
 another program, a small recording window stays on top of the screen with the same buttons. Drag it
 where you want it.
@@ -157,9 +161,12 @@ where you want it.
 | Decisions | The decisions found in the summary, to put in the decision log. |
 | Standup | For a standup series: each person's done, next and blockers, see "Standup log" below. |
 | Differences | Where the notes disagree, once notes have been compared. |
-| Notes | Opens your own notes beside the tab you are reading. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
+| Notes | Opens your own notes beside the page, in the place of the transcript. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
 | Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
+
+Right-click a meeting in the side menu to open, archive or delete it. **Delete** there works at once;
+you can choose **Undo** for a few seconds.
 
 **Redo summary** in the ··· menu writes a new summary, with the same or another type and engine. When the app
 writes a new summary, here or elsewhere, it also writes a new title if the app wrote the one that is there. A
@@ -221,9 +228,9 @@ A meeting without a type is General.
 
 ## Compare notes with others
 
-1. Choose **Add someone's notes** in the meeting's ··· menu and paste the notes someone else took, or open
-   them from a Markdown or text file. They get a tab of their own, **Combined summary**, where **Add notes**
-   adds more.
+1. Choose **Add someone's notes** in the meeting's ··· menu or below your own notes, and paste the notes
+   someone else took, or open them from a Markdown or text file. They get a tab of their own,
+   **Combined summary**, where **Add notes** adds more.
 2. Choose **Compare and combine**. You get one combined summary and a list of differences.
 3. Under **Differences**, pick which version is right where the notes disagree. The recording's own
    words are shown beside each one when there is a recording.

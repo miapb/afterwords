@@ -36,7 +36,7 @@ import {
   whereTextGoes,
   whereUnchecked,
 } from '../../lib/engines'
-import { isProcessed, type MeetingState } from '../../lib/status'
+import { isProcessed, whyNotDeleted, type MeetingState } from '../../lib/status'
 import { languageName } from '../../lib/format'
 import { copyRecordingNotice, NOTICE_COPIED } from '../../lib/recordingNotice'
 import { markOthersTold } from '../../lib/toldOthers'
@@ -53,7 +53,7 @@ import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from 
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { PrintSheet } from './PrintSheet'
 import styles from './MeetingTopBar.module.css'
-import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { ASK_TOGGLE_ID, NOTES_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
   detail: MeetingDetail
@@ -182,14 +182,14 @@ export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, note
     <div className={styles.right}>
       {notesBeside != null && (
         <button
+          id={NOTES_TOGGLE_ID}
           type="button"
           className={cx(styles.transcript, notesBeside && styles.transcriptOn, 'press')}
           aria-pressed={notesBeside}
-          aria-label="Your notes beside"
-          title="Your notes beside"
+          title="Notes"
           onClick={onToggleNotes}
         >
-          <Icon name="edit" size={16} />
+          <Icon name="notes" size={16} />
           <span className={styles.transcriptText}>Notes</span>
         </button>
       )}
@@ -310,12 +310,7 @@ function MoreMenu({
 
   const language = meeting.recorded && meeting.language ? languageName(meeting.language) : null
   const comparing = state.kind === 'comparing'
-  const blocked =
-    state.kind === 'recording' ? 'Stop the recording first'
-    : state.kind === 'processing' ? 'Wait until processing is done'
-    : comparing && !state.queued ? 'Wait until the comparison is done'
-    : answering ? 'Wait until the answer is written'
-    : null
+  const blocked = whyNotDeleted(state, answering)
   const busy = state.kind === 'processing' || state.kind === 'queued' || state.kind === 'recording' || comparing
   // The service's own rule for exports, so the menu and the answer agree.
   const unfinished =
@@ -540,7 +535,7 @@ function MoreMenu({
         buttonLabel="More actions"
         buttonClassName={styles.iconButton}
         align="end"
-        items={items}
+        items={inGroups(items)}
         triggerRef={trigger}
         onOpen={() => setOpen(null)}
       />
@@ -651,6 +646,19 @@ function MoreMenu({
       )}
     </div>
   )
+}
+
+const GROUPS: { label: string; keys: string[] }[] = [
+  { label: 'Share', keys: ['copy-llm', 'export', 'notice'] },
+  { label: 'Change', keys: ['others', 'language', 'retry', 'redo'] },
+  { label: 'Put away', keys: ['keep', 'archive', 'delete'] },
+]
+
+function inGroups(items: readonly MenuItem[]): MenuItem[] {
+  const placed = GROUPS.flatMap(({ label, keys }) =>
+    keys.flatMap((key) => items.filter((item) => item.key === key).map((item) => ({ ...item, group: label }))),
+  )
+  return [...placed, ...items.filter((item) => !GROUPS.some(({ keys }) => keys.includes(item.key)))]
 }
 
 interface RedoFormProps {

@@ -306,3 +306,15 @@ export function recordedTracks(status: Pick<RecordingStatus, 'mic_active' | 'sys
   if (system) return { text: 'Computer audio only: the microphone is not being recorded', missing: true }
   return { text: 'Nothing is being recorded: no microphone or computer audio', missing: true }
 }
+
+/** Why a meeting can't be deleted now, or null. The service has the same rule. */
+export function whyNotDeleted(state: MeetingState, answering: boolean): string | null {
+  if (state.kind === 'recording') return 'Stop the recording first'
+  if (state.kind === 'processing') return 'Wait until processing is done'
+  if (state.kind === 'comparing' && !state.queued) return 'Wait until the comparison is done'
+  return answering ? 'Wait until the answer is written' : null
+}
+
+/** A question about the meeting is being answered. */
+export const isAnswering = (jobs: readonly Job[] | undefined, meetingId: number) =>
+  jobs?.some((j) => j.meeting_id === meetingId && j.kind === 'ask' && j.state === 'running') ?? false

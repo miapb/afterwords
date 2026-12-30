@@ -213,9 +213,10 @@ ships with the app, as OpenVINO reads the published one without an error and the
 Before the model listens, short moments of complete silence inside speech (10 ms to half a second) are filled with the
 sound around them (`core/gaps.py`), as call apps do. Some headsets and a busy PC leave such gaps, and with many of
 them the model can take two people for one. Complete silence before a call begins, or of half a second or more later,
-makes the model give an early short line to whoever spoke before. The one at the start is left out, and later ones are
-filled with the longest quiet moment of the recording itself, when it has one. When more of its pauses are silent than
-not, as after noise removal, later ones stay as they are. The files and the speech model keep all of it.
+makes the model give an early short line to whoever spoke before, and silence after the call can do that to a late
+line. The silence before and after all sound is left out, and the others are filled with the longest quiet moment of
+the recording itself, when it has one. When more of its pauses are silent than not, as after noise removal, they stay
+as they are. The files and the speech model keep all of it.
 
 A voice that says nothing but one line over and over, right after each other and much quieter than the other lines, is
 nobody: the speech model writes such rows where nobody talks (`quiet_rows` in `pipeline.py`).
@@ -429,7 +430,9 @@ Transcript lines, the latest summary of each meeting, my notes, notes from other
 combined draft are searchable. The database keeps
 one full-text index (SQLite FTS5) per source, and triggers update it in the same transaction as the
 change, whichever process writes: the worker as it transcribes or summarizes, the API as notes are
-saved. Deleting a meeting removes its rows too. Earlier summary versions stay in the index but are
+saved. Deleting a meeting removes its rows too. FTS5 keeps the words of deleted rows until it merges, so
+`tidy.py` cleans the indexes, and the write-ahead log, soon after a delete; `connect()` turns on
+`secure_delete` for the rest. Earlier summary versions stay in the index but are
 never shown as hits. Renaming a speaker changes nothing in the index; hits show the current name.
 
 A meeting is also found by its title, the name of its series and its tags, when these have all the words
@@ -457,31 +460,36 @@ carry it in a URL and it is not in the access log. The interface does keep it in
 ## Calls
 
 `calls.py` notices that a program is on a call, for `call` in `GET /events/state` (`id`, `program`, `since`; null
-when nobody is). It looks every 3 seconds, in a thread of its own:
+when nobody is). It looks every 0.4 seconds, in a thread of its own:
 
 - **Windows** (`calls_windows.py`): the programs with a running sound session on an active microphone. Sound of a
   web view, as in Teams, counts for the program that shows it.
 - **Linux** (`calls_linux.py`): the sound server's list of recording programs, asked for again when the server says
   that it changed. The computer's own sound, paused streams and parts of the sound server are left out.
 
-A program is on a call once it has used the microphone for 10 seconds without a break. The call is over when the
-program has let go of the microphone and played nothing for 15 seconds, or has been away from it for 3 minutes. So a
-mute that lets go of the microphone does not end a call, and the next meeting in the same program is a new one.
-Somebody who only listens is not noticed. AfterWords itself, sound settings, noise removers, dictation and recorders are
-never a call.
+A program is on a call once it has used the microphone for 0.75 seconds without a break, so that the question is on the
+screen 1 to 2 seconds after somebody joins. That is too short to tell a call from a voice search, so a call is in doubt
+until its program has used the microphone for 10 seconds without a break, or the person starts recording when asked. The
+question about a call in doubt goes away once the microphone has been free for 2 seconds, and comes back when the
+program takes it again; such a call is never in a recording, so it does not bring up the question to stop.
+
+The call is over when the program has let go of the microphone and played nothing for 15 seconds, or has been away from
+it for 3 minutes. So a mute that lets go of the microphone does not end a call, and the next meeting in the same program
+is a new one. Somebody who only listens is not noticed. AfterWords itself, sound settings, noise removers, dictation and
+recorders are never a call.
 
 `call_question` in the same answer is what to ask the person, or null; `POST /calls/{id}/answer` takes the no:
 
 - `record`: a call goes on, nothing records, and nobody has answered yet (`not_now`, or `never`, which also puts the
   program on the list `calls_left_alone`). A call that was recorded for a part counts as answered.
-- `stop`: every call in this recording has ended. A call is in the recording when its program used the microphone while
-  it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
+- `stop`: every call in this recording has ended. A call is in the recording when it is not in doubt
+  and its program used the microphone while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
   seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
 
 No microphone is opened, nothing is saved, and the name of a program is never logged. On Linux the name of a stream is
-never read: Firefox puts the title of the page in it. When looking fails, `call` is null, and it is tried again every
-30 seconds.
+never read: Firefox puts the title of the page in it. When looking fails twice in a row, `call` is null, and it is tried
+again every 30 seconds.
 
 ## Old meetings
 
@@ -780,14 +788,27 @@ wrote, stops the export with 409.
 Action items come from the latest summary's own section, with no engine call. Any heading level and
 numbering counts, in English, Norwegian (both forms), Swedish, Danish, German, French or Dutch
 (`Action items`, `Next steps`, `Oppgaver`, `Åtgärder`, `Aufgaben`, `Points d'action`, `Actiepunten`
-and the like, also with a note in brackets after the name). All words that action items and decisions are recognised by are in
-`core/summary_words.py`, language by language, and count in every summary, whatever the meeting's
-language is. Each bullet, numbered line or table row with a task column is one item; a line such as
-`None` or `Ingen` means there are none, and the template's own `task - owner - deadline` is left
-out. A whole sentence such as `No action items were assigned during the meeting` means it too, but
-only with the words that `NONE_SENTENCES` has for it, in their order. Anything more makes it an
-item, as in `No release without a test` and `No new tasks`, and so does a single one (`No decision
-yet`). Decisions go by the same. Beside other items, such a sentence keeps the section shown.
+and the like, also with a note in brackets after the name).
+
+Models also make up names. Where no heading is one of these, a heading that says the same in other
+words counts (`to_do_pattern`: `Points to complete`, and `beside_action`: `Tasks & owners`).
+Without that too, the lines tell: a section is read when at least half of its own lines have
+someone or nobody as the owner in `task - owner - deadline`, and one of them has `not stated`, or
+someone the app knows and a day. So `Fair - Berlin - 12 March` is not read. Nor is a section whose
+name is about what is done, dates and events, or ideas, questions and decisions (`done_pattern`,
+`date_pattern`, `talk_pattern`), but `Not done yet` and `Tasks for the event` can be
+(`still_pattern`, `task_pattern`). Such a section ends at the first heading under it with other
+lines, and stays in the summary on the page, since its name can say more.
+
+All words that action items and decisions are recognised by are in `core/summary_words.py`,
+language by language, and count in every summary, whatever the meeting's language is. Each bullet,
+numbered line or table row with a task column is one item; a line such as `None` or `Ingen` means
+there are none, and the template's own `task - owner - deadline` is left out. A whole sentence such
+as `No action items were assigned during the meeting` means it too, but only with the words that
+`NONE_SENTENCES` has for it, in their order. Anything more makes it an item, as in `No release
+without a test` and `No new tasks`, and so does a single one (`No decision yet`). Decisions go by
+the same, but `No measures to take` can be one, and is no action item. Beside other items, such a
+sentence keeps the section shown.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
@@ -1035,7 +1056,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `audio_retention_hours` | `24` | Hours to keep audio after transcription; `0` deletes it at once. The app accepts 0 to 24 |
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
-| `notice_calls` | `true` | Look every 3 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
+| `notice_calls` | `true` | Look every 0.4 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
 | `calls_left_alone` | empty | Programs that are never taken for a call, by the names the app shows, such as `Zoom` |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |

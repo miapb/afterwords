@@ -6,9 +6,9 @@ export async function openTab(user: UserEvent | null, name: string | RegExp) {
   await (user ?? userEvent.setup()).click(await screen.findByRole('tab', { name }))
 }
 
-/** Shows your notes beside the part shown, once the meeting has loaded; they have no tab of their own. */
+/** Shows your notes in the panel beside the page, once the meeting has loaded; they have no tab of their own. */
 export async function openNotes(user: UserEvent | null) {
-  const toggle = await screen.findByRole('button', { name: 'Your notes beside' })
+  const toggle = await screen.findByRole('button', { name: 'Notes' })
   if (toggle.getAttribute('aria-pressed') !== 'true') await (user ?? userEvent.setup()).click(toggle)
 }
 

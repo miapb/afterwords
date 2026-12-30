@@ -17,7 +17,7 @@ nothing from it: no meetings, no statistics, no crash reports.
 - What each answer from a summary engine used: the time, the model, where the text went, the number of tokens
   and the cost. It holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
   right.
-- Which program uses the microphone. To notice a call, the app looks at that every few seconds: only the
+- Which program uses the microphone. To notice a call, the app looks at that several times a second: only the
   program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
   no microphone for this, never reads the title of a window or a page, and saves nothing except the list of
   programs you leave alone. Settings > Recording turns it off, and then nothing is looked at.
@@ -66,7 +66,11 @@ call chat. For work meetings, and for meetings
 with people outside your organisation, follow your employer's rules, both for recording and for
 sending text to a service outside your PC. The people
 you record can ask you what you hold about them and ask you to delete it; deleting a meeting in the app
-removes its recording, transcript, notes and summaries from the app. Some copies can still hold it:
+removes its recording, transcript, notes and summaries from the app. Within about a minute their text is
+overwritten in the database file too. If the app is stopped before that, it happens after the next start.
+Versions before 0.5.0 left the text in the file, so a newer version cleans the file once, when it first
+starts. That needs free disk space of twice the size of the database and 100 MB more; without it, the app
+tries again at a later start. What was in a deleted meeting can still be in these places:
 
 - **The app's own copies of the database**, in its data folder. They hold transcripts, notes and
   summaries, but no recordings. One is made on each day that something changed, and the newest five are
@@ -81,6 +85,12 @@ removes its recording, transcript, notes and summaries from the app. Some copies
   delete the series, which deletes its whole log.
 - **Backups and exports you made.** Restoring a backup also brings back meetings you deleted after it was
   made. Delete them again if they should be gone.
+- **Your system's list of notifications.** It can still show the title of a meeting; clear it there.
+- **The disk itself.** As with any deleted file, special tools can sometimes find old contents until the
+  space is used again. Disk encryption, as described above, protects them.
+
+Copies and backups made before the file was cleaned can also hold text of meetings that were deleted even
+earlier. So can the copy that the update to 0.5.0 makes, and what a restore set aside.
 
 To remove a meeting from the app's own copies at once, close the app and delete the `backups` and
 `before-restore` folders in `%LOCALAPPDATA%\MeetingNotes`.
