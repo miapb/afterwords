@@ -2,9 +2,8 @@ name: Scorecard
 
 # OpenSSF Scorecard: checks the repository's security practices and shows the results under
 # Security, Code scanning. Results are only published for a public repository.
+# Once a week, and by hand after a change that should show sooner.
 on:
-  push:
-    branches: [dev]
   schedule:
     - cron: "30 4 * * 1"
   workflow_dispatch:
