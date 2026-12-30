@@ -23,7 +23,10 @@ xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl install "$udid" "$app"
 
 running() {
-  xcrun simctl spawn "$udid" launchctl list | grep -q "$id"
+  local all
+  # Read whole first: "grep -q" stops early, and the broken pipe would look like an app that ended.
+  all=$(xcrun simctl spawn "$udid" launchctl list)
+  [[ $all == *"$id"* ]]
 }
 
 echo "Record"
@@ -45,5 +48,5 @@ sed 's/^/log: /' "$out/recorder.txt"
 
 recordings="$data/Library/Application Support/$id/recordings"
 python3 "$here/check_beeps.py" "$recordings" --end closed --at-least 10 || fail "$(python3 "$here/check_beeps.py" "$recordings" --end closed --at-least 10 2>&1 | tail -1)"
-xattr "$recordings" | grep -q com_apple_backup_excludeItem || fail "the recordings are not left out of the backup"
+[[ $(xattr "$recordings") == *com_apple_backup_excludeItem* ]] || fail "the recordings are not left out of the backup"
 echo "::notice::The recording was kept, every beep is in its place, and it is left out of the backup"
