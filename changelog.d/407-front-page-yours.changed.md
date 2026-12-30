@@ -1,1 +1,0 @@
-The front page says what your latest meeting was about, and lists the open action items that are yours, with late ones marked, beside the decisions to go through. Earlier meetings show there while the side menu is hidden.

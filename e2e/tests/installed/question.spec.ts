@@ -3,7 +3,7 @@ import { BrowserCall } from '../../rig/browser-call.ts'
 import { InstalledApp, windowInFront } from '../../rig/installed-app.ts'
 import { expect, test } from '../recordings/record.ts'
 
-/** Ten seconds until it counts as a call, and a look every 3 seconds. */
+/** About a second until it counts as a call, and 15 seconds of silence until it is over. */
 const soon = { timeout: 30_000 }
 
 const question = (app: App) => (app as InstalledApp).window('question')
@@ -20,6 +20,17 @@ test.use({ start: 'meetings' })
 test('a call is asked about when it starts and when it is over, in a small window that leaves the keyboard alone', async ({ app, sound }) => {
   const call = await BrowserCall.open('msedge', sound.env)
   try {
+    await call.do('join')
+    const joined = Date.now()
+    await expect.poll(async () => (await question(app)) !== null, { timeout: 30_000, intervals: [50] }).toBe(true)
+    const waited = Date.now() - joined
+    console.log(`the question came ${waited} ms after the call started`)
+    // One to two seconds on a PC. These machines are slower.
+    expect(waited).toBeLessThan(5_000)
+    // It was no call after all, such as a voice search: sooner than a real call is over.
+    await call.do('leave')
+    await expect.poll(() => question(app), { timeout: 10_000 }).toBeNull()
+
     await call.do('join')
     let page = await asked(app)
     await expect(page.getByRole('alertdialog', { name: 'Start recording with AfterWords?' })).toBeVisible()

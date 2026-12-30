@@ -1,1 +1,0 @@
-When the graphics driver of a PC crashed while a meeting was being transcribed, the meeting could never be finished, and later ones waited until you opened AfterWords again. Now the last try uses the processor, and later meetings go on.

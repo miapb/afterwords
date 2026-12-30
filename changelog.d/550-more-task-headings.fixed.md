@@ -1,1 +1,0 @@
-Action items are now found under many more headings, such as "Tasks to complete", "Oppgaver å gjøre" and "Tâches à accomplir", in all seven languages. Earlier meetings are looked through once more, and get the action items they missed.

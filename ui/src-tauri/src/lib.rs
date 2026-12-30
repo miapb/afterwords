@@ -39,7 +39,8 @@ use lifecycle::{Confirm, Flush};
 use service::{Connection, Service, Status};
 
 const MAIN: &str = "main";
-const POLL: Duration = Duration::from_millis(1500);
+/// Short: somebody who joins a call waits this long on top of the time it takes to notice it.
+const POLL: Duration = Duration::from_millis(500);
 const FLUSH_WAIT: Duration = Duration::from_secs(15);
 /// Short, so Quit never looks dead; stopping a recording gets the long one.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
