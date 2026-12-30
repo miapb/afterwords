@@ -392,17 +392,24 @@ def run_test(settings: Settings, name: str, *, hold: Callable[[], bool] | None =
     limit_s = LOCAL_TEST_TIMEOUT_S if name == "local" else TEST_TIMEOUT_S
     started = time.monotonic()
     outcome: list[str | None] = []
-    # A daemon thread: a call that outlives the deadline is left to its own timeout, not waited for.
-    worker = threading.Thread(target=lambda: outcome.append(_try(short, name, hold)), daemon=True)
+    over = threading.Event()
+
+    def stop() -> bool:
+        return over.is_set() or (hold is not None and hold())
+
+    # A daemon thread: a call that outlives the deadline is left to its own timeout, not waited for. The
+    # model on this PC stops then, and its memory is free again.
+    worker = threading.Thread(target=lambda: outcome.append(_try(short, name, stop)), daemon=True)
     worker.start()
     worker.join(limit_s)
+    over.set()
     reason = outcome[0] if outcome else f"No answer within {limit_s:.0f} s."
     elapsed = int((time.monotonic() - started) * 1000)
     log.info("engine test %s: %s in %d ms", name, "ok" if reason is None else "failed", elapsed)
     return TestResult(reason is None, reason, elapsed)
 
 
-def _try(settings: Settings, name: str, hold: Callable[[], bool] | None) -> str | None:
+def _try(settings: Settings, name: str, hold: Callable[[], bool]) -> str | None:
     key = engine_keys.stored_key(name, settings)
     engine = None
     try:

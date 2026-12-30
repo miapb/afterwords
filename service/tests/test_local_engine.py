@@ -10,7 +10,7 @@ import time
 import pytest
 
 from fakes import FakeTranscriber
-from meetingnotes import store
+from meetingnotes import decisions, meeting_types, store
 from meetingnotes.engines import AnswerCutOff, EngineError, EngineWaits, get_engine, local, local_server
 from meetingnotes.engines import status as engine_status
 from meetingnotes.engines.local import LocalEngine
@@ -56,6 +56,7 @@ class StandIn:
         self.stopped = 0
         self.fails_on_graphics = False
         self.dies_while_writing = False
+        self.refuses: tuple[int, dict] | None = None
         self.asked = threading.Event()
 
     def __call__(self, program, model, *, context_tokens, graphics):
@@ -74,6 +75,14 @@ class StandIn:
                 outer.asked.set()
                 if outer.dies_while_writing:
                     server.alive = False
+                    return
+                if outer.refuses is not None and (graphics or outer.refuses[0] != 500):
+                    status, error = outer.refuses
+                    body = json.dumps({"error": error}).encode()
+                    self.send_response(status)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
                     return
                 text = outer.reply() if callable(outer.reply) else outer.reply
                 body = json.dumps({
@@ -101,6 +110,9 @@ class StandIn:
                 look()
                 if graphics and outer.fails_on_graphics:
                     raise ServerFailed("no memory")
+
+            def ends_within(self, seconds):
+                return not self.alive
 
             def stop(self):
                 self.alive = False
@@ -161,6 +173,40 @@ def test_a_text_over_the_limit_does_not_load_the_model(tmp_path):
     with pytest.raises(EngineError, match="over this engine's limit"):
         writer.complete("s", "u" * writer.max_input_chars)
     assert program.started == []
+
+
+def test_too_many_tokens_get_a_plain_message(tmp_path):
+    """The limit counts characters, and some languages take more tokens for them."""
+    program = StandIn()
+    message = "request (12516 tokens) exceeds the available context size (8192 tokens), try increasing it"
+    program.refuses = (400, {"code": 400, "message": message, "type": "exceed_context_size_error"})
+    writer = engine(tmp_path, program, graphics=True)
+    with pytest.raises(EngineError) as raised:
+        writer.complete("s", "u")
+    assert (str(raised.value), program.started) == (local.TOO_LONG, [True])
+    writer.close()
+
+
+def test_a_graphics_chip_that_fails_while_the_program_goes_on(tmp_path):
+    program = StandIn()
+    program.refuses = (500, {"code": 500, "message": "device lost", "type": "server_error"})
+    writer = engine(tmp_path, program, graphics=True)
+    assert writer.complete("s", "u") == "written"
+    assert (program.started, program.stopped) == ([True, False], 1)
+    writer.close()
+
+
+def test_a_test_that_takes_too_long_frees_the_memory(tmp_path, monkeypatch, deps):
+    go_on = threading.Event()
+    program = StandIn(reply=lambda: go_on.wait(10) and "late")
+    monkeypatch.setattr(engine_status, "get_engine", lambda name, settings: engine(tmp_path, program))
+    monkeypatch.setattr(engine_status, "LOCAL_TEST_TIMEOUT_S", 1.0)
+    assert engine_status.run_test(deps.settings, "local").reason == "No answer within 1 s."
+    deadline = time.monotonic() + 10
+    while not program.stopped and time.monotonic() < deadline:
+        time.sleep(0.02)
+    go_on.set()
+    assert program.stopped == 1
 
 
 @pytest.mark.parametrize("when", ["loading", "writing"])
@@ -320,27 +366,42 @@ def test_a_recording_that_starts_puts_the_job_back(local_deps):
     conn.close()
 
 
-def test_the_title_is_still_written_when_a_recording_starts_after_the_summary(local_deps):
+@pytest.mark.parametrize("starts_at", [2, 3])
+def test_what_comes_after_the_summary_waits_too_and_is_not_lost(local_deps, starts_at):
+    """The summary itself is not written again."""
     conn = local_deps.connect()
     meeting, job = meeting_to_summarize(local_deps, conn)
-    store.update_meeting(conn, meeting.id, title="Meeting 2026-03-02 10:00")
+    standup_type = meeting_types.built_in_id(conn, meeting_types.STANDUP_TYPE)
+    series = decisions.create_series(conn, "Standup", standup_type)
+    store.update_meeting(conn, meeting.id, title="Meeting 2026-03-02 10:00", series_id=series.id)
     other = store.create_meeting(conn, title="Now", space="work", engine="local")
     store.update_meeting(conn, other.id, status="done")
-    answers = 0
+    asked = []
+    texts = ["## Summary\n\nWe talked.", "Budget talk", "me | done | the budget"]
 
     def writes():
-        nonlocal answers
-        answers += 1
-        if answers == 2:
+        asked.append(texts[0])
+        if len(asked) == starts_at:
             own = local_deps.connect()
             store.update_meeting(own, other.id, status="recording")
             own.close()
-            time.sleep(0.2)
-        return "## Summary\n\nWe talked."
+            time.sleep(0.3)
+        return texts.pop(0)
 
     local_deps.program.reply = writes
-    local_deps.job_runner(conn).run_next()
-    assert answers >= 2 and store.get_job(conn, job.id).state == "done"
+    runner = local_deps.job_runner(conn)
+    runner.run_next()
+    assert store.get_job(conn, job.id).state == "queued"
+    assert len(store.list_summaries(conn, meeting.id)) == 1
+    assert not runner.run_next()
+    store.update_meeting(conn, other.id, status="done")
+    asked.clear()
+    texts[:] = ["Budget talk", "me | done | the budget"]
+    local_deps.program.reply = lambda: texts.pop(0)
+    runner.run_next()
+    assert store.get_job(conn, job.id).state == "done"
+    assert (store.get_meeting(conn, meeting.id).title, texts) == ("Budget talk", [])
+    assert len(store.list_summaries(conn, meeting.id)) == 1
     conn.close()
 
 
@@ -429,8 +490,16 @@ def test_a_program_that_ends_at_once_is_reported(tmp_path, monkeypatch):
 )
 def test_a_graphics_chip_is_used_only_when_the_program_lists_one(monkeypatch, tmp_path, printed, seen):
     done = subprocess.CompletedProcess([], 0, stdout=printed.encode())
-    monkeypatch.setattr(local_server.subprocess, "run", lambda *a, **k: done)
+    passed_on = {}
+
+    def run(*args, **options):
+        passed_on.update(options["env"])
+        return done
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-secret")
+    monkeypatch.setattr(local_server.subprocess, "run", run)
     assert local_server.sees_graphics(tmp_path / "p") is seen
+    assert passed_on and "ANTHROPIC_API_KEY" not in passed_on
 
 
 PARENT = """

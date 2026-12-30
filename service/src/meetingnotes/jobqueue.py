@@ -45,6 +45,7 @@ from meetingnotes.pipeline import (
     destination_now,
     has_sound,
     iso,
+    job_engine,
     track_paths,
 )
 from meetingnotes.ports import DeviceTranscriber
@@ -155,7 +156,7 @@ class JobRunner:
         """The model on this PC takes memory and speed that a call needs. Other jobs go on meanwhile."""
         if job.step not in ENGINE_STEPS or not self._is_recording():
             return False
-        return (job.engine or store.get_meeting(self.ctx.conn, job.meeting_id).engine) == "local"
+        return job_engine(job, store.get_meeting(self.ctx.conn, job.meeting_id)) == "local"
 
     def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> None:
         while not stop.is_set():

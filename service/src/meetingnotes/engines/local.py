@@ -13,7 +13,7 @@ from pathlib import Path
 
 from meetingnotes import runtime
 from meetingnotes.core.prices import CallUsage
-from meetingnotes.engines import EngineConfigError, EngineError, EngineWaits
+from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, EngineWaits, TextTooLong
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.local_server import LocalServer, ServerFailed, sees_graphics
 from meetingnotes.engines.ollama import input_chars
@@ -43,11 +43,14 @@ TIMEOUT_S = 3600.0
 # How long a job waits for a test of the engine to be done.
 LOCK_WAIT_S = 900.0
 LOOK_S = 0.5
+# A program that crashes breaks the connection a moment before it has ended.
+ENDING_S = 2.0
 
 NO_PROGRAM = "This version of AfterWords cannot run a summary model on this PC."
 NO_MODEL = "The model is not downloaded yet."
 BUSY = "The model on this PC is writing already. Try again when it is done."
 RECORDING = "The model on this PC waits until the recording has stopped."
+TOO_LONG = "This meeting is too long for the model on this PC. Choose another engine for it."
 FAILED = "The model on this PC stopped. Close other programs to free memory, then try again."
 
 
@@ -227,7 +230,15 @@ class LocalEngine:
             if self.on_usage is not None:
                 self.on_usage(usage)
         if errors:
-            if not server.alive:
+            error = errors[0]
+            if isinstance(error, TextTooLong):
+                raise EngineError(TOO_LONG)
+            if isinstance(error, AnswerCutOff):
+                raise error
+            if server.ends_within(ENDING_S):
                 raise ServerFailed("the program ended while it was writing")
-            raise errors[0]
+            if server.graphics:
+                # The chip or its driver can fail while the program goes on.
+                raise ServerFailed(f"no answer: {type(error).__name__}")
+            raise error
         return answers[0]

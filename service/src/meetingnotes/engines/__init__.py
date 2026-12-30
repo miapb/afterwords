@@ -13,6 +13,7 @@ __all__ = [
     "EngineConfigError",
     "EngineError",
     "EngineWaits",
+    "TextTooLong",
     "KeyRefused",
     "get_engine",
     "report_usage",
@@ -31,6 +32,10 @@ class EngineConfigError(EngineError, ValueError):
 
 class EngineWaits(EngineError):
     """The engine makes room for a recording. Nothing is wrong: the job runs again after it."""
+
+
+class TextTooLong(EngineError):
+    """The text does not fit what the model reads at once."""
 
 
 class KeyRefused(EngineError):

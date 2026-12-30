@@ -58,9 +58,7 @@ class LocalServer:
         self._port = port
         self._started = time.monotonic()
         command = [str(program), *_arguments(model, port, context_tokens, graphics)]
-        environment = {k: v for k, v in os.environ.items() if not _NOT_PASSED_ON.match(k)}
-        environment[ENV_KEY] = self.key
-        self._proc, self._job = start_with_us(command, environment)
+        self._proc, self._job = start_with_us(command, {**_environment(), ENV_KEY: self.key})
         log.info("summary model starting on the %s", "graphics chip" if graphics else "processor")
 
     @property
@@ -72,8 +70,8 @@ class LocalServer:
         while time.monotonic() - self._started < timeout_s:
             look()
             ready = _answers(self._port)
-            # Looked at after the answer: when the port was taken in the meantime, another program
-            # answered there and ours has ended.
+            # Looked at after the answer: when another program took the port before ours could, that one
+            # answers and ours ends.
             if not self.alive:
                 raise ServerFailed(f"the program ended with {self._proc.returncode}")
             if ready:
@@ -81,6 +79,13 @@ class LocalServer:
                 return
             time.sleep(LOOK_S)
         raise ServerFailed(f"the model was not ready within {timeout_s:.0f} s")
+
+    def ends_within(self, seconds: float) -> bool:
+        try:
+            self._proc.wait(seconds)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
 
     def stop(self) -> None:
         """It has nothing to save, so it is ended at once, and the memory is free again."""
@@ -95,6 +100,10 @@ class LocalServer:
             self._job = None
 
 
+def _environment() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if not _NOT_PASSED_ON.match(k)}
+
+
 def sees_graphics(program: Path) -> bool:
     """Whether the program finds a graphics chip that it can use. Without one it would use the processor
     and not say so."""
@@ -106,6 +115,7 @@ def sees_graphics(program: Path) -> bool:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=DEVICES_TIMEOUT_S,
+            env=_environment(),
             check=False,
             **options,
         )
