@@ -25,7 +25,7 @@ _SAFE_CODE = re.compile(r"^(?:[a-z]+(?:[_.\-][a-z0-9]+)*|[A-Z]+(?:[_.\-][A-Z0-9]
 MAX_RESPONSE_BYTES = 4 * 2**20
 _TOO_LONG = re.compile(
     r"context.length|context.window|maximum context|prompt is too long|too many (input )?tokens"
-    r"|input is too long|reduce the length",
+    r"|input is too long|reduce the length|available context size",
     re.IGNORECASE,
 )
 

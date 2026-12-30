@@ -181,3 +181,17 @@ class SummaryEngine(Protocol):
         the service refuses that many, and longer while the model can: one that thinks first spends the same
         tokens on it."""
         ...
+
+
+@runtime_checkable
+class HeavyEngine(SummaryEngine, Protocol):
+    """An engine that holds much of this PC's memory from its first answer until it is closed."""
+
+    # Asked before and during an answer: with True, complete() stops and raises EngineWaits.
+    hold: Callable[[], bool] | None
+    # How long complete() waits while another process uses the model.
+    lock_wait_s: float
+
+    def close(self) -> None:
+        """Frees the memory. The next answer takes it again."""
+        ...

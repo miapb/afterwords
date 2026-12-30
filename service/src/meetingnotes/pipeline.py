@@ -39,6 +39,7 @@ from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
 from meetingnotes.core.summary_lines import plain_hyphens
 from meetingnotes.core.word_times import without_words_heard_twice
+from meetingnotes.engines import EngineWaits
 from meetingnotes.models import (
     ASK_STEP,
     COMPARE_STEP,
@@ -52,6 +53,7 @@ from meetingnotes.models import (
 from meetingnotes.ports import (
     Diarizer,
     FetchedDiarizer,
+    HeavyEngine,
     LiveTranscriber,
     Progress,
     SpeakerTurn,
@@ -94,6 +96,14 @@ class PipelineContext:
     now: Callable[[], datetime] = field(default=utc_now)
     # Its files are never indexed or sent, like the export and Logseq folders.
     data_dir: Path | None = None
+    # Whether something is being recorded now; an engine that needs much of the PC makes room for it.
+    is_recording: Callable[[], bool] | None = None
+    engine_in_use: HeavyEngine | None = None
+
+    def close_engine(self) -> None:
+        engine, self.engine_in_use = self.engine_in_use, None
+        if engine is not None:
+            engine.close()
 
 
 class PipelineError(RuntimeError):
@@ -133,12 +143,16 @@ def writer(settings: Settings, engine: str) -> dict[str, str | None]:
     }
 
 
+def job_engine(job: Job | None, meeting: Meeting) -> str:
+    return (job.engine if job else None) or meeting.engine
+
+
 def engine_for_job(
     ctx: PipelineContext, job: Job | None, meeting: Meeting, purpose: usage.Purpose
 ) -> SummaryEngine:
     """The job's engine, refused (nothing sent) when it now points somewhere else than when queued. What
     its answers use is kept as used for purpose."""
-    name = (job.engine if job else None) or meeting.engine
+    name = job_engine(job, meeting)
     if runtime.installed_build():
         from meetingnotes.engines.status import included
 
@@ -173,6 +187,9 @@ def engine_for_job(
         )
 
     engine.on_usage = keep
+    if isinstance(engine, HeavyEngine):
+        engine.hold = ctx.is_recording
+        ctx.engine_in_use = engine
     return engine
 
 
@@ -574,16 +591,20 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         return
     # The meeting's latest job is the one running; a summary it already stored was made before a crash.
     job = store.latest_job(ctx.conn, meeting_id)
+    meeting = store.get_meeting(ctx.conn, meeting_id)
     if job is not None and store.job_has_summary(ctx.conn, job.id):
         log.info("meeting %d already summarized by job %d", meeting_id, job.id)
+        if job_engine(job, meeting) == "local":
+            # It made room for a recording, and what comes after the summary is still to be done.
+            engine = engine_for_job(ctx, job, meeting, "summary")
+            _after_summary(ctx, meeting, engine, store.latest_summary(ctx.conn, meeting_id).body_markdown)
         on_progress(1.0)
         return
 
-    meeting = store.get_meeting(ctx.conn, meeting_id)
     meeting_type = meeting_types.for_meeting(ctx.conn, meeting_id)
     notes = store.get_note(ctx.conn, meeting_id)
     engine = engine_for_job(ctx, job, meeting, "summary")
-    has_own_title = not (titles.is_default(meeting.title) or meeting.title_from_app)
+    has_own_title = _has_own_title(meeting)
     about = describe_meeting(
         meeting.title if has_own_title else None,
         meeting_date(meeting.started_at),
@@ -606,7 +627,19 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
-    if not has_own_title:
+    _after_summary(ctx, meeting, engine, body)
+    on_progress(1.0)
+
+
+def _has_own_title(meeting: Meeting) -> bool:
+    return not (titles.is_default(meeting.title) or meeting.title_from_app)
+
+
+def _after_summary(ctx: PipelineContext, meeting: Meeting, engine: SummaryEngine, body: str) -> None:
+    """The title, the decisions and the standup updates. Each may fail without the others, but for an engine
+    that makes room for a recording: then all of it is done again afterwards."""
+    meeting_id = meeting.id
+    if not _has_own_title(meeting):
         try:
             # No cap on the answer: a thinking model spends it before it writes, and gives no title.
             answer = engine.complete(
@@ -624,6 +657,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
             else:
                 named = store.give_title(ctx.conn, meeting, title)
                 log.info("meeting %d named from %s: %s", meeting_id, source, named)
+        except EngineWaits:
+            raise
         except Exception as exc:
             # The summary stands; the meeting keeps the title it had.
             log.warning("meeting %d: no title: %s", meeting_id, type(exc).__name__)
@@ -631,6 +666,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         judged = decisions.judge(ctx.conn, meeting_id, engine)
         logged = decisions.log_found_if_new(ctx.conn, meeting_id)
         log.info("meeting %d: %d decision lines judged, %d settled in the log", meeting_id, judged, logged)
+    except EngineWaits:
+        raise
     except Exception as exc:
         # The summary stands; the lines wait in the meeting for the person to settle.
         if ctx.conn.in_transaction:
@@ -641,12 +678,13 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
             found = standups.find(ctx.conn, meeting_id, engine)
             logged = standups.log_found_if_new(ctx.conn, meeting_id)
             log.info("meeting %d: %d standup updates found, logged: %s", meeting_id, found, logged)
+        except EngineWaits:
+            raise
         except Exception as exc:
             # The summary stands; the updates are found again when it is redone.
             if ctx.conn.in_transaction:
                 ctx.conn.execute("ROLLBACK")
             log.warning("meeting %d: standup updates not found: %s", meeting_id, type(exc).__name__)
-    on_progress(1.0)
 
 
 def check_draft_not_edited(conn: sqlite3.Connection, job: Job) -> None:
@@ -906,6 +944,9 @@ def cleanup(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
 
 
 StepFunction = Callable[[PipelineContext, int, Progress], None]
+
+# The steps that ask the summary engine.
+ENGINE_STEPS = ("summarize", COMPARE_STEP, ASK_STEP)
 
 STEP_FUNCTIONS: dict[str, StepFunction] = {
     "transcribe": transcribe,

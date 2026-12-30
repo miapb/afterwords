@@ -2650,6 +2650,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         ollama: ['model', 'context_tokens'],
         claude_api: ['model', 'declined_model'],
         openai: ['model', 'base_url', 'display_name', 'context_tokens'],
+        local: [],
       }
       const issues: { loc: string[]; msg: string; type: string }[] = []
       for (const field of Object.keys(body)) {

@@ -42,8 +42,8 @@ def of_meeting(conn: sqlite3.Connection, meeting_id: int) -> list[Service]:
 
 
 def _by_engine(engine: str) -> str | None:
-    """Older versions kept no destination; these two engines have only ever had one."""
-    return {"ollama": ON_THIS_PC, "claude_api": CLAUDE, "claude": CLAUDE}.get(engine)
+    """Older versions kept no destination; these engines have only ever had one."""
+    return {"ollama": ON_THIS_PC, "local": ON_THIS_PC, "claude_api": CLAUDE, "claude": CLAUDE}.get(engine)
 
 
 def _host(destination: str) -> str:
