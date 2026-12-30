@@ -579,7 +579,7 @@ export function App() {
                   setupNote={setupNote}
                   setupFocus={setupFocus}
                   onSetupFocused={setupFocused}
-                  onRecord={canRecord ? () => startRecording() : null}
+                  onRecord={canRecord ? startRecording : null}
                   onImport={startImport}
                   notice={notice}
                   onGone={leaveMeeting}
