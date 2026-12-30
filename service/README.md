@@ -796,9 +796,11 @@ What the engine is not shown is compared on this PC, by shared words, with all i
 don't count, and a word with most other endings is the same word. A line that shares a word with such a
 decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
 so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
-languages: when the engine may not see a decision from a meeting that is known to be in another language,
-no line is taken as new. The same goes for a line or a decision in a script whose words can't be compared
-this way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
+languages: when the engine may not see a decision whose meeting has its summary in another language, no
+line is taken as new. That is the meeting's language, or, when the instructions of its meeting type name
+another one, that one: the app does not know which, so only summaries of the same type count as alike.
+The same goes for a line or a decision in a script whose words can't be compared this
+way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
 suggestion, and `unchecked` is true for a line without one that the engine has not compared with every
 earlier decision. A meeting put in a series after its summary gets the word matching until its summary is
 redone.

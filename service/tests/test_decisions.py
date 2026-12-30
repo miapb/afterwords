@@ -758,6 +758,40 @@ def test_shared_words_decide_nothing_about_a_decision_in_another_language(deps):
             conn.close()
 
 
+def test_the_language_of_the_summary_counts_and_not_that_of_the_meeting(deps):
+    """A summary can be asked for in another language than the meeting's. Then the meetings' languages say
+    nothing: a line waits unless both summaries were asked for by the same meeting type."""
+    with client_for(deps) as client:
+        first, second, _ = judged_log(client, deps)
+        general, standup = (t["id"] for t in client.get("/templates").json()[:2])
+        conn = deps.connect()
+
+        def logged(first_meeting, second_meeting):
+            """For each meeting its language, and the type that asked for another one, if any."""
+            for meeting, (language, asked_by) in ((first, first_meeting), (second, second_meeting)):
+                conn.execute("UPDATE summaries SET template_id = ? WHERE meeting_id = ?", (asked_by, meeting))
+                other = int(asked_by is not None)
+                store.update_meeting(conn, meeting, language=language, other_language=other)
+            decisions.judge(conn, second, Outside())
+            return conn.execute("SELECT COUNT(*) FROM decision_judgements").fetchone()[0]
+
+        try:
+            assert logged(("no", None), ("no", None)) == 3
+            # Held in one language, and one of the summaries is in another.
+            assert logged(("no", general), ("no", None)) == 0
+            assert logged(("no", None), ("no", general)) == 0
+            # Held in two, and both summaries are in the one that their type asks for.
+            assert logged(("no", general), ("de", general)) == 3
+            # Two types can ask for two languages.
+            assert logged(("no", general), ("no", standup)) == 0
+            # The type was deleted, so nobody knows.
+            conn.execute("UPDATE summaries SET template_id = NULL")
+            decisions.judge(conn, second, Outside())
+            assert conn.execute("SELECT COUNT(*) FROM decision_judgements").fetchone()[0] == 0
+        finally:
+            conn.close()
+
+
 def test_a_comparison_counts_as_read_when_the_whole_meeting_was_sent(deps):
     with client_for(deps) as client:
         first, second, _ = judged_log(client, deps)

@@ -338,12 +338,22 @@ def _was_read_at(conn: sqlite3.Connection, meeting_id: int, host: str) -> bool:
 
 
 def _in_another_language(conn: sqlite3.Connection, meeting: Meeting, version: Version) -> bool:
-    """Whether the version came from a meeting that is known to be in another language than this one."""
+    """Whether the summary that the version came from is known to be in another language than this meeting's,
+    or may be."""
     if version.meeting_id is None:
         return False
-    theirs = normalize_language(store.get_meeting(conn, version.meeting_id).language or "")
-    mine = normalize_language(meeting.language or "")
+    theirs = _summary_language(conn, store.get_meeting(conn, version.meeting_id))
+    mine = _summary_language(conn, meeting)
     return bool(mine and theirs) and mine != theirs
+
+
+def _summary_language(conn: sqlite3.Connection, meeting: Meeting) -> str:
+    """The language of its latest summary, "" when it is not known. When the instructions ask for another one
+    than the meeting's, the app does not know which: then it is the same only for the same meeting type."""
+    if not meeting.other_language:
+        return normalize_language(meeting.language or "")
+    asked_by = meeting_types.in_use(conn, [meeting.id])[meeting.id].summary_type_id
+    return f"as type {asked_by} asks" if asked_by else f"as in meeting {meeting.id}"
 
 
 def _most_likely(
