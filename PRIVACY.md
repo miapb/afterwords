@@ -68,7 +68,9 @@ sending text to a service outside your PC. The people
 you record can ask you what you hold about them and ask you to delete it; deleting a meeting in the app
 removes its recording, transcript, notes and summaries from the app. Within about a minute their text is
 overwritten in the database file too. If the app is stopped before that, it happens after the next start.
-What was in a deleted meeting can still be in these places:
+Versions before 0.5.0 left the text in the file, so a newer version cleans the file once, when it first
+starts. That needs free disk space of twice the size of the database and 100 MB more; without it, the app
+tries again at a later start. What was in a deleted meeting can still be in these places:
 
 - **The app's own copies of the database**, in its data folder. They hold transcripts, notes and
   summaries, but no recordings. One is made on each day that something changed, and the newest five are
@@ -86,6 +88,9 @@ What was in a deleted meeting can still be in these places:
 - **Your system's list of notifications.** It can still show the title of a meeting; clear it there.
 - **The disk itself.** As with any deleted file, special tools can sometimes find old contents until the
   space is used again. Disk encryption, as described above, protects them.
+
+Copies and backups made before the file was cleaned can also hold text of meetings that were deleted even
+earlier. So can the copy that the update to 0.5.0 makes, and what a restore set aside.
 
 To remove a meeting from the app's own copies at once, close the app and delete the `backups` and
 `before-restore` folders in `%LOCALAPPDATA%\MeetingNotes`.

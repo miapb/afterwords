@@ -39,7 +39,8 @@ most interface changes.
 
 ## Checks
 
-Run what CI runs for the part you changed, before you mark the pull request ready for review:
+Run what CI runs for the part you changed, before you mark the pull request ready for review. CI leaves out the
+checks of parts that your files can't change (`packaging/changed-parts.mjs`), and runs them all after the merge.
 
 ```
 # ui/
