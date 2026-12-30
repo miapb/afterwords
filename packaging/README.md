@@ -11,6 +11,7 @@ with the service and its packages, and `THIRD_PARTY_NOTICES.txt`.
 - Windows 10 or 11, x64, with an internet connection for the first build.
 - [uv](https://docs.astral.sh/uv/).
 - Node 24 and npm, with `npm ci` run once in `ui/`.
+- [CMake](https://cmake.org/) on `PATH`, for llama.cpp.
 - Rust (stable, MSVC toolchain) and Visual Studio 2022 or later, or its Build Tools, with the C++
   workload. The build copies the Visual C++ runtime DLLs from Visual Studio's `VC\Redist` folder; its
   licence lets licensed users redistribute those files, so the person building needs a valid licence.
@@ -43,10 +44,16 @@ The steps:
    OpenVINO needs `msvcp140.dll`, which a clean Windows lacks. The build stops if a DLL from Visual
    Studio is older than the one that came with Python; the version used goes into the build output
    and the notices.
-5. Writes `runtime\meetingnotes-installed`, which tells the service it runs as an installed build.
+5. Downloads the pinned source and release of llama.cpp (checked against the SHA-256s in the script).
+   `llama.py` builds its server without its web page, because that holds a logo that may not be used
+   commercially, and takes the parts for the processors and the graphics chip from the release. They
+   go in `runtime\llama`, with the Visual C++ runtime beside them. If CMake refuses `out\llama` after the
+   checkout moved or Visual Studio changed, delete that folder. Then writes `runtime\meetingnotes-installed`, which
+   tells the service it runs as an installed build. A new version of llama.cpp also changes
+   `linux/build.sh`, `licenses\llama.cpp-LICENSE.txt` and `THIRD_PARTY.md`.
 6. `notices.py` writes `THIRD_PARTY_NOTICES.txt` from the bundled tree's own package metadata and
    licence files, plus the licences in `licenses\` that would be missing: ONNX Runtime (sherpa-onnx
-   ships its DLL without it) and Zstandard (left out of the Linux build of Python), and stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
+   ships its DLL without it), Zstandard (left out of the Linux build of Python) and llama.cpp. It stops the build if a package is GPL. `check_runtime.py` stops it if a left-out package
    (faster-whisper, PyAV, ctranslate2, torch, pyannote, the Claude Agent SDK), Tcl/Tk or
    `claude.exe` is in the tree, or if a binary imports a Visual C++ runtime DLL that is not bundled next to it. It also
    prints the ten largest folders.
@@ -93,7 +100,7 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
    release with the changelog section as its notes. If a run fails for a passing reason, delete the
    draft if there is one (a failed Linux build still leaves one for Windows) and choose Re-run failed
-   jobs. If the version needs a fix before it is published, merge the fix into `main`, cancel the run
+   jobs, or Re-run all jobs after a week, when the Linux build is no longer stored. If the version needs a fix before it is published, merge the fix into `main`, cancel the run
    if it is still going, delete the draft if there is one, and start Actions > Release > Run workflow on
    `main`. Otherwise there can be two drafts with the same version.
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
@@ -249,7 +256,7 @@ only the `models--OpenVINO--whisper-...` folder there.
 Ubuntu 24.04: the app starts only on systems with a glibc at least as new as the build's, and
 `check_runtime.py` refuses anything newer than that release has.
 
-You need uv, Node 24, Rust, and these packages:
+You need uv, Node 24, Rust, CMake, and these packages:
 
 ```
 sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \

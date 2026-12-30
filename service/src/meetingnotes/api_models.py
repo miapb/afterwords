@@ -306,6 +306,12 @@ class Meeting(BaseModel):
         description="The type its latest summary was written with; null without one, or when that type is"
         " deleted. Always sent",
     )
+    second_language: str | None = Field(
+        default=None,
+        description="A part of the recording seems to be in this language, as a code such as no, though all"
+        " of the transcript is written in language; null without one, and for meetings transcribed before"
+        " this was looked for. Always sent",
+    )
     text_language: str | None = Field(
         default=None,
         description="The language of the title, the summary and what is taken from it, as a code such as no."
@@ -1679,6 +1685,11 @@ class Calendar(BaseModel):
     connected: bool
     host: str | None = Field(
         description="Where the calendar is, such as calendar.google.com; null while that is not known"
+    )
+    outlook: bool = Field(description="It is read from classic Outlook on this PC, without a link")
+    outlook_here: bool = Field(description="This PC has a classic Outlook that can be connected")
+    names_left_out: bool = Field(
+        description="The invited people are left out, because Outlook would ask the person each time"
     )
     problem: str | None = Field(description="Why it could not be read the last time")
     read_at: str | None = Field(description="When it was last read")
