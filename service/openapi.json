@@ -7810,6 +7810,202 @@
         }
       }
     },
+    "/summary-model": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Summary Model",
+        "description": "Whether the model that AfterWords runs itself is on this PC, and how far its download is. Cheap to\npoll.",
+        "operationId": "getSummaryModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Remove Summary Model",
+        "description": "Delete the model, or what is here of a download, and free the disk space. 409 while it writes.",
+        "operationId": "removeSummaryModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summary-model/download": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Download Summary Model",
+        "description": "Download the model from Hugging Face, from where an earlier download stopped. It goes on after a\nlost connection and at the next start of the app. The speech model is downloaded first when it is\nmissing. 409 when it can't run on this PC or there is too little disk space.",
+        "operationId": "downloadSummaryModel",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summary-model/stop": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Stop Summary Model",
+        "description": "Stop the download. What is here stays, and the next download goes on from there.",
+        "operationId": "stopSummaryModelDownload",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/speech/devices": {
       "get": {
         "tags": [
@@ -17568,6 +17764,78 @@
           "body_markdown"
         ],
         "title": "SummaryEdit"
+      },
+      "SummaryModelStatus": {
+        "properties": {
+          "present": {
+            "type": "boolean",
+            "title": "Present"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "The whole file"
+          },
+          "done_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Done Bytes",
+            "description": "What is on this PC of a download that has not ended, also of one that was stopped"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "waiting_for_speech_model",
+                  "downloading",
+                  "waiting_for_connection",
+                  "checking"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase",
+            "description": "What a running download does now; null when none runs"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why it can't be downloaded on this PC now, such as too little memory or disk space, in a sentence"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last download failed, in a sentence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "present",
+          "size_bytes",
+          "done_bytes",
+          "phase",
+          "problem",
+          "error"
+        ],
+        "title": "SummaryModelStatus",
+        "description": "The model that AfterWords runs itself (the engine \"local\")."
       },
       "SummaryUsage": {
         "properties": {

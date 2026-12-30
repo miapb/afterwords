@@ -93,6 +93,10 @@ class DownloadError(RuntimeError):
     """Says why in a few words; holds no URL."""
 
 
+class Interrupted(DownloadError):
+    """The connection was lost or the service was busy: going on later can work."""
+
+
 def missing(folder: Path, files: Sequence[ModelFile]) -> list[ModelFile]:
     """Files not here, or of the wrong size. Cheap: no file is read."""
     return [f for f in files if not _present(folder, f)]
@@ -339,6 +343,81 @@ def _download(
                 raise DownloadError(f"{item.names[0]}: the download stopped before the end")
             return sha.hexdigest()
     raise DownloadError(f"{item.names[0]}: too many redirects")
+
+
+def fetch_on(
+    item: ModelFile,
+    part: Path,
+    stop: Callable[[], bool],
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """Downloads one large file into part, from where part ends. Returns when stop() or when part has the
+    file's size; its content is not checked yet. No time limit: the person sees how far it is and can
+    stop it. Raises Interrupted when it can go on later, OSError when part cannot be written."""
+    label = item.names[0]
+    try:
+        with _client(transport) as client:
+            _fetch_rest(client, item, part, stop)
+    except httpx.InvalidURL:
+        raise DownloadError(f"{label}: the server sent an address that is not valid") from None
+    except httpx.TimeoutException:
+        raise Interrupted("the connection timed out") from None
+    except httpx.HTTPError as exc:
+        raise Interrupted(_connection_problem(exc, item)) from None
+
+
+def _fetch_rest(client: httpx.Client, item: ModelFile, part: Path, stop: Callable[[], bool]) -> None:
+    label = item.names[0]
+    here = part.stat().st_size if part.exists() else 0
+    if here > item.size:
+        part.unlink()
+        here = 0
+    if here == item.size:
+        return
+    url = httpx.URL(item.url)
+    for _ in range(MAX_REDIRECTS + 1):
+        _check_url(url)
+        with client.stream("GET", url, headers={"Range": f"bytes={here}-"} if here else {}) as response:
+            if response.is_redirect:
+                location = response.headers.get("location")
+                if not location:
+                    raise DownloadError(f"{label}: the server sent a redirect without an address")
+                url = url.join(location)
+                continue
+            status = response.status_code
+            if status == 429 or status >= 500:
+                raise Interrupted(f"the server answered {status}")
+            if status not in (200, 206):
+                raise DownloadError(f"{label}: the server answered {status}")
+            if response.headers.get("content-encoding", "identity") != "identity":
+                raise DownloadError(f"{label}: the server sent the file encoded")
+            if status == 206:
+                expected = f"bytes {here}-{item.size - 1}/{item.size}"
+                if response.headers.get("content-range") != expected:
+                    raise DownloadError(f"{label}: the server sent another part than was asked for")
+            else:
+                # The whole file, also when a part was asked for.
+                here = 0
+                length = response.headers.get("content-length")
+                known = length is not None and length.isdigit()
+                # A page of a company's proxy must not take the place of what is here already.
+                if int(length) != item.size if known else part.exists():
+                    raise DownloadError(f"{label}: the server offered a file of another size")
+            if stop():
+                return
+            with part.open("ab" if here else "wb") as out:
+                for chunk in response.iter_bytes(CHUNK_BYTES):
+                    if stop():
+                        return
+                    here += len(chunk)
+                    if here > item.size:
+                        raise DownloadError(f"{label}: the file is larger than expected")
+                    out.write(chunk)
+            if here != item.size:
+                raise Interrupted("the download stopped before the end")
+            return
+    raise DownloadError(f"{label}: too many redirects")
 
 
 def _check_url(url: httpx.URL) -> None:
