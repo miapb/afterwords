@@ -10,7 +10,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from meetingnotes.core import action_items, compare, same_items, summary_words
 from meetingnotes.core.language import names_another_language
@@ -58,6 +58,11 @@ from meetingnotes.models import (
 )
 
 log = logging.getLogger(__name__)
+
+# How long names from an invitation are kept that nobody chose.
+INVITED_KEPT = timedelta(days=30)
+# A voice that was told apart: not the user, not everyone else together, not somebody added by hand.
+_VOICE = "meeting_id = :id AND is_me = 0 AND added = 0 AND label != :others"
 
 
 def now_iso() -> str:
@@ -622,6 +627,38 @@ def list_speakers(conn: sqlite3.Connection, meeting_id: int) -> list[Speaker]:
     ]
 
 
+def set_invited(conn: sqlite3.Connection, meeting_id: int, names: Iterable[str]) -> None:
+    """Names to choose from for the speakers. Nothing but invited() reads them."""
+    conn.executemany(
+        "INSERT OR IGNORE INTO invited (meeting_id, name, added_at) VALUES (?, ?, ?)",
+        # One that is called what the app calls a voice would be taken for that voice.
+        [(meeting_id, name, now_iso()) for name in names if not _APP_LABEL.fullmatch(name)],
+    )
+
+
+def invited(conn: sqlite3.Connection, meeting_id: int) -> list[str]:
+    """Those nobody in the meeting has as their name yet, without the user."""
+    named = [own_name(conn), *(s.display_name for s in list_speakers(conn, meeting_id))]
+    taken = {name.casefold() for name in named if name}
+    rows = conn.execute("SELECT name FROM invited WHERE meeting_id = ?", (meeting_id,))
+    return sorted((r["name"] for r in rows if r["name"].casefold() not in taken), key=str.casefold)
+
+
+def forget_invited_when_named(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """Once every voice that was told apart has a name, there is nothing left to choose."""
+    conn.execute(
+        "DELETE FROM invited WHERE meeting_id = :id"
+        f" AND EXISTS (SELECT 1 FROM speakers WHERE {_VOICE})"
+        f" AND NOT EXISTS (SELECT 1 FROM speakers WHERE {_VOICE} AND display_name IS NULL)",
+        {"id": meeting_id, "others": OTHERS_LABEL},
+    )
+
+
+def forget_old_invited(conn: sqlite3.Connection, now: datetime) -> None:
+    before = (now - INVITED_KEPT).isoformat(timespec="seconds")
+    conn.execute("DELETE FROM invited WHERE added_at <= ?", (before,))
+
+
 def _speaker_named(conn: sqlite3.Connection, meeting_id: int, name: str) -> sqlite3.Row | None:
     rows = conn.execute(
         "SELECT id, label, is_me, COALESCE(display_name, label) AS name FROM speakers"
@@ -738,6 +775,7 @@ def own_name(conn: sqlite3.Connection) -> str | None:
 
 # What the app itself calls someone, beside the names that people type.
 _VOICE_LABEL = re.compile(r"(?:Speaker|Added) \d+")
+_APP_LABEL = re.compile(rf"{_VOICE_LABEL.pattern}|{ME_LABEL}|{OTHERS_LABEL}", re.IGNORECASE)
 
 
 def segments_by_name(conn: sqlite3.Connection, meeting_id: int) -> tuple[list[Segment], str | None]:
@@ -2585,12 +2623,13 @@ def _rows_of_lines(
     lines = [item.line for item in found]
     if len(rows) >= len(lines) or not rows:
         return list(zip(rows, lines, strict=False))
-    said = {(item.task, item.owner, item.due_text) for line in lines if (item := now_read.get(line))}
-    if len(said) <= 1:
-        return list(zip(rows, lines, strict=False))
     by_due = {row["due_text"]: row for row in rows if not row["edited"]}
     pairs = [(by_due[item.due_text], item.line) for item in found if item.due_text in by_due]
-    return pairs if len(by_due) == len(rows) == len(pairs) else None
+    if len(by_due) == len(rows) == len(pairs) == len({row["id"] for row, _ in pairs}):
+        return pairs
+    # When all of them say the same now, each can be any of them.
+    said = {(item.task, item.owner, item.due_text) for line in lines if (item := now_read.get(line))}
+    return list(zip(rows, lines, strict=False)) if len(said) <= 1 else None
 
 
 def _update_found(
@@ -2634,7 +2673,8 @@ def _update_found(
             if owner is None or action_items.starts_with(item.task, owner):
                 # The label over "Kari gets the list" said whose it is.
                 owner = before
-        if item.task == row["task"] and not item.due_text and due_before:
+        # In "Send it - ikke stated - Kari" an earlier version took Kari for the deadline.
+        if item.task == row["task"] and not item.due_text and due_before not in ("", owner):
             due = row["due_text"], row["due_date"], row["due_approximate"]
         said = f"{row['task']} - {due_before}" if due_before else row["task"]
         if not action_items.says_all(said, item.task, owner, due[0]):
