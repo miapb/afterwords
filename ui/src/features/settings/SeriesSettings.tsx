@@ -101,10 +101,9 @@ function SeriesRow({ series, rename, setType }: RowProps) {
         }
       >
         <p>
-          {series.meetings > 0 && `Its ${count(series.meetings, 'meeting')} and their summaries are kept, without a series. `}
-          {series.decisions > 0 && `Its decision log with ${count(series.decisions, 'decision')} is deleted. `}
-          {series.kind === 'standup' && 'It is no longer shown in the standup log. '}
-          This cannot be undone.
+          {series.decisions > 0 && `Its ${count(series.decisions, 'logged decision')} ${series.decisions === 1 ? 'is' : 'are'} gone for good. `}
+          {series.kind === 'standup' && 'It leaves the standup log. '}
+          {series.meetings > 0 ? 'The meetings are kept.' : series.decisions === 0 && 'It has no meetings.'}
         </p>
         {remove.error && (
           <p className={styles.error} role="alert">

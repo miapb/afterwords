@@ -10,6 +10,7 @@ fn main() {
         "pick_audio_file",
         "open_main",
         "fit_question",
+        "fit_widget",
         "open_page",
         "check_for_update",
         "pending_update",

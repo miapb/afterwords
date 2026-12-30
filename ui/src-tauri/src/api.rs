@@ -24,7 +24,7 @@ pub struct Snapshot {
 /// Its window asks the service for the rest.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct CallQuestion {
-    /// "record" or "stop".
+    /// "record", "stop" or "meeting".
     pub kind: String,
 }
 

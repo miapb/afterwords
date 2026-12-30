@@ -23,6 +23,7 @@ from meetingnotes.core.summary_words import (
     DUTCH,
     FRENCH,
     GERMAN,
+    HALF_TRANSLATED,
     LANGUAGES,
     LATER_WORDS,
     MORE_WORDS,
@@ -175,13 +176,13 @@ def test_the_person_who_recorded_says_what_they_do(line):
 
 
 @pytest.mark.parametrize(
-    "words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later", "more", "fr", "nl")
+    "words", LANGUAGES, ids=("en", "no", "sv", "da", "de", "nn", "later", "more", "fr", "nl", "half")
 )
 def test_every_heading_of_a_language_is_known_as_what_it_is(words):
     for kind in ("action", "decision", "question", "topic", "other"):
         for name in words.listed(kind):
             assert section_kind(name) == (None if kind == "other" else kind), name
-    if words not in (NYNORSK, LATER_WORDS, MORE_WORDS):
+    if words not in (NYNORSK, LATER_WORDS, MORE_WORDS, HALF_TRANSLATED):
         assert len(words.listed("months")) == 12 and len(words.listed("weekdays")) == 7
         empty = {f.name for f in fields(words) if not getattr(words, f.name)}
         # English has no article that can be "it", and "want" is not in its does_pattern.
@@ -213,7 +214,9 @@ def test_a_word_before_a_deadline_does_not_leave_out_what_it_says_in_another_lan
 
 
 @pytest.mark.parametrize(
-    "words", (SWEDISH, DANISH, GERMAN, FRENCH, DUTCH), ids=("sv", "da", "de", "fr", "nl")
+    "words",
+    (SWEDISH, DANISH, GERMAN, FRENCH, DUTCH, HALF_TRANSLATED),
+    ids=("sv", "da", "de", "fr", "nl", "half"),
 )
 def test_words_for_nothing_are_no_owner_no_deadline_and_no_task(words):
     for missing in words.listed("missing"):

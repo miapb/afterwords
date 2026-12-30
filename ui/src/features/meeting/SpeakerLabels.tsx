@@ -242,8 +242,7 @@ function RemoveLabels({ meeting }: { meeting: Meeting }) {
         }
       >
         <p>
-          The call’s lines go back to “others” and your microphone’s to you, and the names you gave those speakers are lost. The summary
-          stays as it is.
+          The names you gave are lost.
           {meeting.has_audio ? '' : ' The audio is deleted, so the labels cannot be added again.'}
         </p>
         {remove.error && (

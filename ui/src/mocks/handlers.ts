@@ -55,8 +55,10 @@ import {
   engineStatuses,
   isLoopback,
   measuredStep,
+  mockCalendar,
   MOCK_DATA_DIR,
   MOCK_EXPORT_DIR,
+  NO_CALENDAR,
   SPEECH_DOWNLOAD_MS,
   SPEECH_MODEL_BYTES,
   type MockActionItem,
@@ -364,6 +366,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const newestFirst = () => [...db.meetings].sort((a, b) => b.started_at.localeCompare(a.started_at))
   /** The user's name in the latest meeting where they have one. */
+  const invited = (m: MockMeeting) => {
+    const voices = m.speakers.filter((s) => !s.is_me && !s.added && s.label !== 'others')
+    if (voices.length > 0 && voices.every((s) => s.display_name)) m.invited = []
+    return (m.invited ?? []).filter((name) => !m.speakers.some((s) => s.display_name === name))
+  }
   const ownName = () => newestFirst().flatMap((m) => m.speakers.filter((s) => s.is_me && s.display_name))[0]?.display_name ?? null
 
   const knownPeople = (): KnownPerson[] => {
@@ -1443,6 +1450,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         total_seconds: 0,
         speakers: m.speakers,
         mentioned_labels: mentionedLabels(m),
+        invited: invited(m),
         other_notes: m.otherNotes,
         comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
         ...whereSent(m.id),
@@ -2835,8 +2843,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const asked = db.callQuestion
       if (asked?.call_id !== Number(params.id)) return problem(404, 'that call is over')
       const { answer } = (await request.json()) as CallAnswer
-      if (answer === 'never') db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
+      if (answer === 'never' && asked.program) db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
       db.callQuestion = null
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/calendar/meetings/:id/not-now'), ({ params }) => {
+      if (db.callQuestion?.calendar_meeting?.id === params.id) db.callQuestion = null
       return new HttpResponse(null, { status: 204 })
     }),
 
@@ -2850,12 +2863,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         label_speakers?: boolean | null
         type_id?: number | null
         series_id?: number | null
+        calendar_meeting_id?: string | null
       } | null
+      const planned = db.calendar?.meetings.find((m) => m.id === body?.calendar_meeting_id)?.title
       const id = db.nextId++
       const now = new Date()
       db.meetings.push({
         id,
-        title: body?.title?.trim() ? body.title.trim() : `Meeting ${now.toLocaleDateString('en-GB')} ${now.toTimeString().slice(0, 5)}`,
+        title: body?.title?.trim() ? body.title.trim() : (planned ?? `Meeting ${now.toLocaleDateString('en-GB')} ${now.toTimeString().slice(0, 5)}`),
         started_at: iso(now),
         ended_at: null,
         duration_ms: null,
@@ -3059,6 +3074,30 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const folder = body.target === 'file' ? exportFolder() : db.settings.logseq_graph_dir
       const spaces = db.spaces.filter((s) => written.has(s.key)).map((s) => ({ space: s.key, name: s.name, count: written.get(s.key) ?? 0 }))
       return json({ target: body.target, folder, matched: found.length, created, replaced, skipped, failed: 0, spaces })
+    }),
+
+    http.get(url('/calendar'), () => json(db.calendar ?? NO_CALENDAR)),
+
+    http.put(url('/calendar/link'), async ({ request }) => {
+      const { link } = (await request.json()) as { link: string }
+      if (!/^(https|webcal):\/\//.test(link)) return problem(409, 'That is not a calendar link. It starts with https:// or webcal://.')
+      db.calendar = mockCalendar(new Date())
+      return json(db.calendar)
+    }),
+
+    http.put(url('/calendar/outlook'), () => {
+      db.calendar = { ...mockCalendar(new Date()), host: null, outlook: true, outlook_here: true }
+      return json(db.calendar)
+    }),
+
+    http.delete(url('/calendar/link'), () => {
+      db.calendar = db.calendar?.outlook_here ? { ...NO_CALENDAR, outlook_here: true } : null
+      return json(db.calendar ?? NO_CALENDAR)
+    }),
+
+    http.post(url('/calendar/read'), () => {
+      if (db.calendar) db.calendar = { ...db.calendar, problem: null, read_at: iso(new Date()) }
+      return json(db.calendar ?? NO_CALENDAR)
     }),
 
     http.get(url('/logseq'), () => json(logseqStatus())),

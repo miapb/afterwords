@@ -114,7 +114,6 @@ _BEFORE = {
         r"(?!(?:with|for|from|to|by|before|until|the|this|next|today|tomorrow)\b(?![-‐‑]))[^\Waeio]|one\b|eu"
     ),
 }
-MISSING = frozenset({*every("missing"), *_NO_WORDS} - {""})
 # The first version of the words from which a line is read in more shapes than "task - owner - deadline".
 _MORE_SHAPES = 3
 # A day that says nothing, to find out whether a text names a date at all. Its year has a 29 February and a
@@ -134,6 +133,11 @@ def _none_words(version: int) -> tuple[frozenset[str], re.Pattern, re.Pattern]:
     )
 
 
+@lru_cache
+def _not_stated(version: int) -> frozenset[str]:
+    return frozenset(every("not_stated", version))
+
+
 # The first version from which "### Follow-up" under the action items is a part of them.
 _INNER_HEADINGS = 4
 # The first version that finds the action items under a heading that is no known name for them.
@@ -145,7 +149,6 @@ _IS_DONE, _HAS_DATES, _IS_TALK, _IS_STILL, _HAS_TASKS = (
     re.compile(rf"(?<!\w)(?:{pattern(field)})(?!\w)")
     for field in ("done_pattern", "date_pattern", "talk_pattern", "still_pattern", "task_pattern")
 )
-_NOT_STATED = frozenset(every("not_stated"))
 _NONE_OF = re.compile(rf"(?:{'|'.join(map(re.escape, every('none')))}) (.+)")
 _AND_IN_NAME = re.compile(r" ?[,/&+] ?| (?:and|og|och|und|et|en) ")
 # "✅ Action items" has a symbol in front.
@@ -291,7 +294,7 @@ def extract(
 ) -> Extraction:
     """The items of every action items section. A line that starts with one of the people (as name_starts
     gives them) is theirs. With an earlier version, the lines and tasks are those that a run which went by
-    that version of the words found; their owners and deadlines are not."""
+    that version of the words found; their owners and deadlines can differ."""
     lines = summary_lines(summary_markdown, version)
     sections, has_known_name = _task_sections(lines, people, version)
     items = [item for section in sections for item in _section_items(section[1:], day, people, version)]
@@ -356,7 +359,7 @@ def _are_as_asked(lines: list[SummaryLine], people: frozenset[str], version: int
                 fields = dict(zip(columns, cells, strict=False))
                 has_owner = "owner" in fields
                 said.append(
-                    _are_who_and_when(fields["owner"], fields.get("due", ""), people) if has_owner
+                    _are_who_and_when(fields["owner"], fields.get("due", ""), people, version) if has_owner
                     else (False, False)
                 )
             continue
@@ -375,21 +378,22 @@ def _says_who_and_when(text: str, people: frozenset[str], version: int) -> tuple
     """What _are_who_and_when says of the last two parts of a line."""
     plain = only_me(plain_text(text).strip(), version)
     if labelled := _labelled(version).match(plain):
-        return _are_who_and_when(labelled["owner"], labelled["due"], people)
-    dashes = _between_parts(plain, people)
+        return _are_who_and_when(labelled["owner"], labelled["due"], people, version)
+    dashes = _between_parts(plain, people, version)
     if len(dashes) < 2:
         return False, False
     who = _OWNER_LABEL.sub("", plain[dashes[-2].end() : dashes[-1].start()]).strip()
-    return _are_who_and_when(who, plain[dashes[-1].end() :], people)
+    return _are_who_and_when(who, plain[dashes[-1].end() :], people, version)
 
 
-def _are_who_and_when(who: str, when: str, people: frozenset[str]) -> tuple[bool, bool]:
+def _are_who_and_when(who: str, when: str, people: frozenset[str], version: int) -> tuple[bool, bool]:
     """Whether someone or nobody stands where the template has the owner, and whether nothing else can be
     meant: it is someone the app knows, with a day, or one of the two is "not stated", as the template asks.
     "Workshop - Oslo - tbd" can be an event."""
-    if who.strip() and not _is_missing(who) and not _is_who(who, people):
+    owner, not_stated = _simple(who), _not_stated(version)
+    if who.strip() and owner not in _none_words(version)[0] and not _is_who(who, people, version):
         return False, False
-    is_said = _simple(who) in _NOT_STATED or _simple(_DUE_LABEL.sub("", when)) in _NOT_STATED
+    is_said = owner in not_stated or _simple(_DUE_LABEL.sub("", when)) in not_stated
     return True, is_said or (is_known(who, people) and _is_when(when))
 
 
@@ -753,11 +757,11 @@ def _label_owner(label: str, people: frozenset[str], version: int) -> str | None
         return label
     if not label or len(label) > MAX_LABEL_CHARS or len(label.split()) > MAX_LABEL_WORDS:
         return None
-    if simple in MISSING or _NOT_AN_OWNER.search(label):
+    if simple in _none_words(version)[0] or _NOT_AN_OWNER.search(label):
         return None
     if parse_due(label, _ANY_DAY).date is not None or _WEEKDAY_ONLY.match(simple):
         return None
-    return None if _may_be_article(label, people) else sure_owner(label, people)
+    return None if _may_be_article(label, people) else sure_owner(label, people, version)
 
 
 def _cells(row: str) -> list[str]:
@@ -802,19 +806,19 @@ def _table_item(
     task = fields["task"]
     if not task or says_no_tasks(task, version):
         return None
-    who, due_text = only_me(fields.get("owner", ""), version), _present(fields.get("due", ""))
+    who, due_text = only_me(fields.get("owner", ""), version), _present(fields.get("due", ""), version)
     if version >= _DAY_IN_BRACKETS and due_text is None and (said := _WHO_AND_WHEN.fullmatch(who)):
         is_all = not said["dash"] and said["last"] is None
-        if is_all and _is_who(said["who"], people) and _is_when(said["due"]):
-            who, due_text = said["who"], _present(_DUE_LABEL.sub("", said["due"]))
-    owner, note = sure_owner(who, people), ""
+        if is_all and _is_who(said["who"], people, version) and _is_when(said["due"]):
+            who, due_text = said["who"], _present(_DUE_LABEL.sub("", said["due"]), version)
+    owner, note = sure_owner(who, people, version), ""
     if version >= _NOTE_AFTER_OWNER and not owner and (noted := _WHO_AND_NOTE.fullmatch(who)):
         name = noted["who"].strip()
-        if not noted["rest"].strip(" .") and _is_help(noted["note"]) and _is_who(name, people):
-            owner, note = sure_owner(name, people), noted["note"].strip()
+        if not noted["rest"].strip(" .") and _is_help(noted["note"]) and _is_who(name, people, version):
+            owner, note = sure_owner(name, people, version), noted["note"].strip()
             task = f"{task} ({note})"
     due = parse_due(due_text, day)
-    named = owner or _present(who)
+    named = owner or _present(who, version)
     return ExtractedItem(_clip(task, MAX_TASK_CHARS), owner, due_text, due, named=named, note=note)
 
 
@@ -867,12 +871,12 @@ def _read_line(text: str, people: frozenset[str], version: int, has_label: bool 
     """has_label tells that a label over the line can say who it is for."""
     plain = only_me(plain_text(text).strip(), version)
     line = _read_parts(plain, people, version)
-    if version >= _DAY_IN_BRACKETS and (apart := _day_apart(plain, people, has_label)):
+    if version >= _DAY_IN_BRACKETS and (apart := _day_apart(plain, people, version, has_label)):
         other = _read_parts(apart, people, version)
         if other.owner and (line.owner or other.owner).casefold() == other.owner.casefold():
             return other
     if version >= _NOTE_AFTER_OWNER and not line.owner:
-        for without, who, note in _notes_apart(plain, people, has_label):
+        for without, who, note in _notes_apart(plain, people, version, has_label):
             other = _read_parts(without, people, version)
             if other.owner and other.owner.casefold() == who.casefold():
                 return replace(other, task=_clip(f"{other.task} ({note})", MAX_TASK_CHARS), note=note)
@@ -888,7 +892,7 @@ def _read_parts(plain: str, people: frozenset[str], version: int) -> _Line:
     elif version < _MORE_SHAPES:
         line = _in_order(*parts, people, version) if len(parts) == 3 else None
     else:
-        line = _bracketed(plain, people) or _dashed(plain, people)
+        line = _bracketed(plain, people, version) or _dashed(plain, people, version)
         if line is None:
             line = _starts_with_owner(plain, people, version, sentence=len(parts) == 1)
         elif not line.owner and not line.unsure and (first := _starts_with_owner(line.task, people, version)):
@@ -896,31 +900,33 @@ def _read_parts(plain: str, people: frozenset[str], version: int) -> _Line:
             line = replace(first, due=line.due)
     if line:
         return line
-    in_task = "" if len(parts) == 2 and _is_missing(parts[1]) else None
+    in_task = "" if len(parts) == 2 and _is_missing(parts[1], version) else None
     return _Line(_clip(plain, MAX_TASK_CHARS), in_task=in_task, sentence=len(parts) == 1)
 
 
-def _day_apart(plain: str, people: frozenset[str], has_label: bool) -> str | None:
+def _day_apart(plain: str, people: frozenset[str], version: int, has_label: bool) -> str | None:
     """ "Send the offer - Kari (Friday)" as "Send the offer - Kari - Friday". Nothing else in brackets after a
     name is a deadline: "Kari (unclear)", "me (or Kari)". Someone the app does not know is only taken from
     "task - owner (deadline)", as "Oslo (Friday)" and "Tomorrow (Friday)" look like that too."""
     said = _WHO_AND_WHEN.fullmatch(plain)
-    if not said or not said["dash"] or _present(said["last"] or "") is not None or not _is_when(said["due"]):
+    if not said or not said["dash"] or not is_nothing(said["last"], version) or not _is_when(said["due"]):
         return None
     task, who = said["task"], said["who"]
-    if not _is_owner(who, people) and (has_label or not _can_be_for(who, task, people)):
+    if not _is_owner(who, people) and (has_label or not _can_be_for(who, task, people, version)):
         return None
     return f"{task}{said['dash']}{who} - {said['due']}"
 
 
-def _can_be_for(who: str, task: str, people: frozenset[str]) -> bool:
+def _can_be_for(who: str, task: str, people: frozenset[str], version: int) -> bool:
     """Whether the task before it can be for someone that the app does not know."""
     # "Jonas - Testing (Friday)": Jonas may be who it is for.
     is_names = not is_known(task, people) and all(" " not in n and _is_name(n) for n in _AND.split(task))
-    return not is_names and not _SEPARATOR.search(task) and _is_who(who, people)
+    return not is_names and not _SEPARATOR.search(task) and _is_who(who, people, version)
 
 
-def _notes_apart(plain: str, people: frozenset[str], has_label: bool) -> Iterable[tuple[str, str, str]]:
+def _notes_apart(
+    plain: str, people: frozenset[str], version: int, has_label: bool
+) -> Iterable[tuple[str, str, str]]:
     """The line without the note after someone in it, with that name and the note, for each part that can say
     who: "Bake the cake - Kari (with help from Ola)", "Kari (with Ola): bake the cake". Someone the app does
     not know is only taken from "task - owner (note)", as in _day_apart."""
@@ -935,7 +941,7 @@ def _notes_apart(plain: str, people: frozenset[str], has_label: bool) -> Iterabl
         before = plain[: edges[edges.index(start) - 1]] if start else ""
         # In "Lena Berg - Testing (with Ola)" Lena Berg may be who it is for.
         is_after_task = before and not has_label and not all(map(_is_name, _AND.split(before)))
-        if _is_owner(named, people) or (is_after_task and _can_be_for(named, before, people)):
+        if _is_owner(named, people) or (is_after_task and _can_be_for(named, before, people, version)):
             without = f"{plain[:start]}{said['who']}{said['rest']}{plain[end:]}"
             yield without, _OWNER_LABEL.sub("", named), said["note"].strip()
 
@@ -947,11 +953,11 @@ def _is_help(note: str) -> bool:
     return bool(_WITH_HELP.match(note.strip())) and not is_unsure
 
 
-def _is_who(value: str, people: frozenset[str]) -> bool:
+def _is_who(value: str, people: frozenset[str], version: int) -> bool:
     """Whether it is someone and no day: "Tomorrow", "Next Fri", "Mitte Januar", "EOD"."""
     if is_known(value, people):
         return True
-    if not sure_owner(value, people) or value.isupper() or _WEEKDAY_ONLY.match(_simple(value)):
+    if not sure_owner(value, people, version) or value.isupper() or _WEEKDAY_ONLY.match(_simple(value)):
         return False
     days = _DAY_NAMES | _MONTHS.keys()
     if any(word.casefold() in days and word not in _MONTHS_AND_NAMES for word in value.split()):
@@ -982,20 +988,18 @@ def _was_found(owner: str, due: str, version: int) -> bool:
     return len(words) <= 3 and all(w[0].isupper() and re.sub("[.-]", "", w).isalpha() for w in words)
 
 
-def _in_order(
-    task: str, owner: str, due: str, people: frozenset[str], version: int = VERSION
-) -> _Line | None:
+def _in_order(task: str, owner: str, due: str, people: frozenset[str], version: int) -> _Line | None:
     task = task.strip().rstrip(" :;,")
     owner = _label("owner_label", version).sub("", owner.strip())
     due = _label("due_label", version).sub("", due.strip()).rstrip(" .;")
     if not task or len(owner.split()) > MAX_OWNER_WORDS or len(due.split()) > MAX_DUE_WORDS:
         return None
-    name = sure_owner(owner, people)
-    unsure = None if name else _present(owner)
-    return _Line(_clip(task, MAX_TASK_CHARS), name, _present(due), unsure)
+    name = sure_owner(owner, people, version)
+    unsure = None if name else _present(owner, version)
+    return _Line(_clip(task, MAX_TASK_CHARS), name, _present(due, version), unsure)
 
 
-def _bracketed(plain: str, people: frozenset[str]) -> _Line | None:
+def _bracketed(plain: str, people: frozenset[str], version: int) -> _Line | None:
     """ "Send the offer (Kari - Friday)" or "(Kari, Friday)": only when it is sure who and when, since
     brackets hold all kinds of things, such as "(Friday, 4 December)" and "(Oslo, 14 January)"."""
     task, bracket, inside = plain.rstrip(" .").rpartition("(")
@@ -1003,15 +1007,17 @@ def _bracketed(plain: str, people: frozenset[str]) -> _Line | None:
     if not bracket or len(parts) != 2 or ")" in inside[:-1] or _SEPARATOR.search(task):
         return None
     owner, due = parts
-    if not is_known(owner, people) and not _OWNER_LABEL.match(owner):
-        return _in_order(task, "", due, people) if _is_missing(owner) and _is_clear_day(due) else None
-    return _in_order(task, owner, due, people) if _is_clear_day(due) or _is_missing(due) else None
+    if is_known(owner, people) or _OWNER_LABEL.match(owner):
+        is_sure = _is_clear_day(due) or _is_missing(due, version)
+    else:
+        owner, is_sure = "", _is_missing(owner, version) and _is_clear_day(due)
+    return _in_order(task, owner, due, people, version) if is_sure else None
 
 
-def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
+def _dashed(plain: str, people: frozenset[str], version: int) -> _Line | None:
     """The parts between dashes: "task - owner - deadline", also with the owner first, with more dashes in
     the task, or with one of the two left out."""
-    dashes = _between_parts(plain, people)
+    dashes = _between_parts(plain, people, version)
     edges = [0, *(edge for dash in dashes for edge in dash.span()), len(plain)]
     parts = [plain[start:end] for start, end in zip(edges[::2], edges[1::2], strict=True)]
     if len(parts) == 1:
@@ -1022,84 +1028,89 @@ def _dashed(plain: str, people: frozenset[str]) -> _Line | None:
     starts_with_names = names_first and not _may_be_article(first, people)
     if len(parts) == 2:
         if _is_owner(last, people):
-            return _in_order(first, last, "", people)
+            return _in_order(first, last, "", people, version)
         if starts:
             # "Kari - Friday" has no task.
-            return _in_order(last, first, "", people) if not _is_clear_day(last) else None
-        return _in_order(first, "", last, people) if _DUE_LABEL.match(last) or _is_clear_day(last) else None
+            return _in_order(last, first, "", people, version) if not _is_clear_day(last) else None
+        is_due = _DUE_LABEL.match(last) or _is_clear_day(last)
+        return _in_order(first, "", last, people, version) if is_due else None
     middle = _OWNER_LABEL.sub("", parts[-2])
     before_last = plain[: dashes[-1].start()]
-    closed = _is_clear_day(last) or _is_missing(last)
-    if starts and not is_known(middle, people) and not _is_missing(middle):
+    closed = _is_clear_day(last) or _is_missing(last, version)
+    if starts and not is_known(middle, people) and not _is_missing(middle, version):
         # "Kari - Send the offer - next month", and "Kari - Send the offer - when Berg has seen it".
         short = len(last.split()) <= MAX_SHORT_DUE_WORDS and not is_known(last, people)
         closed = closed or (len(parts) == 3 and short)
         rest = (before_last if closed else plain)[dashes[0].end() :]
-        return _in_order(rest, first, last if closed else "", people)
-    may_be_first = sure_owner(first, people) or _is_missing(first)
+        return _in_order(rest, first, last if closed else "", people, version)
+    may_be_first = sure_owner(first, people, version) or _is_missing(first, version)
     is_task = may_be_first and _may_be_article(middle, people)
-    sure = None if is_task else sure_owner(middle, people)
-    is_owner = sure or _is_missing(middle) or _UNCLEAR.search(middle)
+    sure = None if is_task else sure_owner(middle, people, version)
+    is_owner = sure or _is_missing(middle, version) or _UNCLEAR.search(middle)
     if not starts and not _OWNER_LABEL.match(parts[-2]):
         is_day = _is_clear_day(middle) or _is_day_span(middle)
         if _is_owner(last, people):
-            if is_day or _is_missing(middle) or _DUE_LABEL.match(middle):
+            if is_day or _is_missing(middle, version) or _DUE_LABEL.match(middle):
                 # "Send the offer - Friday - Kari".
-                return _in_order(plain[: dashes[-2].start()], last, middle, people)
+                return _in_order(plain[: dashes[-2].start()], last, middle, people, version)
             if not is_owner and not starts_with_names:
                 # "Send the offer - to the customer - Kari".
-                return _in_order(before_last, last, "", people)
+                return _in_order(before_last, last, "", people, version)
         elif is_day and len(parts) == 3 and not starts_with_names and not _is_clear_day(last):
             # "Send the offer - Friday - Urgent": who or what comes last is not known.
-            line = _in_order(first, "", middle, people)
-            return replace(line, unsure=_present(last)) if line else None
+            line = _in_order(first, "", middle, people, version)
+            return replace(line, unsure=_present(last, version)) if line else None
     if len(parts) == 3:
         if names_first and not is_owner:
             # "Jonas - Send the offer - Friday": Jonas may be a person or a topic, so both stay in the task.
-            line = _in_order(before_last, "", last, people) if closed else None
+            line = _in_order(before_last, "", last, people, version) if closed else None
             return replace(line, in_task=middle) if line and _may_be_name(middle) else line
-        line = _in_order(*parts, people)
+        line = _in_order(*parts, people, version)
         # "alle - Sjekke en Tesla - en uke": the middle is the task, and no owner.
         return replace(line, owner=None, unsure=middle) if line and is_task else line
     if (
         is_known(middle, people)
         or _OWNER_LABEL.match(parts[-2])
-        or (closed and (sure_owner(middle, people) or _is_missing(middle)))
+        or (closed and (sure_owner(middle, people, version) or _is_missing(middle, version)))
     ):
-        return _in_order(plain[: dashes[-2].start()], middle, last, people)
+        return _in_order(plain[: dashes[-2].start()], middle, last, people, version)
     return None
 
 
-def _between_parts(plain: str, people: frozenset[str]) -> list[re.Match[str]]:
+def _between_parts(plain: str, people: frozenset[str], version: int) -> list[re.Match[str]]:
     """The dashes between the parts of a line. The one in "the hotel 10 - 12 January" or "Monday - Friday" is
     within a part."""
     found: list[re.Match[str]] = []
     dashes = list(_SEPARATOR.finditer(plain))
-    for dash in dashes:
+    for dash, following in zip_longest(dashes, dashes[1:]):
         part = plain[found[-1].end() if found else 0 : dash.start()]
-        after = plain[dash.end() :]
+        # Never the whole rest of the line: copied for each dash, a long one takes far longer than its parts.
+        next_part = plain[dash.end() : following.start() if following else None]
+        after = plain[dash.end() : dash.end() + MAX_FIELD_CHARS]
         # "Send it - Team 2 - 12 January": the template has the owner there.
-        in_owner_place = len(dashes) == 2 and len(found) == 1 and _is_clear_day(after)
+        in_owner_place = len(dashes) == 2 and len(found) == 1 and _is_clear_day(plain[dash.end() :])
         if in_owner_place:
             first = plain[: found[0].start()]
             in_owner_place = not is_known(first, people) and not _is_name(first)
         # "Budget - Team 2 - 12 January", but not "Gather team 2 - 12 January".
-        is_team = found and _TEAM.fullmatch(part) and _is_clear_day(_SEPARATOR.split(after, maxsplit=1)[0])
+        is_team = found and _TEAM.fullmatch(part) and _is_clear_day(next_part)
         if is_team and not is_known(plain[: found[0].start()], people):
             found.append(dash)
-        elif not _is_span(part, after, people, in_owner_place):
+        elif not _is_span(part, next_part, after, people, version, in_owner_place):
             found.append(dash)
     return found
 
 
-def _is_span(part: str, after: str, people: frozenset[str], in_owner_place: bool) -> bool:
-    """Whether the dash between them is within a span of days or numbers."""
-    who = _SEPARATOR.split(after, maxsplit=1)[0]
-    if part in people or (sure_owner(who, people) and who.lower() not in _MONTHS.keys() | _WEEKDAYS.keys()):
+def _is_span(
+    part: str, who: str, after: str, people: frozenset[str], version: int, in_owner_place: bool
+) -> bool:
+    """Whether the dash between them is within a span of days or numbers. `who` is what stands after it until
+    the next dash, and `after` the start of all that does."""
+    days = _MONTHS.keys() | _WEEKDAYS.keys()
+    if part in people or (sure_owner(who, people, version) and who.lower() not in days):
         # "The invoice for May - Jan-Erik - Friday".
         return False
     end = part[-MAX_FIELD_CHARS:]
-    after = after[:MAX_FIELD_CHARS]
     if any(first.search(end) and last.match(after) for first, last in _WEEKDAY_SPANS):
         return True
     if _ENDS_WITH_SPEAKERS.search(end) or _OWNER_LABEL.sub("", part) in _MONTHS_AND_NAMES:
@@ -1212,8 +1223,8 @@ def _is_owner(value: str, people: frozenset[str]) -> bool:
     return bool(_OWNER_LABEL.match(value)) or is_known(value, people)
 
 
-def _is_missing(value: str) -> bool:
-    return bool(value.strip()) and _present(value) is None
+def _is_missing(value: str, version: int) -> bool:
+    return bool(value.strip()) and is_nothing(value, version)
 
 
 def _is_clear_day(value: str) -> bool:
@@ -1237,7 +1248,7 @@ def _is_sample(text: str) -> bool:
     return [_TABLE_HEADERS.get(name) for name in names] == ["task", "owner", "due"]
 
 
-def sure_owner(value: str, people: frozenset[str] = frozenset()) -> str | None:
+def sure_owner(value: str, people: frozenset[str] = frozenset(), version: int = VERSION) -> str | None:
     """Who the summary was sure of, as names alone, one or more, or a team: "Kari (unclear)", "probably
     Kari" or "Kari took the lead" is no owner. One of the people is, whatever the name is like."""
     value = value.strip()
@@ -1246,7 +1257,7 @@ def sure_owner(value: str, people: frozenset[str] = frozenset()) -> str | None:
     names = _AND.split(value)
     if any(name not in people and (_UNCLEAR.search(name) or not _is_person(name)) for name in names):
         return None
-    return _present(value)
+    return _present(value, version)
 
 
 def people_in(owner: str, people: Collection[str] = ()) -> list[str]:
@@ -1303,14 +1314,14 @@ def _may_be_name(value: str) -> bool:
     return bool(words) and _is_name(" ".join(words))
 
 
-def is_nothing(value: str | None) -> bool:
+def is_nothing(value: str | None, version: int = VERSION) -> bool:
     """Whether an owner or a deadline only says that there is none: "not stated"."""
-    return _present(value or "") is None
+    return _present(value or "", version) is None
 
 
-def _present(value: str) -> str | None:
+def _present(value: str, version: int) -> str | None:
     value = value.strip()
-    if not value or _simple(value) in MISSING:
+    if not value or _simple(value) in _none_words(version)[0]:
         return None
     return _clip(value, MAX_FIELD_CHARS)
 

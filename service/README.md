@@ -388,7 +388,7 @@ The running service does not serve the schema.
 | Speakers | `GET /speakers` (whether labelling can run and why not, and `download_bytes` still to fetch; this PC only, no network) |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Spaces | `GET /spaces` (each with its `key`, `name`, own `export_dir`, the `folder` its exports go to, `is_default` and how many meetings it holds), `POST /spaces` (`name`, up to 40 characters; 201; 409 when the name is taken, in any letter case, or there are 20 spaces), `PATCH /spaces/{key}` (`name`, `export_dir`; an empty folder goes back to a folder named after the space; 409 when the name is taken), `DELETE /spaces/{key}?move_to=` (204; its meetings move to `move_to` first, which also becomes the default when the removed space was; 409 when `move_to` is the same space or does not exist). A space's key never changes, and is what `space` means everywhere else. A `space` that does not exist is refused with 409 and a sentence |
-| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
+| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `DELETE /summary-model`, `POST /summary-model/download`, `POST /summary-model/stop` (see The model on this PC); `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/word`, `POST /meetings/{id}/export/obsidian`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /meetings/{id}/export/logseq-db` (body: `parts`; a Logseq database graph, see below; 409 also when another graph is open in Logseq), `POST /export/batch` (`target` `file` or `logseq`, `space` a space's key or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, the copies the app made by itself, and `damaged`: the database was found damaged while the service ran), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder, the export and Logseq folders or the Obsidian vault), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
 | Restore | `GET /restore` (what can be restored, newest first, from `folder` or the chosen backup folder; a running restore with its `phase` and `progress`; the last one with its `undo_id`; the last failure), `POST /restore` (`id`, `folder`; 202; prepares it in the background: poll `GET /restore` until `phase` is `ready`, then start the service again; 409 with a sentence during a recording, a backup or another restore, or without enough space), `DELETE /restore` (stops it, also when it is ready), `POST /restore/empty` (only in recovery: start without meetings). See Backup and restore |
@@ -487,6 +487,9 @@ recorders are never a call.
   and its program used the microphone while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
   seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
+- `meeting`: with `ask_at_meetings`, a meeting in the calendar has started less than 5 minutes ago, no call goes on and
+  nothing records. `call_id` and `program` are null. `POST /calendar/meetings/{id}/not-now` takes the no, which also
+  holds for a call in that meeting. It is kept in memory only.
 
 No microphone is opened, nothing is saved, and the name of a program is never logged. On Linux the name of a stream is
 never read: Firefox puts the title of the page in it. When looking fails twice in a row, `call` is null, and it is tried
@@ -703,13 +706,18 @@ the latest, nothing is chosen, the draft already uses these choices, or the meet
 ## The model on this PC
 
 The engine `local` runs a summary model without Ollama. It is not ready for people yet: no installer has the
-program (#588), nothing downloads the model (#586), and `GET /engines` leaves the engine out until the program is there.
+program (#588), no screen offers it (#589), and `GET /engines` leaves the engine out until the program is there.
 
 - **Program:** `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), in the folder `llama` beside
   the app's Python. It listens on 127.0.0.1 only, on a free port and with a new random key each time. It gets no
   keys from this process's environment, and may not use the network.
 - **Model:** Gemma 4 26B, one file of 10 GB. The program reads it from the disk as it needs it. A file of another
   size counts as missing.
+- **Download:** only when asked (`POST /summary-model/download`), from Hugging Face to `models/summary` in the data
+  folder. It goes on where it was after `POST /summary-model/stop`, a lost connection or a restart of the app, and
+  the file gets its name only after its SHA-256 is checked. Refused with less than 24 GB of memory or without room for
+  the rest and 2 GB more. The speech model is downloaded first when it is missing. `GET /summary-model` says how far
+  it is, `DELETE /summary-model` removes it.
 - **Graphics:** used when the program lists a graphics chip (Vulkan). When that fails, the processor does the work
   until the service starts again.
 - **Memory:** the program starts with a job's first question and is stopped when the job ends. One model at a time,
@@ -733,7 +741,8 @@ when the thread is read. When the material does not answer the question, the ans
 
 When the transcript does not fit the engine's input limit, the lines that match the question's words
 (the transcript search, with two lines around each) are sent instead, the summary always, and the
-answer is marked `partial`. Earlier questions are dropped before that happens.
+answer is marked `partial`. In scripts without spaces between words, such as Japanese, Chinese and Thai,
+lines that share pairs of characters with the question count as matches too. Earlier questions are dropped before that happens.
 
 One question at a time per meeting, and not while another job of the meeting is queued or running or
 before processing is done; a meeting with neither a transcript nor a note cannot be asked about. While
@@ -1079,6 +1088,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
 | `notice_calls` | `true` | Look every 0.4 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
+| `ask_at_meetings` | `false` | Ask to record when a meeting in the connected calendar starts and no call is noticed (see Calls) |
 | `calls_left_alone` | empty | Programs that are never taken for a call, by the names the app shows, such as `Zoom` |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |

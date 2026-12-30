@@ -18,6 +18,7 @@ from meetingnotes.core.prices import (
     cost,
     count,
 )
+from meetingnotes.core.text_size import text_size
 from meetingnotes.engines import (
     AnswerCutOff,
     EngineConfigError,
@@ -139,10 +140,10 @@ class OpenAICompatibleEngine:
             raise EngineError(f"No model is chosen for {self.provider}.")
         if self._key is None and not self.is_local:
             raise EngineError(f"No API key is set for {self.provider}. Add it in settings.")
-        size = len(system) + len(user)
+        size = text_size(system, user)
         fits = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > fits:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {fits}")
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {fits}")
         if self.is_local:
             # Ollama answers at an OpenAI-style address too.
             self._cloud_check.refuse(self._client, self._origin, self.model)
@@ -161,7 +162,7 @@ class OpenAICompatibleEngine:
         text = self._parse(response)
         log.info(
             "openai-compatible call to %s done: %d chars in, %d chars out, %.1f s",
-            self.host, size, len(text), time.monotonic() - started,
+            self.host, len(system) + len(user), len(text), time.monotonic() - started,
         )
         return text
 

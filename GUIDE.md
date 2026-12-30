@@ -128,6 +128,37 @@ stops the recording because a call ended without asking you, and does not ask th
 and no program uses the microphone.
 To stop a forgotten recording by itself, use **Stop when the computer has been silent** in Settings > Recording.
 
+### Your calendar
+
+Connect a calendar in Settings > Calendar, and the front page shows your next meetings. The one that is on now has a
+**Record** button. When a call starts, the small window shows the title of the meeting that is on, and the recording
+gets that title. When two meetings are on at the same time, it shows no title. Whole days, cancelled meetings and, where
+the calendar says so, meetings you said no to are left out.
+
+The people who are invited then stand under **Participants** in that recording. Press a name to give it to a speaker
+without one: the first in the list, or the one whose clip you just played. Before the voices are told
+apart, it adds the person; type the name to give it to a voice later. A name you don't press is not used. Outlook's
+links have no names, and some calendars leave them out.
+
+For meetings in a room, turn on **Ask to record when a meeting starts** in Settings > Calendar. The small window then
+comes when a meeting in your calendar starts and you are not on a call. It leaves after five minutes. **Not now** holds
+for the whole meeting, also for a call in it.
+
+You paste a private link that your calendar has for this. **Where do I find the link?** has the steps for Google,
+Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
+anyone who has the link can read it.
+
+With classic Outlook on Windows you need no link: press **Connect Outlook** while Outlook is open. AfterWords reads your
+own calendar in it, only while Outlook is open, and never opens it by itself. The new Outlook can't be read this way. If
+Outlook asks whether a program may read your contacts, AfterWords leaves out the names from then on. To try again,
+disconnect and connect Outlook again. Names are also left out while Windows says that the antivirus is off or out of
+date.
+
+AfterWords only reads the calendar, never changes it, and reads it again every 15 minutes while it is open. A change
+made a moment ago may not show yet: **Read now** in Settings > Calendar reads it at once. Some calendars, such as
+Google's, can take hours to put a change behind the link. **Disconnect** removes the link and the
+meetings; recordings keep their titles.
+
 ### After the recording
 
 Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
