@@ -2,8 +2,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 # Summary engines; the interface calls them "free" (ollama), "fast" (claude_api, with the
-# person's own key) and "custom" (openai: any OpenAI-compatible service).
-ENGINE_NAMES = ("ollama", "claude_api", "openai")
+# person's own key), "custom" (openai: any OpenAI-compatible service) and "built_in" (local: a model that
+# AfterWords runs itself).
+ENGINE_NAMES = ("ollama", "claude_api", "openai", "local")
 Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]

@@ -52,6 +52,7 @@ from meetingnotes.models import (
 from meetingnotes.ports import (
     Diarizer,
     FetchedDiarizer,
+    HeavyEngine,
     LiveTranscriber,
     Progress,
     SpeakerTurn,
@@ -94,6 +95,14 @@ class PipelineContext:
     now: Callable[[], datetime] = field(default=utc_now)
     # Its files are never indexed or sent, like the export and Logseq folders.
     data_dir: Path | None = None
+    # Whether something is being recorded now; an engine that needs much of the PC makes room for it.
+    is_recording: Callable[[], bool] | None = None
+    engine_in_use: HeavyEngine | None = None
+
+    def close_engine(self) -> None:
+        engine, self.engine_in_use = self.engine_in_use, None
+        if engine is not None:
+            engine.close()
 
 
 class PipelineError(RuntimeError):
@@ -173,6 +182,9 @@ def engine_for_job(
         )
 
     engine.on_usage = keep
+    if isinstance(engine, HeavyEngine):
+        engine.hold = ctx.is_recording
+        ctx.engine_in_use = engine
     return engine
 
 
@@ -606,6 +618,9 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
+    if isinstance(engine, HeavyEngine):
+        # What is left is short, and would not be done again.
+        engine.hold = None
     if not has_own_title:
         try:
             # No cap on the answer: a thinking model spends it before it writes, and gives no title.
@@ -906,6 +921,9 @@ def cleanup(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
 
 
 StepFunction = Callable[[PipelineContext, int, Progress], None]
+
+# The steps that ask the summary engine.
+ENGINE_STEPS = ("summarize", COMPARE_STEP, ASK_STEP)
 
 STEP_FUNCTIONS: dict[str, StepFunction] = {
     "transcribe": transcribe,

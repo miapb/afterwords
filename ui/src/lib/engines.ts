@@ -1,6 +1,7 @@
 import type { EngineName, EngineStatus, SentTo } from '../api/types'
 
-/** Engines that need nothing else installed first; Ollama, a separate install, last. */
+/** Engines that need nothing else installed first; Ollama, a separate install, last. The model that AfterWords runs itself is
+ * not offered yet (#589). */
 export const ENGINE_ORDER: readonly EngineName[] = ['claude_api', 'openai', 'ollama']
 
 /** Names to show only while the service's list is loading; never used to say where text goes. */
@@ -8,6 +9,7 @@ const FALLBACK_NAMES: Record<EngineName, string> = {
   ollama: 'Ollama on this PC',
   claude_api: 'Claude (API key)',
   openai: 'OpenAI-compatible service',
+  local: 'On this PC',
 }
 
 export function findEngine(list: readonly EngineStatus[] | undefined, name: string): EngineStatus | undefined {

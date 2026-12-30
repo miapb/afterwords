@@ -12,6 +12,7 @@ __all__ = [
     "AnswerCutOff",
     "EngineConfigError",
     "EngineError",
+    "EngineWaits",
     "KeyRefused",
     "get_engine",
     "report_usage",
@@ -26,6 +27,10 @@ class EngineError(RuntimeError):
 
 class EngineConfigError(EngineError, ValueError):
     """A summary engine setting is invalid."""
+
+
+class EngineWaits(EngineError):
+    """The engine makes room for a recording. Nothing is wrong: the job runs again after it."""
 
 
 class KeyRefused(EngineError):
@@ -84,4 +89,9 @@ def get_engine(name: str, settings: Settings) -> SummaryEngine:
             context_tokens=settings.openai_context_tokens,
             timeout_s=settings.openai_timeout_s,
         )
+    if name == "local":
+        from meetingnotes.config import data_dir
+        from meetingnotes.engines.local import LocalEngine
+
+        return LocalEngine(data_dir())
     raise EngineConfigError(f"Unknown summary engine {name!r}; valid names: {', '.join(ENGINE_NAMES)}")

@@ -1860,13 +1860,14 @@ def active_jobs(conn: sqlite3.Connection) -> list[Job]:
     return [_job(r) for r in rows]
 
 
-def next_job(conn: sqlite3.Connection) -> Job | None:
-    """The oldest unfinished job. A job left 'running' by a crash is picked up again at its step."""
-    row = conn.execute(
-        "SELECT * FROM jobs WHERE state IN ('running', 'queued')"
-        " ORDER BY state = 'running' DESC, id LIMIT 1"
-    ).fetchone()
-    return _job(row) if row else None
+def next_job(conn: sqlite3.Connection, waits: Callable[[Job], bool] | None = None) -> Job | None:
+    """The oldest unfinished job, but for those that wait. A job left 'running' by a crash is picked up
+    again at its step."""
+    rows = conn.execute(
+        "SELECT * FROM jobs WHERE state IN ('running', 'queued') ORDER BY state = 'running' DESC, id"
+    )
+    jobs = (_job(row) for row in rows)
+    return next((job for job in jobs if waits is None or not waits(job)), None)
 
 
 def update_job(conn: sqlite3.Connection, job_id: int, **fields) -> Job:
