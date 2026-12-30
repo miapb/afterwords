@@ -579,6 +579,11 @@ function Retry({ detail, engine, canChange }: { detail: MeetingDetail; engine: E
   const moved = changed ? null : movedDestination(job?.destination, findEngine(engines.data, engine))
   const busy = update.isPending || retry.isPending
   const error = update.error ?? retry.error
+  const pick = (name: EngineName) => {
+    // What went wrong with the one before says nothing about this one.
+    update.reset()
+    setPicked(name)
+  }
   const run = () => {
     if (changed) update.mutate({ engine: picked }, { onSuccess: () => retry.mutate() })
     else retry.mutate()
@@ -589,7 +594,7 @@ function Retry({ detail, engine, canChange }: { detail: MeetingDetail; engine: E
         <Button size="sm" onClick={run} busy={busy}>
           {busy ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
-        {canChange && <EngineMenu value={picked ?? engine} onChange={setPicked} label="Engine for the new try" />}
+        {canChange && <EngineMenu value={picked ?? engine} onChange={pick} label="Engine for the new try" />}
       </div>
       {error && <p className={styles.problem}>{errorText(error)}</p>}
     </>
