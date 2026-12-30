@@ -67,6 +67,8 @@ describe('restore in settings', () => {
     expect(await restoreButtons(s)).toHaveLength(5)
     expect(within(s).getAllByText(/meetings, settings and audio/)).toHaveLength(1)
     await user.click(within(s).getByRole('button', { name: 'Show all 6' }))
+    // The button is gone, so the keyboard goes on at the first one that came.
+    expect(within(s).getAllByRole('listitem')[5]).toHaveFocus()
     expect(await restoreButtons(s)).toHaveLength(6)
   })
 
