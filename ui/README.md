@@ -43,9 +43,9 @@ npm run dev:mock
 ```
 
 Runs the app on invented sample data through a mock service worker (MSW), with no service needed. The mock service has
-port 8766 and a development service 8765, so nothing goes to one that is running.
-Changes are kept until the page reloads. Mock mode is for the dev server only: `vite build --mode mock`
-stops with an error, so the mocks can never ship. Other data sets: `?scenario=recording` (a recording in
+port 8766 and a development service 8765, so nothing goes to one that is running. Changes are kept until the page
+reloads. Mock mode is for the dev server only: `vite build --mode mock` stops with an error, so the mocks can never
+ship. Other data sets: `?scenario=recording` (a recording in
 progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=lowdisk` (a recording started on an almost full disk), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
 (no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
@@ -63,7 +63,7 @@ reads only ISO dates from a typed deadline.
 
 | Script | What it does |
 | --- | --- |
-| `npm test` | Vitest: the pure modules in `src/lib` and the app against the mocked API (jsdom, time zone fixed to Europe/Oslo). No request leaves a test, and one that the mocked API does not answer fails it (`src/test/setup.ts`) |
+| `npm test` | Vitest: the pure modules in `src/lib` and the app against the mocked API (jsdom, time zone fixed to Europe/Oslo). No `fetch` leaves a test, and one that the mocked API has no answer for fails it (`src/test/setup.ts`) |
 | `npm run lint` | ESLint with typescript-eslint (strict, type-checked) and the React hooks rules |
 | `npm run typecheck` | `tsc -b`, then `api:check` |
 | `npm run build` | Type check and production build into `dist/` |

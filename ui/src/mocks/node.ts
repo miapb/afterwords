@@ -6,6 +6,8 @@ import { createHandlers } from './handlers'
 import { requests } from './requests'
 
 export function createMockServer(scenario: Scenario = 'default'): { server: ReturnType<typeof setupServer>; db: MockDb } {
+  // MSW stops answering for all of them when one is closed.
+  if (requests.listens()) throw new Error('Close the mock service of the test before this one first')
   const db = createDb(scenario)
   const handlers = createHandlers(db, MOCK_CONNECTION.baseUrl, MOCK_CONNECTION.token)
   // The handler that checks the token looks at every request, so MSW counts them all as handled and sends on what no
