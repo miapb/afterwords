@@ -646,12 +646,12 @@ def create_app(
             error=download.error,
         )
 
-    def fetch_speech_model() -> bool:
+    def fetch_speech_model(first: bool) -> bool:
         """The speech model comes before the summary model: a first meeting needs it first."""
         download = state.speech_download
         if download is None or deps.transcriber.model_presence().present:
             return False
-        if not download.state().running and not download.state().error:
+        if first:
             try:
                 download.start()
             except OSError as exc:

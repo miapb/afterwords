@@ -400,7 +400,9 @@ def _fetch_rest(client: httpx.Client, item: ModelFile, part: Path, stop: Callabl
                 # The whole file, also when a part was asked for.
                 here = 0
                 length = response.headers.get("content-length")
-                if length is not None and length.isdigit() and int(length) != item.size:
+                known = length is not None and length.isdigit()
+                # A page of a company's proxy must not take the place of what is here already.
+                if int(length) != item.size if known else part.exists():
                     raise DownloadError(f"{label}: the server offered a file of another size")
             with part.open("ab" if here else "wb") as out:
                 for chunk in response.iter_bytes(CHUNK_BYTES):

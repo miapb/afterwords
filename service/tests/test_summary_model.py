@@ -151,6 +151,56 @@ def test_stopped_and_gone_on(tmp_path, how):
     assert len(service.ranges) == 2
 
 
+def test_a_start_after_a_stop_that_the_connection_holds_up(tmp_path):
+    service, go_on = Service(), threading.Event()
+    service.next = [(CHUNK_BYTES, go_on)]
+    download = model(tmp_path, service)
+    download.start()
+    until(lambda: service.ranges)
+    download.stop()
+    assert download.state().phase is None
+    download.start()
+    assert download.state().phase == "downloading"
+    go_on.set()
+    assert finished(download).present
+    assert (len(service.ranges), files(tmp_path)) == (2, ["model.gguf"])
+
+
+def test_closing_waits_for_nothing(tmp_path):
+    service, go_on = Service(), threading.Event()
+    service.next = [(CHUNK_BYTES, go_on)]
+    download = model(tmp_path, service)
+    download.start()
+    until(lambda: service.ranges)
+    removing = threading.Thread(target=download.remove)
+    removing.start()
+    until(lambda: download.state().phase is None)
+    started = time.monotonic()
+    download.close()
+    assert time.monotonic() - started < 1
+    assert removing.is_alive()
+    go_on.set()
+    removing.join()
+
+
+def test_the_mark_of_a_download_goes_when_the_model_is_here(tmp_path):
+    folder = local.models_folder(tmp_path)
+    folder.mkdir(parents=True)
+    (folder / "model.gguf").write_bytes(DATA)
+    (folder / summary_model.WANTED).touch()
+    model(tmp_path, Service()).go_on()
+    assert files(tmp_path) == ["model.gguf"]
+
+
+def test_a_page_of_a_proxy_does_not_take_the_place_of_the_part(tmp_path):
+    service = Service()
+    service.next = [(CHUNK_BYTES, None), httpx.Response(200, stream=httpx.ByteStream(b"<html>"))]
+    download = model(tmp_path, service)
+    download.start()
+    state = finished(download)
+    assert "another size" in state.error and state.done_bytes == CHUNK_BYTES
+
+
 def test_only_the_exact_file_is_accepted(tmp_path):
     service = Service(b"y" + DATA[1:])
     download = model(tmp_path, service)
@@ -259,6 +309,8 @@ class SpeechDownload:
 def test_the_speech_model_comes_first(deps, monkeypatch, ends):
     monkeypatch.setattr(summary_model, "SPEECH_POLL_S", 0.01)
     service, speech = Service(), SpeechDownload()
+    # An earlier try failed, which says nothing about this one.
+    speech.now = DownloadState(error="No network.")
 
     def small(data_dir, *, fetch_speech_model):
         return model(data_dir, service, fetch_speech_model=fetch_speech_model)
