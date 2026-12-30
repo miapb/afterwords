@@ -204,8 +204,6 @@ class LabelsSkipped(PipelineError):
 
 # How long a meeting's first summary waits for the speaker model's one-time download.
 MODEL_WAIT_S = 180
-# The part of the transcribe step that the words take; the rest looks for a second language.
-WRITTEN = 0.95
 MODEL_ON_THE_WAY = (
     "The speaker model was still being downloaded, so the summary did not wait for it. The download goes on "
     "while AfterWords is open. You can add the labels here as long as the audio is kept."
@@ -274,15 +272,17 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # Now, so that the label step need not wait for it. By now the speech model is mostly here.
         ctx.diarizer.fetch_ahead()
 
+    paths = list(existing.values())
+    second = _second_language(ctx, paths, language, job, on_progress, meeting.second_language)
+    store.update_meeting(ctx.conn, meeting_id, second_language=second)
     hotwords = store.get_words(ctx.conn)
     live = store.live_transcript(ctx.conn, meeting_id) if follows else None
     done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
     count = len(existing)
-    written_share = WRITTEN if isinstance(ctx.transcriber, TwoLanguageTranscriber) else 1.0
     for i, (track, path) in enumerate(existing.items()):
 
         def track_progress(p: float, i: int = i) -> None:
-            on_progress(written_share * (i + min(max(p, 0.0), 1.0)) / count)
+            on_progress((i + min(max(p, 0.0), 1.0)) / count)
 
         # What was written while recording is kept. Lines from after it are of a run that was cut off.
         until = done_ms.get(track, 0)
@@ -310,26 +310,30 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
             len(kept),
         )
 
-    second = _second_language(ctx, list(existing.values()), language, on_progress)
-    store.update_meeting(
-        ctx.conn, meeting_id, audio_delete_after=sound_kept_until(ctx), second_language=second
-    )
+    store.update_meeting(ctx.conn, meeting_id, audio_delete_after=sound_kept_until(ctx))
     store.forget_live_transcript(ctx.conn, meeting_id)
     on_progress(1.0)
 
 
 def _second_language(
-    ctx: PipelineContext, paths: list[Path], language: str, on_progress: Progress
+    ctx: PipelineContext,
+    paths: list[Path],
+    language: str,
+    job: Job | None,
+    on_progress: Progress,
+    known: str | None = None,
 ) -> str | None:
-    """Looked for after the words. It is only a note, so a fault here costs nothing else."""
+    """Looked for before the words, which take far longer: when the process ends here, none of them are lost.
+    It is only a note: nothing else fails with it, and what may have ended the process is not tried again."""
     if not isinstance(ctx.transcriber, TwoLanguageTranscriber):
         return None
+    if job is not None and job.attempts > 1:
+        return known
     try:
-        return ctx.transcriber.second_language(
-            paths, language, lambda p: on_progress(WRITTEN + (1 - WRITTEN) * p)
-        )
-    # What on_progress raises for a stop goes on.
-    except (PipelineError, RuntimeError, OSError) as exc:
+        return ctx.transcriber.second_language(paths, language, lambda: on_progress(0.0))
+    except Exception as exc:
+        # Raised once more when the person stopped the job.
+        on_progress(0.0)
         log.warning("could not look for a second language: %s", type(exc).__name__)
         return None
 
@@ -346,19 +350,18 @@ def _transcribe_again(
     is written, so a stop or a failure leaves it as it was."""
     if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
         ctx.diarizer.fetch_ahead()
+    second = _second_language(ctx, list(tracks.values()), language, job, on_progress)
     hotwords = store.get_words(ctx.conn)
     written: list[TrackTranscript] = []
-    written_share = WRITTEN if isinstance(ctx.transcriber, TwoLanguageTranscriber) else 1.0
     for i, (track, path) in enumerate(tracks.items()):
 
         def track_progress(p: float, i: int = i) -> None:
-            on_progress(written_share * (i + min(max(p, 0.0), 1.0)) / len(tracks))
+            on_progress((i + min(max(p, 0.0), 1.0)) / len(tracks))
 
         result = ctx.transcriber.transcribe(
             path, track, language=language, hotwords=hotwords, on_progress=track_progress
         )
         written.append(replace(result, segments=without_made_up_rows(path, result.segments)))
-    second = _second_language(ctx, list(tracks.values()), language, on_progress)
     with store.transaction(ctx.conn):
         # It may have been stopped since the last word.
         on_progress(1.0)

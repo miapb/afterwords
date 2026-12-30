@@ -406,4 +406,4 @@ def test_the_other_language_is_noted_after_transcribing_again(conn, tmp_path):
     runner(ctx).run_next()
     after = store.get_meeting(conn, meeting.id)
     assert (after.language, after.second_language) == ("en", "sv")
-    assert ctx.transcriber.second_calls == [(["mic.wav", "system.wav"], "en")]
+    assert ctx.transcriber.second_calls == [(["mic.wav", "system.wav"], "en", 0)]

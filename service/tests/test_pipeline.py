@@ -11,6 +11,7 @@ from fakes import (
     FakeTwoLanguageTranscriber,
     make_ctx,
     make_meeting,
+    queue_meeting,
 )
 from meetingnotes import pipeline, store
 from meetingnotes.models import ALL_STEPS
@@ -485,20 +486,44 @@ def test_the_name_is_on_the_own_voice_when_the_voices_in_the_room_are_told_apart
     assert "] Karri: " in sent and "] Speaker 1: " in sent and "] me: " not in sent
 
 
-def test_transcribe_notes_a_second_language_after_the_words(conn, tmp_path):
+def test_transcribe_notes_a_second_language_before_the_words(conn, tmp_path):
     transcriber = FakeTwoLanguageTranscriber("no", language="en")
     meeting = make_meeting(conn, tmp_path / "a")
     values, on_progress = progress_log()
     pipeline.transcribe(make_ctx(conn, transcriber), meeting.id, on_progress)
-    assert transcriber.second_calls == [(["mic.wav", "system.wav"], "en")]
+    assert transcriber.second_calls == [(["mic.wav", "system.wav"], "en", 0)]
     assert store.get_meeting(conn, meeting.id).second_language == "no"
-    assert values == pytest.approx([0.2375, 0.475, 0.7125, 0.95, 0.975, 1.0])
+    assert values == [0.0, 0.25, 0.5, 0.75, 1.0, 1.0]
 
 
-def test_a_fault_while_looking_for_a_second_language_costs_nothing_else(conn, tmp_path):
+@pytest.mark.parametrize("fault", [MemoryError("no memory"), RuntimeError("no device"), ValueError("no")])
+def test_a_fault_while_looking_for_a_second_language_costs_nothing_else(conn, tmp_path, fault):
     meeting = make_meeting(conn, tmp_path / "a")
-    ctx = make_ctx(conn, FakeTwoLanguageTranscriber(RuntimeError("no memory"), language="en"))
+    ctx = make_ctx(conn, FakeTwoLanguageTranscriber(fault, language="en"))
     pipeline.transcribe(ctx, meeting.id, lambda p: None)
     assert store.get_meeting(conn, meeting.id).second_language is None
     assert store.get_segments(conn, meeting.id)
-    assert store.get_meeting(conn, meeting.id).audio_delete_after
+
+
+def test_a_stop_while_looking_for_a_second_language_stops_the_transcription(conn, tmp_path):
+    class StoppedError(Exception):
+        pass
+
+    def on_progress(value):
+        raise StoppedError
+
+    transcriber = FakeTwoLanguageTranscriber("no", language="en")
+    meeting = make_meeting(conn, tmp_path / "a")
+    with pytest.raises(StoppedError):
+        pipeline.transcribe(make_ctx(conn, transcriber), meeting.id, on_progress)
+    assert transcriber.calls == []
+
+
+def test_the_look_for_a_second_language_is_not_repeated_when_the_process_ended(conn, tmp_path):
+    transcriber = FakeTwoLanguageTranscriber("no", language="en")
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    store.update_meeting(conn, meeting.id, language="en", second_language="fr")
+    store.update_job(conn, job.id, attempts=2)
+    pipeline.transcribe(make_ctx(conn, transcriber), meeting.id, lambda p: None)
+    assert transcriber.second_calls == [] and transcriber.calls
+    assert store.get_meeting(conn, meeting.id).second_language == "fr"

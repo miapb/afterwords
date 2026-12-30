@@ -288,8 +288,12 @@ describe('a meeting with two languages', () => {
     const dialog = screen.getByRole('dialog', { name: 'Change the language' })
     await user.selectOptions(within(dialog).getByRole('combobox'), 'Norwegian')
     await user.click(within(dialog).getByRole('button', { name: 'Transcribe again' }))
+    // Not while the words are being written.
     await waitFor(() => expect(screen.queryByText(note)).toBeNull())
-  })
+    await waitFor(() => expect(screen.getByText(note)).toHaveTextContent('seems to be in English. All of it is written in Norwegian'), {
+      timeout: 8000,
+    })
+  }, 15_000)
 
   it('is not said about other meetings', async () => {
     renderMeeting()

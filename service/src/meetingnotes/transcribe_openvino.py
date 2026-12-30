@@ -5,7 +5,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import groupby, pairwise, zip_longest
 from math import ceil
 from pathlib import Path
@@ -79,6 +79,8 @@ SHORTEST_HALF_S = 3.0
 AGREEING_SPEECH_S = 15.0
 # A second language in the meeting is looked for in this many parts of it, all tracks together.
 OTHER_LANGUAGE_PARTS = 4
+# With what is heard to be sure, which only takes place when there is a sign of one.
+OTHER_LANGUAGE_AT_MOST = 6
 # Pauses shorter than this stay inside a region, so a region ends only at a real pause.
 MIN_SILENCE_MS = 2000
 SPEECH_PAD_MS = 400
@@ -228,34 +230,51 @@ class OpenVinoTranscriber:
         log.info("meeting language %s from %d tracks", language, len(paths))
         return language
 
-    def second_language(self, paths: list[Path], language: str, on_progress: Progress) -> str | None:
-        """The language that a part of the meeting seems to be in, when it was written in another one."""
+    def second_language(
+        self, paths: list[Path], language: str, still_wanted: Callable[[], None]
+    ) -> str | None:
+        """The language that a part of the meeting seems to be in, when it is written in another one."""
         self._start_call()
-        tracks = [audio for audio in map(load_track, paths) if not is_silent(audio)]
-        votes: list[Vote] = []
-        for i, audio in enumerate(tracks):
-            stretches = language_stretches(self._windows(audio))
-            parts = min(OTHER_LANGUAGE_PARTS // len(tracks), len(stretches))
-            heard: set[int] = set()
-            for part in range(parts):
-                # The person can stop the job here.
-                on_progress((i + part / parts) / len(tracks))
-                ours = range(round(part * len(stretches) / parts), round((part + 1) * len(stretches) / parts))
-                longest = max(ours, key=lambda n: stretches[n][1] - stretches[n][0])
-                # One stretch can be a guess, so those beside it have a say too.
-                for n in (longest, longest - 1, longest + 1):
-                    if n in heard or not 0 <= n < len(stretches):
-                        continue
-                    heard.add(n)
-                    found = self._vote(stretch_audio(audio, stretches[n]), stretches[n][1] - stretches[n][0])
-                    votes += found
-                    if other := second_language(votes, language):
-                        log.info("second language %s, from %d stretches", other, len(votes))
-                        return other
-                    if n == longest and not any(is_other_language(code, language) for code, _ in found):
-                        break
-        log.info("no second language in %d stretches", len(votes))
-        return None
+        # One track at a time in memory: an hour of one is 230 MB.
+        found: list[tuple[Path, list[Region]]] = []
+        for path in paths:
+            audio = load_track(path)
+            if is_silent(audio):
+                continue
+            key = file_key(path)
+            if key not in self._found:
+                self._found[key] = self._windows(audio)
+            found.append((path, language_stretches(self._found[key])))
+        votes: list[dict[int, Vote]] = [{} for _ in found]
+        picked = [longest_of_parts(stretches, OTHER_LANGUAGE_PARTS // len(found)) for _, stretches in found]
+        passes = 0
+
+        def hear(track: int, wanted: Iterable[int]) -> str | None:
+            nonlocal passes
+            path, stretches = found[track]
+            audio = None
+            for n in wanted:
+                if n in votes[track] or not 0 <= n < len(stretches) or passes == OTHER_LANGUAGE_AT_MOST:
+                    continue
+                still_wanted()
+                audio = load_track(path) if audio is None else audio
+                start, end = stretches[n]
+                passes += 1
+                for vote in self._vote(stretch_audio(audio, (start, end)), end - start):
+                    votes[track][n] = vote
+                if other := second_language(votes, language):
+                    return other
+            return None
+
+        def beside(track: int, step: int) -> list[int]:
+            heard = {n: votes[track][n][0] for n in picked[track] if n in votes[track]}
+            return [n + step for n, code in heard.items() if is_other_language(code, language)]
+
+        # First all of the meeting, then what is beside a stretch in another language.
+        rounds = (lambda t: picked[t], lambda t: beside(t, 1), lambda t: beside(t, -1))
+        other = next((o for of in rounds for t in range(len(found)) if (o := hear(t, of(t)))), None)
+        log.info("second language %s, from %d stretches", other, passes)
+        return other
 
     def transcribe(
         self,
@@ -885,6 +904,13 @@ def language_stretches(windows: list[Region]) -> list[Region]:
         if size >= SHORTEST_HALF_S:
             found += [(start + i * size, start + (i + 1) * size) for i in range(count)]
     return found
+
+
+def longest_of_parts(stretches: list[Region], parts: int) -> list[int]:
+    """The number of the longest stretch in each part of the track."""
+    parts = min(parts, len(stretches))
+    ends = [round(i * len(stretches) / parts) for i in range(parts + 1)] if parts else []
+    return [max(range(a, b), key=lambda n: stretches[n][1] - stretches[n][0]) for a, b in pairwise(ends)]
 
 
 def stretch_audio(audio: np.ndarray, stretch: Region) -> np.ndarray:

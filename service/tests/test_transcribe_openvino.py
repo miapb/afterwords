@@ -2110,50 +2110,65 @@ def second(wav, regions=((0.0, 480.0),), written="en", tracks=1, other=()):
 
     found_in = make(Factory(pipeline), regions)
     found_in._vote = vote
-    progress = []
     paths = [wav(480, name=f"{i}.wav") for i in range(tracks)]
     for path in paths:
         # Each sample tells when it is.
         sf.write(path, np.arange(480 * RATE, dtype=np.float32) / RATE / 1000, RATE, subtype="FLOAT")
-    return found_in.second_language(paths, written, progress.append), starts, progress
+    asked = []
+    result = found_in.second_language(paths, written, lambda: asked.append(1))
+    # A stop is noticed before each slow pass.
+    assert len(asked) == len(starts)
+    return result, starts
 
 
 def test_a_second_language_is_found_also_when_nobody_pauses(wav):
-    found, starts, progress = second(wav, other=[("no", 240, 480)])
-    assert found == "no"
-    # One stretch of each quarter until one is in another language, then those beside it.
-    assert starts == [0, 120, 240, 210, 270]
-    assert progress == [0.0, 0.25, 0.5]
+    # One stretch of each quarter, then the one after the first in another language.
+    assert second(wav, other=[("no", 240, 480)]) == ("no", [0, 120, 240, 360, 270])
 
 
 def test_an_ordinary_meeting_takes_four_stretches(wav):
-    assert second(wav)[:2] == (None, [0, 120, 240, 360])
+    assert second(wav) == (None, [0, 120, 240, 360])
 
 
 def test_a_minute_in_another_language_is_enough_where_it_is_heard(wav):
-    assert second(wav, other=[("no", 330, 390)])[0] == "no"
+    assert second(wav, other=[("no", 330, 390)]) == ("no", [0, 120, 240, 360, 390, 330])
 
 
 def test_one_stretch_in_another_language_can_be_a_guess(wav):
-    assert second(wav, other=[("no", 120, 150)])[0] is None
+    assert second(wav, other=[("no", 120, 150)]) == (None, [0, 120, 240, 360, 150, 90])
     assert second(wav, other=[("no", 0, 30), ("fr", 120, 150), ("de", 360, 390)])[0] is None
+    # Twice the same, but with the first language on both sides. Never more than six.
+    assert second(wav, other=[("no", 0, 30), ("no", 240, 270)]) == (None, [0, 120, 240, 360, 30, 270])
+
+
+def test_three_stretches_far_apart_are_no_guess(wav):
+    three = [("no", 0, 30), ("no", 120, 150), ("no", 360, 390)]
+    assert second(wav, other=three) == ("no", [0, 120, 240, 360])
 
 
 def test_neighbours_of_the_language_are_not_a_second_one(wav):
     assert second(wav, written="no", other=[("is", 0, 200), ("sv", 200, 480)])[0] is None
+    assert second(wav, written="hr", other=[("sr", 0, 480)])[0] is None
     # Together they say that it is one of them.
     assert second(wav, other=[("no", 240, 270), ("sv", 270, 300)])[0] == "no"
 
 
 def test_both_tracks_have_a_say_in_the_second_language(wav):
-    found, starts, _ = second(wav, tracks=2, other=[("no", 240, 270)])
-    assert (found, starts) == ("no", [0, 240, 210, 270, 0, 240])
+    assert second(wav, tracks=2, other=[("no", 240, 480)]) == ("no", [0, 240, 0, 240, 270])
 
 
 def test_short_words_do_not_make_a_second_language(wav):
     regions = [(i * 10.0, i * 10.0 + 4) for i in range(8)]
-    assert second(wav, regions, other=[("no", 70, 480)])[0] is None
-    assert second(wav, [(0.0, 4.0)], other=[("no", 0, 480)])[:2] == (None, [])
-    assert second(wav, [])[:2] == (None, [])
+    assert second(wav, regions, other=[("no", 50, 480)])[0] is None
+    assert second(wav, [(0.0, 4.0)], other=[("no", 0, 480)]) == (None, [])
+    assert second(wav, []) == (None, [])
     # One long window is heard in two halves.
-    assert second(wav, [(0.0, 20.0)], other=[("no", 0, 480)])[:2] == ("no", [0, 10])
+    assert second(wav, [(0.0, 20.0)], other=[("no", 0, 480)]) == ("no", [0, 10])
+
+
+def test_a_silent_track_leaves_the_look_to_the_other_one(wav):
+    pipeline = FakePipeline(languages=["en"])
+    transcriber = make(Factory(pipeline), [(0.0, 480.0)])
+    paths = [wav(silent=True, name="mic.wav"), wav(480, name="system.wav")]
+    assert transcriber.second_language(paths, "en", lambda: None) is None
+    assert len(pipeline.detect_calls) == 4
