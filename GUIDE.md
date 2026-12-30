@@ -135,6 +135,11 @@ Connect a calendar in Settings > Calendar, and the front page shows your next me
 gets that title. When two meetings are on at the same time, it shows no title. Whole days, cancelled meetings and, where
 the calendar says so, meetings you said no to are left out.
 
+The people who are invited then stand under **Participants** in that recording. Press a name to give it to a speaker
+without one: the first in the list, or the one whose clip you just played. Before the voices are told
+apart, it adds the person; type the name to give it to a voice later. A name you don't press is not used. Outlook's
+links have no names, and some calendars leave them out.
+
 You paste a private link that your calendar has for this. **Where do I find the link?** has the steps for Google,
 Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
 anyone who has the link can read it.
