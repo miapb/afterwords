@@ -45,7 +45,8 @@ with the package and run by OpenVINO on the CPU) finds the speech first and only
 so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
 phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
 speech model never hears that copy. The first load compiles the model for the device; the compiled
-model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
+model is cached in `openvino-cache` in the data folder, in a folder for each version of OpenVINO and without the
+model's weights, which makes later starts faster. What earlier versions compiled is deleted after a load. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
 which speaker labels and live text use, and the start of a line that the model puts too long before its first
@@ -448,6 +449,13 @@ not search syntax. Case does not matter (`Ørsta` finds `ørsta`), but letters w
 folded: `øya` does not find `oya`, `å` is not `a` (nor `é` `e`). Only the first 200 characters and
 12 words count.
 
+Thai, Lao, Burmese, Khmer, Japanese and Chinese are written without spaces between words, and the index
+takes a whole sentence for one word. A word in one of these scripts is therefore looked for in the text
+itself and found wherever it stands. That reads every text, so it takes longer: about 0.2 seconds with
+300 meetings of 1,000 lines. A word in Latin letters or a number (`zoom` in `来週のZoom会議`) is looked for
+that way in every summary and note, but only in the transcripts of meetings held in these languages, or
+whose language is not known. It still has to start where a Latin word starts: `oom` finds nothing there.
+
 Results are grouped by meeting, newest first, with up to 5 hits each (my note, notes from others,
 combined draft, summary, then transcript lines in time order) and the number of all hits. Each hit has a short snippet as parts marked
 `match: true` or false, a transcript hit has the segment id, start time and speaker, a hit in someone else's notes the
@@ -484,8 +492,9 @@ recorders are never a call.
 - `record`: a call goes on, nothing records, and nobody has answered yet (`not_now`, or `never`, which also puts the
   program on the list `calls_left_alone`). A call that was recorded for a part counts as answered.
 - `stop`: every call in this recording has ended. A call is in the recording when it is not in doubt
-  and its program used the microphone while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
-  seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
+  and its program used the microphone while it ran, or when the recording was started from the question about it
+  (`call_id` in `POST /recording/start`). It counts as ended when the program has let go of the microphone and
+  played nothing for 15 seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
 - `meeting`: with `ask_at_meetings`, a meeting in the calendar has started less than 5 minutes ago, no call goes on and
   nothing records. `call_id` and `program` are null. `POST /calendar/meetings/{id}/not-now` takes the no, which also

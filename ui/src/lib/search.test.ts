@@ -49,6 +49,29 @@ describe('canSearch', () => {
 })
 
 describe('markWords', () => {
+  it('finds a word in the middle of a sentence without spaces, and marks only that word', () => {
+    const marked = (text: string, query: string) =>
+      markWords(text, parsePhrases(query)).filter((p) => p.match).map((p) => p.text)
+    expect(marked('来週の予算会議で決めます', '予算')).toEqual(['予算'])
+    expect(marked('我们下周讨论仓库的预算', '仓库')).toEqual(['仓库'])
+    expect(marked('เราจะคุยเรื่องงบประมาณในการประชุม', 'ประชุม')).toEqual(['ประชุม'])
+    expect(marked('予算会議と新しいbudgetの話', '予算会 会議 BUDGETの')).toEqual(['予算会議', 'budgetの'])
+    expect(marked('予算 会議の話、予算の会議', '"予算 会議"')).toEqual(['予算 会議'])
+    expect(marked('予算 - 会議', '"予算 会議"')).toEqual(['予算 - 会議'])
+    expect(marked('กิข ก ข', '"ก ข"')).toEqual(['ก ข'])
+    expect(marked('来週はＡ社と話す', 'Ａ社')).toEqual(['Ａ社'])
+    expect(marked('예산회의', '회의')).toEqual([])
+  })
+
+  it('marks a Latin word or a number inside such a sentence, but not inside another Latin word', () => {
+    const marked = (text: string, query: string) =>
+      markWords(text, parsePhrases(query)).filter((p) => p.match).map((p) => p.text)
+    expect(marked('来週のZoom会議は2026年です', 'zoo 2026')).toEqual(['Zoom', '2026'])
+    expect(marked('ประชุมทางZoomวันนี้', 'zoom')).toEqual(['Zoom'])
+    expect(marked('来週のZoom会議', 'oom')).toEqual([])
+    expect(marked('来週のZoom Rooms会議', '"zoom ro"')).toEqual(['Zoom Rooms'])
+  })
+
   it('marks words that start with a term, whatever the case', () => {
     expect(markWords('Til Ørsta og øya, ikke oya.', [['ørst'], ['øya']])).toEqual([
       { text: 'Til ', match: false },
