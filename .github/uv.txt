@@ -1,0 +1,5 @@
+# uv for the workflows, with the checksums of the files for Windows and Linux (x86-64), as PyPI lists them.
+# To move to another version, change the version and both checksums (https://pypi.org/project/uv/#files).
+uv==0.12.7 \
+    --hash=sha256:277d326d7e63b912f3425c6e6d7d5d49f21b43d080d21859ff3c6819353f1847 \
+    --hash=sha256:4545e87c7ac64af317d8daffd279e23e93b0e05035662363033d3525923339d2
