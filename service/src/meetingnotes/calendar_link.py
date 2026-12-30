@@ -209,6 +209,13 @@ class CalendarLink:
             on = [m for m in on if m.start > now or m.end - now > EARLY or now - m.start < EARLY]
         return on[0] if len(on) == 1 and on[0].title else None
 
+    def begun(self, within: timedelta | None = None) -> CalendarMeeting | None:
+        """The meeting that is on, once it has started; with `within`, only for so long after its start."""
+        meeting, now = self.current(), self._now()
+        if meeting is None or meeting.start > now:
+            return None
+        return meeting if within is None or now - meeting.start < within else None
+
     def title(self, meeting_id: str) -> str | None:
         return next((m.title for m in self._known() if m.id == meeting_id and m.title), None)
 

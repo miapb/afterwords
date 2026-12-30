@@ -104,7 +104,36 @@ describe('the question about a call', () => {
   })
 })
 
+describe('the question about a meeting without a call', () => {
+  it('starts a recording with the title of the meeting', async () => {
+    const { db, user } = renderApp('', 'room-meeting', <CallQuestion />)
+    const question = await screen.findByRole('alertdialog', { name: 'Start recording with AfterWords?' })
+    expect(question).toHaveAccessibleDescription(`${KICK_OFF} has started.`)
+    await user.click(screen.getByRole('button', { name: 'Start recording' }))
+    await waitFor(() => expect(db.recording).not.toBeNull())
+    expect(db.meetings.at(-1)?.title).toBe(KICK_OFF)
+  })
+
+  it('goes away with Not now', async () => {
+    const { db, user } = renderApp('', 'room-meeting', <CallQuestion />)
+    await user.click(await screen.findByRole('button', { name: 'Not now' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(db.recording).toBeNull()
+  })
+})
+
 describe('Calendar in Settings', () => {
+  it('asks at meetings only when that is turned on, and not without a calendar', async () => {
+    const { db, user } = renderApp('#/settings/calendar')
+    const choice = await screen.findByRole('checkbox', { name: 'Ask to record when a meeting starts' })
+    expect(choice).not.toBeChecked()
+    await user.click(choice)
+    await waitFor(() => expect(db.settings.ask_at_meetings).toBe(true))
+    expect(choice).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Ask to record when a meeting starts' })).toBeNull())
+  })
+
   it('connects and disconnects, and does not keep the link', async () => {
     const { client, db, user } = renderApp('#/settings/calendar', 'default')
     const field = await screen.findByLabelText('Private calendar link')
