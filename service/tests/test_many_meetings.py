@@ -173,8 +173,10 @@ class Between:
         self.conn = conn
         self.then = then
         self.seen = [store.revision(self.conn)]
+        self.pauses = []
 
-    def is_set(self) -> bool:
+    def wait(self, pause_s: float) -> bool:
+        self.pauses.append(pause_s)
         self.then(self.conn)
         self.seen.append(store.revision(self.conn))
         return False
@@ -210,15 +212,41 @@ def test_the_window_hears_once_of_meetings_that_are_read_again_at_the_same_time(
     assert len(store.list_action_items(other)) == len(meetings)
 
 
+def test_the_last_meeting_tells_together_with_its_items(two):
+    # Not in a write of its own, which could fail.
+    conn, _ = two
+    to_read_again(conn)
+    written: list[str] = []
+    conn.set_trace_callback(written.append)
+    store.backfill_action_items(conn)
+    conn.set_trace_callback(None)
+    assert written[-1] == "COMMIT" and "UPDATE revision" in written[-2]
+
+
+def each_takes(monkeypatch, *seconds: float) -> None:
+    """Reading the meetings again takes this long, one after the other."""
+    now = 100.0
+    left = itertools.cycle(seconds)
+    reread = store.reread_action_items
+
+    def slowly(*args):
+        nonlocal now
+        now += next(left)
+        return reread(*args)
+
+    monkeypatch.setattr(store, "reread_action_items", slowly)
+    monkeypatch.setattr(store.time, "monotonic", lambda: now)
+
+
 def test_the_window_hears_of_them_now_and_then_while_it_takes_long(two, monkeypatch):
     conn, other = two
-    meetings = to_read_again(conn)
-    clock = itertools.count()
-    monkeypatch.setattr(store.time, "monotonic", lambda: next(clock))
+    to_read_again(conn, 12)
+    each_takes(monkeypatch, 2)
     window = Between(other)
     store.backfill_action_items(conn, window, tell_every_s=5)
-    told = store.revision(other) - window.seen[0]
-    assert 2 <= told <= len(meetings) / 3
+    # After the third, the sixth, the ninth and the last.
+    assert [seen - window.seen[0] for seen in window.seen[1:]] == [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]
+    assert store.revision(other) == window.seen[0] + 4
 
 
 def test_what_the_person_does_meanwhile_is_told_at_once(two):
@@ -236,24 +264,37 @@ def test_a_reading_that_is_stopped_tells_what_it_did(two):
     conn, other = two
     meetings = to_read_again(conn)
     window = Between(other)
-    window.is_set = lambda: len(store.list_action_items(other)) == 3
+    window.wait = lambda pause_s: len(store.list_action_items(other)) == 3
     assert store.backfill_action_items(conn, window) == 3 < len(meetings)
     assert store.revision(conn) == window.seen[0] + 1
 
 
-def test_a_meeting_that_can_not_be_read_again_is_left_as_it_was(two, monkeypatch):
+def test_others_can_write_for_as_long_as_a_meeting_takes(two, monkeypatch):
+    conn, other = two
+    to_read_again(conn)
+    each_takes(monkeypatch, 0, 3)
+    window = Between(other)
+    store.backfill_action_items(conn, window)
+    assert window.pauses[:4] == [0, store.BETWEEN_MEETINGS_S, 3, store.BETWEEN_MEETINGS_S]
+
+
+@pytest.mark.parametrize("which", [0, -1])
+def test_a_meeting_that_can_not_be_read_again_is_left_as_it_was(two, monkeypatch, which):
     conn, _ = two
     meetings = to_read_again(conn)
+    failing = meetings[which]
+    before = store.revision(conn)
     listed = store._listed_sections
 
     def fail_once(conn, meeting_id, *args):
-        if meeting_id == meetings[0]:
+        if meeting_id == failing:
             raise ValueError("a fault")
         return listed(conn, meeting_id, *args)
 
     monkeypatch.setattr(store, "_listed_sections", fail_once)
     assert store.backfill_action_items(conn) == len(meetings) - 1
-    assert {item.meeting_id for item in store.list_action_items(conn)} == set(meetings[1:])
+    assert {item.meeting_id for item in store.list_action_items(conn)} == set(meetings) - {failing}
+    assert store.revision(conn) == before + 1
 
 
 def test_nothing_to_read_again_tells_nothing(two):

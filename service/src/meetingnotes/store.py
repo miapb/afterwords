@@ -2669,6 +2669,9 @@ def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | 
 # While older meetings are read again, the window hears of it at most this often: each time it reads all its
 # lists again.
 TELL_EVERY_S = 5.0
+# The shortest pause between two of them. Others can only write in the pauses, so one is as long as the
+# meeting before it took.
+BETWEEN_MEETINGS_S = 0.02
 
 
 def backfill_action_items(
@@ -2686,12 +2689,15 @@ def backfill_action_items(
         (summary_words.VERSION,),
     ).fetchall()
     done = 0
+    stop = stop or threading.Event()
     is_untold = False
     told_at = time.monotonic()
+    pause_s = 0.0
     try:
         for row in rows:
-            if stop is not None and stop.is_set():
+            if stop.wait(pause_s):
                 break
+            began_at = time.monotonic()
             summary = row["meeting_id"], row["id"], row["body_markdown"]
             try:
                 with transaction(conn):
@@ -2701,7 +2707,8 @@ def backfill_action_items(
                     else:
                         taken = sync_action_items(conn, *summary, True)
                     has_news = is_untold or revision(conn) != before
-                    tells = has_news and time.monotonic() - told_at >= tell_every_s
+                    is_due = row is rows[-1] or time.monotonic() - told_at >= tell_every_s
+                    tells = has_news and is_due
                     # Nobody else can have moved it meanwhile, nor seen it move.
                     conn.execute("UPDATE revision SET value = ? WHERE id = 1", (before + tells,))
                 is_untold = has_news and not tells
@@ -2711,7 +2718,9 @@ def backfill_action_items(
             except Exception as exc:
                 # One summary must not stop the others, nor the service's start.
                 log.warning("meeting %d action items not taken: %s", row["meeting_id"], type(exc).__name__)
+            pause_s = max(BETWEEN_MEETINGS_S, time.monotonic() - began_at)
     finally:
+        # Stopped, or the last one could not be read.
         if is_untold:
             conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
     return done
