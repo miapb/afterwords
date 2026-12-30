@@ -200,17 +200,15 @@ def main(runtime: Path, out: Path, vc_version: str = "", ui: Path | None = None)
         lines += [
             "",
             f"Microsoft Visual C++ runtime {vc_version} (msvcp140*.dll and vcruntime140*.dll next to",
-            "python.exe): Microsoft Distributable Code from Visual Studio's VC\\redist folder, distributed",
+            "python.exe and in runtime\\llama): Microsoft Distributable Code from Visual Studio's VC\\redist folder, distributed",
             "unmodified under the Visual Studio licence terms",
             "(https://learn.microsoft.com/visualstudio/releases/2026/redistribution).",
         ]
     lines += [
         "",
         f"llama.cpp {llama_version.read_text(encoding='ascii').strip()} (runtime/llama), which runs the summary model on this PC:",
-        "MIT, https://github.com/ggml-org/llama.cpp. Texts of it and of the parts in it are in the last",
-        "section. Its Windows files also hold BoringSSL (Apache-2.0, https://boringssl.googlesource.com/boringssl).",
-        "Its own web page, which AfterWords turns off, is made of the npm packages in ui/apps/chat of its source,",
-        "each under its own licence. The model, Gemma 4 by Google (Apache-2.0), is not part of this installation.",
+        "MIT, https://github.com/ggml-org/llama.cpp, built without its web page. Texts of it and of the parts in it",
+        "are in the last section. The model, Gemma 4 by Google (Apache-2.0), is not part of this installation.",
     ]
     lines += [
         "",

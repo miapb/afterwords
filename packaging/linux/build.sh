@@ -19,6 +19,8 @@ llama_version=b12939
 llama_archive="llama-$llama_version-bin-ubuntu-vulkan-x64.tar.gz"
 llama_sha256=059d59e6debfc0888d2784d99413688fc5d7f2cbf1f51077b2523f9264d8a447
 llama_url="https://github.com/ggml-org/llama.cpp/releases/download/$llama_version/$llama_archive"
+llama_source_sha256=600d7b658eb97a6a32ee0130233ee27df29aa15b146d5d14b598f36e0df455af
+llama_source_url="https://github.com/ggml-org/llama.cpp/archive/refs/tags/$llama_version.tar.gz"
 
 # What pack.sh makes the file with.
 appimagetool_url=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
@@ -76,7 +78,7 @@ case "${1:-}" in
   *) fail "Unknown option: $1" ;;
 esac
 [ "$(uname -sm)" = 'Linux x86_64' ] || fail 'This build is for Linux on x86_64.'
-for tool in uv npm cargo curl readelf; do
+for tool in uv npm cargo curl readelf cmake; do
   command -v "$tool" >/dev/null || fail "$tool is not on PATH (see packaging/README.md)."
 done
 [ -d "$ui/node_modules" ] || fail "Run 'npm ci' in ui/ first."
@@ -134,7 +136,8 @@ rm -f "$site"/meetingnotes-*.dist-info/direct_url.json
 
 step "llama.cpp $llama_version"
 download "$llama_url" "$llama_sha256" "$downloads/$llama_archive"
-"$python" -I -B "$here/llama.py" "$downloads/$llama_archive" "$runtime"
+download "$llama_source_url" "$llama_source_sha256" "$downloads/llama.cpp-$llama_version.tar.gz"
+"$python" -I -B "$here/llama.py" "$downloads/llama.cpp-$llama_version.tar.gz" "$downloads/$llama_archive" "$out/llama" "$runtime"
 
 # The service reads this to word its hints for an installed build (meetingnotes/runtime.py).
 echo "Python $python_version+$python_release" > "$runtime/meetingnotes-installed"

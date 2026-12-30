@@ -12,7 +12,7 @@ export const SMALL_MODEL = {
  * of use, but it ends its answers. The app's own is 10 GB.
  */
 export const SMALL_SUMMARY_MODEL = {
-  url: 'https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_S.gguf',
+  url: 'https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_S.gguf',
   sha256: '3e5495288a45c7891d32afeb4e7a1ed58a9a22fab83f8903b561204a89aae363',
   file: 'small-summary-model.gguf',
 }

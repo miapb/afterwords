@@ -29,6 +29,8 @@ $LlamaVersion = 'b12939'
 $LlamaArchive = "llama-$LlamaVersion-bin-win-vulkan-x64.zip"
 $LlamaSha256 = 'c12b1deb323c3ec7158d6c16184fcd701b7da2ec5ad1c7d929c50931d3c14edf'
 $LlamaUrl = "https://github.com/ggml-org/llama.cpp/releases/download/$LlamaVersion/$LlamaArchive"
+$LlamaSourceSha256 = '600d7b658eb97a6a32ee0130233ee27df29aa15b146d5d14b598f36e0df455af'
+$LlamaSourceUrl = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/$LlamaVersion.tar.gz"
 
 $Extras = @('audio', 'openvino', 'secrets', 'claude-api')
 
@@ -65,7 +67,7 @@ function Get-Checked([string]$Url, [string]$Sha256, [string]$File) {
 
 function Step([string]$Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
-foreach ($tool in 'uv', 'npm', 'cargo') {
+foreach ($tool in 'uv', 'npm', 'cargo', 'cmake') {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is not on PATH (see packaging/README.md)." }
 }
 if (-not (Test-Path (Join-Path $Ui 'node_modules'))) { throw "Run 'npm ci' in ui/ first." }
@@ -164,7 +166,9 @@ Write-Host "    Visual C++ runtime $vcVersion"
 Step "llama.cpp $LlamaVersion"
 $llama = Join-Path $Downloads $LlamaArchive
 Get-Checked $LlamaUrl $LlamaSha256 $llama
-Invoke-Checked $Python @('-I', '-B', (Join-Path $PSScriptRoot 'llama.py'), $llama, $Runtime)
+$llamaSource = Join-Path $Downloads "llama.cpp-$LlamaVersion.tar.gz"
+Get-Checked $LlamaSourceUrl $LlamaSourceSha256 $llamaSource
+Invoke-Checked $Python @('-I', '-B', (Join-Path $PSScriptRoot 'llama.py'), $llamaSource, $llama, (Join-Path $Out 'llama'), $Runtime)
 
 # The service reads this to word its hints for an installed build (meetingnotes/runtime.py).
 Set-Content -Path (Join-Path $Runtime 'meetingnotes-installed') -Value "Python $PythonVersion+$PythonRelease" -Encoding ascii

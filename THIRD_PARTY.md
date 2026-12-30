@@ -37,7 +37,7 @@ lines above.
 
 | Name | Source | Licence | How it reaches the PC |
 | --- | --- | --- | --- |
-| llama.cpp b12939, the server and its libraries, built by the project with Vulkan (`llama-b12939-bin-win-vulkan-x64.zip` and `llama-b12939-bin-ubuntu-vulkan-x64.tar.gz`, checked by SHA-256) | https://github.com/ggml-org/llama.cpp/releases/tag/b12939 | MIT, with parts under MIT, Apache-2.0 and Apache-2.0 with LLVM exceptions; the texts are kept in `packaging/licenses/llama.cpp-LICENSE.txt` | In the installer and the AppImage, `runtime/llama` |
+| llama.cpp b12939: the server, built from the source (`archive/refs/tags/b12939.tar.gz`) without its web page and its logo (CC BY-NC 4.0), and the parts for the processors and Vulkan from the project's release (`llama-b12939-bin-win-vulkan-x64.zip` and `llama-b12939-bin-ubuntu-vulkan-x64.tar.gz`), all checked by SHA-256 | https://github.com/ggml-org/llama.cpp/releases/tag/b12939 | MIT, with parts under MIT, BSD-2-Clause and Apache-2.0 with LLVM exceptions, or in the public domain; the texts are kept in `packaging/licenses/llama.cpp-LICENSE.txt` | In the installer and the AppImage, `runtime/llama` |
 | Gemma 4 26B A4B, GGUF by Unsloth (`UD-IQ2_M`) | https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF, converted from the model by Google | Apache-2.0 | Not distributed with the app. Downloaded from Hugging Face when it is asked for |
 
 ## Windows installer

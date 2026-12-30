@@ -26,21 +26,14 @@ test('the app writes a summary with the program it brings, and ends it afterward
   const summary = await app.api<Summary>('GET', '/meetings/1/summary')
   expect(summary.engine).toBe('local')
   expect(summary.body_markdown.length).toBeGreaterThan(20)
-  expect(running()).toBe('0')
+  await expect.poll(running).toBe('0')
 })
 
-test('the program does not outlive the service', async ({ app }) => {
+test('a crash leaves nothing of the program behind, and the summary is written afterwards', async ({ app }) => {
   await app.api('POST', '/meetings/1/summaries', { engine: 'local' })
   await expect.poll(running, { timeout: 60_000 }).toBe('1')
-  // Only the service is killed, so that nothing but Windows can end the program.
-  const [program, service] = powershell(
-    `$p = Get-CimInstance Win32_Process -Filter "Name='llama-server.exe'"; "$($p.ProcessId) $($p.ParentProcessId)"`,
-  ).split(' ')
-  powershell(`Stop-Process -Force -Id ${service}`)
-  const alive = () => powershell(`@(Get-Process -Id ${program} -ErrorAction SilentlyContinue).Count`)
-  await expect.poll(alive, { timeout: 10_000 }).toBe('0')
-
-  // The summary is written again after a restart, and the app can quit while that goes on (the end of the test).
+  // This fails when anything of the app still runs before it opens again.
   await app.crash()
+  // The end of the test quits the app while the program is at work.
   await expect.poll(running, { timeout: 60_000 }).toBe('1')
 })
