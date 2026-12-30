@@ -5,15 +5,17 @@ does. What is said is in hour/<language>.json: the start, then one shop after th
 middle, and the end. An hour of sound is too big for the repository, so the computer that runs the test makes
 it. Get the voices as make_speech.py says, then:
   uv run --no-project --with piper-tts==1.9.2 --with soundfile --with numpy hour.py ...
+Swedish and Danish have no such voices: make_hour.py spoke their lines, which are in speech/hour-<language>.
 `--shops 1` makes a short one, to try the test itself."""
 
 import argparse
 import json
+from collections.abc import Callable
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from piper_tts import PiperVoice, SynthesisConfig
 
 HERE = Path(__file__).parent
 RATE = 48_000
@@ -26,7 +28,7 @@ VOICES = {
         {"length_scale": 1.3, "noise_scale": 0.35, "noise_w_scale": 0.4},
     ),
 }
-HOUR_S, BREAK_S = 3600.0, 120.0
+HOUR_S, BREAK_S, SHOPS = 3600.0, 120.0, 20
 # People think before they answer, and look for the next page between two shops. How long, against each other.
 NEXT_SHOP = 3.0
 
@@ -47,35 +49,53 @@ def meeting(language: str, shops: int) -> list[tuple[str, str, int, float]]:
     return said + [(person, text, shops + 1, rng.uniform(0.4, 1.6)) for person, text in talk["end"]]
 
 
+def spoken(language: str, person: str, text: str) -> Path:
+    """The file of a line that make_hour.py spoke. A line that changes gets another name."""
+    name = sha256(f"{person}: {text}".encode()).hexdigest()[:10]
+    return HERE / "speech" / f"hour-{language}" / f"{name}.ogg"
+
+
+def voices(language: str, folder: Path) -> Callable[[str, str], tuple[np.ndarray, int]]:
+    if language not in VOICES:
+        return lambda person, text: sf.read(spoken(language, person, text), dtype="float32")
+    from piper_tts import PiperVoice, SynthesisConfig
+
+    name, people, how = VOICES[language]
+    voice = PiperVoice.load(folder / f"{name}.onnx")
+
+    def says(person: str, text: str) -> tuple[np.ndarray, int]:
+        pieces = list(voice.synthesize(text, SynthesisConfig(speaker_id=people[person], **how)))
+        return np.concatenate([piece.audio_float_array for piece in pieces]), pieces[0].sample_rate
+
+    return says
+
+
 class Speaker:
-    def __init__(self, folder: Path, language: str) -> None:
-        name, self._people, self._how = VOICES[language]
-        self._voice = PiperVoice.load(folder / f"{name}.onnx")
+    def __init__(self, language: str, folder: Path) -> None:
+        self._voices = voices(language, folder)
         self._spoken: dict[tuple[str, str], np.ndarray] = {}
 
     def says(self, person: str, text: str) -> np.ndarray:
         """A line that is said in every shop sounds the same in each."""
         if (person, text) not in self._spoken:
-            how = SynthesisConfig(speaker_id=self._people[person], **self._how)
-            pieces = list(self._voice.synthesize(text, how))
-            sound = np.concatenate([piece.audio_float_array for piece in pieces])
+            sound, rate = self._voices(person, text)
             loud = np.flatnonzero(np.abs(sound) > 0.01 * np.abs(sound).max())
             sound = 0.5 * sound[loud[0] : loud[-1] + 1] / np.abs(sound).max()
-            steps = np.arange(0, len(sound), pieces[0].sample_rate / RATE)
-            self._spoken[person, text] = np.interp(steps, np.arange(len(sound)), sound).astype(np.float32)
+            at = np.arange(0, len(sound), rate / RATE)
+            self._spoken[person, text] = np.interp(at, np.arange(len(sound)), sound).astype(np.float32)
         return self._spoken[person, text]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("language", choices=VOICES)
+    parser.add_argument("language", choices=[file.stem for file in (HERE / "hour").iterdir()])
     parser.add_argument("voices", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--shops", type=int, help="a short meeting with so many, to try the test itself")
     asked = parser.parse_args()
-    speaker = Speaker(asked.voices, asked.language)
+    speaker = Speaker(asked.language, asked.voices)
     # As many shops as an hour has room for, and the rest of it for the pauses.
-    for shops in [asked.shops] if asked.shops else range(20, 0, -1):
+    for shops in [asked.shops] if asked.shops else range(SHOPS, 0, -1):
         lines = meeting(asked.language, shops)
         spoken_s = sum(len(speaker.says(person, text)) for person, text, _, _ in lines) / RATE
         quiet_s = BREAK_S * any(pause < 0 for *_, pause in lines)

@@ -21,7 +21,12 @@ from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 HERE = Path(__file__).parent
 SPEECH = HERE / "speech"
 # The voices sound like those of the English lines, which are synthetic too.
-LIKE = {"me": ["me-1", "me-3", "me-5"], "kari": ["kari-1", "kari-2"], "ola": ["ola-1", "ola-3"]}
+LIKE = {
+    "me": ["me-1", "me-3", "me-5"],
+    "kari": ["kari-1", "kari-2"],
+    "ola": ["ola-1", "ola-3"],
+    "eva": ["eva-1", "eva-2"],
+}
 
 
 def voice(lines: list[str], to: Path) -> Path:
@@ -32,6 +37,23 @@ def voice(lines: list[str], to: Path) -> Path:
     return to
 
 
+class Speaker:
+    def __init__(self, folder: Path) -> None:
+        self._model = ChatterboxMultilingualTTS.from_local(folder, "cpu")
+        self._voices = {}
+        for person, lines in LIKE.items():
+            self._model.prepare_conditionals(voice(lines, folder / f"like-{person}.wav"))
+            self._voices[person] = self._model.conds
+
+    def says(self, person: str, text: str, language: str, seed: int, file: Path) -> None:
+        torch.manual_seed(seed)
+        self._model.conds = self._voices[person]
+        sound = self._model.generate(text, language_id=language, temperature=0.7).squeeze(0).numpy()
+        loud = np.flatnonzero(np.abs(sound) > 0.01 * np.abs(sound).max())
+        sound = sound[loud[0] : loud[-1] + 1]
+        sf.write(file, 0.5 * sound / np.abs(sound).max(), self._model.sr, "VORBIS")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("model", type=Path)
@@ -40,21 +62,11 @@ def main() -> None:
     parser.add_argument("--take", type=int, default=1)
     args = parser.parse_args()
     call = json.loads((HERE / "phone.json").read_text(encoding="utf-8"))
-    model = ChatterboxMultilingualTTS.from_local(args.model, "cpu")
-    voices = {}
-    for person, lines in LIKE.items():
-        model.prepare_conditionals(voice(lines, args.model / f"like-{person}.wav"))
-        voices[person] = model.conds
+    speaker = Speaker(args.model)
     for n, (person, text) in enumerate(zip(call["people"], call["lines"][args.language], strict=True), 1):
-        if args.lines and n not in args.lines:
-            continue
-        torch.manual_seed(args.take * 1000 + n)
-        model.conds = voices[person]
-        sound = model.generate(text, language_id=args.language, temperature=0.7).squeeze(0).numpy()
-        loud = np.flatnonzero(np.abs(sound) > 0.01 * np.abs(sound).max())
-        sound = sound[loud[0] : loud[-1] + 1]
-        file = SPEECH / f"phone-{args.language}-{n}.ogg"
-        sf.write(file, 0.5 * sound / np.abs(sound).max(), model.sr, "VORBIS")
+        if not args.lines or n in args.lines:
+            file = SPEECH / f"phone-{args.language}-{n}.ogg"
+            speaker.says(person, text, args.language, args.take * 1000 + n, file)
 
 
 if __name__ == "__main__":
