@@ -615,7 +615,9 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
     prompt = meeting_type.prompt
     if engine.name == "local":
-        prompt = for_this_pc(prompt, None if other else meeting.language)
+        prompt = for_this_pc(
+            prompt, None if other else meeting.language, speaks=any(s.speaker == ME_LABEL for s in segments)
+        )
     body = summarize_segments(engine, prompt, segments, notes, about, meeting.language)
     if own_name is not None:
         store.remember_own_name(ctx.conn, meeting_id, own_name)

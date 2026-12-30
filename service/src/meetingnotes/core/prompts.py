@@ -195,16 +195,23 @@ Give a deadline only when one was said: as a date like 2026-03-27 when the
 Give a deadline
   only when one was said, in the words that were used, as in "Friday", "week 3" or "before
   Christmas". Do not work out the date yourself.
-  What "me" says they will do is an action item too, with "me" as the owner.
 """,
     ),
 )
+_OWN_TASKS = (
+    "Do not work out the date yourself.\n",
+    """\
+Do not work out the date yourself.
+  What "me" says they will do is an action item too, with "me" as the owner.
+""",
+)
 
 
-def for_this_pc(prompt: str, language: str | None) -> str:
+def for_this_pc(prompt: str, language: str | None, *, speaks: bool) -> str:
     """The instructions of a meeting type as the model on this PC gets them. What a person has written or
-    changed in them stays."""
-    for ours, its in _ON_THIS_PC:
+    changed in them stays. `speaks`: there are lines of "me". There are none in an imported file or once the
+    person has given their name, and it does not forget the tasks of people with a name."""
+    for ours, its in (*_ON_THIS_PC, *((_OWN_TASKS,) if speaks else ())):
         prompt = prompt.replace(ours, its)
     # It wrote these words in English in every language.
     return prompt.replace('using "not stated" where', f'using "{not_stated(language)}" where')

@@ -31,8 +31,15 @@ def test_other_engines_get_the_instructions_as_they_are(conn, tmp_path, name):
 
 def test_the_model_on_this_pc_gets_its_own(conn, tmp_path):
     system = asked(conn, tmp_path, "local", DEFAULT_SUMMARY_TEMPLATE)
-    assert system == for_this_pc(DEFAULT_SUMMARY_TEMPLATE, "no")
+    assert system == for_this_pc(DEFAULT_SUMMARY_TEMPLATE, "no", speaks=True)
     assert 'using "ikke oppgitt" where missing' in system
+
+
+def test_me_is_named_only_when_me_speaks(conn, tmp_path):
+    assert 'What "me" says' in asked(conn, tmp_path, "local", DEFAULT_SUMMARY_TEMPLATE)
+    conn.execute("UPDATE speakers SET display_name = 'Kari' WHERE is_me = 1")
+    system = asked(conn, tmp_path / "named", "local", DEFAULT_SUMMARY_TEMPLATE)
+    assert 'What "me" says' not in system and "Do not work out the date yourself.\n" in system
 
 
 def test_instructions_in_another_language_keep_the_english_words(conn, tmp_path):
@@ -42,7 +49,7 @@ def test_instructions_in_another_language_keep_the_english_words(conn, tmp_path)
 
 @pytest.mark.parametrize("prompt", [pytest.param(prompt, id=label) for _, label, prompt in MEETING_TYPES])
 def test_every_type_of_the_app_is_changed(prompt):
-    system = for_this_pc(prompt, "sv")
+    system = for_this_pc(prompt, "sv", speaks=True)
     assert 'as in "## Decisions".' in system
     assert "Do not work out the date yourself." in system and "2026-03-27" not in system
     assert 'What "me" says they will do is an action item too' in system
@@ -51,7 +58,7 @@ def test_every_type_of_the_app_is_changed(prompt):
 
 def test_what_a_person_wrote_stays():
     own = "Write three lines. Deadlines as dates."
-    assert for_this_pc(own, "de") == own
+    assert for_this_pc(own, "de", speaks=True) == own
 
 
 def test_the_words_for_nothing_said_are_known_when_the_summary_is_read():
