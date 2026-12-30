@@ -143,7 +143,7 @@ class OpenAICompatibleEngine:
         size = text_size(system, user)
         fits = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > fits:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {fits}")
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {fits}")
         if self.is_local:
             # Ollama answers at an OpenAI-style address too.
             self._cloud_check.refuse(self._client, self._origin, self.model)
@@ -162,7 +162,7 @@ class OpenAICompatibleEngine:
         text = self._parse(response)
         log.info(
             "openai-compatible call to %s done: %d chars in, %d chars out, %.1f s",
-            self.host, size, len(text), time.monotonic() - started,
+            self.host, len(system) + len(user), len(text), time.monotonic() - started,
         )
         return text
 

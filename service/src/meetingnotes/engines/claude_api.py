@@ -119,7 +119,8 @@ class ClaudeApiEngine:
             raise EngineError("No Claude API key is set. Add it in settings.")
         size = text_size(system, user)
         if size > self.max_input_chars:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")
+            limit = self.max_input_chars
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {limit}")
         sdk = load_sdk()
         fallback = {"betas": [FALLBACK_BETA], "fallbacks": "default"} if self._fallback else {}
         started = time.monotonic()
@@ -141,7 +142,8 @@ class ClaudeApiEngine:
         if any(getattr(i, "type", None) == "fallback_message" for i in message.usage.iterations or []):
             log.info("claude api answer came from the fallback model %s", message.model)
         elapsed = time.monotonic() - started
-        log.info("claude api call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
+        chars_in = len(system) + len(user)
+        log.info("claude api call done: %d chars in, %d chars out, %.1f s", chars_in, len(text), elapsed)
         return text
 
 

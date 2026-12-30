@@ -132,7 +132,7 @@ class LocalEngine:
         size = text_size(system, user)
         limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {limit}")
         try:
             while True:
                 try:

@@ -153,11 +153,10 @@ def _room_beside(what: str, size: int, needed: int, input_limit: Callable[[int],
     if size <= input_limit(wanted):
         return wanted
     room = min(max(needed, MIN_ANSWER_ROOM), ANSWER_ROOM)
-    limit = max(input_limit(room), 0)
-    if size > limit:
+    if size > max(input_limit(room), 0):
         raise CompareError(
-            f"{what} are too long for this engine: {size} characters with the instructions, over this"
-            f" engine's limit of {limit}. Shorten them, or choose an engine that can read more at once."
+            f"{what} are too long for this engine."
+            " Shorten them, or choose an engine that can read more at once."
         )
     return room
 

@@ -117,7 +117,7 @@ class OllamaEngine:
         limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
             # Ollama would silently cut the start of the prompt to fit num_ctx.
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {limit}")
         options: dict[str, int] = {"num_ctx": self.num_ctx}
         if max_output_tokens is not None:
             options["num_predict"] = max_output_tokens
@@ -138,7 +138,8 @@ class OllamaEngine:
         report_usage(self.on_usage, lambda: self._usage(response))
         text = self._parse(response)
         elapsed = time.monotonic() - started
-        log.info("ollama call done: %d chars in, %d chars out, %.1f s", size, len(text), elapsed)
+        chars_in = len(system) + len(user)
+        log.info("ollama call done: %d chars in, %d chars out, %.1f s", chars_in, len(text), elapsed)
         return text
 
     def _post(self, body: dict) -> httpx.Response:

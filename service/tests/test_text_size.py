@@ -3,9 +3,16 @@ from itertools import pairwise
 import pytest
 
 from fakes import FakeEngine
+from meetingnotes.core import ask, compare
 from meetingnotes.core.summarize import SummarizeError, split_transcript, summarize_text
 from meetingnotes.core.text_size import cut, text_size
 from meetingnotes.core.titles import title_message
+from meetingnotes.engines import EngineError
+from meetingnotes.engines.claude_api import ClaudeApiEngine
+from meetingnotes.engines.local import LocalEngine
+from meetingnotes.engines.ollama import OllamaEngine
+from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
+from meetingnotes.models import Segment
 
 NOT_WIDE = [
     "[00:12] me: Then we move the server on Monday – “before lunch” → done…",
@@ -69,3 +76,39 @@ def test_a_long_japanese_meeting_is_summarized_in_parts_that_fit():
 def test_the_summary_sent_for_a_title_fits_in_japanese():
     limit = 2_000
     assert text_size(title_message(JAPANESE * 50, limit, "ja")) <= limit
+
+
+@pytest.mark.parametrize("name", ["ollama", "openai", "claude", "local"])
+def test_every_engine_refuses_japanese_text_that_would_not_fit(name, tmp_path):
+    engine = {
+        "ollama": lambda: OllamaEngine("http://127.0.0.1:9", "m"),
+        "openai": lambda: OpenAICompatibleEngine("http://127.0.0.1:9/v1", "m", None),
+        "claude": lambda: ClaudeApiEngine("not-a-real-key", "m"),
+        "local": lambda: LocalEngine(tmp_path),
+    }[name]()
+    with pytest.raises(EngineError, match="over this engine's limit"):
+        engine.complete("s", "移" * (engine.max_input_chars // 3))
+
+
+def test_a_question_about_a_long_japanese_meeting_gets_the_lines_it_is_about():
+    chat = "資料はもう共有してあります。気になる点があれば書き込んでください。"
+    lines = [chat] * 300
+    lines[200] = "倉庫の引っ越しは八月十五日までに終わらせることに決めました。"
+    segments = [Segment(i * 1000, i * 1000 + 900, text, "mic", id=i + 1) for i, text in enumerate(lines)]
+    built = ask.build_request(
+        "T", "倉庫の引っ越しはいつですか。", segments, notes="", summary="", history=(), max_input_chars=9_000
+    )
+    assert built.partial and 201 in built.segment_ids
+    assert text_size(built.system, built.user) <= 9_000
+
+
+def test_a_question_in_a_script_with_spaces_is_not_ranked_by_pairs():
+    assert ask.rank_by_pairs("When do we move?", [(1, "We move on Monday")]) == []
+
+
+def test_japanese_notes_are_compared_only_when_they_fit():
+    notes = compare.label_notes(JAPANESE * 20, [(4, "A", JAPANESE * 20)])
+    limit = text_size(compare.system_prompt("t"), compare.build_user_message(notes))
+    assert compare.build_request("t", notes, [], lambda room: limit).notes == tuple(notes)
+    with pytest.raises(compare.CompareError, match=r"^the notes are too long for this engine\. Shorten"):
+        compare.build_request("t", notes, [], lambda room: limit - 1)

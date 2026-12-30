@@ -3,6 +3,7 @@
 Pure: the caller loads the material, ranks the transcript lines for a long meeting and stores the
 result. The answer is untrusted text; the lines it cites are checked against the lines it was shown."""
 import re
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
@@ -56,6 +57,8 @@ _BLOCK_TAG = re.compile(rf"[<＜﹤](?=\s*[/／]?\s*{_TAGS}\b)", re.IGNORECASE)
 _SAFE_LT = "‹"
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _SPACES = re.compile(r"\s+")
+# Thai, Lao, Burmese and Khmer, Japanese and Chinese.
+_NO_SPACES = re.compile(r"[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3041-\u30ff\u3400-\u4dbf\u4e00-\u9fff]+")
 _ANSWER_OPEN = re.compile(r"<\s*answer\s*>", re.IGNORECASE)
 _ANSWER_CLOSE = re.compile(r"<\s*/\s*answer\s*>", re.IGNORECASE)
 _LINES = re.compile(r"<\s*lines\s*>(.*?)(?:<\s*/\s*lines\s*>|\Z)", re.IGNORECASE | re.DOTALL)
@@ -105,6 +108,22 @@ def search_terms(question: str) -> list[str]:
 def match_expression(terms: Sequence[str]) -> str | None:
     """An FTS5 MATCH string where any term counts, each as the start of a word."""
     return " OR ".join(f'"{t}"*' for t in terms) or None
+
+
+def rank_by_pairs(question: str, lines: Sequence[tuple[int, str]]) -> list[int]:
+    """The ids of the lines that share pairs of characters with the question, the rarest pairs first. For
+    scripts without spaces between words, where the search takes a whole sentence for one word."""
+    wanted = _pairs(question)
+    if not wanted:
+        return []
+    shared = {segment_id: wanted & _pairs(line) for segment_id, line in lines}
+    holding = Counter(pair for pairs in shared.values() for pair in pairs)
+    scores = {segment_id: sum(1 / holding[p] for p in pairs) for segment_id, pairs in shared.items() if pairs}
+    return sorted(scores, key=lambda segment_id: -scores[segment_id])
+
+
+def _pairs(text: str) -> set[str]:
+    return {run[i : i + 2] for run in _NO_SPACES.findall(text) for i in range(len(run) - 1)}
 
 
 @dataclass(frozen=True)
@@ -250,7 +269,7 @@ def build_request(
             ids = frozenset(i for i, _ in lines)
             return AskRequest(system, user, ids, False, len(lines), len(lines), len(kept))
 
-    ranked = list(ranked)
+    ranked = [*ranked, *rank_by_pairs(question, lines)]
     kept = earlier
     while True:
         budget = max_input_chars - size("", True, kept)
@@ -259,9 +278,8 @@ def build_request(
         kept = kept[1:]
     if budget < 0:
         raise AskError(
-            f"the notes and the summary are too long for this engine: {max_input_chars - budget} characters"
-            f" with the instructions, over this engine's limit of {max(max_input_chars, 0)}. Choose an engine"
-            " that can read more at once."
+            "the notes and the summary are too long for this engine."
+            " Choose an engine that can read more at once."
         )
     positions = select_lines(lines, ranked, budget)
     excerpt = _excerpt(lines, positions)
