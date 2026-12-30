@@ -3,9 +3,11 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from meetingnotes.config import is_npu
+
 log = logging.getLogger(__name__)
 
-Kind = Literal["cpu", "integrated", "discrete", "npu", "other"]
+Kind = Literal["cpu", "integrated", "discrete", "other"]
 CPU = "CPU"
 MAX_NAME_CHARS = 120
 
@@ -24,7 +26,9 @@ def detect(core: Any = None) -> list[SpeechDevice]:
             import openvino
 
             core = openvino.Core()
-        return [_device(core, str(device)) for device in core.available_devices]
+        # The NPU is no choice, but a development checkout still has OpenVINO's part for it.
+        devices = [str(device) for device in core.available_devices]
+        return [_device(core, device) for device in devices if not is_npu(device)]
     except Exception as exc:
         log.warning("speech devices not listed: %s", type(exc).__name__)
         return []
@@ -42,8 +46,6 @@ def _kind(core: Any, device: str) -> Kind:
     family = device.split(".")[0].upper()
     if family == "CPU":
         return "cpu"
-    if family == "NPU":
-        return "npu"
     if family != "GPU":
         return "other"
     try:
@@ -54,8 +56,7 @@ def _kind(core: Any, device: str) -> Kind:
 
 
 def recommended(devices: list[SpeechDevice]) -> str:
-    """A graphics card first, then the processor's own graphics, then the processor. The NPU is
-    never picked: its first load takes minutes."""
+    """A graphics card first, then the processor's own graphics, then the processor."""
     for kind in ("discrete", "integrated"):
         for device in devices:
             if device.kind == kind:

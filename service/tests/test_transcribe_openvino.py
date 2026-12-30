@@ -425,12 +425,12 @@ def test_pipeline_is_loaded_once_and_reused(wav):
 def test_model_and_device_come_from_settings_and_the_cache_dir_is_used(wav, tmp_path):
     factory = Factory()
     cache = tmp_path / "cache"
-    transcriber = make(factory, cache_dir=cache, openvino_model="local/model", openvino_device="NPU")
+    transcriber = make(factory, cache_dir=cache, openvino_model="local/model", openvino_device="GPU.1")
     transcriber.transcribe(wav(), "mic", language="en")
 
-    assert factory.calls == [("resolved/local/model", "NPU", {"CACHE_DIR": str(cache)})]
+    assert factory.calls == [("resolved/local/model", "GPU.1", {"CACHE_DIR": str(cache)})]
     assert cache.is_dir()
-    assert transcriber.device == "NPU"
+    assert transcriber.device == "GPU.1"
 
 
 @pytest.mark.parametrize("device", ["GPU", "CPU"])

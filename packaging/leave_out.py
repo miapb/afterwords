@@ -23,14 +23,14 @@ UNUSED = [
     # For programs in C and C++. Python has its own.
     "sherpa_onnx/lib/*sherpa-onnx-c-api.*",
     "sherpa_onnx/lib/*sherpa-onnx-cxx-api.*",
+    # The NPU: it needs minutes for its first start and is slower than the graphics of the same PC.
+    "openvino/libs/*openvino_intel_npu_*",
 ]
-if WINDOWS:
-    # Prepares models for the NPU. Without it OpenVINO uses the one in Intel's driver.
-    UNUSED.append("openvino/libs/openvino_intel_npu_compiler.dll")
 CHECK = """
 import openvino, openvino_genai, sherpa_onnx
 from meetingnotes.silero import MODEL_PATH
 core = openvino.Core()
+assert "CPU" in core.available_devices
 core.compile_model(core.read_model(str(MODEL_PATH)), "CPU")
 """
 

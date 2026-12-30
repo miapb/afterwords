@@ -17670,7 +17670,6 @@
               "cpu",
               "integrated",
               "discrete",
-              "npu",
               "other"
             ],
             "title": "Kind"
