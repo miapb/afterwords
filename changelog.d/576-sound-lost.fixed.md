@@ -1,1 +1,0 @@
-A moment of sound, less than a tenth of a second, could be lost in the middle of a recording while AfterWords tidied its own memory. The words of the others could then also be written as yours, mostly on calls through loudspeakers. AfterWords now does that after the recording.

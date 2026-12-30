@@ -26,3 +26,18 @@ export function parseWordList(text: string): string[] {
   }
   return words
 }
+
+// The service's own limits.
+const MAX_WORDS = 2000
+const MAX_WORD_CHARS = 100
+
+/** Why the service would refuse the list, or null when it can be saved. */
+export function wordListProblem(words: readonly string[]): string | null {
+  const long = words.find((word) => Array.from(word).length > MAX_WORD_CHARS)
+  if (long) {
+    const start = Array.from(long).slice(0, 30).join('').trimEnd()
+    return `Not saved: “${start}…” is longer than ${String(MAX_WORD_CHARS)} characters. Shorten it, or put each word on a line of its own.`
+  }
+  if (words.length > MAX_WORDS) return `Not saved: the list can have at most ${MAX_WORDS.toLocaleString('en-GB')} words.`
+  return null
+}

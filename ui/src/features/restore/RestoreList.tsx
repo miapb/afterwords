@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RestoreItem } from '../../api/types'
 import { Button } from '../../components/Button'
 import { itemText, whenText } from '../../lib/restore'
@@ -17,14 +17,19 @@ export function RestoreList({
   onChoose: (item: RestoreItem) => void
 }) {
   const [all, setAll] = useState(false)
+  const firstAdded = useRef<HTMLLIElement>(null)
+  // The button that showed the rest is gone; the keyboard goes on at the first of them.
+  useEffect(() => {
+    if (all) firstAdded.current?.focus()
+  }, [all])
   const shown = all ? items : items.slice(0, SHOWN)
   return (
     <>
       <ul className={styles.list}>
-        {shown.map((item) => {
+        {shown.map((item, index) => {
           const when = whenText(item.created_at)
           return (
-            <li key={item.id} className={styles.item}>
+            <li key={item.id} ref={index === SHOWN ? firstAdded : undefined} tabIndex={index === SHOWN ? -1 : undefined} className={styles.item}>
               <div className={styles.text}>
                 <span className={styles.when}>{when}</span>
                 <span className={styles.what}>{itemText(item)}</span>
