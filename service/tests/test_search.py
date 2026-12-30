@@ -542,10 +542,9 @@ def test_search_route_pages(client, seeded):
     assert client.post("/search", json={"q": "tak", "limit": 51}).status_code == 422
 
 
-@pytest.mark.parametrize("query", [q for q in HOSTILE if len(q) <= 2000] + ["øya" * 600])
-def test_search_route_answers_every_query(client, seeded, query):
-    response = client.post("/search", json={"q": query})
-    assert response.status_code == 200
+def test_search_route_answers_every_query(client, seeded):
+    for query in [q for q in HOSTILE if len(q) <= 2000] + ["øya" * 600]:
+        assert client.post("/search", json={"q": query}).status_code == 200, query
 
 
 def test_search_route_without_words_returns_nothing(client, seeded):

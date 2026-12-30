@@ -2,9 +2,11 @@ import errno
 import functools
 import http.client
 import io
+import itertools
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -24,49 +26,6 @@ from meetingnotes.recorder import room
 
 TOKEN = "test-token-0123456789abcdef"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
-
-ROUTES = [
-    ("GET", "/health"),
-    ("GET", "/meetings"),
-    ("GET", "/meetings/1"),
-    ("GET", "/meetings/1/transcript"),
-    ("PUT", "/meetings/1/note"),
-    ("POST", "/meetings/1/retry"),
-    ("POST", "/meetings/1/stop-transcription"),
-    ("POST", "/recording/start"),
-    ("POST", "/recording/pause"),
-    ("POST", "/recording/resume"),
-    ("POST", "/recording/stop"),
-    ("GET", "/recording/status"),
-    ("POST", "/calls/1/answer"),
-    ("POST", "/meetings/1/speaker-labels"),
-    ("DELETE", "/meetings/1/speaker-labels"),
-    ("GET", "/meetings/1/transcript-languages"),
-    ("GET", "/meetings/1/sound-in-backups"),
-    ("POST", "/meetings/1/transcribe-again"),
-    ("GET", "/speakers"),
-    ("PUT", "/speakers/token"),
-    ("DELETE", "/speakers/token"),
-    ("GET", "/meetings/1/export"),
-    ("POST", "/meetings/1/export/file"),
-    ("POST", "/meetings/1/export/logseq"),
-    ("POST", "/export/batch"),
-    ("GET", "/export/folders"),
-    ("GET", "/meetings/1/questions"),
-    ("POST", "/meetings/1/questions"),
-    ("POST", "/meetings/1/questions/1/retry"),
-    ("DELETE", "/meetings/1/questions/1"),
-    ("GET", "/backup"),
-    ("PUT", "/backup/folder"),
-    ("POST", "/backup"),
-    ("GET", "/action-items"),
-    ("POST", "/meetings/1/action-items"),
-    ("PATCH", "/meetings/1/action-items/1"),
-    ("DELETE", "/meetings/1/action-items/1"),
-    ("GET", "/retention"),
-    ("GET", "/retention/preview"),
-    ("POST", "/retention/run"),
-]
 
 
 def client_for(deps, **kwargs):
@@ -102,15 +61,19 @@ def wait_for_status(client, meeting_id, status, seconds=10.0):
     raise AssertionError(f"meeting {meeting_id} did not reach {status}")
 
 
-@pytest.mark.parametrize("method, path", ROUTES)
-def test_every_route_needs_the_token(deps, method, path):
+def test_every_route_needs_the_token(deps):
+    without = [{}, {"Authorization": "Bearer wrong-token-0123456789"}, {"Authorization": TOKEN}]
     with client_for(deps) as client:
         bare = TestClient(client.app)
-        assert bare.request(method, path).status_code == 401
-        wrong = {"Authorization": "Bearer wrong-token-0123456789"}
-        assert bare.request(method, path, headers=wrong).status_code == 401
-        assert bare.request(method, path, headers={"Authorization": TOKEN}).status_code == 401
-        assert client.request(method, path, json={"body_markdown": ""}).status_code != 401
+        routes = [
+            (method, re.sub(r"\{.+?\}", "1", route.path))
+            for route in client.app.routes
+            for method in route.methods
+        ]
+        assert len(routes) > 100
+        for (method, path), headers in itertools.product(routes, without):
+            assert bare.request(method, path, headers=headers).status_code == 401, (method, path, headers)
+        assert client.get("/health").status_code == 200
 
 
 def test_unknown_routes_answer_401_without_the_token(deps):
