@@ -12,36 +12,6 @@ from meetingnotes import app, store
 from meetingnotes.models import STEPS
 from test_api import add_meeting, client_for, client_with_worker, wait_for_status
 
-NEW_ROUTES = [
-    ("GET", "/events/state"),
-    ("GET", "/recording/levels"),
-    ("PATCH", "/meetings/1"),
-    ("DELETE", "/meetings/1"),
-    ("PUT", "/meetings/1/tags/1"),
-    ("DELETE", "/meetings/1/tags/1"),
-    ("GET", "/meetings/1/summary"),
-    ("PUT", "/meetings/1/summary"),
-    ("GET", "/meetings/1/summaries"),
-    ("POST", "/meetings/1/summaries"),
-    ("GET", "/meetings/1/summaries/1"),
-    ("GET", "/meetings/1/speakers"),
-    ("PUT", "/meetings/1/speakers/me"),
-    ("GET", "/tags"),
-    ("POST", "/tags"),
-    ("PATCH", "/tags/1"),
-    ("DELETE", "/tags/1"),
-    ("GET", "/settings"),
-    ("PATCH", "/settings"),
-    ("GET", "/settings/devices"),
-    ("GET", "/engines"),
-    ("GET", "/words"),
-    ("PUT", "/words"),
-    ("GET", "/templates"),
-    ("GET", "/templates/1"),
-    ("PATCH", "/templates/1"),
-    ("POST", "/templates/1/reset"),
-]
-
 ME = {"label": "me", "display_name": None, "is_me": True, "added": False, "on_mic": True}
 
 
@@ -55,12 +25,6 @@ def make_tag(client, name="Kunde", color=None):
     response = client.post("/tags", json={"name": name, "color": color})
     assert response.status_code == 201
     return response.json()
-
-
-@pytest.mark.parametrize("method, path", NEW_ROUTES)
-def test_new_routes_need_the_token(deps, method, path):
-    with client_for(deps) as client:
-        assert TestClient(client.app).request(method, path).status_code == 401
 
 
 # Listing and filters

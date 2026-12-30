@@ -17,6 +17,8 @@ on:
     paths:
       - .github/workflows/linux.yml
       - packaging/**
+      # The small scripts for the changelog, a release and these checks.
+      - "!packaging/*.mjs"
       - service/uv.lock
       - ui/src-tauri/**
 
