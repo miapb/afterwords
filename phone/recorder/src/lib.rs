@@ -60,7 +60,6 @@ pub fn init() -> TauriPlugin<Wry> {
             let engine = Engine::new(data.join("recordings"), log)?;
             ENGINE.set(engine).map_err(|_| "the recorder was set up twice")?;
             app.manage(native::Native::new(&api)?);
-            commands::forget_shared(app);
             #[cfg(feature = "selftest")]
             selftest(app);
             Ok(())

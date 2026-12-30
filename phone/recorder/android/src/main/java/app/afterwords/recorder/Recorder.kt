@@ -10,13 +10,14 @@ import android.os.SystemClock
  */
 internal class Recorder(private val context: Context, private val useBeep: Boolean) {
     private var input: SoundInput? = null
-    private var paused = false
     private var told = false
     private var pausedAt = 0L
     private var lastSound = 0L
     private var nextTry = 0L
     private var nextLook = 0L
 
+    @Volatile var paused = false
+        private set
     /** Something else has the microphone, so the phone gives zeros. */
     @Volatile private var taken = false
     @Volatile private var running = true
@@ -84,6 +85,10 @@ internal class Recorder(private val context: Context, private val useBeep: Boole
             told = true
             Notify.paused(context)
         }
+        if (paused) {
+            tell(Core.ask())
+            if (!running) return
+        }
         if (tryNow) {
             tryNow = false
             if (paused) return reopen(now)
@@ -119,12 +124,14 @@ internal class Recorder(private val context: Context, private val useBeep: Boole
         Notify.about(context, notice)
         if (notice.ended) {
             running = false
-            RecordService.stop(context)
+            RecordService.stop(context, this)
         }
     }
 
     /** The microphone stopped by itself. What is missed is counted as lost, or as a pause when it takes long. */
     private fun reopen(now: Long) {
+        // Before the microphone is opened, so that its first sound comes after the pause.
+        if (!paused && now - lastSound > 10_000) pause("no sound arrives", now)
         val heard = lastSound
         try {
             open()
@@ -133,11 +140,8 @@ internal class Recorder(private val context: Context, private val useBeep: Boole
             Core.log("could not start the microphone: ${error.javaClass.simpleName}")
             close()
         }
-        if (!paused) {
-            // Kept, so that a microphone that starts without giving sound is not tried for ever without a word.
-            lastSound = heard
-            if (now - heard > 10_000) pause("no sound arrives", now)
-        }
+        // Kept, so that a microphone that starts without giving sound is not tried for ever without a word.
+        if (!paused) lastSound = heard
         nextTry = now + if (paused) 5_000 else 2_000
     }
 
@@ -147,13 +151,13 @@ internal class Recorder(private val context: Context, private val useBeep: Boole
         paused = true
         told = false
         pausedAt = now
-        RecordService.show(context, paused = true)
+        RecordService.show(context)
     }
 
     private fun goOn() {
         Core.log("the microphone is free again")
         paused = false
         Notify.clearPaused(context)
-        RecordService.show(context, paused = false)
+        RecordService.show(context)
     }
 }

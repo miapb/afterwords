@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Records a built-in beep in the Android emulator that runs, swipes the app away, opens it again, ends it in the middle
-# and checks what is left.
+# and checks what is left. The beep goes away for three seconds, as in a call.
 # Usage: scripts/emulator-test.sh <the .apk, built with --debug --features selftest> <folder for pictures and the log>
 set -euo pipefail
 
@@ -30,11 +30,13 @@ open_app() {
 }
 
 service_runs() {
-  adb shell dumpsys activity services "$id" | grep -q "isForeground=true"
+  local services
+  services=$(adb shell dumpsys activity services "$id")
+  [[ $services == *isForeground=true* ]]
 }
 
 recorded() {
-  own stat -c %s "$(own sh -c 'ls recordings/*.wav')"
+  own stat -c %s "recordings/$(own ls recordings | tr -d '\r' | grep '\.wav$')"
 }
 
 adb install -r "$apk" > /dev/null
@@ -44,7 +46,9 @@ adb logcat -c
 
 echo "Record"
 open_app
-sleep 12
+sleep 7
+picture paused
+sleep 5
 picture recording
 own cat recorder.txt > "$out/recorder.txt" || fail "the app wrote no log, so it did not start"
 service_runs || fail "the phone doesn't know that a recording runs"
@@ -86,12 +90,13 @@ adb shell pidof "$id" > /dev/null || fail "the app did not stay open the last ti
 own cat recorder.txt > "$out/recorder.txt"
 sed 's/^/log: /' "$out/recorder.txt"
 
-for file in $(own sh -c 'ls recordings'); do
+for file in $(own ls recordings | tr -d '\r'); do
   own cat "recordings/$file" > "$out/recordings/$file"
 done
-result=$(python3 "$here/check_beeps.py" "$out/recordings" --end closed --at-least 20 2>&1) || fail "$result"
+result=$(python3 "$here/check_beeps.py" "$out/recordings" --end closed --pauses 1 --at-least 20 2>&1) || fail "$result"
 echo "::notice::$result"
-if adb shell dumpsys package "$id" | grep -E "^ *flags=" | grep -q ALLOW_BACKUP; then
+flags=$(adb shell dumpsys package "$id" | grep -E "^ *flags=")
+if [[ $flags == *ALLOW_BACKUP* ]]; then
   fail "the recordings are not left out of the backup"
 fi
-echo "::notice::The recording went on with the screen locked and after the app was swiped away, and it was kept"
+echo "::notice::The recording went on with the screen locked and after the app was swiped away, a call paused it, and it was kept"

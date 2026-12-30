@@ -27,7 +27,7 @@ internal class RecordService : Service() {
         try {
             // Also when the recording ended already: the phone ends an app that asks for this and then doesn't do it.
             ServiceCompat.startForeground(
-                this, Notify.RECORDING, Notify.recording(this, startedAt, paused = false),
+                this, Notify.RECORDING, Notify.recording(this, startedAt, recorder?.paused == true),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
             )
             inForeground = true
@@ -37,7 +37,7 @@ internal class RecordService : Service() {
             stopByPerson()
             return START_NOT_STICKY
         }
-        if (recorder == null) stopSelf() else stayAwake()
+        if (recorder == null) stopSelf(startId) else stayAwake()
         // After a crash there is no microphone to go on with; the next start repairs the file.
         return START_NOT_STICKY
     }
@@ -59,10 +59,14 @@ internal class RecordService : Service() {
     /** Stop in the notification. The interface may not even be there. */
     private fun stopByPerson() {
         val context = applicationContext
+        val ending = recorder
+        // Also when there is nothing to stop, or when the phone refused.
+        if (ending == null || !inForeground) stopSelf()
+        if (ending == null) return
         Thread {
-            recorder?.stop()
+            ending.stop()
             Core.finish()
-            stop(context)
+            stop(context, ending)
         }.start()
     }
 
@@ -76,6 +80,8 @@ internal class RecordService : Service() {
 
         /** Fails when the phone doesn't give the microphone. */
         fun start(context: Context, useBeep: Boolean) {
+            // Two would write into the same recording.
+            recorder?.stop()
             val started = Recorder(context, useBeep)
             started.start()
             recorder = started
@@ -91,8 +97,8 @@ internal class RecordService : Service() {
         }
 
         /** Lets the microphone and the phone go. The file is finished elsewhere. */
-        fun stop(context: Context) {
-            val ended = recorder ?: return
+        fun stop(context: Context, which: Recorder? = recorder) {
+            val ended = which ?: return
             ended.stop()
             main.post {
                 if (recorder !== ended) return@post
@@ -105,9 +111,10 @@ internal class RecordService : Service() {
         /** False when something else still has the microphone. */
         fun resume() = recorder?.resume() ?: true
 
-        fun show(context: Context, paused: Boolean) {
+        fun show(context: Context) {
             main.post {
-                if (recorder != null && inForeground) {
+                val paused = recorder?.paused
+                if (paused != null && inForeground) {
                     Notify.show(context, Notify.RECORDING, Notify.recording(context, startedAt, paused))
                 }
             }

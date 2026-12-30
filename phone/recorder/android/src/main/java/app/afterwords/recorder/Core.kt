@@ -9,12 +9,17 @@ internal object Core {
         val ended get() = this >= DISK_FULL
     }
 
-    fun sound(samples: ShortArray, count: Int): Notice =
-        Notice.entries.getOrElse(push(samples, count)) { Notice.NOT_RECORDING }
+    fun sound(samples: ShortArray, count: Int) = notice(push(samples, count))
+
+    /** Whether the recording still runs. During a pause no sound tells that. */
+    fun ask() = notice(check())
+
+    private fun notice(code: Int) = Notice.entries.getOrElse(code) { Notice.NOT_RECORDING }
 
     /** The microphone was opened, so the next sound is its first. */
     @JvmStatic external fun opened()
     @JvmStatic private external fun push(samples: ShortArray, count: Int): Int
+    @JvmStatic private external fun check(): Int
     /** Passes over sound that is not the microphone's. */
     @JvmStatic external fun skip(count: Int)
     /** The phone took the microphone away. The next sound ends the pause. */

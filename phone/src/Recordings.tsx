@@ -83,12 +83,15 @@ function Item({ recording, positionMs, act, refresh }: ItemProps) {
           </label>
         )}
         {deleting ? (
-          <div className="buttons">
-            <button className="danger" onClick={() => act(() => recorder.remove(id).then(refresh))}>
-              Delete for good
-            </button>
-            <button onClick={() => setDeleting(false)}>Keep</button>
-          </div>
+          <>
+            <p>If you just shared it, check first that it has arrived.</p>
+            <div className="buttons">
+              <button className="danger" onClick={() => act(() => recorder.remove(id).then(refresh))}>
+                Delete for good
+              </button>
+              <button onClick={() => setDeleting(false)}>Keep</button>
+            </div>
+          </>
         ) : (
           <div className="buttons">
             {positionMs === null ? (

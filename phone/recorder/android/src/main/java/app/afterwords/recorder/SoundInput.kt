@@ -68,7 +68,8 @@ internal class Beep : SoundInput {
     private val started = SystemClock.elapsedRealtimeNanos()
     private var sent = 0L
 
-    override val taken = false
+    /** As in a call: the phone gives zeros for a while. */
+    override val taken get() = sent in 26 * RATE / 5..42 * RATE / 5
 
     override fun read(into: ShortArray): Int {
         val passed = (SystemClock.elapsedRealtimeNanos() - started) / (1_000_000_000 / RATE)
@@ -78,7 +79,7 @@ internal class Beep : SoundInput {
             // `scripts/check_beeps.py` expects. Otherwise a very soft hum: a real room is never silent.
             val at = sent + i
             val beeps = at % RATE < RATE / 10 * (if (at / RATE % 10 == 0L) 3 else 1)
-            into[i] = ((if (beeps) 16_000 else 30) * sin(2 * PI * 1_000 * at / RATE)).toInt().toShort()
+            into[i] = if (at in 26 * RATE / 5..42 * RATE / 5) 0 else ((if (beeps) 16_000 else 30) * sin(2 * PI * 1_000 * at / RATE)).toInt().toShort()
         }
         sent += count
         return count
