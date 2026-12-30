@@ -15,6 +15,8 @@ dependencies = [
   "soundfile==0.14.0",
   # Speaker labels; small, with wheels for every platform.
   "sherpa-onnx==2.0.4",
+  # The time zones of the world, which Windows does not have, for the meetings in a calendar.
+  "tzdata==2026.6; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

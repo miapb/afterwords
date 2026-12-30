@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from fakes import keyring_errors, make_deps
-from meetingnotes import exporter, logseq_api, modelfiles, speakers, speech_devices
+from meetingnotes import calendar_link, exporter, logseq_api, modelfiles, speakers, speech_devices
 from meetingnotes.db import connection
 from meetingnotes.db.connection import connect, known_version
 
@@ -93,6 +93,19 @@ def no_model_downloads(monkeypatch):
         return real(transport)
 
     monkeypatch.setattr(modelfiles, "_client", client)
+
+
+@pytest.fixture(autouse=True)
+def no_real_calendar(monkeypatch):
+    """A calendar comes only through a fake transport in tests, never from the network."""
+    real = calendar_link._client
+
+    def client(transport):
+        if transport is None:
+            raise AssertionError("a test tried to read a calendar from the network")
+        return real(transport)
+
+    monkeypatch.setattr(calendar_link, "_client", client)
 
 
 @pytest.fixture(autouse=True)
