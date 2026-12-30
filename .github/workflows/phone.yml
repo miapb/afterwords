@@ -219,3 +219,10 @@ jobs:
         run: npx tauri android build --ci --apk --target aarch64
       - name: Check what the app asks for
         run: scripts/check-apk.sh src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+      # For a try on a phone. It has no signature, so no phone installs it before the maintainer has signed it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: phone/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
