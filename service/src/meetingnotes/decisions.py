@@ -629,17 +629,22 @@ def keep_names(conn: sqlite3.Connection, meeting_id: int) -> None:
     versions = _versions(conn, "v.meeting_id = ?", (meeting_id,), "v.id")
     if not versions:
         return
-    in_text = store.speaker_names(conn, meeting_id).in_text
+    names = store.speaker_names(conn, meeting_id)
+    # "Meg" can be a colleague, whom the user typed: what was typed is kept then.
+    typed = dict(conn.execute("SELECT id, person FROM decision_versions WHERE meeting_id = ?", (meeting_id,)))
     # A decision is named after its first version, so its title is this meeting's only then.
     for decision_id, title in conn.execute(
         "SELECT d.id, d.title FROM decisions d WHERE ? = (SELECT v.meeting_id FROM decision_versions v"
         " WHERE v.decision_id = d.id ORDER BY v.decided_on, v.id LIMIT 1)",
         (meeting_id,),
     ).fetchall():
-        conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (in_text(title), decision_id))
+        conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (names.in_text(title), decision_id))
     conn.executemany(
         "UPDATE decision_versions SET text = ?, person = ? WHERE id = ?",
-        [(v.text, v.person, v.id) for v in versions],
+        [
+            (v.text, typed[v.id] if names.may_be_me_or_a_name(typed[v.id] or "") else v.person, v.id)
+            for v in versions
+        ],
     )
 
 

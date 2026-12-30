@@ -88,9 +88,9 @@ tries again at a later start. What was in a deleted meeting can still be in thes
   use test versions, and is deleted 30 days after you are back on a normal version. Versions before 0.5.0 don't
   delete it; the next one does.
 - **What a restore set aside**, recordings included. It is deleted after 30 days, while the app is open.
-- **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, marked
-  "added by hand" because the meeting they came from is gone. Remove them with the bin on each decision, or
-  delete the series, which deletes its whole log.
+- **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, with
+  the names of the people in them, marked "added by hand" because the meeting they came from is gone. Remove
+  them with the bin on each decision, or delete the series, which deletes its whole log.
 - **Backups and exports you made.** Restoring a backup also brings back meetings you deleted after it was
   made. Delete them again if they should be gone.
 - **Your system's list of notifications.** It can still show the title of a meeting; clear it there.

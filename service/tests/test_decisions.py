@@ -1078,3 +1078,25 @@ def test_a_logged_decision_keeps_its_names_when_its_meeting_is_deleted(deps):
     assert logged() == before
     assert app.delete_meeting(deps, conn, store.get_meeting(conn, first))
     assert logged() == before
+
+
+def test_what_a_deleted_meeting_leaves_in_the_log_names_the_user_and_keeps_typed_names(deps):
+    meeting_id = add_meeting(deps, None, "2026-11-20T09:00:00+00:00")
+    conn = deps.connect()
+    series = decisions.create_series(conn, "Weekly sync")
+    store.update_meeting(conn, meeting_id, series_id=series.id)
+    conn.execute(
+        "INSERT INTO speakers (meeting_id, label, display_name, is_me) VALUES (?, 'me', 'Kari', 1)",
+        (meeting_id,),
+    )
+    decisions.record(conn, meeting_id, kind="agreed", body="We move", person="me")
+    decisions.record(conn, meeting_id, kind="agreed", body="We stay", person="Meg")
+    decisions.record_by_hand(conn, series.id, kind="agreed", body="Speaker 2 stays", decided_on="2026-11-21")
+
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, meeting_id))
+    found = decisions.series_decisions(conn, series.id)
+    assert [(d.title, d.versions[0].person) for d in found] == [
+        ("We move", "Kari"),
+        ("We stay", "Meg"),
+        ("Speaker 2 stays", None),
+    ]
