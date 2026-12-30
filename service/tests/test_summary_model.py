@@ -137,9 +137,11 @@ def test_stopped_and_gone_on(tmp_path, how):
     download = model(tmp_path, service)
     download.start()
     until(lambda: service.ranges)
-    threading.Timer(0.2, go_on.set).start()
     getattr(download, how)()
     assert (download.state().phase, download.state().present) == (None, False)
+    # As when the app is started again, when nothing of the earlier one runs.
+    go_on.set()
+    download._latest.thread.join(10)
 
     later = model(tmp_path, service)
     later.go_on()
@@ -164,6 +166,26 @@ def test_a_start_after_a_stop_that_the_connection_holds_up(tmp_path):
     go_on.set()
     assert finished(download).present
     assert (len(service.ranges), files(tmp_path)) == (2, ["model.gguf"])
+
+
+def test_a_start_after_a_removal_that_the_connection_holds_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(summary_model, "STOP_TIMEOUT_S", 0.05)
+    service, asked, go_on = Service(), [], threading.Event()
+
+    def slow(request):
+        asked.append(request)
+        go_on.wait(10)
+        return service(request)
+
+    download = model(tmp_path, slow)
+    download.start()
+    until(lambda: asked)
+    download.remove()
+    download.start()
+    time.sleep(0.1)
+    assert len(asked) == 1
+    go_on.set()
+    assert finished(download).present
 
 
 def test_closing_waits_for_nothing(tmp_path):

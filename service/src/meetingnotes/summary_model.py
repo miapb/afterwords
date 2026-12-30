@@ -134,8 +134,10 @@ class SummaryModel:
     def state(self) -> SummaryModelState:
         present = self._is_present()
         run = self._latest
-        phase = run.phase if run and not run.stop.is_set() else None
-        error = run.error if run else self._not_gone_on
+        if run and run.stop.is_set():
+            phase = error = None
+        else:
+            phase, error = (run.phase, run.error) if run else (None, self._not_gone_on)
         return SummaryModelState(
             present=present,
             size_bytes=self._item.size,
@@ -207,12 +209,13 @@ class SummaryModel:
                 self._file.unlink(missing_ok=True)
             finally:
                 lock.release()
-            self._latest = self._not_gone_on = None
+            self._not_gone_on = None
         log.info("summary model removed")
 
     def _tell_to_stop(self) -> None:
-        if self._latest is not None:
-            self._latest.stop.set()
+        latest = self._latest
+        if latest is not None:
+            latest.stop.set()
 
     def _no_longer_wanted(self) -> None:
         with contextlib.suppress(OSError):

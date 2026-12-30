@@ -404,6 +404,8 @@ def _fetch_rest(client: httpx.Client, item: ModelFile, part: Path, stop: Callabl
                 # A page of a company's proxy must not take the place of what is here already.
                 if int(length) != item.size if known else part.exists():
                     raise DownloadError(f"{label}: the server offered a file of another size")
+            if stop():
+                return
             with part.open("ab" if here else "wb") as out:
                 for chunk in response.iter_bytes(CHUNK_BYTES):
                     if stop():
