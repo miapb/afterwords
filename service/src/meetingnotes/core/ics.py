@@ -215,6 +215,7 @@ class _Calendar:
         # A meeting moved out of a series has the time it would have had. The latest version counts.
         moved: set[tuple[str, datetime]] = set()
         for event in self._events:
+            self._budget.take()
             instead_of = _when(event.first("RECURRENCE-ID"))
             if instead_of is not None and self._near(instead_of):
                 moved.add((event.text("UID"), self._utc(instead_of)))
