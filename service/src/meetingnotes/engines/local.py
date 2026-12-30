@@ -221,6 +221,7 @@ class LocalEngine:
                 errors.append(exc)
 
         thread = threading.Thread(target=ask, name="summary-model", daemon=True)
+        started = time.monotonic()
         thread.start()
         while thread.is_alive():
             thread.join(LOOK_S)
@@ -237,8 +238,9 @@ class LocalEngine:
                 raise error
             if server.ends_within(ENDING_S):
                 raise ServerFailed("the program ended while it was writing")
-            if server.graphics:
-                # The chip or its driver can fail while the program goes on.
+            if server.graphics and not used and time.monotonic() - started < self._timeout_s:
+                # The chip or its driver can fail while the program goes on. An answer that is no good, or
+                # that took too long, says nothing about the chip.
                 raise ServerFailed(f"no answer: {type(error).__name__}")
             raise error
         return answers[0]

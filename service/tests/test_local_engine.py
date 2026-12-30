@@ -196,6 +196,15 @@ def test_a_graphics_chip_that_fails_while_the_program_goes_on(tmp_path):
     writer.close()
 
 
+def test_an_empty_answer_says_nothing_about_the_graphics_chip(tmp_path):
+    program = StandIn(reply="")
+    writer = engine(tmp_path, program, graphics=True)
+    with pytest.raises(EngineError):
+        writer.complete("s", "u")
+    assert (program.started, LocalEngine._graphics_failed) == ([True], False)
+    writer.close()
+
+
 def test_a_test_that_takes_too_long_frees_the_memory(tmp_path, monkeypatch, deps):
     go_on = threading.Event()
     program = StandIn(reply=lambda: go_on.wait(10) and "late")
