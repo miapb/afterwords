@@ -231,7 +231,7 @@ class OpenVinoTranscriber:
         return language
 
     def second_language(
-        self, paths: list[Path], language: str, still_wanted: Callable[[], None]
+        self, paths: list[Path], language: str, still_wanted: Callable[[], None], known: Sequence[str] = ()
     ) -> str | None:
         """The language that a part of the meeting seems to be in, when it is written in another one."""
         self._start_call()
@@ -262,7 +262,7 @@ class OpenVinoTranscriber:
                 passes += 1
                 for vote in self._vote(stretch_audio(audio, (start, end)), end - start):
                     votes[track][n] = vote
-                if other := second_language(votes, language):
+                if other := second_language(votes, language, known):
                     return other
             return None
 

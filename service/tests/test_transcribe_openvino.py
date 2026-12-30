@@ -2097,7 +2097,7 @@ def test_after_the_word_to_use_the_processor_no_other_device_is_tried(wav):
     assert [device for _, device, _ in factory.calls] == ["GPU", "CPU"]
 
 
-def second(wav, regions=((0.0, 480.0),), written="en", tracks=1, other=()):
+def second(wav, regions=((0.0, 480.0),), written="en", tracks=1, other=(), known=()):
     """What is found when the other languages are spoken from and until these seconds."""
     pipeline = FakePipeline()
     starts = []
@@ -2115,7 +2115,7 @@ def second(wav, regions=((0.0, 480.0),), written="en", tracks=1, other=()):
         # Each sample tells when it is.
         sf.write(path, np.arange(480 * RATE, dtype=np.float32) / RATE / 1000, RATE, subtype="FLOAT")
     asked = []
-    result = found_in.second_language(paths, written, lambda: asked.append(1))
+    result = found_in.second_language(paths, written, lambda: asked.append(1), known)
     # A stop is noticed before each slow pass.
     assert len(asked) == len(starts)
     return result, starts
@@ -2151,6 +2151,13 @@ def test_neighbours_of_the_language_are_not_a_second_one(wav):
     assert second(wav, written="hr", other=[("sr", 0, 480)])[0] is None
     # Together they say that it is one of them.
     assert second(wav, other=[("no", 240, 270), ("sv", 270, 300)])[0] == "no"
+
+
+def test_a_neighbour_of_the_persons_own_language_is_taken_for_it(wav):
+    swedish = [("sv", 240, 270), ("sv", 270, 300)]
+    assert second(wav, other=swedish)[0] == "sv"
+    assert second(wav, other=swedish, known=["en", "no"])[0] == "no"
+    assert second(wav, other=swedish, known=["no", "sv"])[0] == "sv"
 
 
 def test_both_tracks_have_a_say_in_the_second_language(wav):

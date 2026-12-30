@@ -206,8 +206,8 @@ another folder** when the backup is somewhere else. Only that recording is copie
 than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
 
 When a part of a meeting seems to be in another language, its page says so under the title. The whole meeting
-is still written in one language, so read that part with care. A part of only a few minutes can be missed, and
-languages that are close to each other, such as Norwegian and Swedish, count as one here.
+is still written in one language, so read that part with care. A shorter part can be missed, above all in
+a long meeting, and languages that are close to each other, such as Norwegian and Swedish, count as one here.
 
 Beside the date is what the summary cost, for example "About $0.08". Click it to see the tokens and the
 model. Settings > **Usage and cost** has the totals for this month, last month, this year and in all.

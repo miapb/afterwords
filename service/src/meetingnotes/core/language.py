@@ -173,11 +173,14 @@ def is_other_language(heard: str, written: str) -> bool:
     return heard not in _close_to(normalize_language(written))
 
 
-def second_language(tracks: Sequence[Mapping[int, Vote]], written: str) -> str | None:
+def second_language(
+    tracks: Sequence[Mapping[int, Vote]], written: str, known: Sequence[str] = ()
+) -> str | None:
     """The language besides the one the meeting is written in. One stretch in it can be a guess, so it takes
     two of a track side by side, or three wherever they are.
 
-    tracks: the votes of each track, by the number of the stretch in it."""
+    tracks: the votes of each track, by the number of the stretch in it.
+    known: the languages of the person's meetings, the most usual first (see settle)."""
     for family in dict.fromkeys(_close_to(code) for votes in tracks for code, _ in votes.values()):
         if not is_other_language(family[0], written):
             continue
@@ -186,10 +189,7 @@ def second_language(tracks: Sequence[Mapping[int, Vote]], written: str) -> str |
         pairs = [(votes[n], votes[n + 1]) for votes in theirs for n in votes if n + 1 in votes]
         long_enough = [some for some in (heard, *pairs) if sum(s for _, s in some) >= SECOND_LANGUAGE_S]
         if any(some is not heard or len(heard) >= SCATTERED_VOTES for some in long_enough):
-            seconds: Counter[str] = Counter()
-            for code, length in heard:
-                seconds[code] += length
-            return seconds.most_common(1)[0][0]
+            return _likeliest(heard, [code for code in known if code in family])
     return None
 
 

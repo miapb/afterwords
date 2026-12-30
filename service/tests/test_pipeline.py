@@ -493,7 +493,7 @@ def test_transcribe_notes_a_second_language_before_the_words(conn, tmp_path):
     pipeline.transcribe(make_ctx(conn, transcriber), meeting.id, on_progress)
     assert transcriber.second_calls == [(["mic.wav", "system.wav"], "en", 0)]
     assert store.get_meeting(conn, meeting.id).second_language == "no"
-    assert values == [0.0, 0.25, 0.5, 0.75, 1.0, 1.0]
+    assert values == [0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0]
 
 
 @pytest.mark.parametrize("fault", [MemoryError("no memory"), RuntimeError("no device"), ValueError("no")])

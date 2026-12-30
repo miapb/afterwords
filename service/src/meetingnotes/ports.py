@@ -62,9 +62,10 @@ class TwoLanguageTranscriber(Protocol):
     """A transcriber that can tell whether a part of a meeting is in another language than its text."""
 
     def second_language(
-        self, paths: list[Path], language: str, still_wanted: Callable[[], None]
+        self, paths: list[Path], language: str, still_wanted: Callable[[], None], known: Sequence[str] = ()
     ) -> str | None:
-        """still_wanted raises when the person stopped the job; it is asked before each slow part."""
+        """known: as for detect_meeting_language.
+        still_wanted: raises when the person stopped the job; asked before each slow part."""
         ...
 
 

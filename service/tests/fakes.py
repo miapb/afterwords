@@ -331,7 +331,7 @@ class FakeTwoLanguageTranscriber(FakeTranscriber):
         self.second = second
         self.second_calls: list[tuple[list[str], str]] = []
 
-    def second_language(self, paths, language, still_wanted):
+    def second_language(self, paths, language, still_wanted, known=()):
         # Before any words.
         self.second_calls.append(([p.name for p in paths], language, len(self.calls)))
         still_wanted()
