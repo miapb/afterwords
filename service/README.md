@@ -1098,7 +1098,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |
-| `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
+| `ollama_timeout_s` | `900` | Seconds without a new word before an Ollama call gives up. For a long text, which the model reads first, the first word may take longer, two hours at most |
 | `claude_api_model` | `claude-sonnet-5-6` | Model for the `claude_api` engine (own API key, kept in the credential store). A settings file keeps the model it has: someone on `claude-sonnet-5-5` is offered the newer one in the app |
 | `claude_api_declined_model` | empty | The offered model the person said no to; it is not offered again |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |
