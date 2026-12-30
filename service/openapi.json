@@ -10039,6 +10039,212 @@
         }
       }
     },
+    "/calendar": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Get Calendar",
+        "description": "The connection to the person's calendar and the next meetings, as last read.",
+        "operationId": "getCalendar",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/link": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Connect Calendar",
+        "description": "Reads the calendar once, then stores its private link in the credential store. The link is never\nreturned. 409 when there is no calendar to read behind it.",
+        "operationId": "connectCalendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Disconnect Calendar",
+        "description": "Forgets the link and the meetings. 503 when the link stays in the credential store; the calendar\nis then not read any more either.",
+        "operationId": "disconnectCalendar",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/read": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Read Calendar",
+        "description": "Reads the calendar now, not at its next turn.",
+        "operationId": "readCalendar",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -11165,6 +11371,114 @@
         ],
         "title": "BatchExportResult"
       },
+      "Calendar": {
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host",
+            "description": "Where the calendar is, such as calendar.google.com; null while that is not known"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why it could not be read the last time"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At",
+            "description": "When it was last read"
+          },
+          "meetings": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarMeeting"
+            },
+            "type": "array",
+            "title": "Meetings",
+            "description": "What is on now and in the next seven days, first ones first. Left out: what lasts all day, what is cancelled and what the person said no to"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connected",
+          "host",
+          "problem",
+          "read_at",
+          "meetings"
+        ],
+        "title": "Calendar"
+      },
+      "CalendarLink": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Link",
+            "description": "Write-only: stored in the credential store and never returned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "title": "CalendarLink"
+      },
+      "CalendarMeeting": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The same each time the calendar is read"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Empty when the calendar has none"
+          },
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "start",
+          "end"
+        ],
+        "title": "CalendarMeeting"
+      },
       "Call": {
         "properties": {
           "id": {
@@ -11229,6 +11543,17 @@
           "program": {
             "type": "string",
             "title": "Program"
+          },
+          "calendar_meeting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarMeeting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With record: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent"
           }
         },
         "type": "object",
@@ -17528,6 +17853,19 @@
             ],
             "title": "Series Id",
             "description": "The series it belongs to"
+          },
+          "calendar_meeting_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Meeting Id",
+            "description": "A meeting in the calendar, whose title it gets when title is null. One that is no longer in the calendar changes nothing"
           }
         },
         "additionalProperties": false,

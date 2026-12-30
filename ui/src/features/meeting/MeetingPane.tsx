@@ -1,7 +1,7 @@
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
 import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
-import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
+import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordAs, RecordingStatus } from '../../api/types'
 import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
@@ -68,8 +68,8 @@ interface Props {
   /** The setup screen just closed, so the first home page takes focus once. */
   setupFocus: boolean
   onSetupFocused: () => void
-  /** Starts a recording from the first home page; null while one cannot start. */
-  onRecord: (() => void) | null
+  /** Starts a recording from the home page; null while one cannot start. */
+  onRecord: ((how?: RecordAs) => void) | null
   onImport: () => void
   /** A short message for the empty page, such as why the meeting closed. */
   notice: string | null
@@ -115,9 +115,9 @@ export function MeetingPane(props: Props) {
                 setupNote={props.setupNote}
                 takeFocus={props.setupFocus}
                 onFocused={props.onSetupFocused}
-                onRecord={props.onRecord} onImport={props.onImport} />
+                onRecord={props.onRecord && (() => props.onRecord?.())} onImport={props.onImport} />
             ) : (
-              <HomePage query={props.listQuery} recording={props.recording} />
+              <HomePage query={props.listQuery} recording={props.recording} onRecord={props.onRecord} />
             )}
           </div>
         </div>

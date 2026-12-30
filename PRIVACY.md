@@ -23,6 +23,13 @@ nothing from it: no meetings, no statistics, no crash reports.
   program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
   no microphone for this, never reads the title of a window or a page, and saves nothing except the list of
   programs you leave alone. Settings > Recording turns it off, and then nothing is looked at.
+- Your calendar, if you connect one in Settings > Calendar. The app reads the title and the time of your
+  meetings from it, and whether you said no to one. It uses nothing else, such as descriptions, places and who is
+  invited, and keeps what it read only in memory, until you disconnect or close the app. The one thing
+  it saves is the title of a meeting you record, as the title of the recording. That title goes to your
+  summary engine like one you type. The private link to the
+  calendar is kept with your keys, see below, and is not in backups. The small window about a call, which can show
+  the title, is left out when you share your screen on Windows; on Linux others can see it.
 - Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after
   uninstalling: remove them in Settings first, or delete the `MeetingNotes` entries there.
 
@@ -48,6 +55,7 @@ installed.
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates or turn on Get test versions |
 | A request for the list of versions, and for the newest test version | GitHub | Only while **Get test versions** in Settings > Updates is on: when you turn it on, and together with the look above. It is off until you turn it on |
+| A request for your calendar, with its private link | The address in that link, such as Google's or Microsoft's | Only when you have connected a calendar: when you connect it, when the app starts, every 15 minutes while it is open (every 2 minutes after a failure), and when you choose Read now. Nothing about your recordings is sent |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
 The app never sends sound to a service. With an engine on this PC ("On this PC" or

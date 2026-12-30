@@ -6,7 +6,7 @@ import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { isGone } from '../lib/pendingDeletes'
 import { liveLink, type LiveLink } from '../lib/status'
-import { api, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
+import { api, CALENDAR_TIMEOUT_MS, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
 import type {
   ActionItem,
   ActionItemCreate,
@@ -81,6 +81,7 @@ export const keys = {
   exportFolders: ['exportFolders'] as const,
   speechDevices: ['speechDevices'] as const,
   logseq: ['logseq'] as const,
+  calendar: ['calendar'] as const,
   pictures: (id: number) => ['pictures', id] as const,
   // Its own root: a picture never changes, so a content refresh does not fetch it again.
   pictureData: (id: number, pictureId: number) => ['pictureData', id, pictureId] as const,
@@ -105,6 +106,7 @@ export const POLL_MS = 1000
 const POLL_TIMEOUT_MS = 3000
 /** It waits for a download to stop first. */
 const REMOVE_MODEL_TIMEOUT_MS = 30_000
+const CALENDAR_POLL_MS = 60_000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
@@ -725,6 +727,41 @@ export function useLogseqToken() {
     mutationFn: (token: string | null) =>
       api((c) => (token == null ? c.DELETE('/logseq/token') : c.PUT('/logseq/token', { body: { token } }))),
     onSuccess: (status) => queryClient.setQueryData(keys.logseq, status),
+  })
+}
+
+/** The next meetings, as the service last read them. It reads the calendar by itself. */
+export function useCalendar() {
+  return useQuery({
+    queryKey: keys.calendar,
+    queryFn: () => api((c) => c.GET('/calendar')),
+    // Just after the start the service is still reading.
+    refetchInterval: ({ state: { data } }) => (data?.connected && !data.read_at && !data.problem ? POLL_MS : CALENDAR_POLL_MS),
+  })
+}
+
+export function useCalendarLink() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // As for the Logseq token: the link is a secret, so it leaves the cache at once.
+    gcTime: 0,
+    mutationFn: (link: string | null) =>
+      api((c) =>
+        link == null
+          ? c.DELETE('/calendar/link')
+          : c.PUT('/calendar/link', { body: { link }, fetch: timedFetch(CALENDAR_TIMEOUT_MS) }),
+      ),
+    onSuccess: (calendar) => queryClient.setQueryData(keys.calendar, calendar),
+    // Disconnecting can fail and still have ended the reading.
+    onError: () => queryClient.invalidateQueries({ queryKey: keys.calendar }),
+  })
+}
+
+export function useReadCalendar() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/calendar/read', { fetch: timedFetch(CALENDAR_TIMEOUT_MS) })),
+    onSuccess: (calendar) => queryClient.setQueryData(keys.calendar, calendar),
   })
 }
 

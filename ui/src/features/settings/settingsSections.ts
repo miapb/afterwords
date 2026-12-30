@@ -15,6 +15,7 @@ export const SETTINGS_GROUPS: { title: string; items: { id: string; label: strin
     title: 'Sound and speech',
     items: [
       { id: 'recording', label: 'Recording' },
+      { id: 'calendar', label: 'Calendar' },
       { id: 'transcription', label: 'Transcription' },
       { id: 'speakers', label: 'Speaker labels' },
       { id: 'words', label: 'Word list' },

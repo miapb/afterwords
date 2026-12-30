@@ -47,6 +47,8 @@ export type BatchExportResult = S['BatchExportResult']
 export type ExportFolders = S['ExportFolders']
 export type SpeechDevices = S['SpeechDevices']
 export type LogseqStatus = S['LogseqStatus']
+export type Calendar = S['Calendar']
+export type CalendarMeeting = S['CalendarMeeting']
 export type NewMeeting = S['NewMeeting']
 export type ImportAudio = S['ImportAudio']
 export type OtherNote = S['OtherNote']
@@ -90,6 +92,8 @@ export type Series = S['Series']
 export interface RecordAs {
   type_id?: number
   series_id?: number
+  /** The meeting in the calendar that gives the recording its title. */
+  calendar_meeting_id?: string
 }
 export type StandupUpdate = S['StandupUpdate']
 export type StandupPart = StandupUpdate['part']

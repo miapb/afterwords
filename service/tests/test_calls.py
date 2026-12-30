@@ -745,7 +745,7 @@ def test_the_question_is_answered_with_no_or_never(tmp_path):
         def question():
             return client.get("/events/state").json()["call_question"]
 
-        assert question() == {"kind": "record", "call_id": 4, "program": "Zoom"}
+        assert question() == {"kind": "record", "call_id": 4, "program": "Zoom", "calendar_meeting": None}
         assert client.post("/calls/4/answer", json={"answer": "not_now"}).status_code == 204
         assert question() is None
         assert client.post("/calls/4/answer", json={"answer": "not_now"}).status_code == 404
@@ -762,7 +762,7 @@ def test_the_question_to_stop_is_answered_with_keep_recording(tmp_path):
     found.over = Call(4, "Zoom", "2026-03-02T09:00:00+00:00")
     with client_for(make_deps(tmp_path), calls=found) as client:
         question = client.get("/events/state").json()["call_question"]
-        assert question == {"kind": "stop", "call_id": 4, "program": "Zoom"}
+        assert question == {"kind": "stop", "call_id": 4, "program": "Zoom", "calendar_meeting": None}
         assert client.post("/calls/4/answer", json={"answer": "keep_recording"}).status_code == 204
         assert client.get("/events/state").json()["call_question"] is None
         assert client.post("/calls/4/answer", json={"answer": "keep_recording"}).status_code == 404

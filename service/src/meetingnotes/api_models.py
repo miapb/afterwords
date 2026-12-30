@@ -989,6 +989,11 @@ class StartRecording(Request):
         default=None, description="The meeting type; null is the series' type, or the general one"
     )
     series_id: DbId | None = Field(default=None, description="The series it belongs to")
+    calendar_meeting_id: Annotated[str, StringConstraints(max_length=64)] | None = Field(
+        default=None,
+        description="A meeting in the calendar, whose title it gets when title is null. One that is no longer"
+        " in the calendar changes nothing",
+    )
 
 
 class LiveLine(BaseModel):
@@ -1074,6 +1079,13 @@ class Call(BaseModel):
     since: str = Field(description="When the program started to use the microphone")
 
 
+class CalendarMeeting(BaseModel):
+    id: str = Field(description="The same each time the calendar is read")
+    title: str = Field(description="Empty when the calendar has none")
+    start: str
+    end: str
+
+
 class CallQuestion(BaseModel):
     kind: Literal["record", "stop"] = Field(
         description="record: a call has started, and nothing records. stop: the call that is recorded seems"
@@ -1081,6 +1093,11 @@ class CallQuestion(BaseModel):
     )
     call_id: int
     program: str
+    calendar_meeting: CalendarMeeting | None = Field(
+        default=None,
+        description="With record: the one meeting in the person's calendar that is on now. null without a"
+        " calendar, and when it could be more than one. Always sent",
+    )
 
 
 class CallAnswer(Request):
@@ -1651,6 +1668,25 @@ class LogseqStatus(BaseModel):
     chosen_graph: str = Field(description="Exports write only while this graph is open; empty: none chosen")
     chosen_problem: str | None
     ready: bool = Field(description="A token is stored, Logseq answers and the chosen graph is open")
+
+
+class Calendar(BaseModel):
+    connected: bool
+    host: str | None = Field(
+        description="Where the calendar is, such as calendar.google.com; null while that is not known"
+    )
+    problem: str | None = Field(description="Why it could not be read the last time")
+    read_at: str | None = Field(description="When it was last read")
+    meetings: list[CalendarMeeting] = Field(
+        description="What is on now and in the next seven days, first ones first. Left out: what lasts all"
+        " day, what is cancelled and what the person said no to"
+    )
+
+
+class CalendarLink(Request):
+    link: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] = Field(
+        description="Write-only: stored in the credential store and never returned"
+    )
 
 
 class LogseqToken(Request):
