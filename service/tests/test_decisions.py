@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from fakes import FakeEngine
-from meetingnotes import decisions, pipeline, store
+from meetingnotes import app, decisions, pipeline, store
 from meetingnotes.core import decisions as text
 from meetingnotes.models import Segment
 from test_api import client_for
@@ -1035,3 +1035,46 @@ def test_correcting_a_meetings_date_moves_what_it_put_in_the_log(deps):
         ]
         # The meeting of the 27th has the last word now.
         assert decision["status"] == "dropped"
+
+
+def test_a_logged_decision_keeps_its_names_when_its_meeting_is_deleted(deps):
+    meetings = [
+        add_meeting(deps, None, f"2026-11-{day}T09:00:00+00:00", title)
+        for day, title in ((20, "One"), (27, "Two"))
+    ]
+    conn = deps.connect()
+    series = decisions.create_series(conn, "Weekly sync")
+    for meeting_id, name in zip(meetings, ("Anna", "Bo"), strict=True):
+        store.update_meeting(conn, meeting_id, series_id=series.id)
+        conn.execute(
+            "INSERT INTO speakers (meeting_id, label, display_name) VALUES (?, 'Speaker 2', ?)",
+            (meeting_id, name),
+        )
+    first, second = meetings
+    plan = decisions.record(conn, first, kind="agreed", body="Speaker 2 sends the plan", person="Speaker 2")
+    decisions.record(
+        conn,
+        second,
+        kind="changed",
+        body="Speaker 2 sends it",
+        person="Speaker 2",
+        decision_id=plan.decision_id,
+    )
+
+    def logged():
+        found = decisions.series_decisions(conn, series.id)
+        return [(d.title, [(v.text, v.person) for v in d.versions]) for d in found]
+
+    before = logged()
+    assert before == [("Anna sends the plan", [("Bo sends it", "Bo"), ("Anna sends the plan", "Anna")])]
+
+    # A rule for old meetings leaves a protected one, and its texts, as they are.
+    store.update_meeting(conn, first, keep=True)
+    assert not app.delete_meeting(deps, conn, store.get_meeting(conn, first), only_if_open=True)
+    raw = conn.execute("SELECT text FROM decision_versions WHERE meeting_id = ?", (first,)).fetchone()[0]
+    assert raw == "Speaker 2 sends the plan"
+
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, second), only_if_open=True)
+    assert logged() == before
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, first))
+    assert logged() == before
