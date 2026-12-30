@@ -7,7 +7,7 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-28
+## [0.5.0] - 2026-12-30
 
 ### Added
 
