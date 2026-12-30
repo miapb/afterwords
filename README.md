@@ -16,6 +16,10 @@ Free and open source, for 64-bit Windows 10 and 11, with a [test version for Lin
 
 [Website](https://miapb.github.io/afterwords/) &nbsp;·&nbsp; [Guide](GUIDE.md) &nbsp;·&nbsp; [Privacy](PRIVACY.md) &nbsp;·&nbsp; [What's new](https://github.com/miapb/afterwords/releases/latest) &nbsp;·&nbsp; [Ask or report](https://github.com/miapb/afterwords/issues)
 
+[![CI](https://github.com/miapb/afterwords/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/miapb/afterwords/actions/workflows/ci.yml)
+[![Security](https://github.com/miapb/afterwords/actions/workflows/security.yml/badge.svg?branch=dev)](https://github.com/miapb/afterwords/actions/workflows/security.yml)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
 </div>
 
 <picture>
@@ -247,10 +251,6 @@ the same drive.
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## For developers
-
-[![CI](https://github.com/miapb/afterwords/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/miapb/afterwords/actions/workflows/ci.yml)
-[![Security](https://github.com/miapb/afterwords/actions/workflows/security.yml/badge.svg?branch=dev)](https://github.com/miapb/afterwords/actions/workflows/security.yml)
-[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
 - `service/`: the local service (Python), see `service/README.md`.
 - `ui/`: the interface and the desktop shell, see `ui/README.md`.
