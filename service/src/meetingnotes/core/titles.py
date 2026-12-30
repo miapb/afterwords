@@ -5,6 +5,7 @@ from datetime import datetime
 
 from meetingnotes.core import summary_words
 from meetingnotes.core.language import language_name, normalize_language
+from meetingnotes.core.text_size import cut
 
 _DEFAULT = re.compile(r"Meeting \d{4}-\d{2}-\d{2} \d{2}:\d{2}")
 MAX_TITLE_CHARS = 80
@@ -60,7 +61,7 @@ def title_message(summary: str, input_limit: int, language: str | None) -> str:
         around += f"The meeting itself was held in {language_name(language)}. "
     around += "Name it now, as you were instructed, in the language the summary is written in."
     room = input_limit - len(TITLE_SYSTEM) - len(around)
-    start = summary[: min(MAX_SUMMARY_CHARS, max(room, 0))]
+    start = cut(summary[:MAX_SUMMARY_CHARS], max(room, 0))
     return around.format(_TAG.sub("‹", start))
 
 

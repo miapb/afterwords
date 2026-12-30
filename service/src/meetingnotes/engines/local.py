@@ -13,6 +13,7 @@ from pathlib import Path
 
 from meetingnotes import runtime
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.text_size import text_size
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, EngineWaits, TextTooLong
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.local_server import LocalServer, ServerFailed, sees_graphics
@@ -128,10 +129,10 @@ class LocalEngine:
     def complete(
         self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
     ) -> str:
-        size = len(system) + len(user)
+        size = text_size(system, user)
         limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {limit}")
         try:
             while True:
                 try:
