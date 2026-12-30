@@ -5,8 +5,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: memory
-  cancel-in-progress: true
+  group: memory-cap
+  cancel-in-progress: false
 jobs:
   probe:
     name: ${{ matrix.os }} ${{ matrix.mode }}
@@ -14,10 +14,10 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 3
       matrix:
-        os: [windows-latest, ubuntu-latest]
-        mode: [live, silero, words, nowords, samelength]
+        os: [windows-latest]
+        mode: [live-cap0, live-cap200, nowords-cap0]
     defaults:
       run:
         shell: bash

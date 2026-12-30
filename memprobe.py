@@ -15,9 +15,15 @@ def used():
 from meetingnotes.config import Settings
 from meetingnotes.transcribe_openvino import OpenVinoTranscriber
 from meetingnotes.silero import speech_probabilities
+from meetingnotes import transcribe_openvino as T, silero
+mode, _, cap = mode.partition("-cap")
+if cap:
+    make = T._default_pipeline_factory
+    def factory(path, device, properties): return make(path, device, {**properties, "CPU_RUNTIME_CACHE_CAPACITY": cap})
+else: factory = None
 x, r = sf.read(file, dtype="float32", always_2d=True); x = x[:, 0]
 n = np.arange(-60, 61); taps = np.sinc(n / 3 * .95) * np.hamming(121); x = np.convolve(x[: 48000 * 1500], taps / taps.sum(), "same")[::3].astype(np.float32); assert r == 48000
-t = OpenVinoTranscriber(Settings(openvino_device="CPU"), cache_dir=Path("cache"))
+t = OpenVinoTranscriber(Settings(openvino_device="CPU"), cache_dir=Path("cache"), pipeline_factory=factory)
 rng = np.random.default_rng(1); at = 0; passes = 0; began = time.time(); last = 0
 kw = {"task": "transcribe", "return_timestamps": True, "language": "<|no|>"}
 print("start", *[round(v) for v in used()], flush=True)
