@@ -255,7 +255,7 @@ only the `models--OpenVINO--whisper-...` folder there.
 Ubuntu 24.04: the app starts only on systems with a glibc at least as new as the build's, and
 `check_runtime.py` refuses anything newer than that release has.
 
-You need uv, Node 24, Rust, and these packages:
+You need uv, Node 24, Rust, CMake, and these packages:
 
 ```
 sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
