@@ -9,6 +9,7 @@
 set -euo pipefail
 
 image="$(realpath "$1")"
+inner="$(realpath "$0")"
 work="$(mkdir -p "${2:-/tmp/afterwords-appimage-test}" && realpath "${2:-/tmp/afterwords-appimage-test}")"
 if [ -z "${AFTERWORDS_TEST_INNER:-}" ]; then
   export AFTERWORDS_TEST_INNER=1
@@ -93,6 +94,14 @@ leaked="$(environment | grep -F "$root" || true)"
 OPENVINO_TELEMETRY_OPTOUT=1 "$root/usr/lib/AfterWords/runtime/bin/python3" -I -B -c \
   'import anthropic, huggingface_hub, keyring, openvino, openvino_genai, sherpa_onnx, soundfile, secretstorage
 assert "CPU" in openvino.Core().available_devices' || fail 'A package in the runtime does not work'
+
+step 'A summary with the program for the model on this PC'
+if [ -n "${SMALL_SUMMARY_MODEL:-}" ]; then
+  "$root/usr/lib/AfterWords/runtime/bin/python3" -I -B "$(dirname "$inner")/local_summary.py" "$SMALL_SUMMARY_MODEL" \
+    || fail 'The summary was not written'
+else
+  echo '    Left out: SMALL_SUMMARY_MODEL does not name a model'
+fi
 
 step 'Recording a test tone'
 tone="$home/tone.wav"

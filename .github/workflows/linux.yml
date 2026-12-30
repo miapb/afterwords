@@ -58,7 +58,17 @@ jobs:
       - run: npm ci
         working-directory: ui
       - run: packaging/linux/build.sh
-      - name: Start it, record a test tone and quit
+      - name: Get a small model for a summary
+        # The same as in e2e/rig/small-model.ts.
+        run: |
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$SMALL_SUMMARY_MODEL" \
+            https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_S.gguf
+          echo "3e5495288a45c7891d32afeb4e7a1ed58a9a22fab83f8903b561204a89aae363  $SMALL_SUMMARY_MODEL" | sha256sum --check
+        env:
+          SMALL_SUMMARY_MODEL: ${{ runner.temp }}/small-summary-model.gguf
+      - name: Start it, write a summary, record a test tone and quit
+        env:
+          SMALL_SUMMARY_MODEL: ${{ runner.temp }}/small-summary-model.gguf
         run: packaging/linux/test-appimage.sh packaging/out/installer/*.AppImage "$RUNNER_TEMP/appimage-test"
       # The app's logs and pictures of its window, to see what went wrong.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -27,6 +27,9 @@ BINARY = {".dll", ".pyd", ".exe"}
 LINUX_SYSTEM = re.compile(r"^(ld-linux-x86-64|lib(c|m|mvec|dl|rt|pthread|util|gcc_s|stdc\+\+))\.so\.\d+$")
 # Comes with the graphics driver. Without it OpenVINO leaves the GPU out and uses the processor.
 LINUX_OPTIONAL = {"libOpenCL.so.1"}
+# For llama.cpp alone. Vulkan comes with the graphics driver, and without it the processor does the work. Its
+# parts for the processors need the OpenMP library of GCC, which nearly every desktop has.
+LINUX_LLAMA = {"libvulkan.so.1", "libgomp.so.1"}
 # Ubuntu 24.04, which the release is built on: the app does not start on anything older.
 LINUX_NEWEST = {"GLIBC": (2, 39), "GLIBCXX": (3, 4, 33)}
 WINDOWS = sys.platform == "win32"
@@ -100,7 +103,9 @@ def check_windows(runtime: Path) -> bool:
             if dll.startswith(("api-ms-win-", "ext-ms-")):
                 continue
             where = binary.relative_to(runtime).as_posix()
-            if (binary.parent / dll).is_file() or (runtime / dll).is_file():
+            # llama-server is a program of its own, for which Windows does not look in python.exe's folder.
+            beside = [binary.parent] if binary.parent == runtime / "llama" else [binary.parent, runtime]
+            if any((folder / dll).is_file() for folder in beside):
                 continue
             if dll.startswith(VC_REDIST) and "-" not in dll:
                 # Found elsewhere in the tree only works if that copy happens to be loaded first.
@@ -145,7 +150,9 @@ def check_linux(runtime: Path) -> bool:
         for name in re.findall(r"\(NEEDED\)\s+Shared library: \[(.+?)\]", read):
             if name in bundled:
                 continue
-            if LINUX_SYSTEM.match(name) or name in LINUX_OPTIONAL:
+            if LINUX_SYSTEM.match(name) or name in LINUX_OPTIONAL or (
+                binary.parent == runtime / "llama" and name in LINUX_LLAMA
+            ):
                 from_system.add(name)
             else:
                 missing[name].append(where)
