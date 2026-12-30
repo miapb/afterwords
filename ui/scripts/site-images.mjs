@@ -1,4 +1,4 @@
-// The pictures on the download page (../site), from the mock mode's invented sample data:
+// The pictures on the download page (../site) and in README.md, from the mock mode's invented sample data:
 // node scripts/site-images.mjs [name-filter]
 // Writes ../site/images/<name>-light.webp and <name>-dark.webp, twice the pixels. Needs Playwright the
 // same way as docs-images.mjs does, and takes the same PW_CHANNEL and SCREENSHOT_PORT.
