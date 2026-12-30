@@ -123,7 +123,7 @@ your own PC, and each person who uses the app has their own database and their o
   least as new as Ubuntu 24.04, Fedora 40 or Debian 13, with PipeWire or PulseAudio (they all have one).
 - About 420 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
   record or transcribe, and about 120 MB for the speaker model, downloaded with the first meeting that
-  gets speaker labels.
+  gets speaker labels. The app also keeps up to 210 MB that makes the speech model start faster.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot
   joins the call.
 - One [summary engine](#summary-engines). The free one that runs on your PC needs 24 GB of memory and about 13 GB
