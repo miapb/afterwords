@@ -16,11 +16,17 @@ from meetingnotes.config import PROGRAM_NAME_MAX
 
 log = logging.getLogger(__name__)
 
-LOOK_EVERY_S = 3.0
-# After a second failure in a row, as without a sound server.
+LOOK_EVERY_S = 0.4
+# After a failure, and after a second one in a row, as without a sound server.
+RETRY_SOON_S = 3.0
 RETRY_S = 30.0
-# Shorter use of the microphone is a voice search or a test of it.
-CALL_AFTER_S = 10.0
+# Seen in three looks, so that a program which only tries the microphone is left out. The question has to
+# come within two seconds, so a voice search is asked about too.
+CALL_AFTER_S = 0.75
+# With shorter use of the microphone it can still be a voice search or a test. Then the question goes away
+# once the microphone has been free for SHORT_FREE_S, and nobody is asked to stop recording after it.
+SURE_AFTER_S = 10.0
+SHORT_FREE_S = 2.0
 # A call is over when its program has let go of the microphone and played nothing for this long. A page that
 # lets go of it for a mute goes on playing the others.
 SILENT_S = 15.0
@@ -115,9 +121,12 @@ class Recording:
 class _Use:
     """One program that uses the microphone, or has let go of it a moment ago."""
 
+    # Since when it has used the microphone without a break.
     from_s: float
     since: str
     call_id: int | None = None
+    # A call without doubt: a long use, or the person started recording when asked about it.
+    sure: bool = False
     free_from_s: float | None = None
     silent_from_s: float | None = None
     # The person was asked about this call and answered, or recorded some of it.
@@ -128,6 +137,10 @@ class _Use:
     left: bool = False
     # The person wants to go on recording after this call.
     kept: bool = False
+
+    def in_doubt(self, now: float) -> bool:
+        """Whether it looks like a short use that has ended."""
+        return not self.sure and self.free_for(now) >= SHORT_FREE_S
 
     def over(self, now: float) -> bool:
         return self.free_for(now) >= AWAY_S or self.silent_for(now) >= SILENT_S
@@ -147,6 +160,9 @@ class CallTracker:
         # The calls in this recording that are over, by their program.
         self._over: dict[str, _Use] = {}
         self._last_id = 0
+        # The call that the person was asked about at the last look.
+        self._asked_id: int | None = None
+        self._now = 0.0
 
     def clear(self) -> None:
         self._uses.clear()
@@ -171,6 +187,7 @@ class CallTracker:
         playing: Collection[str],
         recording: Recording | None = None,
     ) -> None:
+        self._now = now
         recording_id = None if recording is None else recording.id
         for program, use in list(self._uses.items()):
             if use.recording_id != recording_id:
@@ -182,16 +199,23 @@ class CallTracker:
             del self._over[program]
         for program in on_microphone:
             use = self._uses.setdefault(program, _Use(now, store.now_iso()))
+            if use.free_from_s is not None:
+                use.from_s = now
             use.free_from_s = use.silent_from_s = None
             # After a mute it is the same call, also one that the person records on after.
             use.left = False
             if use.call_id is None and now - use.from_s >= CALL_AFTER_S:
                 self._last_id += 1
                 use.call_id = self._last_id
+            if now - use.from_s >= SURE_AFTER_S or (
+                recording is not None and use.call_id is not None and use.call_id == self._asked_id
+            ):
+                use.sure = True
+            if use.sure:
                 # The question is about this call from now on.
                 self._over.pop(program, None)
-            if recording is not None and use.call_id is not None:
-                use.recording_id = recording_id
+                if recording is not None:
+                    use.recording_id = recording_id
         quiet_s = (recording.quiet_s if recording is not None else None) or 0.0
         for program, use in [*self._uses.items(), *self._over.items()]:
             if program in on_microphone:
@@ -213,6 +237,8 @@ class CallTracker:
                     self._over[program] = use
             elif recording is not None and use.call_id is not None:
                 use.answered = True
+        asked = self.unanswered() if recording is None else None
+        self._asked_id = None if asked is None else asked.id
 
     def current(self) -> Call | None:
         """The call that has lasted longest."""
@@ -220,14 +246,18 @@ class CallTracker:
 
     def unanswered(self) -> Call | None:
         """The latest call that nobody was asked about yet."""
-        calls = [c for c in self._calls() if not self._uses[c.program].answered]
+        calls = [
+            c
+            for c in self._calls()
+            if not self._uses[c.program].answered and not self._uses[c.program].in_doubt(self._now)
+        ]
         return max(calls, key=lambda call: call.id, default=None)
 
     def recorded_and_over(self, recording_id: int) -> Call | None:
         """The latest call in this recording, once nobody is on any of them. Not one after which the person
         records on."""
         # Its program has the microphone again. If that is no new call, the question comes back.
-        if any(program in self._uses for program in self._over):
+        if any(p in self._uses and self._uses[p].free_from_s is None for p in self._over):
             return None
         uses = [*self._uses.items(), *self._over.items()]
         calls = [(p, use) for p, use in uses if use.recording_id == recording_id]
@@ -289,7 +319,7 @@ def open_look() -> Look:
 
 
 class CallWatcher:
-    """Looks every few seconds in a thread of its own, and not at all while it is turned off."""
+    """Looks several times a second in a thread of its own, and not at all while it is turned off."""
 
     def __init__(
         self,
@@ -383,6 +413,7 @@ class CallWatcher:
         self._failures += 1
         # The sound server can start again in the middle of a call, so the first failure changes nothing.
         if self._failures < 2:
+            self._retry_at = self._clock() + RETRY_SOON_S
             return
         if self._failures == 2:
             log.info("calls cannot be noticed now: %s", type(exc).__name__)

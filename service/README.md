@@ -460,18 +460,23 @@ carry it in a URL and it is not in the access log. The interface does keep it in
 ## Calls
 
 `calls.py` notices that a program is on a call, for `call` in `GET /events/state` (`id`, `program`, `since`; null
-when nobody is). It looks every 3 seconds, in a thread of its own:
+when nobody is). It looks every 0.4 seconds, in a thread of its own:
 
 - **Windows** (`calls_windows.py`): the programs with a running sound session on an active microphone. Sound of a
   web view, as in Teams, counts for the program that shows it.
 - **Linux** (`calls_linux.py`): the sound server's list of recording programs, asked for again when the server says
   that it changed. The computer's own sound, paused streams and parts of the sound server are left out.
 
-A program is on a call once it has used the microphone for 10 seconds without a break. The call is over when the
-program has let go of the microphone and played nothing for 15 seconds, or has been away from it for 3 minutes. So a
-mute that lets go of the microphone does not end a call, and the next meeting in the same program is a new one.
-Somebody who only listens is not noticed. AfterWords itself, sound settings, noise removers, dictation and recorders are
-never a call.
+A program is on a call once it has used the microphone for 0.75 seconds without a break, so that the question is on the
+screen 1 to 2 seconds after somebody joins. That is too short to tell a call from a voice search, so a call is in doubt
+until its program has used the microphone for 10 seconds without a break, or the person starts recording when asked. The
+question about a call in doubt goes away once the microphone has been free for 2 seconds, and comes back when the
+program takes it again; such a call is never in a recording, so it does not bring up the question to stop.
+
+The call is over when the program has let go of the microphone and played nothing for 15 seconds, or has been away from
+it for 3 minutes. So a mute that lets go of the microphone does not end a call, and the next meeting in the same program
+is a new one. Somebody who only listens is not noticed. AfterWords itself, sound settings, noise removers, dictation and
+recorders are never a call.
 
 `call_question` in the same answer is what to ask the person, or null; `POST /calls/{id}/answer` takes the no:
 
@@ -483,8 +488,8 @@ never a call.
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
 
 No microphone is opened, nothing is saved, and the name of a program is never logged. On Linux the name of a stream is
-never read: Firefox puts the title of the page in it. When looking fails, `call` is null, and it is tried again every
-30 seconds.
+never read: Firefox puts the title of the page in it. When looking fails twice in a row, `call` is null, and it is tried
+again every 30 seconds.
 
 ## Old meetings
 

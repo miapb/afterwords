@@ -10,7 +10,19 @@ from fastapi.testclient import TestClient
 
 from fakes import make_deps
 from meetingnotes import api, calls
-from meetingnotes.calls import AWAY_S, CALL_AFTER_S, QUIET_S, RETRY_S, SILENT_S, Call, CallWatcher, Recording
+from meetingnotes.calls import (
+    AWAY_S,
+    CALL_AFTER_S,
+    QUIET_S,
+    RETRY_S,
+    RETRY_SOON_S,
+    SHORT_FREE_S,
+    SILENT_S,
+    SURE_AFTER_S,
+    Call,
+    CallWatcher,
+    Recording,
+)
 from meetingnotes.config import Settings
 
 TOKEN = "test-token-0123456789abcdef"
@@ -99,13 +111,61 @@ def test_the_call_says_when_the_program_took_the_microphone(desk, monkeypatch):
     assert desk.watcher.current() == Call(1, TEAMS, "at 1000")
 
 
-def test_short_uses_one_after_another_are_no_call(desk):
+def test_programs_that_only_try_the_microphone_are_no_call(desk):
     for _ in range(5):
         desk.microphone = {CHROME}
-        desk.passes(6)
+        desk.passes(CALL_AFTER_S / 2)
         desk.microphone = set()
         desk.passes(1)
     assert desk.call is None
+
+
+def test_the_question_is_there_within_a_second_and_a_half(desk):
+    desk.microphone = {TEAMS}
+    # The shell asks every half second, and its window needs a moment too.
+    desk.passes(1.2)
+    assert desk.question == (1, TEAMS)
+
+
+def test_the_question_goes_away_soon_after_a_voice_search(desk):
+    # Music in another tab makes no difference.
+    desk.microphone, desk.speakers = {CHROME}, {CHROME}
+    desk.passes(5)
+    assert desk.question == (1, CHROME)
+    desk.microphone = set()
+    desk.passes(SHORT_FREE_S + 1)
+    assert desk.question is None
+
+
+def test_a_call_joined_after_a_look_at_the_camera_page_is_asked_about_once(desk):
+    desk.microphone = {CHROME}
+    desk.passes(4)
+    desk.watcher.answer(1)
+    # The page lets go of the microphone and takes it again to join.
+    desk.microphone = set()
+    desk.passes(SHORT_FREE_S + 2)
+    desk.microphone = {CHROME}
+    desk.passes(60)
+    assert desk.question is None and desk.call == (1, CHROME)
+
+
+def test_the_question_comes_back_when_nobody_answered_and_the_microphone_is_used_again(desk):
+    desk.microphone = {CHROME}
+    desk.passes(4)
+    desk.microphone = set()
+    desk.passes(SHORT_FREE_S + 2)
+    assert desk.question is None
+    desk.microphone = {CHROME}
+    desk.watcher.step()
+    assert desk.question == (1, CHROME)
+
+
+def test_the_question_stays_through_a_mute_in_a_longer_call(desk):
+    desk.microphone, desk.speakers = {CHROME}, {CHROME}
+    desk.passes(SURE_AFTER_S + 1)
+    desk.microphone = set()
+    desk.passes(60)
+    assert desk.question == (1, CHROME)
 
 
 def test_a_mute_that_lets_go_of_the_microphone_does_not_end_the_call(desk):
@@ -193,9 +253,9 @@ def test_nothing_is_looked_at_while_it_is_off(desk):
     desk.passes(60)
     assert desk.asked == [] and (desk.opened, desk.closed) == (1, 1)
     desk.settings.notice_calls = True
-    desk.passes(3)
+    desk.watcher.step()
     assert desk.call is None
-    desk.passes(CALL_AFTER_S)
+    desk.passes(CALL_AFTER_S + 1)
     assert desk.call == (2, TEAMS)
 
 
@@ -204,9 +264,10 @@ def test_a_sound_server_that_starts_again_does_not_end_the_call(desk):
     desk.passes(30)
     desk.fails = True
     desk.watcher.step()
+    # Looks come faster than it starts.
+    desk.passes(RETRY_SOON_S - 1)
     desk.fails = False
-    desk.now += calls.LOOK_EVERY_S
-    desk.watcher.step()
+    desk.passes(2)
     assert desk.call == (1, TEAMS) and (desk.opened, desk.closed) == (2, 1)
 
 
@@ -223,9 +284,9 @@ def test_without_a_sound_server_it_tries_again_now_and_then(desk, caplog):
 
 def test_the_question_comes_once_for_each_call(desk):
     desk.microphone = {TEAMS}
-    desk.passes(6)
+    desk.watcher.step()
     assert desk.question is None
-    desk.passes(9)
+    desk.passes(3)
     # It stays while nobody answers.
     assert desk.question == (1, TEAMS)
     desk.passes(300)
@@ -503,6 +564,36 @@ def test_a_recording_in_a_room_is_never_asked_about(desk):
     desk.passes(300)
     assert desk.stop_question is None
     assert desk.watcher.keep_recording(1) is None
+
+
+def test_a_voice_search_after_a_recorded_call_does_not_take_its_question_away(desk):
+    recorded(desk, CHROME)
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.stop_question == (1, CHROME)
+    desk.microphone = {CHROME}
+    desk.passes(4)
+    assert desk.stop_question is None
+    desk.microphone = set()
+    desk.watcher.step()
+    assert desk.stop_question == (1, CHROME)
+    desk.passes(60)
+    assert desk.stop_question == (1, CHROME)
+
+
+def test_a_call_recorded_when_asked_counts_also_when_it_is_muted_soon(desk):
+    desk.microphone, desk.speakers = {CHROME}, {CHROME}
+    desk.passes(3)
+    assert desk.question == (1, CHROME)
+    desk.recording = Recording(1)
+    desk.passes(1)
+    # Muted for the rest of the call.
+    desk.microphone = set()
+    desk.passes(AWAY_S + 60)
+    assert desk.stop_question is None
+    desk.speakers = set()
+    desk.passes(SILENT_S + 1)
+    assert desk.stop_question == (1, CHROME)
 
 
 def test_a_film_in_another_tab_does_not_put_an_old_call_in_a_room_recording(desk):

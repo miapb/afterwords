@@ -101,8 +101,8 @@ to wait for it. The first meeting also downloads the speaker model (about 120 MB
 
 ### When a call starts
 
-When a program such as Teams, Zoom or a browser has used the microphone for about ten seconds, a small window comes up
-in the corner with **Start recording**. The cross means not now. It asks once for each call, and goes away when the call
+When a program such as Teams, Zoom or a browser starts to use the microphone, a small window comes up in the corner
+within a second or two, with **Start recording**. The cross means not now. It asks once for each call, and goes away when the call
 ends. AfterWords never starts a recording by itself. The window does not take the keyboard from your call: Alt+Tab
 reaches it.
 
@@ -112,7 +112,8 @@ ask for ...** leaves that program alone from then on.
 To notice a call, the app looks at which program uses the microphone, and whether it still plays sound afterwards. It
 does not listen, never reads the title of a window or a page, and saves nothing about it. It does not notice a meeting
 in a room, or a call that you join without a microphone: start those yourself. Something else that uses the
-microphone for a while, such as a voice message, can bring up the question too.
+microphone, such as a voice search or a voice message, brings up the question too. It goes away by itself a few seconds
+after a short use.
 
 **Ask when a call starts or ends** in Settings > Recording turns it off, and then nothing is looked at. The programs
 it never asks for are listed there too, and you can take them off the list.

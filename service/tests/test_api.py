@@ -374,7 +374,11 @@ def test_serve_keeps_query_strings_out_of_the_access_log(deps, monkeypatch, capl
     assert sum(isinstance(f, api._NoQueryStrings) for f in access.filters) == 1
     with caplog.at_level(logging.INFO, logger="uvicorn.access"):
         access.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", "GET", "/action-items?owner=Kari", "1.1", 200)
+        # Asked for several times a second.
+        access.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", "GET", "/events/state", "1.1", 200)
+        access.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", "GET", "/events/state", "1.1", 500)
     assert "/action-items HTTP/1.1" in caplog.text and "Kari" not in caplog.text
+    assert '/events/state HTTP/1.1" 500' in caplog.text and '/events/state HTTP/1.1" 200' not in caplog.text
 
 
 def wait_for_exit(server, seconds):
