@@ -304,4 +304,21 @@ describe('engines and failures', () => {
     await user.click(within(popover).getByRole('checkbox', { name: 'Hiring' }))
     expect(await within(popover).findByText(/The tag was not changed: Database is locked/)).toBeInTheDocument()
   })
+
+  it('says which line of the word list is too long, and saves the list once it is put right', async () => {
+    const { db, user } = renderApp('default', '#/settings/words')
+    const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Words, one per line' })
+    const before = [...db.words]
+    await user.clear(field)
+    await user.paste(`Grafana\n${'Anna; '.repeat(20)}`)
+    await user.tab()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Not saved: “Anna; Anna; .*…” is longer than 100 characters/)
+    expect(field).toBeInvalid()
+    expect(db.words).toEqual(before)
+    await user.clear(field)
+    await user.paste('Grafana\nAnna')
+    await user.tab()
+    await waitFor(() => expect(db.words).toEqual(['Grafana', 'Anna']))
+    expect(screen.queryByText(/longer than/)).not.toBeInTheDocument()
+  })
 })

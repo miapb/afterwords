@@ -28,8 +28,8 @@ a feature Mia has agreed to: a yes to build something is not a yes to `dev`. Say
 changes for them, with pictures when the look changes.
 
 Package updates and clear fixes of faults go into `dev` without asking, also when people notice them. So do tests
-and work that people don't notice. The checks must be green and a separate review done, and what the first list
-names still needs a yes. When you doubt whether a fix is clear, ask.
+and work that people don't notice. The checks must be green (step 7 below) and a separate review done, and what the
+first list names still needs a yes. When you doubt whether a fix is clear, ask.
 
 ## How issues are divided
 
@@ -44,16 +44,30 @@ from outside has none. The types replace the labels `feature` and `bug`, so don'
   request of its own, or shares one with other small jobs (see "Small jobs together"). Make it a sub-issue of the
   feature it fits, also a bug. Let it stand alone only when none fits, and don't make a feature for one issue.
   Sub-issues have no sub-issues.
-- **Step:** a checkbox in a "Done when" list, never an issue of its own.
+- **Box:** one result in a "Done when" list, never an issue of its own.
 
 A task also gets a label: `enhancement`, `upkeep` (people using the app don't notice it) or `research`. Research
 ends with the answer in a comment on the issue, and needs a pull request only when a file changes. Building what it
 found is a new issue.
 
+Write an issue with these headings, in this order:
+
+- **Bug:** `## What happens` (what the person does, what the app shows and what it should do instead; who meets it, how
+  often and in which version), `## Done when`.
+- **Task:** `## Why` (who needs it, and what is hard or missing today), `## Done when`, and `## Not in it` only when
+  somebody could expect more than the issue covers.
+- **Feature:** `## Why`, `## In this feature`, `## Not in it`.
+
+Measurements, places in the code and traps go last, under `## For whoever builds it`. What stands above it makes sense
+without reading code. A box in "Done when" is a result that can be checked, not a step of the work. Three to five is
+normal; with more than seven, see if it is two jobs. Before an issue is closed, every box is ticked, or a comment says
+why one is not. Whoever starts an older issue puts it in this shape first. In one from outside, the person's own words
+stay, and what is missing goes below them.
+
 Put `idea` on every issue that asks for something new that Mia has not agreed to, whatever its type, also your own,
 and don't build it. Take the label off only after Mia's yes. If you find no yes, ask, even when the label is
-missing. Write an idea as one `Task`; if it is split after the yes, make it a `Feature`. A milestone is a version
-and holds only agreed work.
+missing. Write an idea as one `Task` with `## Why` and `## The idea`; after the yes, give it the shape of a
+task, or of a `Feature` when it is split. A milestone is a version and holds only agreed work.
 
 To link a sub-issue, use the `id` that `gh api repos/miapb/afterwords/issues/<number> --jq .id` gives, not the
 number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub_issue_id=<id>`. To set the type:
@@ -105,7 +119,11 @@ For small jobs that share a pull request, do steps 1, 4 and 5 for each job, and 
 7. **Ready.** If the change needs Mia's yes for `dev`, ask, and use the label `needs decision` until you have it.
    Then mark the pull request ready and add the label `ready for dev`. Pull requests go into `dev` one at a time.
    The coordinator, the Claude session that hands out the work for Mia, gives the order; without one, ask Mia.
-   Merge only when all checks are green, with a merge commit.
+   Merge only when all checks are green (one that CI left out shows as skipped, which is fine) and
+   each box in the issue is ticked or explained, with a merge commit.
+   One check may still be running then: `Analyze (rust)`, GitHub's security scan of the Rust code, and only when the
+   pull request changes nothing in `ui/src-tauri`. If it fails or finds something after the merge, tell Mia, and
+   don't write about it in public.
 
 Labels for the queue: `ready for dev` (waits for its turn), `needs decision` (waits for an answer or a step from
 Mia; say which in a comment), `handoff` (stopped half-way).
