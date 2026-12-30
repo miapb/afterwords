@@ -90,7 +90,7 @@ your own PC, and each person who uses the app has their own database and their o
 | --- | --- |
 | The recording | The text of a meeting, your notes and your questions, to the engine you chose for summaries. With Ollama on your PC, this is not sent anywhere |
 | Turning speech into text, and telling speakers apart | Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced |
-| Your saved meetings | One-time downloads of the speech and speaker models, and a daily check for a new version |
+| Your saved meetings | One-time downloads of the speech and speaker models, a daily check for a new version, and a request to your calendar service if you connect a calendar |
 
 [PRIVACY.md](PRIVACY.md) lists everything that leaves your PC, and when.
 
