@@ -19,6 +19,9 @@ on:
         default: "6"
       tweak:
         default: ""
+      hold:
+        description: GB of memory other programs hold, a JSON list
+        default: "[0]"
       evidence:
         description: A folder with answers, whose items are looked up
         default: ""
@@ -39,6 +42,7 @@ jobs:
       matrix:
         model: ${{ fromJSON(inputs.models) }}
         meetings: ${{ fromJSON(inputs.groups) }}
+        hold: ${{ fromJSON(inputs.hold) }}
     services:
       ollama:
         image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
@@ -47,6 +51,7 @@ jobs:
       MODEL: ${{ matrix.model }}
       MEETINGS: ${{ matrix.meetings }}
       SEED: ${{ inputs.seed }}
+      HOLD: ${{ matrix.hold }}
       TWEAK: ${{ inputs.tweak }}
       EVIDENCE: ${{ inputs.evidence }}
     steps:
@@ -82,6 +87,13 @@ jobs:
           lscpu | grep "Model name"; free -m; df -h /
           docker cp "${{ job.services.ollama.id }}:/usr/lib/ollama" "$RUNNER_TEMP/ollama"
           curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/model.gguf" "${MODEL%%#*}"
+          docker stop "${{ job.services.ollama.id }}"; sudo swapoff -a || true
+          if [ "$HOLD" != 0 ]; then
+            sudo python3 -c 'import ctypes,mmap,sys,time; m=mmap.mmap(-1,int(float(sys.argv[1])*2**30)); r=ctypes.CDLL(None,use_errno=True).mlock(ctypes.c_void_p(ctypes.addressof(ctypes.c_char.from_buffer(m))),ctypes.c_size_t(len(m))); print("held",len(m),r,flush=True); time.sleep(99999)' "$HOLD" > hold.log 2>&1 &
+            sleep 25; cat hold.log
+          fi
+          free -m
+          (while sleep 10; do echo "$(free -m | awk '/Mem/{print "used",$3,"available",$7}') read $(awk '{s+=$6} END{print int(s/2048)}' /proc/diskstats) MB"; done > mem.log) &
           LD_LIBRARY_PATH="$RUNNER_TEMP/ollama" "$RUNNER_TEMP/ollama/llama-server" -m "$RUNNER_TEMP/model.gguf" --port 8099 --swa-full \
             --host 127.0.0.1 --offline -c 8192 -np 1 --jinja --no-repack --cache-ram 0 --reasoning-budget 0 > server.log 2>&1 &
           for _ in $(seq 120); do curl -sf http://127.0.0.1:8099/health && break; sleep 5; done
@@ -94,7 +106,8 @@ jobs:
           else
             uv run --frozen python ../quality/summaries/with_llama_server.py first "$SEED" $MEETINGS
           fi
-          grep -E "tokens per second" server.log | tail -4
+          grep -E "tokens per second" server.log | tail -12
+          awk 'NR%6==1' mem.log | tail -40
           ps -eo rss,comm --sort=-rss | grep -m1 llama
         working-directory: service
       - run: |
