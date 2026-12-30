@@ -31,6 +31,7 @@ export function NextMeetings({ onRecord }: { onRecord: ((how: RecordAs) => void)
                 </span>
                 {onRecord && canBeRecorded(m, now) && (
                   <Button aria-label={`Record ${m.title || 'the meeting without a title'}`} onClick={() => onRecord({ calendar_meeting_id: m.id })}>
+                    <span className={styles.recordDot} aria-hidden="true" />
                     Record
                   </Button>
                 )}

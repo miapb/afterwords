@@ -253,6 +253,15 @@ a.text:hover .task {
   text-decoration: none;
 }
 
+/* The red dot that starts a recording, as in "New recording". */
+.recordDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--live);
+}
+
 .recording {
   display: inline-flex;
   flex: none;
