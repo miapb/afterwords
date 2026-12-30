@@ -293,3 +293,35 @@ describe('the invited people under Participants', () => {
     expect(screen.queryByRole('list', { name: 'Invited' })).toBeNull()
   })
 })
+
+describe('classic Outlook on this PC', () => {
+  const calendarPage = () => screen.findByRole('region', { name: 'Calendar' })
+
+  it('is connected without a link, and disconnected again', async () => {
+    const { user } = renderApp('#/settings/calendar', 'outlook')
+    const page = await calendarPage()
+    await user.click(await within(page).findByRole('button', { name: 'Connect Outlook' }))
+    await within(page).findByText('Connected to Outlook on this PC')
+    expect(page).toHaveTextContent('every 15 minutes, while Outlook is open.')
+    await user.click(within(page).getByRole('button', { name: 'Disconnect' }))
+    await within(page).findByRole('button', { name: 'Connect Outlook' })
+  })
+
+  it('says why when Outlook is closed, and that names are left out', async () => {
+    const { client, db, server, user } = renderApp('#/settings/calendar', 'outlook')
+    server.use(http.put('*/calendar/outlook', () => HttpResponse.json({ detail: 'Outlook is not open.' }, { status: 409 })))
+    const page = await calendarPage()
+    await user.click(await within(page).findByRole('button', { name: 'Connect Outlook' }))
+    expect(await within(page).findByRole('alert')).toHaveTextContent('Outlook is not open.')
+    db.calendar = { ...mockCalendar(new Date()), host: null, outlook: true, outlook_here: true, names_left_out: true }
+    await client.invalidateQueries({ queryKey: ['calendar'] })
+    await within(page).findByText(/The names of who is invited are left out/)
+  })
+
+  it('is not offered on other PCs', async () => {
+    renderApp('#/settings/calendar', 'default')
+    const page = await calendarPage()
+    await within(page).findByLabelText('Private calendar link')
+    expect(within(page).queryByRole('button', { name: 'Connect Outlook' })).toBeNull()
+  })
+})

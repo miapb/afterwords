@@ -2320,6 +2320,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect Outlook
+         * @description Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when
+         *     there is none, or it is closed. It is disconnected like a link.
+         */
+        put: operations["connectOutlook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar/meetings/{meeting_id}/not-now": {
         parameters: {
             query?: never;
@@ -2856,6 +2877,21 @@ export interface components {
              * @description Where the calendar is, such as calendar.google.com; null while that is not known
              */
             host: string | null;
+            /**
+             * Outlook
+             * @description It is read from classic Outlook on this PC, without a link
+             */
+            outlook: boolean;
+            /**
+             * Outlook Here
+             * @description This PC has a classic Outlook that can be connected
+             */
+            outlook_here: boolean;
+            /**
+             * Names Left Out
+             * @description The invited people are left out, because Outlook would ask the person each time
+             */
+            names_left_out: boolean;
             /**
              * Problem
              * @description Why it could not be read the last time
@@ -13612,6 +13648,62 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connectOutlook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

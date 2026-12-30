@@ -3085,9 +3085,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(db.calendar)
     }),
 
+    http.put(url('/calendar/outlook'), () => {
+      db.calendar = { ...mockCalendar(new Date()), host: null, outlook: true, outlook_here: true }
+      return json(db.calendar)
+    }),
+
     http.delete(url('/calendar/link'), () => {
-      db.calendar = null
-      return json(NO_CALENDAR)
+      db.calendar = db.calendar?.outlook_here ? { ...NO_CALENDAR, outlook_here: true } : null
+      return json(db.calendar ?? NO_CALENDAR)
     }),
 
     http.post(url('/calendar/read'), () => {
