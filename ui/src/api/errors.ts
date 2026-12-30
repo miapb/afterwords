@@ -19,7 +19,7 @@ interface Issue {
 /** Readable text for an error body: `{detail: string}`, or the 422 list of failed fields. */
 export function problemText(status: number, body: unknown): string {
   const detail = isRecord(body) ? body.detail : undefined
-  if (typeof detail === 'string' && detail.trim()) return sentence(detail)
+  if (typeof detail === 'string' && detail.trim()) return reasonText(detail)
   if (Array.isArray(detail) && detail.length > 0) {
     return detail
       .map((issue: Issue) => {
@@ -52,6 +52,17 @@ export function errorText(error: unknown): string {
   if (error instanceof TypeError) return 'The service could not be reached. Is it running?'
   if (error instanceof Error) return error.message
   return 'Something went wrong.'
+}
+
+/** The service's reasons name the meeting by its number, as the command line does; here it is "the meeting". */
+export function reasonText(reason: string): string {
+  return sentence(
+    reason
+      .trim()
+      .replace(/^meeting \d+ not found$/i, 'The meeting was not found')
+      .replace(/^meeting \d+:\s*/i, '')
+      .replace(/^meeting \d+\s+/i, 'The meeting '),
+  )
 }
 
 function sentence(text: string): string {
