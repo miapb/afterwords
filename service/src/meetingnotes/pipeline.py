@@ -60,6 +60,7 @@ from meetingnotes.ports import (
     SummaryEngine,
     TrackTranscript,
     Transcriber,
+    TwoLanguageTranscriber,
 )
 
 log = logging.getLogger(__name__)
@@ -271,6 +272,8 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # Now, so that the label step need not wait for it. By now the speech model is mostly here.
         ctx.diarizer.fetch_ahead()
 
+    second = _second_language(ctx, meeting, existing, language, job, on_progress)
+    store.update_meeting(ctx.conn, meeting_id, second_language=second)
     hotwords = store.get_words(ctx.conn)
     live = store.live_transcript(ctx.conn, meeting_id) if follows else None
     done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
@@ -311,6 +314,33 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     on_progress(1.0)
 
 
+def _second_language(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    tracks: dict[Track, Path],
+    language: str,
+    job: Job | None,
+    on_progress: Progress,
+) -> str | None:
+    """Looked for before the words, which take far longer: when the process ends here, none of them are lost.
+    It is only a note: nothing else fails with it, and what may have ended the process is not tried again."""
+    if not isinstance(ctx.transcriber, TwoLanguageTranscriber):
+        return None
+    if job is not None and job.attempts > 1:
+        return meeting.second_language if language == meeting.language else None
+    found = None
+    try:
+        known = store.known_languages(ctx.conn, meeting.id)
+        found = ctx.transcriber.second_language(
+            list(tracks.values()), language, lambda: on_progress(0.0), known
+        )
+    except Exception as exc:
+        log.warning("could not look for a second language: %s", type(exc).__name__)
+    # Raises, once more or for the first time, when the person stopped the job.
+    on_progress(0.0)
+    return found
+
+
 def _transcribe_again(
     ctx: PipelineContext,
     meeting: Meeting,
@@ -323,6 +353,7 @@ def _transcribe_again(
     is written, so a stop or a failure leaves it as it was."""
     if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
         ctx.diarizer.fetch_ahead()
+    second = _second_language(ctx, meeting, tracks, language, job, on_progress)
     hotwords = store.get_words(ctx.conn)
     written: list[TrackTranscript] = []
     for i, (track, path) in enumerate(tracks.items()):
@@ -345,7 +376,7 @@ def _transcribe_again(
         # The sound goes when it was to go before: the person was told until when it is kept.
         # Until there is a new summary, the one that stands is not in the new language.
         other = {} if language == meeting.language else {"other_language": 1}
-        store.update_meeting(ctx.conn, meeting.id, language=language, **other)
+        store.update_meeting(ctx.conn, meeting.id, language=language, second_language=second, **other)
         # Together with the lines: from here on a stop would leave an old summary with a new transcript.
         store.update_job(ctx.conn, job.id, step="label", progress=0.0)
     count = sum(len(track.segments) for track in written)

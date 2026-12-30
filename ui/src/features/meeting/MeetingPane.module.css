@@ -141,6 +141,12 @@
   background: var(--warm);
 }
 
+.twoLanguages {
+  margin-top: 14px;
+  font-size: var(--fs-meta-lg);
+  color: var(--text);
+}
+
 .failure {
   display: flex;
   flex-wrap: wrap;
