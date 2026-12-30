@@ -125,7 +125,7 @@ def meeting_as_left_by(version: int, conn, body: str) -> int:
             " summary_id, match_key, read_from, in_summary, created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?, 'summary', ?, ?, ?, 1, 'x', 'x')",
             (meeting, item.line, item.task, item.owner, item.due_text, item.due.date and str(item.due.date),
-             summary.id, action_items.match_key(item.task), item.read_from if version == 3 else None),
+             summary.id, action_items.match_key(item.task), item.read_from if version >= 3 else None),
         )
     conn.execute(
         "UPDATE action_item_runs SET words = ?, listed_lines = ? WHERE meeting_id = ?",

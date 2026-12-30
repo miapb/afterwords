@@ -134,6 +134,11 @@ def _none_words(version: int) -> tuple[frozenset[str], re.Pattern, re.Pattern]:
     )
 
 
+@lru_cache
+def _not_stated(version: int) -> frozenset[str]:
+    return frozenset(every("not_stated", version))
+
+
 # The first version from which "### Follow-up" under the action items is a part of them.
 _INNER_HEADINGS = 4
 # The first version that finds the action items under a heading that is no known name for them.
@@ -145,7 +150,6 @@ _IS_DONE, _HAS_DATES, _IS_TALK, _IS_STILL, _HAS_TASKS = (
     re.compile(rf"(?<!\w)(?:{pattern(field)})(?!\w)")
     for field in ("done_pattern", "date_pattern", "talk_pattern", "still_pattern", "task_pattern")
 )
-_NOT_STATED = frozenset(every("not_stated"))
 _NONE_OF = re.compile(rf"(?:{'|'.join(map(re.escape, every('none')))}) (.+)")
 _AND_IN_NAME = re.compile(r" ?[,/&+] ?| (?:and|og|och|und|et|en) ")
 # "✅ Action items" has a symbol in front.
@@ -356,7 +360,7 @@ def _are_as_asked(lines: list[SummaryLine], people: frozenset[str], version: int
                 fields = dict(zip(columns, cells, strict=False))
                 has_owner = "owner" in fields
                 said.append(
-                    _are_who_and_when(fields["owner"], fields.get("due", ""), people) if has_owner
+                    _are_who_and_when(fields["owner"], fields.get("due", ""), people, version) if has_owner
                     else (False, False)
                 )
             continue
@@ -375,21 +379,22 @@ def _says_who_and_when(text: str, people: frozenset[str], version: int) -> tuple
     """What _are_who_and_when says of the last two parts of a line."""
     plain = only_me(plain_text(text).strip(), version)
     if labelled := _labelled(version).match(plain):
-        return _are_who_and_when(labelled["owner"], labelled["due"], people)
+        return _are_who_and_when(labelled["owner"], labelled["due"], people, version)
     dashes = _between_parts(plain, people)
     if len(dashes) < 2:
         return False, False
     who = _OWNER_LABEL.sub("", plain[dashes[-2].end() : dashes[-1].start()]).strip()
-    return _are_who_and_when(who, plain[dashes[-1].end() :], people)
+    return _are_who_and_when(who, plain[dashes[-1].end() :], people, version)
 
 
-def _are_who_and_when(who: str, when: str, people: frozenset[str]) -> tuple[bool, bool]:
+def _are_who_and_when(who: str, when: str, people: frozenset[str], version: int) -> tuple[bool, bool]:
     """Whether someone or nobody stands where the template has the owner, and whether nothing else can be
     meant: it is someone the app knows, with a day, or one of the two is "not stated", as the template asks.
     "Workshop - Oslo - tbd" can be an event."""
-    if who.strip() and not _is_missing(who) and not _is_who(who, people):
+    owner, not_stated = _simple(who), _not_stated(version)
+    if who.strip() and owner not in _none_words(version)[0] and not _is_who(who, people):
         return False, False
-    is_said = _simple(who) in _NOT_STATED or _simple(_DUE_LABEL.sub("", when)) in _NOT_STATED
+    is_said = owner in not_stated or _simple(_DUE_LABEL.sub("", when)) in not_stated
     return True, is_said or (is_known(who, people) and _is_when(when))
 
 
