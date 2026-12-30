@@ -5,6 +5,7 @@ import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { isGone } from '../lib/pendingDeletes'
+import { needsName } from '../lib/speakers'
 import { liveLink, type LiveLink } from '../lib/status'
 import { api, CALENDAR_TIMEOUT_MS, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
 import type {
@@ -1101,6 +1102,34 @@ export function useRenameSpeaker(id: number) {
   })
 }
 
+/**
+ * Gives an invited person's name to the speaker it was pressed for, or adds the person when it was for nobody.
+ * It waits for names on their way, and looks at the meeting again: a speaker who has a name by then keeps it.
+ * Pending until the page has the new list.
+ */
+export function useChooseInvited(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    scope: { id: `speakers-${String(id)}` },
+    mutationFn: async ({ label, name }: { label: string | null; name: string }) => {
+      const path = { meeting_id: id }
+      if (label === null) {
+        await api((c) => c.POST('/meetings/{meeting_id}/speakers', { params: { path }, body: { name } }))
+        return
+      }
+      const now = await api((c) => c.GET('/meetings/{meeting_id}', { params: { path } }))
+      const speaker = now.speakers.find((s) => s.label === label)
+      if (!speaker || !needsName(speaker)) return
+      await api((c) => c.PUT('/meetings/{meeting_id}/speakers/{label}', { params: { path: { ...path, label } }, body: { display_name: name } }))
+    },
+    onSuccess: async () => {
+      invalidateContent(queryClient)
+      // The one that has just begun, not a second one.
+      await queryClient.invalidateQueries({ queryKey: keys.meeting(id) }, { cancelRefetch: false })
+    },
+  })
+}
+
 const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'default_engine'] as const
 const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir', 'obsidian_vault_dir'] as const
 
@@ -1343,6 +1372,15 @@ export function useRecordingControls() {
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
   const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
   return { start, pause, resume, stop }
+}
+
+/** Says no to the question about a meeting in the calendar. */
+export function useLeaveMeeting() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (meetingId: string) => api((c) => c.POST('/calendar/meetings/{meeting_id}/not-now', { params: { path: { meeting_id: meetingId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.state }),
+  })
 }
 
 /** A no to the question about a call. The yes is starting or stopping the recording. */

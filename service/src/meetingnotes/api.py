@@ -75,6 +75,7 @@ from meetingnotes.db.connection import rollback
 from meetingnotes.engines import catalog
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
+from meetingnotes.meeting_question import MeetingQuestion
 from meetingnotes.pipeline import has_sound, iso
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
@@ -645,6 +646,7 @@ def create_app(
         connected=lambda: deps.settings.calendar_connected,
         remember=lambda connected: save_settings({"calendar_connected": connected}),
     )
+    at_meetings = MeetingQuestion(calendar, enabled=lambda: deps.settings.ask_at_meetings)
 
     def ahead_download() -> DownloadState:
         return state.speech_download.state() if state.speech_download else DownloadState()
@@ -957,15 +959,23 @@ def create_app(
         )
 
     def call_question() -> m.CallQuestion | None:
-        if state.calls is None:
-            return None
-        over = state.calls.to_stop()
+        over = state.calls.to_stop() if state.calls is not None else None
         if over is not None:
             return m.CallQuestion(kind="stop", call_id=over.id, program=over.program)
-        call = state.calls.to_record()
         # Somebody who has not set up the app yet is not asked to record.
-        if call is None or not (deps.settings.setup_done or store.has_meetings(conn())):
+        if not (deps.settings.setup_done or store.has_meetings(conn())):
             return None
+        call = state.calls.to_record() if state.calls is not None else None
+        if call is not None and at_meetings.refused_current():
+            # They said no to the whole meeting, before its call began.
+            state.calls.answer(call.id)
+            call = None
+        if call is None:
+            on_call = state.calls is not None and state.calls.current() is not None
+            begun = None if on_call or state.session is not None else at_meetings.to_record()
+            return None if begun is None else m.CallQuestion(
+                kind="meeting", call_id=None, program=None, calendar_meeting=_calendar_meeting(begun)
+            )  # fmt: skip
         planned = calendar.current()
         return m.CallQuestion(
             kind="record",
@@ -1077,6 +1087,7 @@ def create_app(
             mentioned_labels=[
                 m.MentionedLabel.model_validate(asdict(x)) for x in store.mentioned_labels(conn(), meeting_id)
             ],
+            invited=store.invited(conn(), meeting_id),
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
             sent_to=[
@@ -2205,6 +2216,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         return m.Speaker.model_validate(asdict(speaker))
 
     @app.post(
@@ -2227,6 +2239,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a voice is the user's now", meeting_id)
         return _speakers(conn(), meeting_id)
 
@@ -2292,6 +2305,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a speaker removed from %d lines", meeting_id, changed)
         return _speakers(conn(), meeting_id)
 
@@ -3613,6 +3627,8 @@ def create_app(
         if body.answer == "never":
             names = config.each_once([*deps.settings.calls_left_alone, call.program])
             save_settings({"calls_left_alone": names[-config.CALLS_LEFT_ALONE_MAX :]})
+        if body.answer != "keep_recording":
+            at_meetings.call_refused()
         return Response(status_code=204)
 
     # Calendar
@@ -3657,6 +3673,14 @@ def create_app(
         except CalendarError as exc:
             raise HTTPException(503, str(exc)) from None
         return calendar_out()
+
+    @app.post("/calendar/meetings/{meeting_id}/not-now", operation_id="leaveMeeting", tags=["calendar"],
+              status_code=204)
+    async def leave_meeting(meeting_id: str) -> Response:
+        """Answers the question about a meeting with no. It holds for the whole meeting, also for a call that
+        starts in it. To say yes, start the recording."""
+        at_meetings.refuse(meeting_id)
+        return Response(status_code=204)
 
     @app.post("/calendar/read", operation_id="readCalendar", tags=["calendar"])
     def read_calendar() -> m.Calendar:
@@ -3714,6 +3738,14 @@ def create_app(
             raise
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
+        at_meetings.recording_started(body.calendar_meeting_id)
+        if body.calendar_meeting_id is not None:
+            try:
+                invited = calendar.invited(body.calendar_meeting_id)
+                store.set_invited(conn(), state.session.meeting_id, invited)
+            except sqlite3.Error as exc:
+                # The recording runs, and the names can be typed.
+                log.warning("invited names not saved: %s", type(exc).__name__)
         return recording_status()
 
     @app.post("/recording/pause", operation_id="pauseRecording", tags=["recording"], responses=CONFLICT)

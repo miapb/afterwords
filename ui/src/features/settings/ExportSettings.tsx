@@ -4,6 +4,7 @@ import { useBatchExport, useExportFolders, useLogseqGraph, useLogseqStatus, useT
 import type { Settings } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Field } from '../../components/Field'
+import { NotLoaded } from '../../components/NotLoaded'
 import { batchRequest, batchResultText, type BatchChoice } from '../../lib/batchExport'
 import controls from '../../styles/controls.module.css'
 import { ChooseFolder } from './ChooseFolder'
@@ -110,6 +111,8 @@ export function ExportSettings({ settings }: { settings: Settings }) {
   )
 }
 
+const focusTag = () => document.querySelector<HTMLElement>('[data-batch] select')?.focus()
+
 function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
   const tags = useTags()
   const batch = useBatchExport()
@@ -130,7 +133,8 @@ function BatchExport({ logseqProblem }: { logseqProblem: string | null }) {
           Each file holds the summary. Notes, yours and from others, are only used for a meeting that has no summary.
         </p>
       )}
-      <div className={styles.batchFields}>
+      <NotLoaded what="The tags" query={tags} focusNext={focusTag} />
+      <div className={styles.batchFields} data-batch>
         <SelectField
           label="Tag"
           value={choice.tagId == null ? '' : String(choice.tagId)}

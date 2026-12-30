@@ -23,7 +23,7 @@ export function Avatar({ speaker, small }: { speaker: Speaker; small?: boolean }
 }
 
 /** Everyone in the meeting, each name edited where it stands and saved on leaving the field. */
-export function PeopleList({ meetingId, speakers }: { meetingId: number; speakers: readonly Speaker[] }) {
+export function PeopleList({ meetingId, speakers, onPoint }: { meetingId: number; speakers: readonly Speaker[]; onPoint?: (label: string) => void }) {
   const list = useRef<HTMLUListElement>(null)
   const shown = useRef(speakers)
   useEffect(() => {
@@ -37,7 +37,8 @@ export function PeopleList({ meetingId, speakers }: { meetingId: number; speaker
   return (
     <ul ref={list} className={styles.list} aria-label="Participants">
       {speakers.map((speaker) => (
-        <li key={speaker.label}>
+        // Their field or one of their buttons: this is the one the user is busy with.
+        <li key={speaker.label} onFocus={() => onPoint?.(speaker.label)}>
           <Person meetingId={meetingId} speaker={speaker} othersOnMic={speakers.some(canBeOwn)} />
         </li>
       ))}
@@ -213,7 +214,7 @@ function RemoveSpeakerDialog({ open, meetingId, speaker, onClose }: { open: bool
         </>
       }
     >
-      <p>Their lines go back to “others”. The summary stays as it is.</p>
+      <p>Their lines go back to “others”.</p>
       {remove.error && (
         <p className={styles.error} role="alert">
           {errorText(remove.error)}

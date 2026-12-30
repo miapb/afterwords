@@ -183,6 +183,36 @@
   color: var(--danger-text);
 }
 
+.invited {
+  margin-top: 8px;
+  padding: 10px 4px 4px;
+  border-top: 1px solid var(--divider);
+}
+
+.invitedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invitedList > li {
+  max-width: 100%;
+}
+
+.invitedList .invitedName {
+  max-width: 100%;
+  color: var(--accent-text);
+}
+
+.invitedName > span {
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+
 .mentioned {
   margin-top: 8px;
   padding: 10px 4px 4px;

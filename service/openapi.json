@@ -10203,6 +10203,52 @@
         }
       }
     },
+    "/calendar/meetings/{meeting_id}/not-now": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Leave Meeting",
+        "description": "Answers the question about a meeting with no. It holds for the whole meeting, also for a call that\nstarts in it. To say yes, start the recording.",
+        "operationId": "leaveMeeting",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/calendar/read": {
       "post": {
         "tags": [
@@ -11531,18 +11577,35 @@
             "type": "string",
             "enum": [
               "record",
-              "stop"
+              "stop",
+              "meeting"
             ],
             "title": "Kind",
-            "description": "record: a call has started, and nothing records. stop: the call that is recorded seems to be over"
+            "description": "record: a call has started, and nothing records. stop: the call that is recorded seems to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records"
           },
           "call_id": {
-            "type": "integer",
-            "title": "Call Id"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "null with meeting"
           },
           "program": {
-            "type": "string",
-            "title": "Program"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program",
+            "description": "null with meeting"
           },
           "calendar_meeting": {
             "anyOf": [
@@ -11553,7 +11616,7 @@
                 "type": "null"
               }
             ],
-            "description": "With record: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent"
+            "description": "With record and meeting: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent"
           }
         },
         "type": "object",
@@ -14302,6 +14365,14 @@
             "title": "Mentioned Labels",
             "description": "Labels (\"Speaker 9\") in the latest summary and action items that are no speaker of the meeting any more. renameSpeaker says who one is. Always sent"
           },
+          "invited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Invited",
+            "description": "Names from the invitation in the person's calendar that nobody in the meeting has yet, to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent"
+          },
           "other_notes": {
             "items": {
               "$ref": "#/components/schemas/OtherNote"
@@ -16735,6 +16806,11 @@
             "title": "Notice Calls",
             "description": "Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
           },
+          "ask_at_meetings": {
+            "type": "boolean",
+            "title": "Ask At Meetings",
+            "description": "Ask to record when a meeting in the connected calendar starts and nobody is on a call"
+          },
           "calls_left_alone": {
             "items": {
               "type": "string"
@@ -16840,6 +16916,7 @@
           "stop_after_silence_min",
           "remind_to_tell_others",
           "notice_calls",
+          "ask_at_meetings",
           "calls_left_alone",
           "default_language",
           "live_transcript",
@@ -16901,6 +16978,10 @@
           "notice_calls": {
             "type": "boolean",
             "title": "Notice Calls"
+          },
+          "ask_at_meetings": {
+            "type": "boolean",
+            "title": "Ask At Meetings"
           },
           "calls_left_alone": {
             "items": {
@@ -17864,7 +17945,7 @@
               }
             ],
             "title": "Calendar Meeting Id",
-            "description": "A meeting in the calendar, whose title it gets when title is null. One that is no longer in the calendar changes nothing"
+            "description": "A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing"
           }
         },
         "additionalProperties": false,

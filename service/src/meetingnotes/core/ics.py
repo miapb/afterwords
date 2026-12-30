@@ -1,7 +1,8 @@
 """The meetings in a calendar file (iCalendar, RFC 5545) for the next days, repeating ones too.
 
-Only what the app shows is taken from the file: when a meeting is and what it is called. Everything is read
-line by line, so that a large file does not hold up a recording in the same process.
+Only what the app shows is taken from the file: when a meeting is, what it is called and who is
+invited. Everything is read line by line, so that a large file does not hold up a recording in the same
+process.
 """
 import hashlib
 import re
@@ -15,6 +16,12 @@ from zoneinfo import ZoneInfo
 TITLE_MAX = 200
 # More than anyone has in some days; the rest is left out.
 MEETINGS_MAX = 500
+# As for a name typed in the app.
+NAME_MAX = 100
+# Of one meeting. Nobody looks for a voice among more.
+INVITED_MAX = 100
+# Lines about people in one entry.
+PEOPLE_MAX = 1000
 # What one file may cost: about the number of days and dates looked at, and the time.
 STEPS_MAX = 1_000_000
 SECONDS_MAX = 20.0
@@ -31,7 +38,7 @@ NEAR = timedelta(days=2)
 
 _KEPT = frozenset(
     ("UID", "SUMMARY", "DTSTART", "DTEND", "DURATION", "RRULE", "RDATE", "EXDATE", "RECURRENCE-ID", "STATUS",
-     "ATTENDEE")
+     "ATTENDEE", "ORGANIZER")
 )  # fmt: skip
 _ZONE_KEPT = frozenset(("DTSTART", "TZOFFSETFROM", "TZOFFSETTO", "RRULE", "RDATE"))
 _PARAM = re.compile(r';([A-Za-z0-9-]+)=("[^"]*"|[^";:]*)((?:,(?:"[^"]*"|[^";:,]*))*)')
@@ -65,6 +72,8 @@ class CalendarMeeting:
     # In UTC.
     start: datetime
     end: datetime
+    # The names of the others who are invited, without those who said no. Never an address.
+    invited: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -194,9 +203,10 @@ class _Calendar:
                 (path == ["VCALENDAR", "VEVENT"] and name in _KEPT)
                 or (path[:-1] == ["VCALENDAR", "VTIMEZONE"] and name in _ZONE_KEPT)
             ):
-                if name == "ATTENDEE" and params.get("PARTSTAT", "").upper() != "DECLINED":
+                same = current.properties.setdefault(name, [])
+                if name == "ATTENDEE" and len(same) >= PEOPLE_MAX and not _said_no(params):
                     continue
-                current.properties.setdefault(name, []).append(_Property(value, params))
+                same.append(_Property(value, params))
         if not begun:
             raise NotACalendarError
 
@@ -242,6 +252,7 @@ class _Calendar:
             return
         uid = event.text("UID")
         alone = event.first("RECURRENCE-ID") is not None
+        invited: tuple[str, ...] | None = None
         left_out = set() if alone else {self._utc(w) for w in self._all(event, "EXDATE") if self._near(w)}
         for when in [first] if alone else self._times(event, first):
             if not self._near(when):
@@ -250,11 +261,14 @@ class _Calendar:
             if start in left_out or (not alone and (uid, start) in moved):
                 continue
             if start < self._end and start + length > self._start:
+                if invited is None:
+                    invited = self._invited(event)
                 yield CalendarMeeting(
                     id=hashlib.sha256(f"{uid}\n{start.isoformat()}".encode()).hexdigest()[:24],
                     title=_title(event.text("SUMMARY")),
                     start=start,
                     end=start + length,
+                    invited=invited,
                 )
 
     def _times(self, event: _Component, first: _When) -> Iterator[_When]:
@@ -304,9 +318,24 @@ class _Calendar:
         if not self._owner:
             return False
         return any(
-            p.value.strip().casefold().removeprefix("mailto:") == self._owner
-            for p in event.properties.get("ATTENDEE", [])
+            _said_no(p.params) and _address(p) == self._owner for p in event.properties.get("ATTENDEE", [])
         )
+
+    def _invited(self, event: _Component) -> tuple[str, ...]:
+        # Who made the meeting is often not among the invited.
+        people = [*event.properties.get("ATTENDEE", []), *event.properties.get("ORGANIZER", [])[:1]]
+        self._budget.take(1 + len(people))
+        # Somebody who said no is not there because they made the meeting either.
+        gone = {_address(p) for p in people if _said_no(p.params)} | ({self._owner} if self._owner else set())
+        names: dict[str, str] = {}
+        for person in people:
+            kind = person.params.get("CUTYPE", "INDIVIDUAL").upper()
+            if _address(person) in gone or _said_no(person.params) or kind in ("ROOM", "RESOURCE", "GROUP"):
+                continue
+            name = _person(person)
+            if name:
+                names.setdefault(name.casefold(), name)
+        return tuple(sorted(names.values(), key=str.casefold)[:INVITED_MAX])
 
     def _utc(self, when: _When) -> datetime:
         if when.utc:
@@ -395,7 +424,9 @@ def _properties(lines: Iterable[str], look: Callable[[], None]) -> Iterator[tupl
             continue
         at, params = name.end(), {}
         while (param := _PARAM.match(line, at)) is not None:
-            params[param[1].upper()] = param[2].strip('"')
+            # Only a name can go on after a comma: "Berg, Kim".
+            key = param[1].upper()
+            params[key] = (param[2] + param[3]).replace('"', "") if key == "CN" else param[2].strip('"')
             at = param.end()
         if line[at : at + 1] != ":":
             yield "", {}, line
@@ -459,9 +490,35 @@ def _duration(text: str) -> timedelta | None:
 
 
 def _title(text: str) -> str:
+    return _plain(text, TITLE_MAX)
+
+
+def _plain(text: str, most: int) -> str:
     plain = re.sub(r"\\(.)", lambda c: " " if c[1] in "nN" else c[1], text)
     plain = "".join(c if c.isprintable() else " " for c in plain)
-    return " ".join(plain.split())[:TITLE_MAX].rstrip()
+    return " ".join(plain.split())[:most].rstrip()
+
+
+def _said_no(params: dict[str, str]) -> bool:
+    return params.get("PARTSTAT", "").upper() == "DECLINED"
+
+
+def _address(person: _Property) -> str:
+    return person.value.strip().casefold().removeprefix("mailto:")
+
+
+def _person(person: _Property) -> str:
+    """The name in the invitation, or the one that the address is made of: kim.berg@ is Kim Berg. Empty for
+    any other address, as no address is kept."""
+    if _address(person).endswith(("@resource.calendar.google.com", "@group.calendar.google.com")):
+        return ""
+    name = _plain(person.params.get("CN", ""), LINE_MAX).strip("\"' ")
+    if name and "@" not in name:
+        return name[:NAME_MAX].rstrip()
+    parts = _address(person).partition("@")[0].split(".")
+    if len(parts) < 2 or not all(part.replace("-", "").isalpha() for part in parts):
+        return ""
+    return " ".join(part.title() for part in parts)[:NAME_MAX]
 
 
 def _parts_of(rule: str) -> dict[str, str]:
