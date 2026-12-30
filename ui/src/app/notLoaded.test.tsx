@@ -72,6 +72,15 @@ describe('what could not be loaded says so', () => {
     await waitFor(() => expect(tags).toHaveFocus())
   })
 
+  it('for the tags when no meeting has one, with the keyboard on what comes after them', async () => {
+    const { db, mend, user } = renderApp('#/', '/tags')
+    const again = await line('The tags could not be loaded.')
+    db.tags = []
+    mend()
+    await user.click(again)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus())
+  })
+
   it('for the microphones in the settings', async () => {
     const { mend, user } = renderApp('#/settings/recording', '/settings/devices')
     const again = await line('The microphones and other audio devices could not be loaded.')
@@ -101,7 +110,7 @@ describe('what could not be loaded says so', () => {
     expect(small).toHaveTextContent('Not loaded')
     await user.click(small)
     const dialog = screen.getByRole('dialog', { name: 'Picture 1' })
-    const again = within(dialog).getByRole('button', { name: 'Try again' })
+    const again = await within(dialog).findByRole('button', { name: 'Try again' })
     mend()
     await user.click(again)
     expect(await within(dialog).findByRole('img', { name: 'Picture 1' })).toBeInTheDocument()

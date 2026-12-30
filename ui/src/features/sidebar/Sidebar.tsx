@@ -21,7 +21,7 @@ import { SettingsNav } from '../settings/SettingsNav'
 import { UpdateReady } from '../updates/UpdateReady'
 import { SideTags } from './SideTags'
 import styles from './Sidebar.module.css'
-import { SIDE_TAGS_ID, SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
+import { SIDE_SETTINGS_ID, SIDE_TAGS_ID, SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
 
 interface Props {
   /** Shown as an overlay; only matters in a narrow window. */
@@ -66,7 +66,8 @@ interface Props {
   onDelete: (id: number, title: string) => void
 }
 
-const focusSideTags = () => document.getElementById(SIDE_TAGS_ID)?.focus()
+/** The tags are not there when no meeting has one; the row under them always is. */
+const focusSideTags = () => (document.getElementById(SIDE_TAGS_ID) ?? document.getElementById(SIDE_SETTINGS_ID))?.focus()
 
 export function Sidebar(props: Props) {
   const { open, onClose, filters, onFiltersChange, onOpenSettings, query } = props
@@ -245,6 +246,7 @@ export function Sidebar(props: Props) {
 
         <button
           type="button"
+          id={SIDE_SETTINGS_ID}
           className={cx(styles.navRow, styles.settingsRow, 'press')}
           onClick={onOpenSettings}
         >
