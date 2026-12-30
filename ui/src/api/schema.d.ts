@@ -5613,7 +5613,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "cpu" | "integrated" | "discrete" | "npu" | "other";
+            kind: "cpu" | "integrated" | "discrete" | "other";
         };
         /** SpeechDevices */
         SpeechDevices: {

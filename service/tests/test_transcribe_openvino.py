@@ -426,14 +426,14 @@ def test_pipeline_is_loaded_once_and_reused(wav):
 def test_model_and_device_come_from_settings_and_the_cache_dir_is_used(wav, tmp_path):
     factory = Factory()
     cache = tmp_path / "cache"
-    transcriber = make(factory, cache_dir=cache, openvino_model="local/model", openvino_device="NPU")
+    transcriber = make(factory, cache_dir=cache, openvino_model="local/model", openvino_device="GPU.1")
     transcriber.transcribe(wav(), "mic", language="en")
 
     folder = cache / compiled_folder_name()
     given = {"CACHE_DIR": str(folder), "CACHE_MODE": "OPTIMIZE_SIZE"}
-    assert factory.calls == [("resolved/local/model", "NPU", given)]
+    assert factory.calls == [("resolved/local/model", "GPU.1", given)]
     assert folder.is_dir()
-    assert transcriber.device == "NPU"
+    assert transcriber.device == "GPU.1"
 
 
 def old_and_new_compiled(tmp_path):

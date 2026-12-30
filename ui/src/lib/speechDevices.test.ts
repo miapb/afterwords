@@ -20,12 +20,12 @@ describe('speechDeviceOptions', () => {
   })
 
   it('keeps a saved device the PC does not have', () => {
-    expect(speechDeviceOptions(found, 'NPU').at(-1)).toEqual({ value: 'NPU', label: 'NPU (not found on this PC)' })
+    expect(speechDeviceOptions(found, 'GPU.2').at(-1)).toEqual({ value: 'GPU.2', label: 'GPU.2 (not found on this PC)' })
     expect(speechDeviceOptions(found, 'GPU').at(-1)).toEqual({ value: 'GPU', label: 'GPU' })
   })
 
   it('falls back to the plain names when nothing was found', () => {
-    expect(speechDeviceOptions(undefined, 'GPU').map((o) => o.value)).toEqual(['GPU', 'CPU', 'NPU'])
-    expect(speechDeviceOptions({ devices: [], recommended: 'CPU' }, 'GPU')).toHaveLength(3)
+    expect(speechDeviceOptions(undefined, 'GPU').map((o) => o.value)).toEqual(['GPU', 'CPU'])
+    expect(speechDeviceOptions({ devices: [], recommended: 'CPU' }, 'GPU')).toHaveLength(2)
   })
 })
