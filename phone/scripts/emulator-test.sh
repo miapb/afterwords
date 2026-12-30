@@ -36,7 +36,7 @@ service_runs() {
 }
 
 recorded() {
-  own stat -c %s "recordings/$(own ls recordings | tr -d '\r' | grep '\.wav$')"
+  own stat -c %s "recordings/$(own ls -1 recordings | tr -d '\r' | grep '\.wav$')"
 }
 
 adb install -r "$apk" > /dev/null
@@ -90,7 +90,7 @@ adb shell pidof "$id" > /dev/null || fail "the app did not stay open the last ti
 own cat recorder.txt > "$out/recorder.txt"
 sed 's/^/log: /' "$out/recorder.txt"
 
-for file in $(own ls recordings | tr -d '\r'); do
+for file in $(own ls -1 recordings | tr -d '\r'); do
   own cat "recordings/$file" > "$out/recordings/$file"
 done
 result=$(python3 "$here/check_beeps.py" "$out/recordings" --end closed --pauses 1 --at-least 20 2>&1) || fail "$result"
