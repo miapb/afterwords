@@ -11,8 +11,28 @@ export interface TextPart {
   match: boolean
 }
 
-// Letters and digits, split as the service's index splits words.
-const WORD = /[\p{L}\p{N}]+/gu
+// Scripts written without spaces between words: Thai, Lao, Burmese, Khmer, Japanese and Chinese, with
+// their vowel and tone marks. A word in them can stand anywhere in a sentence. Keep in step with
+// service/src/meetingnotes/core/search.py.
+const NO_SPACES =
+  '\\u0e01-\\u0e3a\\u0e40-\\u0e4e\\u0e81-\\u0ece\\u0edc-\\u0edf\\u1000-\\u1049\\u1050-\\u109f\\u1780-\\u17d3' +
+  '\\u3005-\\u3007\\u3041-\\u309f\\u30a1-\\u30fa\\u30fc-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff' +
+  '\\uff66-\\uff9f\\u{20000}-\\u{3ffff}'
+const HAS_NO_SPACES = new RegExp(`[${NO_SPACES}]`, 'u')
+// Letters and digits, split as the service splits words.
+const WORD = new RegExp(`[\\p{L}\\p{N}${NO_SPACES}]+`, 'gu')
+const BETWEEN_WORDS = `(?:(?![${NO_SPACES}])[^\\p{L}\\p{N}])+`
+const WORD_START = `(?:(?<=[${NO_SPACES}])|(?<![\\p{L}\\p{N}]))`
+const WORD_REST = `(?:(?![${NO_SPACES}])[\\p{L}\\p{N}])*`
+
+/** Finds a phrase anywhere in a text with sentences without spaces. Around a word in Latin letters, only a
+ * character of these scripts counts as a space. Words hold only letters, digits and marks, so nothing in
+ * them is read as part of the pattern. */
+function anywhere(phrase: Phrase): RegExp {
+  const parts = phrase.map((w) => (HAS_NO_SPACES.test(w) ? w : WORD_START + w))
+  const end = HAS_NO_SPACES.test(phrase.at(-1) ?? '') ? '' : WORD_REST
+  return new RegExp(parts.join(BETWEEN_WORDS) + end, 'giu')
+}
 
 export function wordsOf(text: string): string[] {
   return [...text.matchAll(WORD)].map((m) => m[0].toLowerCase())
@@ -56,8 +76,14 @@ export function canSearch(query: string): boolean {
   return searchWords(query).join('').length >= MIN_SEARCH_CHARS
 }
 
-/** Where the index matched: each phrase's words in a row, all exact but the last, which is a prefix. */
+/** Where the search matched: each phrase's words in a row, all exact but the last, which is a prefix.
+ * In a text with sentences without spaces a phrase matches anywhere, and only its own words are marked. */
 export function matchSpans(text: string, phrases: readonly Phrase[]): [number, number][] {
+  if (HAS_NO_SPACES.test(text)) {
+    return joined(
+      phrases.flatMap((p) => [...text.matchAll(anywhere(p))].map((m): [number, number] => [m.index, m.index + m[0].length])),
+    )
+  }
   const found = [...text.matchAll(WORD)]
   const spans = found.map((m): [number, number] => [m.index, m.index + m[0].length])
   const lowered = found.map((m) => m[0].toLowerCase())
@@ -70,6 +96,17 @@ export function matchSpans(text: string, phrases: readonly Phrase[]): [number, n
     }
   }
   return spans.filter((_, i) => marked.has(i))
+}
+
+/** In order, with those that overlap made one. */
+function joined(spans: [number, number][]): [number, number][] {
+  const result: [number, number][] = []
+  for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
+    const last = result.at(-1)
+    if (last && a < last[1]) last[1] = Math.max(last[1], b)
+    else result.push([a, b])
+  }
+  return result
 }
 
 /** Splits text into parts, marking the words the service's index matched. */

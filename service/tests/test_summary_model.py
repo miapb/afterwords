@@ -128,7 +128,17 @@ def test_gives_up_when_the_connection_stays_away(tmp_path):
     state = finished(download)
     assert state.error == "The download failed: the server answered 503."
     assert (state.present, state.done_bytes, len(service.ranges)) == (False, CHUNK_BYTES, 3)
+    # Meetings stop waiting, but the next start of the app tries once more.
+    assert not local.is_on_its_way(tmp_path)
     service.next = []
+    again = model(tmp_path, service, free=lambda folder: 0)
+    again.go_on()
+    assert "Not enough free disk space" in again.state().error
+    assert not local.is_on_its_way(tmp_path)
+    again = model(tmp_path, service)
+    again.go_on()
+    assert finished(again).present
+    again.remove()
     download.start()
     assert finished(download).present
 
@@ -212,9 +222,13 @@ def test_the_mark_of_a_download_goes_when_the_model_is_here(tmp_path):
     folder = local.models_folder(tmp_path)
     folder.mkdir(parents=True)
     (folder / "model.gguf").write_bytes(DATA)
-    (folder / summary_model.WANTED).touch()
+    (folder / local.WANTED).touch()
     model(tmp_path, Service()).go_on()
     assert files(tmp_path) == ["model.gguf"]
+
+
+def test_says_how_much_is_free_on_the_disk(tmp_path):
+    assert model(tmp_path, Service(), free=lambda folder: 322 * GB).state().free_bytes == 322 * GB
 
 
 def test_a_page_of_a_proxy_does_not_take_the_place_of_the_part(tmp_path):

@@ -14,7 +14,7 @@ import threading
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, TypeVar, cast
@@ -73,11 +73,11 @@ from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
 from meetingnotes.db.connection import rollback
-from meetingnotes.engines import catalog
+from meetingnotes.engines import catalog, local
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
 from meetingnotes.meeting_question import MeetingQuestion
-from meetingnotes.pipeline import has_sound, iso
+from meetingnotes.pipeline import ENGINE_STEPS, has_sound, iso, job_engine
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
@@ -412,6 +412,12 @@ def _action_item(item: models.ActionItem) -> m.ActionItem:
     return m.ActionItem.model_validate(asdict(item))
 
 
+def _sleep(meeting: m.Meeting, sleep: models.Sleep) -> m.Sleep:
+    began = meeting.started_at + timedelta(milliseconds=sleep.after_ms)
+    ended = began + timedelta(milliseconds=sleep.slept_ms)
+    return m.Sleep(started_at=began, ended_at=ended, at_ms=sleep.at_ms)
+
+
 def _other_note(note: models.OtherNote) -> m.OtherNote:
     return m.OtherNote.model_validate(asdict(note))
 
@@ -737,6 +743,10 @@ def create_app(
             if session is None:
                 silent = None
                 continue
+            try:
+                session.save_sleeps()
+            except sqlite3.Error as exc:
+                log.debug("when the PC slept is not saved yet: %s", type(exc).__name__)
             # A stop that could not be written, as on a full disk, is tried again until it is.
             again = session.stop_failed
             if not again:
@@ -1008,6 +1018,8 @@ def create_app(
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
         )
 
+        summary_model_coming = local.is_on_its_way(deps.data_dir)
+
         def activity(job: models.Job) -> str | None:
             if speaker_download and _labelling(job):
                 return "downloading_speaker_model"
@@ -1016,6 +1028,9 @@ def create_app(
             if _transcribing(job) and job.progress == 0:
                 # Loading the model, finding speech and the language: nothing to count yet.
                 return "preparing_transcription"
+            if job.state == "queued" and job.step in ENGINE_STEPS and summary_model_coming:
+                engine = job_engine(job, store.get_meeting(conn(), job.meeting_id))
+                return "waiting_for_model" if engine == "local" else None
             return None
 
         def shown(job: models.Job) -> models.Job:
@@ -1090,6 +1105,7 @@ def create_app(
                 m.MentionedLabel.model_validate(asdict(x)) for x in store.mentioned_labels(conn(), meeting_id)
             ],
             invited=store.invited(conn(), meeting_id),
+            sleeps=[_sleep(meeting, s) for s in store.sleeps(conn(), meeting_id)],
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
             sent_to=[
@@ -1845,8 +1861,7 @@ def create_app(
         """Meetings whose transcript, latest summary or note has every word, or whose title, series and
         tags have them all together, newest first, with the same filters as listMeetings."""
         phrases = search_text.parse_query(body.q)
-        match = search_text.match_expression(phrases)
-        if match is None:
+        if not phrases:
             return m.SearchResults(terms=[], meetings=[], total=0, next_offset=None)
         # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
         try:
@@ -1856,7 +1871,7 @@ def create_app(
                 names_of = store.names_to_search(db)
                 page = store.search(
                     db,
-                    match,
+                    phrases,
                     named=[i for i, names in names_of.items() if search_text.names_match(names, phrases)],
                     space=body.space,
                     tag_id=body.tag_id,
@@ -2982,10 +2997,13 @@ def create_app(
         "/setup", operation_id="completeSetup", tags=["settings"], responses={409: _PROBLEM, 503: _PROBLEM}
     )
     def complete_setup(body: m.SetupDone) -> m.SetupStatus:
-        """Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+        """Choose the default engine and mark the first-run setup done. The engine must be ready (409); the
+        one on this PC may still download its model.
         A speech device still at its default is set to the one that suits this PC."""
         status = engine_status.engine_status(deps.settings, body.default_engine)
-        if not status.usable:
+        # With the model on its way the first meetings wait for it.
+        coming = body.default_engine == "local" and local.is_on_its_way(deps.data_dir)
+        if not status.usable and not coming:
             raise HTTPException(409, f"{status.display_name} is not ready: {status.reason}")
         old_default = deps.settings.default_engine
         changes: dict[str, Any] = {"default_engine": body.default_engine, "setup_done": True}
@@ -3755,6 +3773,8 @@ def create_app(
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
         at_meetings.recording_started(body.calendar_meeting_id)
+        if body.call_id is not None and state.calls is not None:
+            state.calls.recording_started(body.call_id)
         if body.calendar_meeting_id is not None:
             try:
                 invited = calendar.invited(body.calendar_meeting_id)

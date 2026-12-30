@@ -33,6 +33,13 @@ lines above.
 | pyannote segmentation 3.0, ONNX conversion by sherpa-onnx (`sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`, `model.onnx` and `LICENSE` kept) | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models, converted from https://huggingface.co/pyannote/segmentation-3.0 | MIT (the LICENSE file inside the archive, kept next to the model as `pyannote-segmentation-3-0-LICENSE.txt`; the original model card also says MIT) | Downloaded at first use, not distributed with the app |
 | 3D-Speaker ERes2Net speaker verification, English VoxCeleb (`3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx`) | https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models, converted from ModelScope `iic/speech_eres2net_sv_en_voxceleb_16k` (project: https://github.com/modelscope/3D-Speaker) | Apache-2.0, as given for the original model by ModelScope (`"License": "Apache License 2.0"` at https://www.modelscope.cn/api/v1/models/iic/speech_eres2net_sv_en_voxceleb_16k) and for the 3D-Speaker project. The sherpa-onnx release says each model keeps the licence of its source and ships no licence file with this one | Downloaded at first use, not distributed with the app |
 
+## Summary model on this PC
+
+| Name | Source | Licence | How it reaches the PC |
+| --- | --- | --- | --- |
+| llama.cpp b12939: the server, built from the source (`archive/refs/tags/b12939.tar.gz`) without its web page and its logo (CC BY-NC 4.0), and the parts for the processors and Vulkan from the project's release (`llama-b12939-bin-win-vulkan-x64.zip` and `llama-b12939-bin-ubuntu-vulkan-x64.tar.gz`), all checked by SHA-256 | https://github.com/ggml-org/llama.cpp/releases/tag/b12939 | MIT, with parts under MIT, BSD-2-Clause and Apache-2.0 with LLVM exceptions, or in the public domain; the texts are kept in `packaging/licenses/llama.cpp-LICENSE.txt` | In the installer and the AppImage, `runtime/llama` |
+| Gemma 4 26B A4B, GGUF by Unsloth (`UD-IQ2_M`) | https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF, converted from the model by Google | Apache-2.0 | Not distributed with the app. Downloaded from Hugging Face when it is asked for |
+
 ## Windows installer
 
 The installer (`packaging/`) carries `THIRD_PARTY_NOTICES.txt` in the install folder. It is generated
