@@ -17,6 +17,15 @@
   margin-top: var(--space-3);
 }
 
+.notLoaded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
 .loading {
   display: grid;
   gap: 10px;

@@ -625,6 +625,30 @@ def redate(conn: sqlite3.Connection, meeting: store.Meeting) -> None:
         _refresh(conn, row["decision_id"], now)
 
 
+def keep_names(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """Write the speakers' names into what the meeting put in a log: they go when the meeting does."""
+    versions = _versions(conn, "v.meeting_id = ?", (meeting_id,), "v.id")
+    if not versions:
+        return
+    names = store.speaker_names(conn, meeting_id)
+    # "Meg" can be a colleague, whom the user typed: what was typed is kept then.
+    typed = dict(conn.execute("SELECT id, person FROM decision_versions WHERE meeting_id = ?", (meeting_id,)))
+    # A decision is named after its first version, so its title is this meeting's only then.
+    for decision_id, title in conn.execute(
+        "SELECT d.id, d.title FROM decisions d WHERE ? = (SELECT v.meeting_id FROM decision_versions v"
+        " WHERE v.decision_id = d.id ORDER BY v.decided_on, v.id LIMIT 1)",
+        (meeting_id,),
+    ).fetchall():
+        conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (names.in_text(title), decision_id))
+    conn.executemany(
+        "UPDATE decision_versions SET text = ?, person = ? WHERE id = ?",
+        [
+            (v.text, typed[v.id] if names.may_be_me_or_a_name(typed[v.id] or "") else v.person, v.id)
+            for v in versions
+        ],
+    )
+
+
 def _refresh(conn: sqlite3.Connection, decision_id: int, now: str) -> None:
     """The decision's status follows its newest version; a decision without versions is gone."""
     newest = conn.execute(

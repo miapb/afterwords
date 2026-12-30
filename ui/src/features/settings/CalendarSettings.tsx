@@ -1,9 +1,10 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useCalendar, useCalendarLink, useReadCalendar } from '../../api/queries'
-import type { Calendar } from '../../api/types'
+import { useCalendar, useCalendarLink, useReadCalendar, useUpdateSettings } from '../../api/queries'
+import type { Calendar, Settings } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
 import { Button } from '../../components/Button'
+import { Checkbox } from '../../components/Checkbox'
 import { Field } from '../../components/Field'
 import { ErrorState, Loading } from '../../components/States'
 import { CALENDAR_GUIDES } from '../../lib/calendarGuides'
@@ -12,7 +13,7 @@ import controls from '../../styles/controls.module.css'
 import styles from './SettingsPage.module.css'
 
 /** The connection to a calendar, by its private link. */
-export function CalendarSettings() {
+export function CalendarSettings({ settings }: { settings: Settings }) {
   const calendar = useCalendar()
   const title = useRef<HTMLHeadingElement>(null)
   // The form and the buttons take each other's place, and the focus must not go with them.
@@ -29,7 +30,29 @@ export function CalendarSettings() {
       {calendar.isPending && <Loading label="Loading the calendar" />}
       {calendar.isError && !calendar.data && <ErrorState error={calendar.error} onRetry={() => void calendar.refetch()} />}
       {calendar.data && <Connection calendar={calendar.data} onChanged={changed} />}
+      {calendar.data?.connected && <AskAtMeetings settings={settings} />}
     </section>
+  )
+}
+
+/** For meetings in a room, which no program on this PC tells about. */
+function AskAtMeetings({ settings }: { settings: Settings }) {
+  const update = useUpdateSettings()
+  const on = update.isPending ? (update.variables.ask_at_meetings ?? settings.ask_at_meetings) : settings.ask_at_meetings
+  return (
+    <div className={styles.form}>
+      <Checkbox
+        label="Ask to record when a meeting starts"
+        hint="For meetings in a room. The same small window as for calls comes when a meeting starts and AfterWords notices no call, so also when you are late for one. It leaves after five minutes. Nothing is recorded without your yes."
+        checked={on}
+        onChange={(ask_at_meetings) => update.mutate({ ask_at_meetings })}
+      />
+      {update.error && (
+        <p className={styles.error} role="alert">
+          Not saved: {errorText(update.error)}
+        </p>
+      )}
+    </div>
   )
 }
 

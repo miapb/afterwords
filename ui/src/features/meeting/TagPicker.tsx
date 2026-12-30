@@ -1,10 +1,11 @@
-import { useId, useRef, useState, type CSSProperties, type SubmitEvent } from 'react'
+import { useCallback, useId, useRef, useState, type CSSProperties, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
 import { useCreateTag, useMeetingTag, useTags } from '../../api/queries'
 import type { Meeting } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
+import { NotLoaded } from '../../components/NotLoaded'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import { tagColor } from '../../lib/tagColor'
@@ -74,6 +75,7 @@ function TagForm({ meeting }: { meeting: Meeting }) {
   const create = useCreateTag()
   const [query, setQuery] = useState('')
   const inputId = useId()
+  const focusInput = useCallback(() => document.getElementById(inputId)?.focus(), [inputId])
   const assigned = new Set(meeting.tags.map((t) => t.id))
   const name = query.trim()
   const shown = (tags.data ?? []).filter((t) => t.name.toLowerCase().includes(name.toLowerCase()))
@@ -114,6 +116,7 @@ function TagForm({ meeting }: { meeting: Meeting }) {
           onChange={(e) => setQuery(e.target.value)}
         />
       </form>
+      <NotLoaded what="The tags" query={tags} focusNext={focusInput} />
       <ul className={styles.options}>
         {shown.map((tag) => (
           <li key={tag.id}>

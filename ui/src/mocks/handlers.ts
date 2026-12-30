@@ -2843,8 +2843,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const asked = db.callQuestion
       if (asked?.call_id !== Number(params.id)) return problem(404, 'that call is over')
       const { answer } = (await request.json()) as CallAnswer
-      if (answer === 'never') db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
+      if (answer === 'never' && asked.program) db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
       db.callQuestion = null
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/calendar/meetings/:id/not-now'), ({ params }) => {
+      if (db.callQuestion?.calendar_meeting?.id === params.id) db.callQuestion = null
       return new HttpResponse(null, { status: 204 })
     }),
 

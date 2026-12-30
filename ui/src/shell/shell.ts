@@ -42,6 +42,9 @@ export const QUESTION_WINDOW = 'question'
 /** Makes the question's window as high as its text, in physical pixels; the shell keeps it on the screen. */
 export const fitQuestion = (height: number) => invoke<undefined>('fit_question', { height }).catch(() => undefined)
 
+/** Makes the recording widget's window as large as its page is drawn, such as with a large Text size in Windows. */
+export const fitWidget = (scale: number) => invoke<undefined>('fit_widget', { scale }).catch(() => undefined)
+
 /** From the recording widget: brings the main window forward. */
 export const openMainWindow = () => invoke<undefined>('open_main').catch(() => undefined)
 

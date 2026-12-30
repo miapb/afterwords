@@ -3,6 +3,7 @@ import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
 import { Checkbox } from '../../components/Checkbox'
+import { NotLoaded } from '../../components/NotLoaded'
 import { ErrorState, Loading } from '../../components/States'
 import controls from '../../styles/controls.module.css'
 import { hasRetention } from '../../lib/retention'
@@ -107,6 +108,8 @@ function SpeechModelField({ draft }: { draft: Draft }) {
   )
 }
 
+const focusMicrophone = () => document.querySelector<HTMLElement>('#recording select')?.focus()
+
 function Section({ id, settings, theme }: { id: string; settings: Settings; theme: Props['theme'] }) {
   const devices = useDevices()
   const speech = useSpeechDevices().data
@@ -119,7 +122,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
   if (id === 'types') return <MeetingTypesSettings />
   if (id === 'usage') return <UsageSettings />
   if (id === 'speakers') return <SpeakersSettings settings={settings} />
-  if (id === 'calendar') return <CalendarSettings />
+  if (id === 'calendar') return <CalendarSettings settings={settings} />
   if (id === 'words') return <WordsSettings />
   if (id === 'tags') return <TagsSettings />
   if (id === 'series') return <SeriesSettings />
@@ -139,6 +142,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         extra={
           <>
             <RecordingNotice />
+            <NotLoaded what="The microphones and other audio devices" query={devices} focusNext={focusMicrophone} />
             {devices.data && !devices.data.available && (
               <p className={styles.warning}>No devices listed: {devices.data.reason ?? 'audio support is missing.'}</p>
             )}

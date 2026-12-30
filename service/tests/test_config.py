@@ -36,6 +36,7 @@ def test_load_normalises_case_and_whitespace(tmp_path):
         ("stop_after_silence_min", 121),
         ("stop_after_silence_min", True),
         ("notice_calls", "no"),
+        ("ask_at_meetings", "yes"),
         ("calls_left_alone", "Zoom"),
         ("calls_left_alone", ["Zoom", 3]),
         ("calls_left_alone", [" "]),
