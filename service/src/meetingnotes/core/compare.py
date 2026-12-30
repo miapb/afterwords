@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from math import ceil
 
 from meetingnotes.core.merge import format_timestamp
+from meetingnotes.core.text_size import text_size
 from meetingnotes.models import Segment
 
 MAX_AUTHOR_CHARS = 100
@@ -146,17 +147,16 @@ def label_notes(own: str, others: Iterable[tuple[int, str, str]]) -> list[NoteIn
 
 
 def _room_beside(what: str, size: int, needed: int, input_limit: Callable[[int], int]) -> int:
-    """The tokens the engine has for the answer beside a request of size characters: the usual room or those
+    """The tokens the engine has for the answer beside a request of this text_size: the usual room or those
     needed, else what it can do with. CompareError when what was written is too long for that."""
     wanted = max(needed, ANSWER_ROOM)
     if size <= input_limit(wanted):
         return wanted
     room = min(max(needed, MIN_ANSWER_ROOM), ANSWER_ROOM)
-    limit = max(input_limit(room), 0)
-    if size > limit:
+    if size > max(input_limit(room), 0):
         raise CompareError(
-            f"{what} are too long for this engine: {size} characters with the instructions, over this"
-            f" engine's limit of {limit}. Shorten them, or choose an engine that can read more at once."
+            f"{what} are too long for this engine."
+            " Shorten them, or choose an engine that can read more at once."
         )
     return room
 
@@ -220,15 +220,15 @@ def build_request(
         raise CompareError("comparing needs at least two notes with text")
     system = system_prompt(template)
     transcript = transcript_lines(segments)
-    needed = ceil(COMPARISON_TOKENS_PER_CHAR * sum(len(n.text) for n in notes))
+    needed = ceil(COMPARISON_TOKENS_PER_CHAR * text_size(*(n.text for n in notes)))
     room = max(needed, ANSWER_ROOM)
     if transcript:
         user = build_user_message(notes, transcript)
-        if len(system) + len(user) <= input_limit(room):
+        if text_size(system, user) <= input_limit(room):
             ids = frozenset(s.id for s in segments if s.id is not None and s.text.strip())
             return CompareRequest(system, user, tuple(notes), ids, room)
     user = build_user_message(notes)
-    room = _room_beside("the notes", len(system) + len(user), needed, input_limit)
+    room = _room_beside("the notes", text_size(system, user), needed, input_limit)
     return CompareRequest(system, user, tuple(notes), frozenset(), room)
 
 
@@ -614,8 +614,8 @@ def build_choices_request(
     CompareError when it does not fit."""
     system = f"{template.rstrip()}\n\n{CHOICES_OUTPUT_FORMAT}"
     user = build_choices_message(draft, resolutions)
-    needed = ceil(UPDATE_TOKENS_PER_CHAR * len(draft))
-    return system, user, _room_beside("the combined notes", len(system) + len(user), needed, input_limit)
+    needed = ceil(UPDATE_TOKENS_PER_CHAR * text_size(draft))
+    return system, user, _room_beside("the combined notes", text_size(system, user), needed, input_limit)
 
 
 _BLOCK_START = re.compile(r"\s*(?:#{1,6}\s|[-*+]\s|\d{1,9}[.)]\s|>|```|\|)")

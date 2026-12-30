@@ -10,6 +10,7 @@ from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
 from meetingnotes.core.language import normalize_language
+from meetingnotes.core.text_size import text_size
 from meetingnotes.db.connection import rollback
 from meetingnotes.engines.status import went_to
 from meetingnotes.models import Meeting
@@ -381,7 +382,7 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     if lines and shown:
         user = text.judge_message(bodies, [body for _, body, _ in shown])
         # No cap on the answer when the input fits: a thinking model spends it before it writes.
-        fits = len(text.JUDGE_SYSTEM) + len(user) <= engine.input_limit()
+        fits = text_size(text.JUDGE_SYSTEM, user) <= engine.input_limit()
         reply = engine.complete(
             system=text.JUDGE_SYSTEM,
             user=user,
