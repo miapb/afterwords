@@ -2,9 +2,8 @@ import pytest
 
 from fakes import FakeEngine, make_ctx, make_meeting
 from meetingnotes import pipeline, store
-from meetingnotes.core.action_items import _NOT_STATED
 from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, MEETING_TYPES, for_this_pc
-from meetingnotes.core.summary_words import CODES, not_stated
+from meetingnotes.core.summary_words import CODES, every, not_stated
 from meetingnotes.models import ENGINE_NAMES
 
 
@@ -62,5 +61,5 @@ def test_what_a_person_wrote_stays():
 
 
 def test_the_words_for_nothing_said_are_known_when_the_summary_is_read():
-    assert all(not_stated(code) in _NOT_STATED for code in CODES)
+    assert all(not_stated(code) in every("not_stated") for code in CODES)
     assert {not_stated(code) for code in ("en", None, "pl")} == {"not stated"}
