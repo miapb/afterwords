@@ -1077,6 +1077,7 @@ def create_app(
             mentioned_labels=[
                 m.MentionedLabel.model_validate(asdict(x)) for x in store.mentioned_labels(conn(), meeting_id)
             ],
+            invited=store.invited(conn(), meeting_id),
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
             sent_to=[
@@ -2205,6 +2206,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         return m.Speaker.model_validate(asdict(speaker))
 
     @app.post(
@@ -2227,6 +2229,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a voice is the user's now", meeting_id)
         return _speakers(conn(), meeting_id)
 
@@ -2292,6 +2295,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a speaker removed from %d lines", meeting_id, changed)
         return _speakers(conn(), meeting_id)
 
@@ -3714,6 +3718,13 @@ def create_app(
             raise
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
+        if body.calendar_meeting_id is not None:
+            try:
+                invited = calendar.invited(body.calendar_meeting_id)
+                store.set_invited(conn(), state.session.meeting_id, invited)
+            except sqlite3.Error as exc:
+                # The recording runs, and the names can be typed.
+                log.warning("invited names not saved: %s", type(exc).__name__)
         return recording_status()
 
     @app.post("/recording/pause", operation_id="pauseRecording", tags=["recording"], responses=CONFLICT)

@@ -2,7 +2,9 @@
 rows, but the search tables keep their words until they are merged, and the write-ahead log keeps older
 pages. A database from before migration 045 is written anew once.
 
-What is left to do is stored (the tidy table), so a stop at any point only means that it is done later."""
+What is left to do is stored (the tidy table), so a stop at any point only means that it is done later.
+
+Names from an invitation that nobody chose go here too, once they are old enough."""
 
 import contextlib
 import logging
@@ -70,6 +72,7 @@ def clean_at_stop(conn: sqlite3.Connection) -> None:
 def _try(conn: sqlite3.Connection, stopped: Callable[[], bool], damaged: Callable[[], None]) -> float:
     """Cleans; how long to wait until the next look."""
     try:
+        store.forget_old_invited(conn, datetime.now(UTC))
         clean(conn, stopped)
     except sqlite3.Error as exc:
         log.warning("deleted text not removed from the database yet: %s", type(exc).__name__)

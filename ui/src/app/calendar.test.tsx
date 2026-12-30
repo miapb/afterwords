@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
 import { CallQuestion } from '../features/recording/CallQuestion'
 import { canBeRecorded, whenText } from '../lib/nextMeetings'
@@ -156,5 +156,111 @@ describe('Calendar in Settings', () => {
     await user.click(await screen.findByText('Where do I find the link?'))
     for (const name of ['Google Calendar', 'Outlook', 'iCloud', 'Nextcloud']) expect(screen.getByRole('heading', { name })).toBeVisible()
     expect(screen.getByText(/^This makes the calendar public/)).toBeVisible()
+  })
+})
+
+describe('the invited people under Participants', () => {
+  const openPeople = async () => {
+    const view = renderApp('#/meetings/1')
+    await view.user.click(await screen.findByRole('button', { name: /^Participants:/ }))
+    return view
+  }
+  const names = () => within(screen.getByRole('list', { name: 'Invited' })).getAllByRole('button').map((b) => b.textContent)
+  const nameOf = (label: string) => screen.getByRole('textbox', { name: `Name of ${label}` })
+
+  it('gives a pressed name to the first speaker without one, and goes away with the last', async () => {
+    const { user } = await openPeople()
+    expect(names()).toEqual(['Freja Lind', 'Ines Duarte', 'Tomasz Zieliński'])
+    expect(screen.getByText(/Press a name to use it for Speaker 1\./)).toBeVisible()
+    expect(nameOf('Speaker 1')).toHaveValue('Speaker 1')
+
+    await user.click(screen.getByRole('button', { name: 'Ines Duarte' }))
+    await waitFor(() => expect(nameOf('Speaker 1')).toHaveValue('Ines Duarte'))
+    await screen.findByText(/use it for Speaker 2\./)
+    expect(names()).toEqual(['Freja Lind', 'Tomasz Zieliński'])
+    // The keyboard goes on to the next name.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tomasz Zieliński' })).toHaveFocus())
+
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(nameOf('Speaker 2')).toHaveValue('Tomasz Zieliński'))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Invited' })).toBeNull())
+  })
+
+  it('gives it to the speaker that was just listened to', async () => {
+    const { user } = await openPeople()
+    await user.click(screen.getByRole('button', { name: 'Play a clip of Speaker 2' }))
+    await screen.findByText(/use it for Speaker 2\./)
+    await user.click(screen.getByRole('button', { name: 'Freja Lind' }))
+    await waitFor(() => expect(nameOf('Speaker 2')).toHaveValue('Freja Lind'))
+    expect(nameOf('Speaker 1')).toHaveValue('Speaker 1')
+  })
+
+  it('adds the person when the voices are not told apart', async () => {
+    const { client, db, user } = await openPeople()
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    meeting.speakers = meeting.speakers.filter((s) => s.is_me)
+    await client.invalidateQueries()
+    await screen.findByText(/Press a name to add it\./)
+    await user.click(screen.getByRole('button', { name: 'Freja Lind' }))
+    await waitFor(() => expect(meeting.speakers.some((s) => s.added && s.display_name === 'Freja Lind')).toBe(true))
+    await waitFor(() => expect(names()).toEqual(['Ines Duarte', 'Tomasz Zieliński']))
+  })
+
+  it('never takes away a name that was just typed', async () => {
+    const { db, user } = await openPeople()
+    await user.clear(nameOf('Speaker 1'))
+    await user.type(nameOf('Speaker 1'), 'Kim')
+    // Pressed while the name is on its way, and the text still says Speaker 1.
+    await user.click(screen.getByRole('button', { name: 'Freja Lind' }))
+    await screen.findByText(/use it for Speaker 2\./)
+    const speakers = () => db.meetings.find((m) => m.id === 1)?.speakers.map((s) => s.display_name)
+    expect(speakers()).toEqual([null, 'Kim', null])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Freja Lind' })).not.toHaveAttribute('aria-disabled'))
+    await user.click(screen.getByRole('button', { name: 'Freja Lind' }))
+    await waitFor(() => expect(speakers()).toEqual([null, 'Kim', 'Freja Lind']))
+  })
+
+  it('takes one name at a time, until the page has the new list', async () => {
+    const { db, server, user } = await openPeople()
+    let answers = 0
+    server.use(
+      http.get('*/meetings/1', async () => {
+        answers += 1
+        // The look before the name is given is quick, the new list after it is slow.
+        if (answers > 1) await delay(300)
+        return undefined
+      }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Freja Lind' }))
+    await waitFor(() => expect(db.meetings.find((m) => m.id === 1)?.speakers[1]?.display_name).toBe('Freja Lind'))
+    await user.click(screen.getByRole('button', { name: 'Ines Duarte' }))
+    await screen.findByText(/use it for Speaker 2\./)
+    expect(nameOf('Speaker 1')).toHaveValue('Freja Lind')
+    expect(nameOf('Speaker 2')).toHaveValue('Speaker 2')
+  })
+
+  it('takes a double click for one', async () => {
+    const { user } = await openPeople()
+    await user.dblClick(screen.getByRole('button', { name: 'Ines Duarte' }))
+    await waitFor(() => expect(nameOf('Speaker 1')).toHaveValue('Ines Duarte'))
+    expect(nameOf('Speaker 2')).toHaveValue('Speaker 2')
+  })
+
+  it('shows a long list in part', async () => {
+    const { client, db, user } = await openPeople()
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (!meeting) throw new Error('no meeting')
+    meeting.invited = Array.from({ length: 30 }, (_, i) => `Person ${String(i + 10)}`)
+    await client.invalidateQueries()
+    await user.click(await screen.findByRole('button', { name: 'Show all 30' }))
+    expect(names()).toHaveLength(30)
+    expect(screen.getByRole('button', { name: 'Person 22' })).toHaveFocus()
+  })
+
+  it('is not there for a meeting without an invitation', async () => {
+    const { user } = renderApp('#/meetings/1', 'default')
+    await user.click(await screen.findByRole('button', { name: /^Participants:/ }))
+    expect(screen.queryByRole('list', { name: 'Invited' })).toBeNull()
   })
 })
