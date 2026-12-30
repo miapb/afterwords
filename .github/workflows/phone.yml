@@ -143,6 +143,7 @@ jobs:
           echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.13846066" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: npm ci
+      - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
       - run: npm run android:init
       - name: Build for the emulator, with a beep in place of the microphone
         run: npx tauri android build --ci --debug --apk --target x86_64 --features selftest
@@ -166,7 +167,7 @@ jobs:
             'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
       - name: What the emulator said
         if: failure()
-        run: tail -50 "$RUNNER_TEMP/emulator.txt"
+        run: tail -50 "$RUNNER_TEMP/emulator.txt" || true
       - name: Record, lock, swipe away, end the app and check the recording
         run: |
           scripts/emulator-test.sh src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
@@ -212,6 +213,7 @@ jobs:
           echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.13846066" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: npm ci
+      - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
       - run: npm run android:init
       - name: Build, unsigned
         run: npx tauri android build --ci --apk --target aarch64
