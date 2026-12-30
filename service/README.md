@@ -753,7 +753,11 @@ when the thread is read. When the material does not answer the question, the ans
 When the transcript does not fit the engine's input limit, the lines that match the question's words
 (the transcript search, with two lines around each) are sent instead, the summary always, and the
 answer is marked `partial`. In scripts without spaces between words, such as Japanese, Chinese and Thai,
-lines that share pairs of characters with the question count as matches too. Earlier questions are dropped before that happens.
+lines that share pairs of characters with the question count as matches too. The search takes twelve
+words of the question. When it has more, the lines with the question's rarest words in this meeting
+take turns with the lines of the search and those of the pairs, so the small words of a long question
+don't stand in the way of what it is about, in any language. Earlier questions are dropped before that
+happens.
 
 One question at a time per meeting, and not while another job of the meeting is queued or running or
 before processing is done; a meeting with neither a transcript nor a note cannot be asked about. While
