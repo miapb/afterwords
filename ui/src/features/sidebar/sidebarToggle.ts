@@ -19,6 +19,8 @@ export const SidebarToggleContext = createContext<{
 
 export const SIDEBAR_ID = 'sidebar'
 export const SIDEBAR_SHOW_ID = 'sidebar-show'
+export const SIDE_TAGS_ID = 'side-tags'
+export const SIDE_SETTINGS_ID = 'side-settings'
 export const SIDEBAR_FOLD_ID = 'sidebar-fold'
 export const SIDEBAR_FOLDED_KEY = 'meetingnotes.sidebarFolded'
 

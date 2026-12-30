@@ -353,8 +353,11 @@ describe('compare and combine', () => {
     const row = within(screen.getByRole('region', { name: 'All meetings' })).getByRole('button', { name: /Team retro/ })
     expect(within(row).queryByText(/failed/i)).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    screen.getByRole('button', { name: 'Retry' }).focus()
+    await user.keyboard('{Enter}')
     expect(await screen.findByText(/^Comparing the notes/)).toBeInTheDocument()
+    // Retry is gone, and the button to compare stands in its row, now and after the run.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Compare again' })).toHaveFocus())
     expect(db.jobs.filter((j) => j.meeting_id === 13 && j.kind === 'compare')).toHaveLength(2)
   })
 
@@ -877,7 +880,7 @@ describe('the comparison view', () => {
   })
 
   it('says when there are no disagreements, and shows a failed run', async () => {
-    renderApp('#/meetings/13?tab=comparison')
+    const { user } = renderApp('#/meetings/13?tab=comparison')
     await screen.findByRole('region', { name: 'Differences' })
     expect(within(view()).getByRole('heading', { name: 'Disagreements 0' })).toBeInTheDocument()
     expect(within(view()).getByText('No disagreements found.')).toBeInTheDocument()
@@ -885,7 +888,9 @@ describe('the comparison view', () => {
     expect(
       await within(view()).findByText('The comparison could not be written: Ollama is not running at http://127.0.0.1:11434.'),
     ).toBeInTheDocument()
-    expect(within(view()).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    within(view()).getByRole('button', { name: 'Retry' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(within(view()).getByRole('heading', { name: 'Differences' })).toHaveFocus())
   })
 
   it('filters by person when there are more than two notes', async () => {
