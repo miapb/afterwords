@@ -79,7 +79,9 @@ open_app
 sleep 5
 picture opened-again
 [ "$(adb shell pidof "$id")" = "$process" ] || fail "the app was started anew, so the recording did not go on"
-adb shell uiautomator dump /sdcard/window.xml > /dev/null && adb pull /sdcard/window.xml "$out/opened-again.xml" > /dev/null || true
+adb shell uiautomator dump /sdcard/window.xml > /dev/null
+adb pull /sdcard/window.xml "$out/opened-again.xml" > /dev/null
+grep -q 'text="Stop"' "$out/opened-again.xml" || fail "the app does not show the recording when it is opened again"
 
 echo "End the app in the middle and open it again"
 adb shell am force-stop "$id"
