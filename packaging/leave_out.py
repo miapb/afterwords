@@ -13,12 +13,13 @@ import sys
 from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
+EXTENSION = ".pyd" if WINDOWS else ".so"
 UNUSED = [
     # Read models made with other tools.
     *(f"openvino/libs/*openvino_{tool}_frontend.*"
       for tool in ("tensorflow", "tensorflow_lite", "pytorch", "paddle", "jax")),
     # Their way into Python.
-    *(f"openvino/frontend/{tool}/py_{tool}_frontend.*" for tool in ("tensorflow", "pytorch", "paddle", "jax")),
+    *(f"openvino/frontend/{tool}/py_{tool}_frontend.*{EXTENSION}" for tool in ("tensorflow", "pytorch", "paddle", "jax")),
     # For programs in C and C++. Python has its own.
     "sherpa_onnx/lib/*sherpa-onnx-c-api.*",
     "sherpa_onnx/lib/*sherpa-onnx-cxx-api.*",
