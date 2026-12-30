@@ -42,6 +42,42 @@ def test_parse_keeps_well_formed_lines_once():
     assert len(standup.parse("\n".join(f"P | done | task {i}" for i in range(200)))) == standup.MAX_ITEMS
 
 
+@pytest.mark.parametrize(
+    "nothing",
+    [
+        *("NONE", "none", "None.", "**None**", "(none)", "-", "–", "N/A", "Nothing", "Not stated"),
+        *("Not mentioned", "No blockers", "No blockers mentioned", "There are no blockers"),
+        *("Nothing to report", "Ingen", "Ingen hindringer", "Ikke oppgitt", "Ingenting å melde"),
+        *("Ikkje oppgitt", "Ingen hindringar"),
+        *("Inget", "Inga hinder", "Inga hinder nämndes", "Ej angivet", "Intet", "Ingen forhindringer"),
+        *("Ikke nævnt", "Keine", "Keine Blocker", "Keine Hindernisse genannt", "Nicht angegeben", "k. A."),
+        *("Aucun", "Aucun blocage", "Pas de blocage", "Rien à signaler", "Non précisé", "Néant"),
+        *("Geen", "Geen blokkades", "Geen belemmeringen genoemd", "Niet vermeld", "n.v.t."),
+        *("Niets te melden", "Er zijn geen problemen"),
+    ],
+)
+@pytest.mark.parametrize("part", standup.PARTS)
+def test_a_part_that_only_says_that_there_is_nothing_is_left_out(part, nothing):
+    answer = f"Lotte | done | Checked the invoices\nLotte | {part} | {nothing}\nSem | next | Call the printer"
+    assert standup.parse(answer) == [
+        Update("Lotte", "done", "Checked the invoices"),
+        Update("Sem", "next", "Call the printer"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        *("No access to the test database", "None of the tests pass", "Nothing works since the update"),
+        *("No decision", "No deadline", "Unclear who decides", "Not decided", "No problems but the login"),
+        *("Ingen beslutning", "Ingen svar fra leverandøren", "Inget beslut", "Ingen tilgang", "Kein Zugang"),
+        *("Keine Entscheidung", "Aucun responsable", "Pas de réponse", "Geen besluit", "Geen eigenaar"),
+    ],
+)
+def test_what_is_missing_can_be_what_blocks_someone(said):
+    assert standup.parse(f"Lotte | blocker | {said}") == [Update("Lotte", "blocker", said)]
+
+
 @pytest.mark.parametrize("hyphen", ["-", "\u2010", "\u2011"])
 def test_a_name_is_the_same_person_with_any_hyphen(hyphen):
     answer = f"Anne-Marie | done | The price list\nAnne{hyphen}Marie | done | the price list\n"

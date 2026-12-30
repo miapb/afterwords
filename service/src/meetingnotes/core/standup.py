@@ -1,12 +1,14 @@
 """A standup's updates as the engine lists them, and which updates repeat across standups."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
 from meetingnotes.core.action_items import match_key
 from meetingnotes.core.ask import STOP_WORDS
-from meetingnotes.core.summary_lines import BULLET, plain_hyphens
+from meetingnotes.core.summary_lines import BULLET, plain_hyphens, plain_text
+from meetingnotes.core.summary_words import every
 
 Part = Literal["done", "next", "blocker"]
 PARTS: tuple[Part, ...] = ("done", "next", "blocker")
@@ -69,6 +71,31 @@ _PART_WORDS: dict[str, Part] = {
 }
 _LINE = re.compile(r"^(?P<person>[^|]{1,200}?)\s*\|\s*(?P<part>[A-Za-z]+)\s*\|\s*(?P<text>.+?)\s*$")
 _MARKS = re.compile(r"\*\*|__|`")
+# What small models write for a part that nobody mentioned, though they are asked to leave it out: "NONE",
+# "not stated" and "No blockers mentioned". Not all the words that stand for a missing owner or deadline: "no
+# deadline" and "nobody responsible" can be what blocks someone.
+_THERE_ARE = "there is|there are|det er|det finns|det är|der er|es gibt"
+_BLOCKERS = """blocker|blockers|blocking|blocking issues|impediments|obstacles|issues|problems|
+    blokkeringer|blokkeringar|blokkere|hindringer|hindringar|hindre|hinder|problemer|problem|
+    blockeringar|blockerare|blokeringer|forhindringer|
+    blockaden|blockierungen|blockierer|hindernisse|probleme|
+    blocage|blocages|obstacle|problème|problèmes|point bloquant|points bloquants|point de blocage|
+    points de blocage|blokkades|blokkers|belemmeringen|obstakels|knelpunten|problemen"""
+_SAID = """mentioned|stated|reported|given|to report|nevnt|oppgitt|meldt|nemnt|å melde|nämnt|nämnda|nämndes|
+    angivet|angivna|att rapportera|nævnt|oplyst|at melde|genannt|erwähnt|angegeben|gemeldet|zu berichten|
+    mentionné|mentionnés|signalé|signalés|à signaler|genoemd|gemeld|vermeld|te melden"""
+
+
+def _one_of(words: Iterable[str]) -> str:
+    return f"(?:{'|'.join(re.escape(' '.join(word.split())) for word in words)})"
+
+
+_NOTHING = re.compile(
+    rf"n/?a|n\.v\.t|nvt|k\. ?a|{_one_of(every('not_stated'))}|"
+    rf"(?:(?:{_THERE_ARE}) )?{_one_of(every('none'))}"
+    rf"(?: (?:de )?{_one_of(_BLOCKERS.split('|'))})?(?: {_one_of(_SAID.split('|'))})?"
+)
+
 
 @dataclass(frozen=True)
 class Update:
@@ -77,8 +104,13 @@ class Update:
     text: str
 
 
+def _says_nothing(text: str) -> bool:
+    return bool(_NOTHING.fullmatch(plain_text(text).strip(" ()[]\"'.!").casefold()))
+
+
 def parse(answer: str) -> list[Update]:
-    """The engine's lines as updates, once each, without lines of any other shape."""
+    """The engine's lines as updates, once each, without lines of any other shape and those that only say that
+    there is nothing."""
     found: dict[tuple[str, Part, str], Update] = {}
     for raw in answer.splitlines():
         bullet = BULLET.match(raw)
@@ -90,7 +122,7 @@ def parse(answer: str) -> list[Update]:
         person = " ".join(plain_hyphens(match.group("person")).split())[:MAX_PERSON_CHARS]
         text = " ".join(match.group("text").split())[:MAX_TEXT_CHARS]
         key = (person.casefold(), part, match_key(text)) if part else None
-        if part is None or not person or not key or not key[2] or key in found:
+        if part is None or not person or not key or not key[2] or key in found or _says_nothing(text):
             continue
         found[key] = Update(person, part, text)
         if len(found) == MAX_ITEMS:
