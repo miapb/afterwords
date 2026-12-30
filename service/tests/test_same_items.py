@@ -290,6 +290,11 @@ CASES = {
         "### Kari og Ola\n- Send the offer - Friday\n### Kari\n- Send the offer - Monday [x]",
         0,
     ),
+    "two people who change places under two topics": (
+        "### Budget\n- Send the offer - Kari - Friday [x]\n### Hiring\n- Send the offer - Ola - Monday [x]",
+        "### Budget\n- Send the offer - Ola - Friday [x]\n### Hiring\n- Send the offer - Kari - Monday [x]",
+        0,
+    ),
     "one that nobody was named for, next to someone who gets another": (
         "- Send the offer - Ola - Monday\n- Send the offer - not stated - Friday [x]",
         "- Send the offer - Ola - Tuesday\n- Send the offer - Ola - Friday [x]\n"

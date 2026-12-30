@@ -82,6 +82,9 @@ class _Matching:
         # The items that could be several tasks, and these tasks.
         self.unclear: set[int] = set()
         self.contested: set[int] = set()
+        # The items that were like the task of someone who has an item of their own. They can only be a task
+        # of their own person now.
+        self.waiting: set[int] = set()
         # One that was gone from the summary counts as there when no other has its words.
         listed = {item.first_part for item in items if item.in_summary}
         self.listed = {i for i, item in enumerate(items) if item.in_summary or item.first_part not in listed}
@@ -144,7 +147,7 @@ class _Matching:
         for likeness in sorted(alike, reverse=True):
             free = [(i, t) for i, t in alike[likeness] if i in self.left and self.found[t] is None]
             not_theirs = {pair for pair in free if self._has_its_own(*pair)}
-            self.unclear |= {i for i, _ in not_theirs}
+            self.waiting |= {i for i, _ in not_theirs}
             for group in _groups([pair for pair in free if pair not in not_theirs]):
                 group = self._others_first(group)
                 of_mine, new = sorted({i for i, _ in group}), sorted({t for _, t in group})
@@ -225,6 +228,8 @@ class _Matching:
     def _is_either(self, mine: list[int], new: list[int]) -> bool:
         """Whether it makes no difference which of these items is which of the tasks."""
         if any(i in self.unclear and not self.items[i].deleted for i in mine):
+            return False
+        if any(i not in self.own.get(t, ()) for i in self.waiting.intersection(mine) for t in new):
             return False
         if not self.contested.isdisjoint(new):
             return False
