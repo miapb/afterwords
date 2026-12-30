@@ -705,8 +705,8 @@ the latest, nothing is chosen, the draft already uses these choices, or the meet
 
 ## The model on this PC
 
-The engine `local` runs a summary model without Ollama. It is not ready for people yet: no installer has the
-program (#588), no screen offers it (#589), and `GET /engines` leaves the engine out until the program is there.
+The engine `local` runs a summary model without Ollama. It is not ready for people yet: no screen offers
+it (#589). The installers bring the program; without it, `GET /engines` leaves the engine out.
 
 - **Program:** `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), in the folder `llama` beside
   the app's Python. It listens on 127.0.0.1 only, on a free port and with a new random key each time. It gets no
@@ -718,6 +718,8 @@ program (#588), no screen offers it (#589), and `GET /engines` leaves the engine
   the file gets its name only after its SHA-256 is checked. Refused with less than 24 GB of memory or without room for
   the rest and 2 GB more. The speech model is downloaded first when it is missing. `GET /summary-model` says how far
   it is, `DELETE /summary-model` removes it.
+- **Instructions:** those of the meeting type, with a few sentences replaced for this model alone (`for_this_pc` in
+  `core/prompts.py`). What a person has changed in a type stays.
 - **Graphics:** used when the program lists a graphics chip (Vulkan). When that fails, the processor does the work
   until the service starts again.
 - **Memory:** the program starts with a job's first question and is stopped when the job ends. One model at a time,

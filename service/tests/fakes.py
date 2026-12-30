@@ -321,3 +321,20 @@ def assert_keeps_pace(read: Callable[[int], object], times: int) -> None:
         if turn >= 3 and whole < 2 * parts:
             return
     pytest.fail(f"the long text took {whole / parts:.1f} times as long as its parts ({whole:.2f} s)")
+
+
+class FakeTwoLanguageTranscriber(FakeTranscriber):
+    """Hears a second language, or raises what it is given."""
+
+    def __init__(self, second, **kwargs):
+        super().__init__(**kwargs)
+        self.second = second
+        self.second_calls: list[tuple[list[str], str]] = []
+
+    def second_language(self, paths, language, still_wanted, known=()):
+        # Before any words.
+        self.second_calls.append(([p.name for p in paths], language, len(self.calls)))
+        still_wanted()
+        if isinstance(self.second, Exception):
+            raise self.second
+        return self.second

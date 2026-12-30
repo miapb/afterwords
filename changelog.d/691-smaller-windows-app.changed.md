@@ -1,1 +1,1 @@
-The download for Windows is about a quarter smaller, and the app takes about 120 MB less on the disk.
+The download for Windows is about 17 MB smaller, although it now also brings the program for summaries on this PC.

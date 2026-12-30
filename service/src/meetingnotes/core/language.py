@@ -3,7 +3,7 @@
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 # A language that the speech model heard, and the seconds of sound it heard it in.
 Vote = tuple[str, float]
@@ -13,6 +13,18 @@ _ALIASES = {"nb": "no", "nn": "no"}
 # With poor sound the speech model takes these for each other, and for Icelandic most of all. The same rule
 # holds for each of them, so that nobody's language is left out.
 _NORDIC = ("no", "sv", "da", "is", "fo")
+# So close that hearing one in a meeting in the other says too little. Only the Nordic ones are measured.
+_CLOSE = (
+    _NORDIC,
+    ("hr", "sr", "bs", "sl", "mk", "bg"),
+    ("cs", "sk"),
+    ("ru", "uk", "be"),
+    ("es", "pt", "gl", "ca"),
+    ("nl", "af"),
+    ("hi", "ur"),
+    ("id", "ms", "jw", "su"),
+    ("zh", "yue"),
+)
 # Can be asked for in instructions, but the speech model does not have them.
 _NOT_TRANSCRIBED = ("ku", "nn", "se", "ti")
 # This many votes, with this much of the sound behind them, are no guess (measured, see quality/RESULTS.md).
@@ -21,6 +33,9 @@ AGREEING_SHARE = 2 / 3
 # What it takes for a language that is new to the person, against its neighbours that they have meetings in.
 NEIGHBOUR_VOTES = 3
 NEIGHBOUR_SHARE = 0.6
+# This much speech, in seconds, makes a second language in a meeting.
+SECOND_LANGUAGE_S = 15.0
+SCATTERED_VOTES = 3
 # The code, the name in English, and how the name starts in the languages next to it, for finding it in the
 # instructions that people write themselves. Nynorsk can be asked for too.
 _LANGUAGES = """
@@ -151,3 +166,33 @@ def _likeliest(votes: Sequence[Vote], known: Sequence[str]) -> str:
 
 def _family(language: str) -> tuple[str, ...]:
     return _NORDIC if language in _NORDIC else (language,)
+
+
+def is_other_language(heard: str, written: str) -> bool:
+    """Whether this is no neighbour of the language, for which the model can take it."""
+    return heard not in _close_to(normalize_language(written))
+
+
+def second_language(
+    tracks: Sequence[Mapping[int, Vote]], written: str, known: Sequence[str] = ()
+) -> str | None:
+    """The language besides the one the meeting is written in. One stretch in it can be a guess, so it takes
+    two of a track side by side, or three wherever they are.
+
+    tracks: the votes of each track, by the number of the stretch in it.
+    known: the languages of the person's meetings, the most usual first (see settle). They choose the name
+    only between the Nordic languages."""
+    for family in dict.fromkeys(_close_to(code) for votes in tracks for code, _ in votes.values()):
+        if not is_other_language(family[0], written):
+            continue
+        theirs = [{n: vote for n, vote in votes.items() if vote[0] in family} for votes in tracks]
+        heard = [vote for votes in theirs for vote in votes.values()]
+        pairs = [(votes[n], votes[n + 1]) for votes in theirs for n in votes if n + 1 in votes]
+        long_enough = [some for some in (heard, *pairs) if sum(s for _, s in some) >= SECOND_LANGUAGE_S]
+        if any(some is not heard or len(heard) >= SCATTERED_VOTES for some in long_enough):
+            return _likeliest(heard, [code for code in known if code in family])
+    return None
+
+
+def _close_to(language: str) -> tuple[str, ...]:
+    return next((group for group in _CLOSE if language in group), (language,))

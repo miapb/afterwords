@@ -264,6 +264,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     duration_ms: m.duration_ms,
     language: m.language,
     text_language: textLanguage(m),
+    second_language: m.second_language ?? null,
     space: m.space,
     status: m.status,
     recorded: m.recorded,
@@ -601,7 +602,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     const meeting = find(job.meeting_id)
     if (!meeting) return
     // Until there is a new summary, the one that stands is not in the new language.
-    if (language !== meeting.language) meeting.other_language = true
+    if (language !== meeting.language) {
+      meeting.other_language = true
+      // With two languages in the recording, the other one is the one it was written in.
+      if (meeting.second_language) meeting.second_language = meeting.language
+    }
     Object.assign(meeting, { language, status: 'done' })
     if (job.from_backup) {
       const until = new Date(Date.now() + db.settings.audio_retention_hours * HOUR_MS)
@@ -3085,9 +3090,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(db.calendar)
     }),
 
+    http.put(url('/calendar/outlook'), () => {
+      db.calendar = { ...mockCalendar(new Date()), host: null, outlook: true, outlook_here: true }
+      return json(db.calendar)
+    }),
+
     http.delete(url('/calendar/link'), () => {
-      db.calendar = null
-      return json(NO_CALENDAR)
+      db.calendar = db.calendar?.outlook_here ? { ...NO_CALENDAR, outlook_here: true } : null
+      return json(db.calendar ?? NO_CALENDAR)
     }),
 
     http.post(url('/calendar/read'), () => {
