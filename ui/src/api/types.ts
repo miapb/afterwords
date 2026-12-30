@@ -94,6 +94,8 @@ export interface RecordAs {
   series_id?: number
   /** The meeting in the calendar that gives the recording its title. */
   calendar_meeting_id?: string
+  /** The call whose question is answered with this recording. */
+  call_id?: number
 }
 export type StandupUpdate = S['StandupUpdate']
 export type StandupPart = StandupUpdate['part']

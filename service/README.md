@@ -491,8 +491,9 @@ recorders are never a call.
 - `record`: a call goes on, nothing records, and nobody has answered yet (`not_now`, or `never`, which also puts the
   program on the list `calls_left_alone`). A call that was recorded for a part counts as answered.
 - `stop`: every call in this recording has ended. A call is in the recording when it is not in doubt
-  and its program used the microphone while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
-  seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
+  and its program used the microphone while it ran, or when the recording was started from the question about it
+  (`call_id` in `POST /recording/start`). It counts as ended when the program has let go of the microphone and
+  played nothing for 15 seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
 - `meeting`: with `ask_at_meetings`, a meeting in the calendar has started less than 5 minutes ago, no call goes on and
   nothing records. `call_id` and `program` are null. `POST /calendar/meetings/{id}/not-now` takes the no, which also

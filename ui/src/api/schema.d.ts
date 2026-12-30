@@ -5734,6 +5734,11 @@ export interface components {
              * @description A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing
              */
             calendar_meeting_id?: string | null;
+            /**
+             * Call Id
+             * @description The call whose question this answers. One that is over changes nothing
+             */
+            call_id?: number | null;
         };
         /** StartRestore */
         StartRestore: {
