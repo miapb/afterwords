@@ -337,11 +337,36 @@ def test_a_long_question_finds_its_line_in_a_long_meeting(tmp_path, monkeypatch,
 
 def test_the_rarest_words_of_a_long_question_go_first():
     small = " ".join(f"small{i}" for i in range(ask.MAX_SEARCH_TERMS))
-    lines = [(i, small) for i in range(1, 21)] + [(21, "Neue Läden"), (22, "nothing of it")]
-    # "laden" finds "Läden", as the search does, and the line that shares no word is left out.
-    assert ask.rank_by_words(f"{small} laden?", lines) == [21, *range(1, 21)]
+    lines = [(i, small) for i in range(1, 21)] + [(21, "Landet"), (22, "Neue Läden"), (23, "nothing of it")]
+    # A word is found by its start and with its own letters, as in the search: "läden" is not "laden".
+    assert ask.rank_by_words(f"{small} läden?", lines)[0] == 22
+    assert ask.rank_by_words(f"{small} land?", lines)[0] == 21
+    assert set(ask.rank_by_words(f"{small} laden?", lines)) == set(range(1, 21))
+    # The short line is about it more than the long one, and a line that shares no word is left out.
+    lines = [(1, "neue " + "filler " * 30), (2, "neue"), (3, "nothing of it")]
+    assert ask.rank_by_words(f"{small} neue", lines) == [2, 1]
     # Not more words than the search takes: the search does it alone.
     assert ask.rank_by_words(small, lines) == []
+
+
+def test_what_the_search_finds_best_is_sent_for_a_long_question_too():
+    """The topic is in many lines and a chance word of the question in few, so the rarest words alone would
+    put the answer behind all of those."""
+    question = (
+        "Do you remember exactly what the delivery price of the screens was, and whether somebody already"
+        " told the group that tomorrow morning works?"
+    )
+    topic = ("delivery", "price", "screens")
+    chance = ("exactly", "somebody", "already", "told", "tomorrow", "works")
+    said = [f"{word} came up" for word in topic for _ in range(60)]
+    said += [f"{word} came up" for word in chance for _ in range(5)]
+    said += ["nothing of note here"] * 400
+    said[250] = "the delivery price for the screens is twelve thousand"
+    segments = [seg(i, text) for i, text in enumerate(said)]
+    answer = segments[250].id
+    assert ask.rank_by_words(question, [(s.id, s.text) for s in segments]).index(answer) == 30
+    built = request(segments, limit=2_000, question=question, ranked=[answer])
+    assert built.partial and answer in built.segment_ids
 
 
 def test_a_failed_answer_shows_our_sentence_and_a_retry_answers_it(adeps, engine, caplog):

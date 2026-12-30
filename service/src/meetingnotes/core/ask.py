@@ -4,11 +4,11 @@ Pure: the caller loads the material, ranks the transcript lines for a long meeti
 result. The answer is untrusted text; the lines it cites are checked against the lines it was shown."""
 import re
 import sys
-import unicodedata
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from meetingnotes.core.compare import strip_invisible
 from meetingnotes.core.merge import format_timestamp
@@ -30,6 +30,8 @@ MAX_HISTORY_ANSWER_CHARS = 2_000
 # Lines either side of a search hit, so the hit is read in its context.
 NEIGHBOURS = 2
 MAX_SEARCH_TERMS = 12
+# Lines to pick excerpts from when a meeting is too long to send whole.
+MAX_SEARCH_HITS = 200
 # Below this much room for transcript lines, earlier questions are left out to make room.
 MIN_EXCERPT_CHARS = 2_000
 
@@ -127,28 +129,28 @@ def rank_by_pairs(question: str, lines: Sequence[tuple[int, str]]) -> list[int]:
 
 def rank_by_words(question: str, lines: Sequence[tuple[int, str]]) -> list[int]:
     """The ids of the lines that share words with a question of more words than the search takes, the rarest
-    words first. The small words of most languages are not left out, but nearly every line has them, so what
-    the question is about counts more, wherever it stands in the question."""
-    wanted = [_plain(word) for word in _worth_finding(question)]
+    words first, and of two such lines the shorter one. The small words of most languages are not left out,
+    but nearly every line has them, so what the question is about counts more, wherever it stands in it."""
+    wanted = _worth_finding(question)
     if len(wanted) <= MAX_SEARCH_TERMS:
         return []
+    length: dict[int, int] = {}
     holding: defaultdict[str, set[int]] = defaultdict(set)
     for segment_id, line in lines:
-        for word in words(line):
-            holding[_plain(word)].add(segment_id)
+        said = words(line)
+        length[segment_id] = len(said)
+        for word in said:
+            holding[word].add(segment_id)
     known = sorted(holding)
     scores: Counter[int] = Counter()
-    for start in dict.fromkeys(wanted):
+    for start in wanted:
         begin_with_it = known[bisect_left(known, start) : bisect_right(known, start + chr(sys.maxunicode))]
         found = {segment_id for word in begin_with_it for segment_id in holding[word]}
         for segment_id in found:
             scores[segment_id] += 1 / len(found)
-    return sorted(scores, key=lambda segment_id: -scores[segment_id])
-
-
-def _plain(word: str) -> str:
-    """The word without accents, as the search compares them."""
-    return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
+    average = sum(length.values()) / max(len(length), 1)
+    best = sorted(scores, key=lambda segment_id: -scores[segment_id] / (average + length[segment_id]))
+    return best[:MAX_SEARCH_HITS]
 
 
 def _pairs(text: str) -> set[str]:
@@ -299,7 +301,9 @@ def build_request(
             return AskRequest(system, user, ids, False, len(lines), len(lines), len(kept))
 
     by_words = rank_by_words(question, [(s.id, s.text) for s in segments if s.id is not None])
-    ranked = [*by_words, *ranked, *rank_by_pairs(question, lines)]
+    # In turn, so that what the search finds best has room too: a chance word can be rarer than the topic.
+    in_turn = [hit for turn in zip_longest(by_words, ranked) for hit in turn if hit is not None]
+    ranked = [*in_turn, *rank_by_pairs(question, lines)]
     kept = earlier
     while True:
         budget = max_input_chars - size("", True, kept)
