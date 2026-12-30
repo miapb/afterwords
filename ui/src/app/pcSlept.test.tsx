@@ -16,11 +16,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderMeeting(sleeps: Sleep[]) {
+function renderMeeting(sleeps: Sleep[], prepare?: (db: ReturnType<typeof createMockServer>['db']) => unknown) {
   const { server, db } = createMockServer('default')
   const meeting = db.meetings.find((m) => m.id === 1)
   if (!meeting) throw new Error('no meeting')
   meeting.sleeps = sleeps
+  prepare?.(db)
   server.listen({ onUnhandledFrame: 'error' })
   resetClient()
   window.location.hash = '#/meetings/1'
@@ -53,6 +54,20 @@ describe('a recording during which the PC slept', () => {
     expect(gaps).toEqual([2, rows.length - 1])
     expect(rows[1]).toContain('0:10')
     expect(rows[3]).toContain('0:15')
+  })
+
+  it('waits with the place in the transcript until the rest is written', async () => {
+    renderMeeting([slept(12, 9_999_999)], (db) => {
+      const meeting = db.meetings.find((m) => m.id === 1)
+      const job = db.jobs.filter((j) => j.meeting_id === 1).at(-1)
+      if (!meeting || !job) throw new Error('no job')
+      meeting.status = 'processing'
+      Object.assign(job, { kind: 'process', step: 'transcribe', state: 'running', progress: 0.3 })
+    })
+    const drawer = await screen.findByRole('complementary', { name: 'Transcript' })
+    await within(drawer).findByText('The rest of the recording is still to be transcribed.')
+    expect(within(drawer).queryByText(/The PC slept/)).toBeNull()
+    expect(screen.getByText(/^The PC slept from/)).toBeVisible()
   })
 
   it('says nothing about any other', async () => {
