@@ -93,7 +93,7 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
    release with the changelog section as its notes. If a run fails for a passing reason, delete the
    draft if there is one (a failed Linux build still leaves one for Windows) and choose Re-run failed
-   jobs. If the version needs a fix before it is published, merge the fix into `main`, cancel the run
+   jobs, or Re-run all jobs after a week, when the Linux build is no longer stored. If the version needs a fix before it is published, merge the fix into `main`, cancel the run
    if it is still going, delete the draft if there is one, and start Actions > Release > Run workflow on
    `main`. Otherwise there can be two drafts with the same version.
 6. Install the draft's installer on a clean PC, then publish the release. Publish it as a normal
