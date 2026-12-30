@@ -98,8 +98,8 @@ class LinuxLook(pulse.Connection):
         if self._changed:
             # Before asking: what changes while the answer is on its way is asked about at the next look.
             self._changed = False
-            computer_sound = {s.index for s in self.sources() if s.monitor_of is not None}
             try:
+                computer_sound = {s.index for s in self.sources() if s.monitor_of is not None}
                 streams = self._ask("source_output", self._on_output)
             except BaseException:
                 self._changed = True
