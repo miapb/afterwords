@@ -14,6 +14,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 from meetingnotes.core import action_items, compare, same_items, summary_words
+from meetingnotes.core import search as search_text
 from meetingnotes.core.language import names_another_language
 from meetingnotes.core.merge import with_track_labels
 from meetingnotes.core.prompts import (
@@ -1962,27 +1963,52 @@ SEARCH_INDEXES = {
 # version is one insert.
 _SEARCH_HITS = """
 WITH hits (meeting_id, source, sort, ref_id, start_ms) AS (
-  SELECT n.meeting_id, 'note', 0, n.meeting_id, NULL
-    FROM notes_fts JOIN notes n ON n.meeting_id = notes_fts.rowid WHERE notes_fts MATCH ?
+  SELECT n.meeting_id, 'note', 0, n.meeting_id, NULL FROM notes n WHERE {notes_fts}
   UNION ALL
-  SELECT o.meeting_id, 'other_note', 1, o.id, NULL
-    FROM other_notes_fts JOIN other_notes o ON o.id = other_notes_fts.rowid WHERE other_notes_fts MATCH ?
+  SELECT o.meeting_id, 'other_note', 1, o.id, NULL FROM other_notes o WHERE {other_notes_fts}
   UNION ALL
-  SELECT c.meeting_id, 'combined', 2, c.id, NULL
-    FROM comparisons_fts JOIN comparisons c ON c.id = comparisons_fts.rowid
-   WHERE comparisons_fts MATCH ?
+  SELECT c.meeting_id, 'combined', 2, c.id, NULL FROM comparisons c
+   WHERE {comparisons_fts}
      AND c.id = (SELECT MAX(l.id) FROM comparisons l WHERE l.meeting_id = c.meeting_id)
   UNION ALL
-  SELECT s.meeting_id, 'summary', 3, s.id, NULL
-    FROM summaries_fts JOIN summaries s ON s.id = summaries_fts.rowid
-   WHERE summaries_fts MATCH ?
+  SELECT s.meeting_id, 'summary', 3, s.id, NULL FROM summaries s
+   WHERE {summaries_fts}
      AND s.id = (SELECT MAX(l.id) FROM summaries l WHERE l.meeting_id = s.meeting_id)
   UNION ALL
-  SELECT g.meeting_id, 'transcript', 4, g.id, g.start_ms
-    FROM segments_fts JOIN segments g ON g.id = segments_fts.rowid WHERE segments_fts MATCH ?
+  SELECT g.meeting_id, 'transcript', 4, g.id, g.start_ms FROM segments g WHERE {segments_fts}
 )
 """
-_HIT_SOURCES = 5
+# The row and the text of each index's source, in the order of _SEARCH_HITS.
+_SEARCH_TEXTS = {
+    "notes_fts": ("n.meeting_id", "n.body_markdown"),
+    "other_notes_fts": ("o.id", "o.body_markdown"),
+    "comparisons_fts": ("c.id", "c.body_markdown"),
+    "summaries_fts": ("s.id", "s.body_markdown"),
+    "segments_fts": ("g.id", "g.text"),
+}
+
+
+def _search_hits(conn: sqlite3.Connection, phrases: Sequence[tuple[str, ...]]) -> tuple[str, list[str]]:
+    """_SEARCH_HITS for these phrases, and its values. Phrases in scripts without spaces are looked for
+    in the text itself, which takes longer than the index, so only then."""
+    indexed = [p for p in phrases if not search_text.without_spaces(p)]
+    finders = [search_text.anywhere(p) for p in phrases if search_text.without_spaces(p)]
+    if finders:
+        conn.create_function(
+            "has_phrases", 1, lambda text: all(f.search(text) for f in finders), deterministic=True
+        )
+    expression = search_text.match_expression(indexed)
+    conditions: dict[str, str] = {}
+    values: list[str] = []
+    for index, (row, text) in _SEARCH_TEXTS.items():
+        parts = []
+        if expression:
+            parts.append(f"{row} IN (SELECT rowid FROM {index} WHERE {index} MATCH ?)")
+            values.append(expression)
+        if finders:
+            parts.append(f"has_phrases({text})")
+        conditions[index] = " AND ".join(parts)
+    return _SEARCH_HITS.format(**conditions), values
 
 
 def names_to_search(conn: sqlite3.Connection) -> dict[int, list[str]]:
@@ -2000,7 +2026,7 @@ def names_to_search(conn: sqlite3.Connection) -> dict[int, list[str]]:
 
 def search(
     conn: sqlite3.Connection,
-    match: str,
+    phrases: Sequence[tuple[str, ...]],
     *,
     named: Sequence[int] = (),
     space: str | None = None,
@@ -2015,16 +2041,17 @@ def search(
 ) -> SearchPage:
     """Meetings with a hit, newest first, and their first hits: own note, added notes, combined draft,
     summary, then transcript in time order. The meetings in named are found also without a
-    hit. match is an FTS5 expression; build it with core.search, never from user text directly."""
+    hit. phrases come from core.search.parse_query, and there is at least one."""
+    hits_query, hits_values = _search_hits(conn, phrases)
     where, args = _meeting_filters(space, tag_id, status, started_from, started_before, archived, table="m")
     rows = conn.execute(
-        _SEARCH_HITS
+        hits_query
         + ", found (meeting_id, hit) AS ("
         "SELECT meeting_id, 1 FROM hits UNION ALL SELECT value, 0 FROM json_each(?))"
         " SELECT m.*, SUM(f.hit) AS hit_count FROM found f JOIN meetings m ON m.id = f.meeting_id"
         + (" WHERE " + " AND ".join(where) if where else "")
         + " GROUP BY m.id ORDER BY m.started_at DESC, m.id DESC",
-        (*[match] * _HIT_SOURCES, json.dumps(list(named)), *args),
+        (*hits_values, json.dumps(list(named)), *args),
     ).fetchall()
     page = rows[offset : offset + limit]
     counts = {r["id"]: r["hit_count"] for r in page}
@@ -2032,7 +2059,7 @@ def search(
     hits: dict[int, list[SearchHit]] = {m.id: [] for m in meetings}
     if meetings:
         found = conn.execute(
-            _SEARCH_HITS
+            hits_query
             + """
 , ranked AS (
   SELECT h.*, ROW_NUMBER() OVER (
@@ -2056,7 +2083,7 @@ SELECT r.meeting_id, r.source, r.ref_id, r.start_ms,
  WHERE r.n <= ?
  ORDER BY r.meeting_id, r.n
 """,
-            (*[match] * _HIT_SOURCES, json.dumps(list(hits)), hits_per_meeting),
+            (*hits_values, json.dumps(list(hits)), hits_per_meeting),
         )
         for r in found:
             hits[r["meeting_id"]].append(SearchHit(**dict(r)))

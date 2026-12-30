@@ -27,6 +27,7 @@ export type EnginePatch = S['EnginePatch']
 export type EngineTest = S['EngineTest']
 export type EngineModel = S['EngineModel']
 export type SpeechModelStatus = S['SpeechModelStatus']
+export type SummaryModelStatus = S['SummaryModelStatus']
 export type SetupStatus = S['SetupStatus']
 export type SpeakersStatus = S['SpeakersStatus']
 export type Template = S['Template']
@@ -93,6 +94,8 @@ export interface RecordAs {
   series_id?: number
   /** The meeting in the calendar that gives the recording its title. */
   calendar_meeting_id?: string
+  /** The call whose question is answered with this recording. */
+  call_id?: number
 }
 export type StandupUpdate = S['StandupUpdate']
 export type StandupPart = StandupUpdate['part']

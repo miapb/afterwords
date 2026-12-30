@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useCompleteSetup, useEngines } from '../../api/queries'
+import { useCompleteSetup, useEngines, useSummaryModel } from '../../api/queries'
 import type { EngineName, SetupStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { cx } from '../../lib/cx'
-import { choiceName, ENGINE_ORDER, findEngine } from '../../lib/engines'
+import { choiceName, findEngine, setupOrder } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
 import page from '../settings/SettingsPage.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -28,10 +28,10 @@ interface Props {
   onLater: () => void
 }
 
-/** The default engine, unless this app does not include it. */
+/** The model on this PC, which needs no account, unless the PC is too small for it or the default engine is ready. */
 function firstChoice(setup: SetupStatus): EngineName {
-  if (findEngine(setup.engines, setup.default_engine)?.included !== false) return setup.default_engine
-  return ENGINE_ORDER.find((name) => findEngine(setup.engines, name)?.included !== false) ?? setup.default_engine
+  if (findEngine(setup.engines, setup.default_engine)?.usable) return setup.default_engine
+  return setupOrder(setup.engines).find((name) => findEngine(setup.engines, name)) ?? setup.default_engine
 }
 
 /** Shown in the main area until a first engine is chosen; the sidebar stays usable beside it. */
@@ -44,7 +44,9 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
   const status = findEngine(engines, chosen)
   const name = choiceName(chosen, status)
   const [checking, setChecking] = useState<EngineName | null>(null)
-  const ready = status?.usable === true && checking !== chosen
+  const local = chosen === 'local' && status?.included !== false
+  const coming = useSummaryModel(local).data?.phase != null
+  const ready = (status?.usable === true && checking !== chosen) || (local && coming)
   const blocked = !ready || complete.isPending
 
   useEffect(() => heading.current?.focus(), [])
@@ -71,7 +73,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
 
           <fieldset className={styles.choices}>
             <legend className="visually-hidden">Summary engine</legend>
-            {ENGINE_ORDER.map((engine) => {
+            {setupOrder(engines).map((engine) => {
               const s = findEngine(engines, engine)
               if (!s) return null
               const nameId = `${id}-${engine}-name`
@@ -105,7 +107,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
           {status && (
             <section className={styles.setup} aria-labelledby={`${id}-setup`}>
               <h2 id={`${id}-setup`} className={styles.setupTitle}>
-                Set up {name}
+                {chosen === 'local' ? 'Summaries on this PC' : `Set up ${name}`}
               </h2>
               <EngineSetup key={chosen} status={status} onChecking={(on) => setChecking((now) => (on ? chosen : now === chosen ? null : now))} />
             </section>
@@ -129,9 +131,13 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             <Button variant="ghost" onClick={onLater}>
               Set up later
             </Button>
+            {local && coming && !status?.usable && (
+              <p className={styles.finishNote}>You can finish now. Meetings you record meanwhile get their summary when the model is here.</p>
+            )}
             {status && !ready && (
               <p id={`${id}-finish-note`} className={styles.finishNote}>
-                Finish is possible once {status.usable ? 'the key is checked' : `${name} is ready`}.
+                Finish is possible once{' '}
+                {local ? 'the download has started' : status.usable ? 'the key is checked' : `${name} is ready`}.
               </p>
             )}
             {complete.error && (

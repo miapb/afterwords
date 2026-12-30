@@ -45,12 +45,14 @@ import type {
   SpeechModelStatus,
   StandupUpdate,
   StateSnapshot,
+  SummaryModelStatus,
   Template,
 } from './types'
 
 export const keys = {
   state: ['state'] as const,
   speechModel: ['speechModel'] as const,
+  summaryModel: ['summaryModel'] as const,
   // Not under 'engines', which is asked again after each change: this one asks the hosted service.
   engineModels: (name: EngineName, baseUrl: string) => ['engineModels', name, baseUrl] as const,
   meetings: (query?: MeetingsQuery) => (query ? (['meetings', query] as const) : (['meetings'] as const)),
@@ -103,6 +105,8 @@ export const keys = {
 
 export const POLL_MS = 1000
 const POLL_TIMEOUT_MS = 3000
+/** It waits for a download to stop first. */
+const REMOVE_MODEL_TIMEOUT_MS = 30_000
 const CALENDAR_POLL_MS = 60_000
 
 /** Everything that the state snapshot's `revision` covers. */
@@ -333,6 +337,46 @@ export function useDownloadSpeechModel() {
   return useMutation({
     mutationFn: () => api((c) => c.POST('/speech-model/download')),
     onSuccess: (status) => queryClient.setQueryData<SpeechModelStatus>(keys.speechModel, status),
+  })
+}
+
+/** The model that AfterWords runs itself, asked each second while it is downloaded. */
+export function useSummaryModel(enabled = true) {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: keys.summaryModel,
+    queryFn: () => api((c) => c.GET('/summary-model')),
+    enabled,
+    refetchInterval: ({ state }) => (state.data?.phase ? 1000 : false),
+  })
+  const known = query.data && `${query.data.present} ${query.data.phase === null}`
+  const before = useRef(known)
+  useEffect(() => {
+    // The engine's own status follows from it: ready, on its way or missing.
+    if (known && before.current && known !== before.current) void queryClient.invalidateQueries({ queryKey: keys.engines })
+    before.current = known
+  }, [known, queryClient])
+  return query
+}
+
+/** Starts or stops its download, or removes it. */
+export function useChangeSummaryModel() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (change: 'download' | 'stop' | 'remove') =>
+      api((c) =>
+        change === 'download'
+          ? c.POST('/summary-model/download')
+          : change === 'stop'
+            ? c.POST('/summary-model/stop')
+            : c.DELETE('/summary-model', { fetch: timedFetch(REMOVE_MODEL_TIMEOUT_MS) }),
+      ),
+    onSuccess: async (status) => {
+      // An answer from before the change must not come after it.
+      await queryClient.cancelQueries({ queryKey: keys.summaryModel })
+      queryClient.setQueryData<SummaryModelStatus>(keys.summaryModel, status)
+      void queryClient.invalidateQueries({ queryKey: keys.engines })
+    },
   })
 }
 
@@ -1194,9 +1238,11 @@ export function removeEngineKey(name: KeyEngineName) {
 
 /** The service gives a test up to about 30 s, retries included. */
 const ENGINE_TEST_TIMEOUT_MS = 45_000
+/** It loads the model on this PC first, and gives that up to 5 minutes. */
+const LOCAL_TEST_TIMEOUT_MS = 320_000
 
 export function testEngine(name: EngineName) {
-  return api((c) => c.POST('/engines/{name}/test', { params: { path: { name } }, fetch: timedFetch(ENGINE_TEST_TIMEOUT_MS) }))
+  return api((c) => c.POST('/engines/{name}/test', { params: { path: { name } }, fetch: timedFetch(name === 'local' ? LOCAL_TEST_TIMEOUT_MS : ENGINE_TEST_TIMEOUT_MS) }))
 }
 
 export function useCompleteSetup() {

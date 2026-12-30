@@ -13,7 +13,17 @@ interface Summary {
   engine: string
   body_markdown: string
 }
+type App = Parameters<Parameters<typeof test>[2]>[0]['app']
+
 const running = () => powershell(`@(Get-Process llama-server -ErrorAction SilentlyContinue).Count`)
+
+async function expectSummary(app: App) {
+  const jobs = async () => (await app.api<{ jobs: unknown[] }>('GET', '/events/state')).jobs
+  await expect.poll(jobs, { timeout: 8 * 60_000, intervals: [1000] }).toEqual([])
+  const summary = await app.api<Summary>('GET', '/meetings/1/summary')
+  expect(summary.engine).toBe('local')
+  expect(summary.body_markdown.length).toBeGreaterThan(20)
+}
 
 test('the app writes a summary with the program it brings, and ends it afterwards', async ({ app }) => {
   const { engines } = await app.api<{ engines: { name: string; usable: boolean }[] }>('GET', '/setup')
@@ -21,19 +31,16 @@ test('the app writes a summary with the program it brings, and ends it afterward
 
   await app.api('POST', '/meetings/1/summaries', { engine: 'local' })
   await expect.poll(running, { timeout: 60_000 }).toBe('1')
-  const jobs = async () => (await app.api<{ jobs: unknown[] }>('GET', '/events/state')).jobs
-  await expect.poll(jobs, { timeout: 8 * 60_000, intervals: [1000] }).toEqual([])
-  const summary = await app.api<Summary>('GET', '/meetings/1/summary')
-  expect(summary.engine).toBe('local')
-  expect(summary.body_markdown.length).toBeGreaterThan(20)
+  await expectSummary(app)
   await expect.poll(running).toBe('0')
 })
 
 test('a crash leaves nothing of the program behind, and the summary is written afterwards', async ({ app }) => {
   await app.api('POST', '/meetings/1/summaries', { engine: 'local' })
   await expect.poll(running, { timeout: 60_000 }).toBe('1')
-  // This fails when anything of the app still runs before it opens again.
+  // The service alone, so that nothing but Windows ends the program that it started.
+  powershell(`Stop-Process -Force -Id (Get-CimInstance Win32_Process -Filter "Name='llama-server.exe'").ParentProcessId`)
+  await expect.poll(running).toBe('0')
   await app.crash()
-  // The end of the test quits the app while the program is at work.
-  await expect.poll(running, { timeout: 60_000 }).toBe('1')
+  await expectSummary(app)
 })
