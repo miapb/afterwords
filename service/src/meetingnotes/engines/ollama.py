@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from meetingnotes.core.prices import CallUsage, count
+from meetingnotes.core.text_size import text_size
 from meetingnotes.engines import (
     AnswerCutOff,
     EngineConfigError,
@@ -24,7 +25,8 @@ log = logging.getLogger(__name__)
 RESERVED_TOKENS = 2560
 # The chat template's own tokens, when the answer's room is given per call.
 TEMPLATE_TOKENS = 512
-# Norwegian tokenises worse than English; 3 chars per token keeps both inside num_ctx.
+# Norwegian tokenises worse than English; 3 chars per token keeps both inside num_ctx. The characters of
+# scripts that take more tokens count for more: core/text_size.
 CHARS_PER_TOKEN = 3
 MIN_NUM_CTX = 4096
 
@@ -111,7 +113,7 @@ class OllamaEngine:
     ) -> str:
         if not self.model:
             raise EngineError("No Ollama model is chosen. Choose one in settings.")
-        size = len(system) + len(user)
+        size = text_size(system, user)
         limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
             # Ollama would silently cut the start of the prompt to fit num_ctx.

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from meetingnotes.core.compare import strip_invisible
 from meetingnotes.core.merge import format_timestamp
 from meetingnotes.core.search import words
+from meetingnotes.core.text_size import text_size
 from meetingnotes.models import Segment
 
 MAX_QUESTION_CHARS = 2_000
@@ -194,10 +195,10 @@ def select_lines(lines: Sequence[tuple[int, str]], ranked: Iterable[int], budget
         near = range(max(hit - NEIGHBOURS, 0), min(hit + NEIGHBOURS + 1, len(lines)))
         group = [p for p in near if p not in chosen]
         # A gap mark may come before and after each new group.
-        cost = sum(len(lines[p][1]) + 1 for p in group) + 2 * (len(_GAP) + 1)
+        cost = sum(text_size(lines[p][1]) + 1 for p in group) + 2 * (len(_GAP) + 1)
         if used + cost > budget:
             group = [hit]
-            cost = len(lines[hit][1]) + 1 + 2 * (len(_GAP) + 1)
+            cost = text_size(lines[hit][1]) + 1 + 2 * (len(_GAP) + 1)
             if used + cost > budget:
                 continue
         chosen.update(group)
@@ -240,7 +241,7 @@ def build_request(
 
     def size(transcript: str, partial: bool, kept: Sequence[str]) -> int:
         user = build_user_message(question, notes, summary, transcript, partial=partial, history=kept)
-        return len(system) + len(user)
+        return text_size(system, user)
 
     whole = "\n".join(line for _, line in lines)
     for kept in (earlier[i:] for i in range(len(earlier) + 1)):

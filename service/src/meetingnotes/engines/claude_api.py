@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from meetingnotes.core.prices import CLAUDE_PRICES, CallUsage, Tokens, cost
+from meetingnotes.core.text_size import text_size
 from meetingnotes.engines import AnswerCutOff, EngineError, KeyRefused, report_usage
 from meetingnotes.engines.catalog import ModelChoice, ModelOffer
 
@@ -116,7 +117,7 @@ class ClaudeApiEngine:
     ) -> str:
         if self._key is None:
             raise EngineError("No Claude API key is set. Add it in settings.")
-        size = len(system) + len(user)
+        size = text_size(system, user)
         if size > self.max_input_chars:
             raise EngineError(f"Input is {size} chars, over this engine's limit of {self.max_input_chars}")
         sdk = load_sdk()
