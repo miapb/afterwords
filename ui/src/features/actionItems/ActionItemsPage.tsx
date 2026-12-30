@@ -13,6 +13,7 @@ import {
   isOf,
   isUnnamedVoice,
   meetingsOf,
+  type MeetingChoice,
   NO_OWNER,
   ownerKey,
   ownerOf,
@@ -169,10 +170,14 @@ export function ActionItemsPage() {
                     onChange={(e) => setMeeting(e.target.value === '*' ? null : Number(e.target.value))}
                   >
                     <option value="*">All meetings</option>
-                    {menuMeetings.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
+                    {byMonth(menuMeetings).map(([month, meetings]) => (
+                      <optgroup key={month} label={month}>
+                        {meetings.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 </div>
@@ -528,4 +533,15 @@ function ItemRow({ item, today, people, ticks, onSelect, onDeleted }: { item: Ac
       focusInstead={focusTitle}
     />
   )
+}
+
+/** Newest first already, so the months are too. */
+function byMonth(meetings: readonly MeetingChoice[]): [string, MeetingChoice[]][] {
+  const name = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+  const months = new Map<string, MeetingChoice[]>()
+  for (const m of meetings) {
+    const month = name.format(new Date(m.startedAt))
+    months.set(month, [...(months.get(month) ?? []), m])
+  }
+  return [...months]
 }

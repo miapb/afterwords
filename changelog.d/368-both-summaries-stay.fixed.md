@@ -1,1 +1,0 @@
-The executive summary of a meeting now gets a file of its own, with "(executive summary)" in its name, so exporting it no longer replaces the full summary in the same folder. Exporting the same one again still updates its file.

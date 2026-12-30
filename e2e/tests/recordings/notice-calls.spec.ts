@@ -16,7 +16,7 @@ const question = async (app: App) => {
   const asked = (await state(app)).call_question
   return asked && `${asked.kind}: ${asked.program}`
 }
-/** A look every 3 seconds, and 10 or 15 seconds until it counts. */
+/** About a second until it counts as a call, and 15 seconds of silence until it is over. */
 const soon = { timeout: 30_000 }
 
 const BROWSERS = [

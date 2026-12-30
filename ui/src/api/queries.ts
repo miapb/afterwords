@@ -491,10 +491,13 @@ export function useTemplates() {
   return useQuery({ queryKey: keys.templates, queryFn: () => api((c) => c.GET('/templates')) })
 }
 
-/** The meeting types: the summary templates, the general one first, the person's own last. */
+const byName = <T extends { label: string }>([general, ...rest]: T[]): T[] =>
+  general ? [general, ...rest.sort((a, b) => a.label.localeCompare(b.label))] : []
+
+/** The meeting types: the summary templates, the general one first, the others by name. */
 export function useMeetingTypes() {
   const templates = useTemplates()
-  return { ...templates, data: templates.data?.filter((t) => t.kind === 'summary') }
+  return { ...templates, data: templates.data && byName(templates.data.filter((t) => t.kind === 'summary')) }
 }
 
 // Mutations

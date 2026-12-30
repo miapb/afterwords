@@ -57,10 +57,12 @@ interface Props {
   /** Archived meetings, counted only when the list is empty without any filter. */
   archivedCount: number
   liveJobs: Map<number, Job>
+  queue: readonly Job[] | undefined
   recording: RecordingStatus | undefined
   selectedId: number | null
   selectedFocus: HitFocus | null
   onOpen: (id: number, focus?: HitFocus | null) => void
+  onDelete: (id: number, title: string) => void
 }
 
 export function Sidebar(props: Props) {
@@ -215,9 +217,11 @@ export function Sidebar(props: Props) {
             onShowArchived={() => showArchived(true)}
             filters={filters}
             liveJobs={props.liveJobs}
+            queue={props.queue}
             recording={props.recording}
             selectedId={props.selectedId}
             onSelect={(id) => props.onOpen(id)}
+            onDelete={props.onDelete}
           />
         )}
 

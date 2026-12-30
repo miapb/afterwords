@@ -43,7 +43,7 @@ test('a name typed just before clicking somewhere else is kept', async ({ app })
 
 test('typed notes are there after a new start', async ({ app }) => {
   const notes = () => app.page.getByRole('textbox', { name: 'Your notes' })
-  const open = () => app.page.getByRole('button', { name: 'Your notes beside' })
+  const open = () => app.page.getByRole('button', { name: 'Notes', exact: true })
   await app.go('/meetings/2')
   await open().click()
   await notes().fill('Ærlig talt: ask about the blåbær')
@@ -112,7 +112,7 @@ test('the buttons of a meeting keep their words beside the transcript, and stay 
 
   // The smallest window: nothing is wider than it, and the buttons are still there by name.
   await page.setViewportSize({ width: 720, height: 800 })
-  for (const name of ['Your notes beside', 'Ask', 'Transcript', 'More actions']) {
+  for (const name of ['Notes', 'Ask', 'Transcript', 'More actions']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720)
@@ -153,7 +153,7 @@ test('a note that was not saved can be tried again, with the transcript beside i
   const transcript = page.getByRole('button', { name: 'Transcript', exact: true })
   await expect(transcript).toBeVisible()
   if ((await transcript.getAttribute('aria-pressed')) === 'false') await transcript.click()
-  const notes = page.getByRole('button', { name: 'Your notes beside' })
+  const notes = page.getByRole('button', { name: 'Notes', exact: true })
   if ((await notes.getAttribute('aria-pressed')) === 'false') await notes.click()
   const put = /\/meetings\/1\/note/
   await page.route(put, (route) => (route.request().method() === 'GET' ? route.continue() : route.abort()))
