@@ -6,7 +6,7 @@ from typing import Literal
 
 from meetingnotes.core.action_items import match_key
 from meetingnotes.core.ask import STOP_WORDS
-from meetingnotes.core.summary_lines import BULLET
+from meetingnotes.core.summary_lines import BULLET, plain_hyphens
 
 Part = Literal["done", "next", "blocker"]
 PARTS: tuple[Part, ...] = ("done", "next", "blocker")
@@ -70,7 +70,6 @@ _PART_WORDS: dict[str, Part] = {
 _LINE = re.compile(r"^(?P<person>[^|]{1,200}?)\s*\|\s*(?P<part>[A-Za-z]+)\s*\|\s*(?P<text>.+?)\s*$")
 _MARKS = re.compile(r"\*\*|__|`")
 
-
 @dataclass(frozen=True)
 class Update:
     person: str
@@ -88,7 +87,7 @@ def parse(answer: str) -> list[Update]:
         if not match:
             continue
         part = _PART_WORDS.get(match.group("part").casefold())
-        person = " ".join(match.group("person").split())[:MAX_PERSON_CHARS]
+        person = " ".join(plain_hyphens(match.group("person")).split())[:MAX_PERSON_CHARS]
         text = " ".join(match.group("text").split())[:MAX_TEXT_CHARS]
         key = (person.casefold(), part, match_key(text)) if part else None
         if part is None or not person or not key or not key[2] or key in found:

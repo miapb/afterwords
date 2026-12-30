@@ -42,6 +42,37 @@ def test_parse_keeps_well_formed_lines_once():
     assert len(standup.parse("\n".join(f"P | done | task {i}" for i in range(200)))) == standup.MAX_ITEMS
 
 
+@pytest.mark.parametrize("hyphen", ["-", "\u2010", "\u2011"])
+def test_a_name_is_the_same_person_with_any_hyphen(hyphen):
+    answer = f"Anne-Marie | done | The price list\nAnne{hyphen}Marie | done | the price list\n"
+    answer += f"Anne{hyphen}Marie | next | The invoices"
+    assert standup.parse(answer) == [
+        Update("Anne-Marie", "done", "The price list"),
+        Update("Anne-Marie", "next", "The invoices"),
+    ]
+
+
+@pytest.mark.parametrize("hyphen", ["-", "\u2010", "\u2011"])
+def test_updates_that_are_logged_already_are_one_person_with_any_hyphen(deps, hyphen):
+    first = add_meeting(deps, None, "2026-12-01T08:00:00+00:00", title="Daily")
+    second = add_meeting(deps, None, "2026-12-02T08:00:00+00:00", title="Daily")
+    conn = deps.connect()
+    try:
+        series = decisions.create_series(conn, "Daily", standup_type(conn))
+        for meeting_id, name in ((first, "Anne-Marie"), (second, f"Anne{hyphen}Marie")):
+            decisions.set_meeting_series(conn, meeting_id, series.id)
+            standups.set_found(conn, meeting_id, [Update(name, "blocker", "Waiting for the test database")])
+            assert standups.log_found_if_new(conn, meeting_id)
+        for meeting_id in (first, second):
+            shown = standups.meeting_standup(conn, meeting_id)
+            assert {u.person for u in shown.found + shown.logged} == {"Anne-Marie"}
+        latest, earlier = standups.standup_log(conn)[0].entries
+        assert (latest.person, earlier.person) == ("Anne-Marie", "Anne-Marie")
+        assert latest.also_on == ["2026-12-01"]
+    finally:
+        conn.close()
+
+
 def test_related_needs_shared_words_not_just_one():
     assert standup.related("Waiting for the test database", "still waiting on the test database")
     assert not standup.related("Waiting for the test database", "Review the export dialog")

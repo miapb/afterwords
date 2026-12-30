@@ -9,8 +9,10 @@ from meetingnotes import meeting_types, store
 from meetingnotes.core import standup
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Part, Update
 from meetingnotes.core.summarize import summarize_text
+from meetingnotes.core.summary_lines import plain_hyphens
 from meetingnotes.db.connection import rollback
 from meetingnotes.models import Meeting
 from meetingnotes.ports import SummaryEngine
@@ -93,10 +95,15 @@ def find(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> in
     return len(updates)
 
 
+def _person(names: SpeakerNames, written: str) -> str:
+    """Who said it, as the log shows them: the same person whichever hyphen their name was written with."""
+    return plain_hyphens(names.person(written))
+
+
 def _updates(conn: sqlite3.Connection, sql: str, meeting_id: int) -> list[Update]:
     names = store.speaker_names(conn, meeting_id)
     return [
-        Update(names.person(r[0]), r[1], names.in_text(r[2])) for r in conn.execute(sql, (meeting_id,))
+        Update(_person(names, r[0]), r[1], names.in_text(r[2])) for r in conn.execute(sql, (meeting_id,))
     ]
 
 
@@ -172,7 +179,9 @@ def standup_log(conn: sqlite3.Connection) -> list[SeriesLog]:
         for row in rows:
             entry = Entry(*row)
             speakers = names[entry.meeting_id]
-            entry = replace(entry, person=speakers.person(entry.person), text=speakers.in_text(entry.text))
+            entry = replace(
+                entry, person=_person(speakers, entry.person), text=speakers.in_text(entry.text)
+            )
             # What was finished is not a repeat worth flagging; plans and blockers are.
             if entry.part != "done":
                 days = {
