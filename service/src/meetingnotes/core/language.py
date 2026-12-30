@@ -180,7 +180,8 @@ def second_language(
     two of a track side by side, or three wherever they are.
 
     tracks: the votes of each track, by the number of the stretch in it.
-    known: the languages of the person's meetings, the most usual first (see settle)."""
+    known: the languages of the person's meetings, the most usual first (see settle). They choose the name
+    only between the Nordic languages."""
     for family in dict.fromkeys(_close_to(code) for votes in tracks for code, _ in votes.values()):
         if not is_other_language(family[0], written):
             continue

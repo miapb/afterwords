@@ -519,11 +519,14 @@ def test_a_stop_while_looking_for_a_second_language_stops_the_transcription(conn
     assert transcriber.calls == []
 
 
-def test_the_look_for_a_second_language_is_not_repeated_when_the_process_ended(conn, tmp_path):
+@pytest.mark.parametrize(("before", "kept"), [("en", "fr"), (None, None)])
+def test_the_look_for_a_second_language_is_not_repeated_when_the_process_ended(
+    conn, tmp_path, before, kept
+):
     transcriber = FakeTwoLanguageTranscriber("no", language="en")
     meeting, job = queue_meeting(conn, tmp_path / "a")
-    store.update_meeting(conn, meeting.id, language="en", second_language="fr")
+    store.update_meeting(conn, meeting.id, language=before, second_language="fr")
     store.update_job(conn, job.id, attempts=2)
     pipeline.transcribe(make_ctx(conn, transcriber), meeting.id, lambda p: None)
     assert transcriber.second_calls == [] and transcriber.calls
-    assert store.get_meeting(conn, meeting.id).second_language == "fr"
+    assert store.get_meeting(conn, meeting.id).second_language == kept

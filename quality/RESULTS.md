@@ -17,7 +17,7 @@ languages, on a processor:
 | Two languages, the second for one minute of six | 2 of 4, the others say nothing |
 | One language, clean: English, Norwegian, Swedish | 3 of 3 say nothing |
 | One language, seven of them, only 300 to 2,600 Hz and noise a little louder than the voice | 7 of 7 say nothing |
-| The same with noise twice as loud as the voice, seven of them | 6 of 7, Danish was heard as English |
+| The same with noise twice as loud as the voice, seven of them | 6 of 7, Danish was heard as English and gets a wrong note |
 | English and Norwegian with noise a little louder than the voice, somebody with Norwegian meetings | 1 of 1 |
 | The same with noise twice as loud | Heard as Swedish |
 
