@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
+import pytest
 import soundfile as sf
 
 from meetingnotes import app, store
@@ -304,13 +305,19 @@ def keyring_errors(password_delete_error):
 
 
 def assert_keeps_pace(read: Callable[[int], object], times: int) -> None:
-    """Four times the text takes `read` about four times as long, also on a slow machine. When it tries
-    every place in the text against every other, it takes sixteen times as long."""
-    took: dict[int, float] = {}
-    # The best of three: other tests run at the same time.
-    for size in (times // 4, times) * 3:
+    """One long text takes `read` about as long as four texts of a quarter of the length, also on a slow
+    machine. When it tries every place in the text against every other, it takes four times as long."""
+
+    def took(size: int, texts: int) -> float:
         started = time.perf_counter()
-        read(size)
-        took[size] = min(took.get(size, float("inf")), time.perf_counter() - started)
-    short, long = took.values()
-    assert long < 8 * short, f"four times the text took {long / short:.1f} times as long ({long:.2f} s)"
+        for _ in range(texts):
+            read(size)
+        return time.perf_counter() - started
+
+    parts = whole = float("inf")
+    for turn in range(1, 11):
+        parts, whole = min(parts, took(times // 4, 4)), min(whole, took(times, 1))
+        # Other tests run at the same time, so one turn says little. Three do, or more on a busy machine.
+        if turn >= 3 and whole < 2 * parts:
+            return
+    pytest.fail(f"the long text took {whole / parts:.1f} times as long as its parts ({whole:.2f} s)")
