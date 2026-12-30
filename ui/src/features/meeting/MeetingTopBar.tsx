@@ -9,6 +9,7 @@ import {
   useExportLogseqDb,
   useExportObsidian,
   useExportWord,
+  useMeetingDecisions,
   useRedoSummary,
   useRetryMeeting,
   useTranscript,
@@ -621,6 +622,7 @@ function MoreMenu({
                 : 'Your notes, the notes from others and the combined summary go too. '}
               You can undo for a few seconds.
             </p>
+            <WhatStays meetingId={meeting.id} />
             <div className={styles.confirmActions}>
               <Button size="sm" variant="ghost" data-autofocus onClick={() => {
                 setOpen(null)
@@ -709,4 +711,18 @@ function RedoForm({ current, currentType, onCancel, onRedo }: RedoFormProps) {
       </div>
     </form>
   )
+}
+
+/** What a delete does not reach. The decisions of the meeting stay in the log of a series, also one it has left. */
+function WhatStays({ meetingId }: { meetingId: number }) {
+  const recorded = useMeetingDecisions(meetingId).data?.recorded
+  const count = new Set(recorded?.map((version) => version.decision_id)).size
+  const logged = !recorded
+    ? ' So do any decisions in a decision log.'
+    : count === 1
+      ? ' So does its decision in the decision log.'
+      : count > 1
+        ? ` So do its ${count} decisions in the decision log.`
+        : ''
+  return <p className={styles.confirmText}>What you exported and what is in your backups stays.{logged}</p>
 }

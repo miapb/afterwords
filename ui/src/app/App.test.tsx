@@ -689,6 +689,34 @@ describe('the app against the mock service', () => {
     expect(screen.queryAllByRole('link').some((a) => a.getAttribute('href') === href)).toBe(false)
   })
 
+  it.each([
+    ['nothing in a decision log', [], ''],
+    ['one decision, agreed and then changed', [7, 7], ' So does its decision in the decision log.'],
+    ['two decisions', [7, 8], ' So do its 2 decisions in the decision log.'],
+  ])('says what a delete leaves, with %s', async (_, decisionIds, logged) => {
+    const { user, db } = renderApp('default', '#/meetings/5')
+    const meeting = db.meetings.find((m) => m.id === 5)
+    if (!meeting) throw new Error('no meeting 5')
+    // Not in a series any more: what it has put in a log stays there.
+    meeting.series_id = null
+    db.decisions = [...new Set(decisionIds)].map((id) => ({
+      id,
+      series_id: 1,
+      number: id,
+      title: 'Move the export',
+      status: 'agreed',
+      versions: decisionIds.flatMap((of, i) =>
+        of === id
+          ? [{ id: i + 1, decision_id: id, meeting_id: 5, kind: 'agreed' as const, text: 'Move the export', person: null, decided_on: '2026-12-01', number: id, series_id: 1 }]
+          : [],
+      ),
+    }))
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    const question = screen.getByRole('dialog', { name: 'Delete this meeting?' })
+    await waitFor(() => expect(within(question).getByText(/^What you exported/)).toHaveTextContent(new RegExp(`stays\\.${logged}$`)))
+  })
+
   it('deletes a meeting after confirmation, with Undo before it is sent', async () => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const more = await screen.findByRole('button', { name: 'More actions' })
