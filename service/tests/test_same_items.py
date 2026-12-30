@@ -285,6 +285,11 @@ CASES = {
         "- Send the offer - Kari - Friday\n- Send the offer - Kari og Ola - Monday [x]",
         0,
     ),
+    "the same, under labels": (
+        "### Kari\n- Send the offer - Friday [x]\n### Kari og Ola\n- Send the offer - Monday",
+        "### Kari og Ola\n- Send the offer - Friday\n### Kari\n- Send the offer - Monday [x]",
+        0,
+    ),
     "a task that someone gets help with, next to one of the helper": (
         "- Send the offer - Kari - Friday [x]\n- Send the offer - Ola - Monday",
         "- Send the offer - Ola - Monday\n- Send the offer - Kari og Ola - Friday [x]",
@@ -565,16 +570,40 @@ def test_an_item_that_was_gone_does_not_make_another_one_of_several(conn):
     assert ticks(conn, meeting.id, in_summary=0) == [True]
 
 
-def test_someone_with_an_item_of_their_own_does_not_get_the_tick_of_another(conn):
+@pytest.mark.parametrize("others", [
+    "- Send the offer - Kari - Friday",
+    "### Budget\n- Send the offer - not stated - Friday",
+    "- Send the offer - Kari - Friday\n### Budget\n- Send the offer - not stated - Friday",
+])
+def test_someone_with_an_item_of_their_own_does_not_get_the_tick_of_another(conn, others):
     meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
-    write(conn, meeting.id, "- Send the offer - Ola - Monday\n- Send the offer - Kari - Friday")
-    ola, kari = items(conn, meeting.id)
+    write(conn, meeting.id, f"- Send the offer - Ola - Monday\n{others}")
+    ola, *rest = items(conn, meeting.id)
     store.update_action_item(conn, meeting.id, ola.id, due_text="Tuesday")
-    store.update_action_item(conn, meeting.id, kari.id, done=True)
-    write(conn, meeting.id, "- Send the offer - Kari - Friday")
+    for item in rest:
+        store.update_action_item(conn, meeting.id, item.id, done=True)
+    write(conn, meeting.id, others)
     write(conn, meeting.id, "- Send the offer - Ola - Friday")
-    now = [(i.owner, i.due_text, i.done, i.in_summary) for i in items(conn, meeting.id)]
-    assert now == [("Ola", "Tuesday", False, True), ("Kari", "Friday", True, False)]
+    now = [(i.owner, i.due_text, i.done) for i in items(conn, meeting.id) if i.in_summary]
+    assert now == [("Ola", "Tuesday", False)]
+    assert ticks(conn, meeting.id, in_summary=0) == [True] * len(rest)
+
+
+@pytest.mark.parametrize("was", ["given to Ola", "deleted"])
+def test_nor_when_their_own_was_given_to_them_or_deleted(conn, was):
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    owner, kari = "Ola" if was == "deleted" else "Lars", "- Send the offer - Kari - Friday"
+    write(conn, meeting.id, f"- Send the offer - {owner} - Monday\n{kari}")
+    first, second = items(conn, meeting.id)
+    store.update_action_item(conn, meeting.id, second.id, done=True)
+    if was == "deleted":
+        store.delete_action_item(conn, meeting.id, first.id)
+    else:
+        store.update_action_item(conn, meeting.id, first.id, owner="Ola")
+        write(conn, meeting.id, kari)
+    write(conn, meeting.id, "- Send the offer - Ola - Friday", "edit")
+    assert True not in ticks(conn, meeting.id)
+    assert ("Kari", True) in [(i.owner, i.done) for i in items(conn, meeting.id) if not i.in_summary]
 
 
 def test_a_task_under_someones_name_is_for_the_owner_on_its_line(conn):
@@ -609,6 +638,17 @@ def test_a_label_goes_before_a_name_that_the_app_does_not_know(conn, label, want
     write(conn, meeting.id, f"{lars}### {label}\n- Testing - de Vries - Friday")
     assert ticks(conn, meeting.id) == wanted
     assert ticks(conn, meeting.id, in_summary=0) == gone
+
+
+def test_a_tick_stays_with_its_line_when_only_the_label_is_new_or_gone(conn):
+    lars, mine = "- Testing - Lars - Friday", "- Testing - de Vries - Monday"
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api")
+    store.add_speaker(conn, meeting.id, "Kari")
+    write(conn, meeting.id, f"{mine}\n{lars}")
+    tick(conn, meeting.id, [True, False])
+    for lines in (f"{lars}\n### Kari\n{mine}", f"{lars}\n{mine}"):
+        write(conn, meeting.id, lines)
+        assert ticks(conn, meeting.id) == [False, True]
 
 
 def test_a_label_tells_whose_a_task_is_when_its_line_has_no_name(conn):

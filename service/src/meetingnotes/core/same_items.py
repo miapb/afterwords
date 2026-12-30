@@ -5,13 +5,15 @@ has touched is none of them, and stays in the list as it was."""
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 
 from meetingnotes.core.action_items import may_be_same
 
 # What it says that two have the same person or label, names that can be the same person's, and the same day,
 # line or place. A name says more than the other three together, so a tick stays with someone it was for. Of
-# a task they have alone and one they share, the other three can tell which it is.
-_SAME_NAME, _SHARED_NAME, _SAME_DETAIL = 8, 7, 2
+# a task they have alone and one they share, the other three can tell which it is, unless both were there and
+# still are: then a name in common says less than any of them.
+_SAME_NAME, _SHARED_NAME, _SAME_DETAIL, _OTHER_OF_BOTH = 8, 7, 2, 1
 # Of more tasks with the same words than this, only those that are quite the same are found again.
 MAX_COMPARED = 100
 
@@ -84,7 +86,6 @@ class _Matching:
         listed = {item.first_part for item in items if item.in_summary}
         self.listed = {i for i, item in enumerate(items) if item.in_summary or item.first_part not in listed}
         self.with_words = Counter(items[i].short for i in self.listed)
-        self.own = self._own_items()
         self.stood = self._stayed()
 
     def pair_same(self, part: Callable[[Said], Hashable]) -> None:
@@ -133,7 +134,7 @@ class _Matching:
                         continue
                     # "Kari og Ola" is not the task of "Kari" when both were there and still are.
                     both_stay = task.who in names_before and (task.short, item.who) in names_now
-                    names = _names_in_common(item, task, _SHARED_NAME if not both_stay else _SAME_DETAIL - 1)
+                    names = _names_in_common(item, task, _OTHER_OF_BOTH if both_stay else _SHARED_NAME)
                     is_line = item.line == task.line != ""
                     is_another = bool(item.who and task.who) or not is_line
                     if i not in self.listed and not names and is_another:
@@ -178,7 +179,8 @@ class _Matching:
             in_same_words = {i for i, t in of_one if self.items[i].task == self.tasks[t].task}
             self.unclear |= {i for i in of_item if self.items[i].who and i not in in_same_words}
 
-    def _own_items(self) -> dict[int, set[int]]:
+    @cached_property
+    def own(self) -> dict[int, set[int]]:
         """For each task the items with its words that are for one of its people, also when they were gone."""
         with_words: defaultdict[str, list[int]] = defaultdict(list)
         for i, item in enumerate(self.items):
@@ -190,11 +192,10 @@ class _Matching:
         }
 
     def _has_its_own(self, i: int, t: int) -> bool:
-        """Whether a touched item is one person's, and the task another's who has an item of their own for it:
-        then it is not the same task with a corrected owner."""
+        """Whether the task is someone's who has an item of their own for it that is left, and this is another
+        one that is touched: then it is not the same task with a corrected owner."""
         own = self.own.get(t, set())
-        is_ones = self.items[i].is_touched and self.items[i].people
-        return bool(is_ones) and i not in own and not own.isdisjoint(self.left)
+        return self.items[i].is_touched and i not in own and not own.isdisjoint(self.left)
 
     def _is_someone_elses(self, i: int, t: int) -> bool:
         """Whether a touched item is one person's and the task another's. It can be the same task with a
@@ -268,8 +269,8 @@ class _Matching:
 
 
 def _names_in_common(item: Said, task: Said, shared: int) -> int:
-    """How much the two have in common in who they are for and in the label over them. `shared` is for an
-    owner that is not the same, but can be, or is one of several."""
+    """How much the two have in common in who they are for and in the label over them. `shared` is what
+    it says when who they are for is not the same, but can be, or is one of several."""
 
     def alike(name: str, other: str, shared: int = _SHARED_NAME) -> int:
         if not name or not other:
@@ -277,11 +278,15 @@ def _names_in_common(item: Said, task: Said, shared: int) -> int:
         return _SAME_NAME if name == other else shared if may_be_same(name, other) else 0
 
     # Without an owner in one of the lines the two are only the labels.
-    of_owners = alike(item.who, task.who, shared) if item.owner or task.owner else 0
-    return of_owners + alike(item.label, task.label)
+    if not item.owner and not task.owner:
+        return alike(item.label, task.label, shared)
+    return alike(item.who, task.who, shared) + alike(item.label, task.label)
 
 
 def _share_people(item: Said, task: Said) -> bool:
+    # "Testing - de Vries" gets another person only from the label over it.
+    if item.line == task.line != "" and not (item.label and task.label):
+        return True
     return any(may_be_same(name, other) for name in item.people for other in task.people)
 
 
