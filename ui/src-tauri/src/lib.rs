@@ -595,6 +595,8 @@ fn sync_question(app: &AppHandle, asked: Option<&CallQuestion>) {
                 .inner_size(question::WIDTH, question::FIRST_HEIGHT)
                 .min_inner_size(question::WIDTH, question::MIN_HEIGHT)
                 .max_inner_size(question::WIDTH, question::MAX_HEIGHT)
+                // It can have the title of a meeting, which is not for those the person shares a screen with.
+                .content_protected(true)
                 // Some Linux desktops leave what is not in the taskbar out of Alt+Tab, the way to it by keyboard.
                 .skip_taskbar(cfg!(windows))
                 .position(x, y)

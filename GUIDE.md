@@ -128,6 +128,22 @@ stops the recording because a call ended without asking you, and does not ask th
 and no program uses the microphone.
 To stop a forgotten recording by itself, use **Stop when the computer has been silent** in Settings > Recording.
 
+### Your calendar
+
+Connect a calendar in Settings > Calendar, and the front page shows your next meetings. The one that is on now has a
+**Record** button. When a call starts, the small window shows the title of the meeting that is on, and the recording
+gets that title. When two meetings are on at the same time, it shows no title. Whole days, cancelled meetings and, where
+the calendar says so, meetings you said no to are left out.
+
+You paste a private link that your calendar has for this. **Where do I find the link?** has the steps for Google,
+Outlook, iCloud and Nextcloud. Some employers turn these links off. For iCloud you have to make the calendar public:
+anyone who has the link can read it.
+
+AfterWords only reads the calendar, never changes it, and reads it again every 15 minutes while it is open. A change
+made a moment ago may not show yet: **Read now** in Settings > Calendar reads it at once. Some calendars, such as
+Google's, can take hours to put a change behind the link. **Disconnect** removes the link and the
+meetings; recordings keep their titles.
+
 ### After the recording
 
 Transcribing uses the PC's Intel graphics when it has them. Without, it can take as long as the meeting
