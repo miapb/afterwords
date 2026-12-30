@@ -1,4 +1,4 @@
-// The pictures in README.md and GUIDE.md, from the mock mode's invented sample data:
+// The pictures in GUIDE.md, from the mock mode's invented sample data:
 // node scripts/docs-images.mjs [name-filter]
 // Writes ../docs/images/<name>.png at 1280x800, twice the pixels, light theme, and for the guide on the
 // download page ../site/images/guide/<name>-light.webp and <name>-dark.webp. Needs Playwright
