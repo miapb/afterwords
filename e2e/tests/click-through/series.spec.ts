@@ -13,7 +13,7 @@ test('a series gets a new name, and is deleted with its decisions while its meet
   await name.press('Enter')
   await page.getByRole('button', { name: 'Delete the series Bakery plans' }).click()
   const dialog = page.getByRole('dialog', { name: 'Delete the series “Bakery plans”?' })
-  await expect(dialog).toContainText('Its decision log with 1 decision is deleted')
+  await expect(dialog).toContainText('Its 1 logged decision is gone for good')
   await dialog.getByRole('button', { name: 'Delete series' }).click()
   await expect(page.getByText('No series yet.')).toBeVisible()
   await app.go('/meetings/1')
