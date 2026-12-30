@@ -1,1 +1,1 @@
-The question before you delete a meeting now also says what stays: exported files, backups, and its decisions in the decision log.
+The questions before something is deleted are shorter. The one for a meeting now says that exports, backups and logged decisions are kept.

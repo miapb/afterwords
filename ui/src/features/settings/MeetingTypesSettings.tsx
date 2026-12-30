@@ -160,7 +160,7 @@ function OwnType({ type, onDeleted }: { type: Template; onDeleted: () => void })
         }
       >
         <p>
-          Its instructions are gone for good. Summaries already written stay, and its series and coming meetings use General.
+          Its instructions are gone for good. Its series and coming meetings use General.
         </p>
         {remove.error && (
           <p className={styles.error} role="alert">

@@ -690,10 +690,10 @@ describe('the app against the mock service', () => {
   })
 
   it.each([
-    ['nothing in a decision log', [], ''],
-    ['one decision, agreed and then changed', [7, 7], ' So does its decision in the decision log.'],
-    ['two decisions', [7, 8], ' So do its 2 decisions in the decision log.'],
-  ])('says what a delete leaves, with %s', async (_, decisionIds, logged) => {
+    ['nothing in a decision log', [], 'Exports and backups are kept.'],
+    ['one decision, agreed and then changed', [7, 7], 'Exports, backups and its logged decision are kept.'],
+    ['two decisions', [7, 8], 'Exports, backups and its 2 logged decisions are kept.'],
+  ])('says what a delete leaves, with %s', async (_, decisionIds, kept) => {
     const { user, db } = renderApp('default', '#/meetings/5')
     const meeting = db.meetings.find((m) => m.id === 5)
     if (!meeting) throw new Error('no meeting 5')
@@ -714,7 +714,7 @@ describe('the app against the mock service', () => {
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
     const question = screen.getByRole('dialog', { name: 'Delete this meeting?' })
-    await waitFor(() => expect(within(question).getByText(/^What you exported/)).toHaveTextContent(new RegExp(`stays\\.${logged}$`)))
+    expect(await within(question).findByText(kept)).toBeVisible()
   })
 
   it('deletes a meeting after confirmation, with Undo before it is sent', async () => {

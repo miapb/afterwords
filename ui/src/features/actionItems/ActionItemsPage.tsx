@@ -337,7 +337,7 @@ function SelectBar({ shown, picked, onPick, onDone }: SelectBarProps) {
           </>
         }
       >
-        <p>They are removed from this page and from their meetings. This cannot be undone.</p>
+        <p>They cannot be brought back.</p>
       </Dialog>
     </div>
   )

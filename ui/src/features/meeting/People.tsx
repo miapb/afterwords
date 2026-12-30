@@ -213,7 +213,7 @@ function RemoveSpeakerDialog({ open, meetingId, speaker, onClose }: { open: bool
         </>
       }
     >
-      <p>Their lines go back to “others”. The summary stays as it is.</p>
+      <p>Their lines go back to “others”.</p>
       {remove.error && (
         <p className={styles.error} role="alert">
           {errorText(remove.error)}
