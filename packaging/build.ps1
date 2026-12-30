@@ -106,7 +106,7 @@ foreach ($item in $drop) {
 }
 Get-ChildItem $SitePackages -Directory | Where-Object { $_.Name -match '^pip(-[\d.]+\.dist-info)?$' } |
   Remove-Item -Recurse -Force
-# Test folders of pure helper packages only; openvino and sherpa-onnx are left whole.
+# Test folders of pure helper packages only; leave_out.py takes care of openvino and sherpa-onnx.
 $keep = '^(openvino|openvino_genai|openvino_tokenizers|sherpa_onnx)'
 Get-ChildItem $SitePackages -Directory | Where-Object { $_.Name -notmatch $keep } | ForEach-Object {
   Get-ChildItem $_.FullName -Recurse -Directory -Filter 'tests' | Remove-Item -Recurse -Force
@@ -149,6 +149,9 @@ foreach ($dll in Get-ChildItem $crt.FullName -File | Where-Object { $_.Name -mat
   if (-not $vcVersion -or $new -gt $vcVersion) { $vcVersion = $new }
 }
 Write-Host "    Visual C++ runtime $vcVersion"
+
+Step 'Leaving out unused parts of OpenVINO and sherpa-onnx'
+Invoke-Checked $Python @('-I', '-B', (Join-Path $PSScriptRoot 'leave_out.py'), $Runtime)
 
 # The service reads this to word its hints for an installed build (meetingnotes/runtime.py).
 Set-Content -Path (Join-Path $Runtime 'meetingnotes-installed') -Value "Python $PythonVersion+$PythonRelease" -Encoding ascii

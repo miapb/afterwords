@@ -38,7 +38,8 @@ The steps:
    cache or PyPI.
 3. Removes what the app does not use: pip, CPython's build headers and import libraries (`*.lib`),
    `pythonw.exe`, Tk, IDLE and test modules, test folders of the small helper packages,
-   `__pycache__` and `*.pdb`. OpenVINO and sherpa-onnx are left whole.
+   `__pycache__` and `*.pdb`. `leave_out.py` deletes the parts of OpenVINO and sherpa-onnx that the app has no
+   use for, after step 4, and checks that the rest loads. It stops the build when it does not find one.
 4. Copies the Visual C++ runtime (`msvcp140*.dll`, `vcruntime140*.dll`) next to `python.exe`, because
    OpenVINO needs `msvcp140.dll`, which a clean Windows lacks. The build stops if a DLL from Visual
    Studio is older than the one that came with Python; the version used goes into the build output
