@@ -6,6 +6,7 @@ import logging
 import re
 import sqlite3
 import threading
+import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -2665,10 +2666,17 @@ def action_items_taken_from(conn: sqlite3.Connection, meeting_id: int) -> int | 
     return row["summary_id"] if row else None
 
 
-def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None = None) -> int:
+# While older meetings are read again, the window hears of it at most this often: each time it reads all its
+# lists again.
+TELL_EVERY_S = 5.0
+
+
+def backfill_action_items(
+    conn: sqlite3.Connection, stop: threading.Event | None = None, tell_every_s: float = TELL_EVERY_S
+) -> int:
     """Take the items of every latest summary not taken yet, as after the upgrade that added them, one
     short transaction per meeting, and look again through those read before the app knew more words.
-    Returns the number of meetings done."""
+    Returns the number of meetings done. The revision moves only every tell_every_s and at the end."""
     rows = conn.execute(
         "SELECT s.meeting_id, s.id, s.body_markdown, r.summary_id IS s.id AS read FROM summaries s"
         " LEFT JOIN action_item_runs r ON r.meeting_id = s.meeting_id"
@@ -2678,20 +2686,34 @@ def backfill_action_items(conn: sqlite3.Connection, stop: threading.Event | None
         (summary_words.VERSION,),
     ).fetchall()
     done = 0
-    for row in rows:
-        if stop is not None and stop.is_set():
-            break
-        summary = row["meeting_id"], row["id"], row["body_markdown"]
-        try:
-            if row["read"]:
-                taken = reread_action_items(conn, *summary)
-            else:
-                taken = sync_action_items(conn, *summary, True)
-            if taken is not False:
-                done += 1
-        except Exception as exc:
-            # One summary must not stop the others, nor the service's start.
-            log.warning("meeting %d action items not taken: %s", row["meeting_id"], type(exc).__name__)
+    is_untold = False
+    told_at = time.monotonic()
+    try:
+        for row in rows:
+            if stop is not None and stop.is_set():
+                break
+            summary = row["meeting_id"], row["id"], row["body_markdown"]
+            try:
+                with transaction(conn):
+                    before = revision(conn)
+                    if row["read"]:
+                        taken = reread_action_items(conn, *summary)
+                    else:
+                        taken = sync_action_items(conn, *summary, True)
+                    has_news = is_untold or revision(conn) != before
+                    tells = has_news and time.monotonic() - told_at >= tell_every_s
+                    # Nobody else can have moved it meanwhile, nor seen it move.
+                    conn.execute("UPDATE revision SET value = ? WHERE id = 1", (before + tells,))
+                is_untold = has_news and not tells
+                told_at = time.monotonic() if tells else told_at
+                if taken is not False:
+                    done += 1
+            except Exception as exc:
+                # One summary must not stop the others, nor the service's start.
+                log.warning("meeting %d action items not taken: %s", row["meeting_id"], type(exc).__name__)
+    finally:
+        if is_untold:
+            conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
     return done
 
 
