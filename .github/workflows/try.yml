@@ -1,0 +1,46 @@
+name: Voices
+on:
+  push:
+    branches: [test/one-hour-speech]
+concurrency:
+  group: voices
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  speak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        language: [fr, de, nl, en]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
+      - run: |
+          mkdir voices && cd voices
+          cat > sums <<'S'
+          4b16d836bc598509860f6fa068165a8bb5e9ac84f05582dfcf278a5a372879f1  ve.pt
+          b1237586127ce98e7800a68e49938eb5092846862aabcb6e17b2fda7889a6c75  t3_mtl23ls_v2.safetensors
+          9b9ff07e60b20c136e2b1b3d7563a24604e8d2c4c267888d1ee929dd0151d2a3  s3gen.pt
+          6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e  conds.pt
+          7073fd9de919443ae88e0bd2449917a65fe54898a4413ed1edcc4b67f28bce8c  Cangjie5_TC.json
+          69632f47220a788a52ce2661d096453c5655e9bf25289d89a8d832c46ee07dbf  grapheme_mtl_merged_expanded_v1.json
+          S
+          for file in $(cut -d' ' -f3 sums); do
+            curl -sSLO --fail --retry 6 --retry-all-errors --retry-delay 20 "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/$file"
+          done
+          sha256sum -c sums
+      - run: |
+          grep -m1 "model name" /proc/cpuinfo
+          time uv run --no-project --python 3.11 --with chatterbox-tts==0.1.7 --with soundfile --with "setuptools<81" e2e/scenes/make_hour.py voices ${{ matrix.language }} --part ${{ matrix.part }}/4
+      - if: ${{ !cancelled() }}
+        run: tar -C e2e/scenes/speech -c hour-${{ matrix.language }} | base64 -w 1000 | sed 's/^/B64:/'
