@@ -1,7 +1,7 @@
 import { use, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
 import { useActionItemActions, useActionItems, useMeeting, useMeetings, usePendingDecisions, usePeople } from '../../api/queries'
-import type { ActionItem, Meeting, MeetingsQuery, RecordingStatus } from '../../api/types'
+import type { ActionItem, Meeting, MeetingsQuery, RecordAs, RecordingStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import button from '../../components/Button.module.css'
 import { Icon } from '../../components/Icon'
@@ -14,6 +14,7 @@ import controls from '../../styles/controls.module.css'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { SidebarToggleContext } from '../sidebar/sidebarToggle'
 import styles from './Home.module.css'
+import { NextMeetings } from './NextMeetings'
 import { WAVE } from './wave'
 
 const MEETINGS = 5
@@ -60,10 +61,12 @@ interface Props {
   /** The meeting list's own query, so the page follows its filters. */
   query: MeetingsQuery
   recording: RecordingStatus | undefined
+  /** Starts a recording; null while one cannot start. */
+  onRecord: ((how: RecordAs) => void) | null
 }
 
 /** What shows before a meeting is picked: what the latest one was about, and what waits for the user. */
-export function HomePage({ query, recording }: Props) {
+export function HomePage({ query, recording, onRecord }: Props) {
   // Stop was pressed, but a full disk holds it up.
   const stopped = (meetingId: number) => recording?.meeting_id === meetingId && recording.state === 'stopped'
   const today = useToday()
@@ -220,33 +223,36 @@ export function HomePage({ query, recording }: Props) {
             </section>
           )}
         </div>
-        {decisions.length > 0 && (
-          <section className={cx(styles.group, styles.side)} aria-labelledby="home-decisions">
-            <h2 id="home-decisions" className={styles.heading}>
-              Decisions to go through
-            </h2>
-            <ul className={styles.list}>
-              {decisions.slice(0, allDecisions ? undefined : DECISIONS).map((d) => (
-                <li key={d.meeting_id}>
-                  <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
-                    <span className={styles.text}>
-                      <span lang={d.language ?? undefined} className={styles.main}>{d.title}</span>
-                      <span className={styles.meta}>
-                        {d.count} found{d.series_id == null ? ' · no series yet' : ''}
+        <div className={styles.side}>
+          <NextMeetings onRecord={onRecord} />
+          {decisions.length > 0 && (
+            <section className={styles.group} aria-labelledby="home-decisions">
+              <h2 id="home-decisions" className={styles.heading}>
+                Decisions to go through
+              </h2>
+              <ul className={styles.list}>
+                {decisions.slice(0, allDecisions ? undefined : DECISIONS).map((d) => (
+                  <li key={d.meeting_id}>
+                    <a className={styles.card} href={`#/meetings/${String(d.meeting_id)}?tab=decisions`}>
+                      <span className={styles.text}>
+                        <span lang={d.language ?? undefined} className={styles.main}>{d.title}</span>
+                        <span className={styles.meta}>
+                          {d.count} found{d.series_id == null ? ' · no series yet' : ''}
+                        </span>
                       </span>
-                    </span>
-                    <span className={styles.review}>Review {d.count === 1 ? 'decision' : `${String(d.count)} decisions`}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-            {decisions.length > DECISIONS && (
-              <Button className={styles.more} aria-expanded={allDecisions} onClick={() => setAllDecisions(!allDecisions)}>
-                {allDecisions ? 'Show fewer' : `Show all ${String(decisions.length)} meetings`}
-              </Button>
-            )}
-          </section>
-        )}
+                      <span className={styles.review}>Review {d.count === 1 ? 'decision' : `${String(d.count)} decisions`}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {decisions.length > DECISIONS && (
+                <Button className={styles.more} aria-expanded={allDecisions} onClick={() => setAllDecisions(!allDecisions)}>
+                  {allDecisions ? 'Show fewer' : `Show all ${String(decisions.length)} meetings`}
+                </Button>
+              )}
+            </section>
+          )}
+        </div>
       </div>
     </section>
   )

@@ -4,6 +4,7 @@ import type {
   ActionItem,
   AudioDevices,
   BackupFailure,
+  Calendar,
   CallQuestion,
   Comparison,
   Decision,
@@ -38,6 +39,8 @@ export type Scenario =
   | 'recording'
   | 'call'
   | 'call-over'
+  | 'call-calendar'
+  | 'calendar'
   | 'nosignal'
   | 'lowdisk'
   | 'empty'
@@ -174,6 +177,8 @@ export interface MockDb {
   devices: AudioDevices
   /** Whether a call was noticed that nobody was asked about yet. */
   callQuestion: CallQuestion | null
+  /** The connected calendar; null without one. */
+  calendar: Calendar | null
   recording: {
     meetingId: number
     /** `stopped` with a saveProblem: Stop was pressed on a full disk. */
@@ -227,6 +232,31 @@ export interface MockDb {
   backup: MockBackup
   restore: MockRestore
   actionItems: MockActionItem[]
+}
+
+export const NO_CALENDAR: Calendar = { connected: false, host: null, problem: null, read_at: null, meetings: [] }
+
+/** Read at `now`: one meeting that is on and some later ones. */
+export function mockCalendar(now: Date): Calendar {
+  const at = (days: number, hours: number, minutes = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hours, minutes)
+  const meeting = (id: string, title: string, start: Date, minutes: number) => ({
+    id,
+    title,
+    start: start.toISOString(),
+    end: new Date(start.getTime() + minutes * 60_000).toISOString(),
+  })
+  return {
+    connected: true,
+    host: 'calendar.google.com',
+    problem: null,
+    read_at: now.toISOString(),
+    meetings: [
+      meeting('kickoff', 'Project kick-off with the harbour team', new Date(now.getTime() - 60_000), 60),
+      meeting('sync', 'Weekly sync', at(1, 9), 30),
+      meeting('budget', 'Budget review', at(1, 14, 30), 60),
+      meeting('design', 'Design review of the new booking page', at(2, 10), 45),
+    ],
+  }
 }
 
 export interface MockRestore {
@@ -1273,7 +1303,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         ? { ...DEVICES, available: false, reason: 'No microphone was found.', mic: [], system: [] }
         : { ...DEVICES },
     recording: null,
-    callQuestion: scenario.startsWith('call') ? { kind: scenario === 'call' ? 'record' : 'stop', call_id: 1, program: 'Microsoft Teams' } : null,
+    callQuestion: scenario.startsWith('call') ? { kind: scenario === 'call-over' ? 'stop' : 'record', call_id: 1, program: 'Microsoft Teams', calendar_meeting: scenario === 'call-calendar' ? mockCalendar(now).meetings[0] : null } : null,
+    calendar: scenario === 'calendar' || scenario === 'call-calendar' ? mockCalendar(now) : null,
     nextId: 100,
     exported: new Map(),
     exportedParts: null,

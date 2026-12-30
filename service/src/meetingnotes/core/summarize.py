@@ -4,6 +4,7 @@ from datetime import date
 from meetingnotes.core.language import language_name, names_another_language, normalize_language
 from meetingnotes.core.merge import format_transcript
 from meetingnotes.core.summary_words import CODES
+from meetingnotes.core.text_size import OTHER_SCRIPT, cut, text_size
 from meetingnotes.models import ME_LABEL, Segment
 from meetingnotes.ports import SummaryEngine
 
@@ -73,21 +74,27 @@ def build_user_message(transcript: str, notes: str, about: str = "") -> str:
     return message
 
 
-def split_transcript(transcript: str, max_chars: int) -> list[str]:
-    if max_chars <= 0:
-        raise SummarizeError("max_chars must be positive")
+def split_transcript(transcript: str, room: int) -> list[str]:
+    """Parts of whole lines that take no more than room each, as text_size counts. A part holds at least one
+    character, however little room there is."""
+    if room <= 0:
+        raise SummarizeError("room must be positive")
     chunks: list[str] = []
     current = ""
+    used = 0
     for line in transcript.splitlines(keepends=True):
-        if len(current) + len(line) <= max_chars:
+        size = text_size(line)
+        if used + size <= room:
             current += line
+            used += size
             continue
         if current:
             chunks.append(current)
-        while len(line) > max_chars:
-            chunks.append(line[:max_chars])
-            line = line[max_chars:]
-        current = line
+        while len(line) > 1 and text_size(line) > room:
+            start = cut(line, room) or line[0]
+            chunks.append(start)
+            line = line[len(start) :]
+        current, used = line, text_size(line)
     if current:
         chunks.append(current)
     return chunks
@@ -98,7 +105,7 @@ def _partial_system(i: int, n: int) -> str:
 
 
 def _fits(engine: SummaryEngine, system: str, user: str) -> bool:
-    return len(system) + len(user) <= engine.max_input_chars
+    return text_size(system, user) <= engine.max_input_chars
 
 
 def _final_closing(template: str, about: str, language: str | None, speaks: bool) -> str:
@@ -121,9 +128,9 @@ def _partial_message(transcript: str, about: str, language: str | None) -> str:
 
 def _summarize_parts(engine: SummaryEngine, text: str, about: str, language: str | None) -> str:
     # Worst-case part numbers, so the budget holds whatever n turns out to be.
-    overhead = len(_partial_system(999_999, 999_999)) + len(_partial_message("", about, language))
+    overhead = text_size(_partial_system(999_999, 999_999), _partial_message("", about, language))
     budget = engine.max_input_chars - overhead
-    if budget <= 0:
+    if budget < OTHER_SCRIPT:
         raise SummarizeError("engine.max_input_chars is too small for split summarizing")
     chunks = split_transcript(text, budget)
     partials = []
@@ -159,7 +166,7 @@ def summarize_text(
     material = transcript
     while not _fits(engine, template, message(material)):
         reduced = _summarize_parts(engine, material, about, language)
-        if len(reduced) >= len(material):
+        if text_size(reduced) >= text_size(material):
             raise SummarizeError("split summarizing did not shorten the text")
         material = reduced
     return engine.complete(system=template, user=message(material)).strip()
