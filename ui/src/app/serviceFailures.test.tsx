@@ -86,6 +86,69 @@ describe('when the service is slow or down', () => {
     await screen.findAllByText('Renamed while the service was away')
   })
 
+  it('does not read everything again after an answer that was only slow', async () => {
+    const { server, db } = renderApp('default', '#/')
+    // A job that ends is a change too.
+    db.jobs = []
+    await screen.findAllByText('Weekly sync: release planning')
+    const asked: string[] = []
+    server.events.on('request:start', ({ request }) => void asked.push(new URL(request.url).pathname))
+    // Longer than the window waits for it.
+    server.use(http.get(url('/events/state'), () => delay(3500), { once: true }))
+    await waitFor(() => expect(asked).toContain('/events/state'), { timeout: 3000 })
+    asked.length = 0
+    // Two more questions: the slow one has been given up, and the service has answered since.
+    await waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(2), { timeout: 8000 })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    // Not the short lists for the menu beside New recording: it comes back with the answer, and may ask for them.
+    for (const path of ['/meetings', '/action-items', '/decisions/pending', '/tags']) expect(asked).not.toContain(path)
+
+    // What did change is still read.
+    for (const meeting of db.meetings) if (meeting.id === 1) meeting.title = 'Renamed after the wait'
+    db.revision += 1
+    await screen.findAllByText('Renamed after the wait', undefined, { timeout: 3000 })
+  }, 20_000)
+
+  it.each([
+    ['when the first answer was slow', ['slow'], false],
+    ['when it was gone, then slow', ['gone', 'slow'], true],
+    ['when it was slow, then gone', ['slow', 'gone'], true],
+  ] as const)('reads everything again %s', async (_, answers, connected) => {
+    const left: ('slow' | 'gone')[] = [...answers]
+    const state = http.get(url('/events/state'), async () => {
+      const next = left.shift()
+      if (next === 'gone') return HttpResponse.error()
+      if (next === 'slow') await delay(3500)
+      return undefined
+    })
+    const { server, db } = connected ? renderApp('default', '#/') : renderApp('default', '#/', state)
+    db.jobs = []
+    await screen.findAllByText('Weekly sync: release planning')
+    if (connected) {
+      await screen.findByRole('button', { name: 'New recording' })
+      server.use(state)
+    }
+    // Without a new revision, so only the reading again can bring it.
+    for (const meeting of db.meetings) if (meeting.id === 1) meeting.title = 'Renamed meanwhile'
+    await screen.findAllByText('Renamed meanwhile', undefined, { timeout: 9000 })
+  }, 20_000)
+
+  it('asks again for what failed while the service was slow', async () => {
+    let slow = true
+    renderApp(
+      'default',
+      '#/',
+      http.get(url('/events/state'), async () => {
+        if (slow) await delay(3500)
+      }),
+      http.get(url('/meetings'), () => (slow ? HttpResponse.error() : undefined)),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 3500))
+    expect(screen.queryByText('Weekly sync: release planning')).not.toBeInTheDocument()
+    slow = false
+    await screen.findAllByText('Weekly sync: release planning', undefined, { timeout: 8000 })
+  }, 20_000)
+
   it('keeps notes typed while saving fails when switching meetings', async () => {
     const { server, user } = renderApp('default', '#/meetings/1')
     server.use(http.put(url('/meetings/:id/note'), () => HttpResponse.json({ detail: 'disk full' }, { status: 500 })))
@@ -130,13 +193,15 @@ describe('meetings that change elsewhere', () => {
 
   it('drops a tag filter when that tag is deleted', async () => {
     const { db, user } = renderApp('default', '#/')
-    await screen.findAllByText('Weekly sync: release planning')
+    // The list in the side menu: action items on the front page are named after their meeting too.
+    const list = () => within(document.querySelector<HTMLElement>('[data-side-list]') ?? document.body)
+    await waitFor(() => expect(list().getByText('Weekly sync: release planning')).toBeInTheDocument())
     await user.type(screen.getByRole('searchbox', { name: 'Search meetings' }), 'vend')
     await user.click(await screen.findByRole('button', { name: 'Filter by the tag Vendor' }))
-    await waitFor(() => expect(screen.queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
+    await waitFor(() => expect(list().queryByText('Weekly sync: release planning')).not.toBeInTheDocument())
     db.tags = db.tags.filter((t) => t.name !== 'Vendor')
     db.revision += 1
-    await screen.findAllByText('Weekly sync: release planning')
+    await waitFor(() => expect(list().getByText('Weekly sync: release planning')).toBeInTheDocument())
   })
 })
 
@@ -238,5 +303,22 @@ describe('engines and failures', () => {
     const popover = screen.getByRole('dialog', { name: 'Tags for this meeting' })
     await user.click(within(popover).getByRole('checkbox', { name: 'Hiring' }))
     expect(await within(popover).findByText(/The tag was not changed: Database is locked/)).toBeInTheDocument()
+  })
+
+  it('says which line of the word list is too long, and saves the list once it is put right', async () => {
+    const { db, user } = renderApp('default', '#/settings/words')
+    const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Words, one per line' })
+    const before = [...db.words]
+    await user.clear(field)
+    await user.paste(`Grafana\n${'Anna; '.repeat(20)}`)
+    await user.tab()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Not saved: “Anna; Anna; .*…” is longer than 100 characters/)
+    expect(field).toBeInvalid()
+    expect(db.words).toEqual(before)
+    await user.clear(field)
+    await user.paste('Grafana\nAnna')
+    await user.tab()
+    await waitFor(() => expect(db.words).toEqual(['Grafana', 'Anna']))
+    expect(screen.queryByText(/longer than/)).not.toBeInTheDocument()
   })
 })

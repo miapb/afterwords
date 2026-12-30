@@ -64,6 +64,10 @@ def test_related_needs_shared_words_not_just_one():
         ("Need to fix the login page", "Need to fix the export page"),
         ("Jeg må få fikset innlogging", "Jeg må få fikset eksport"),
         ("Fix the start page", "Fix the price page"),
+        ("Je travaille toujours sur la page de connexion", "Je travaille toujours sur le tableau des prix"),
+        ("J'attends encore les accès", "J'attends encore la facture"),
+        ("Ik werk nog aan de inlogpagina", "Ik werk nog aan de prijstabel"),
+        ("Wacht nog op de testdatabase", "Wacht nog op de factuur"),
     ],
 )
 def test_the_same_small_words_do_not_make_two_updates_one(one, other):
@@ -83,6 +87,8 @@ def test_the_same_small_words_do_not_make_two_updates_one(one, other):
         ("Venter på testdatabasen", "Venter ennå på testdatabasen"),
         ("Review pull request 412", "Still reviewing pull request 412"),
         ("Still waiting", "still waiting."),
+        ("Attend l'accès à la base de test", "Attend toujours l'accès à la base de test"),
+        ("Wacht op toegang tot de testdatabase", "Wacht nog steeds op toegang tot de testdatabase"),
     ],
 )
 def test_the_same_task_in_nearly_the_same_words_is_said_again(one, other):
@@ -107,6 +113,7 @@ def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
         conn = deps.connect()
         try:
             standups.set_found(conn, first, standup.parse(ANSWER))
+            store.update_meeting(conn, first, language="no")
         finally:
             conn.close()
         found = client.get(f"/meetings/{first}/standup").json()
@@ -130,6 +137,13 @@ def test_a_standup_series_logs_what_the_person_confirms_and_marks_repeats(deps):
             ("2026-12-01", "Ola", "blocker"),
             ("2026-12-01", "Kari", "done"),
         ]
+        assert [e["meeting_language"] for e in entries] == [None, None, "no", "no"]
+        # The updates come from the transcript, the title from a summary in another language.
+        conn = deps.connect()
+        store.update_meeting(conn, first, other_language=1)
+        conn.close()
+        last = client.get("/standups").json()[0]["entries"][-1]
+        assert (last["meeting_language"], last["title_language"]) == ("no", None)
         # A finished task said twice is not a repeat; a blocker is.
         assert [e["also_on"] for e in entries] == [["2026-12-01"], [], [], []]
 
@@ -202,3 +216,9 @@ def test_correcting_a_meetings_date_moves_its_updates_in_the_log(deps):
         client.put(f"/meetings/{meeting}/standup", json={"updates": [update]})
         client.patch(f"/meetings/{meeting}", json={"started_at": "2026-12-01T08:00:00Z"})
         assert [e["said_on"] for e in client.get("/standups").json()[0]["entries"]] == ["2026-12-01"]
+
+
+@pytest.mark.parametrize("name", ["Ben", "Dan"])
+def test_a_first_name_is_no_small_dutch_word(name):
+    other = "Waiting for Ida to review the contract"
+    assert not standup.related(f"Waiting for {name} to review the contract", other)

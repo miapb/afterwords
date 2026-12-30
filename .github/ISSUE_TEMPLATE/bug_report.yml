@@ -1,6 +1,6 @@
 name: Bug report
 description: Something in AfterWords gives a wrong result, an error or a crash
-labels: [bug]
+type: Bug
 body:
   - type: markdown
     attributes:
@@ -33,14 +33,14 @@ body:
     attributes:
       label: AfterWords version
       description: Shown in Settings.
-      placeholder: "0.1.0"
+      placeholder: "0.5.0"
     validations:
       required: true
   - type: input
-    id: windows
+    id: system
     attributes:
-      label: Windows version
-      placeholder: "Windows 11 24H2"
+      label: Windows or Linux version
+      placeholder: "Windows 11 24H2, or Ubuntu 26.04"
     validations:
       required: true
   - type: dropdown

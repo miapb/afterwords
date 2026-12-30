@@ -15,13 +15,12 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import IO, Literal
+from typing import IO
 
 from meetingnotes import (
     app,
     audio_import,
     backup,
-    coderepos,
     exporter,
     jobqueue,
     logseq_api,
@@ -31,6 +30,8 @@ from meetingnotes import (
     speakers,
     speech_download,
     store,
+    tidy,
+    trial_copy,
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession, build_deps
 from meetingnotes.config import Settings, data_dir
@@ -55,7 +56,7 @@ MAX_TITLE_CHARS = 300
 # Commands that open the database run the audio sweep first; these also finish interrupted recordings.
 RECOVER_COMMANDS = ("record", "import", "worker", "serve")
 DB_COMMANDS = (
-    *RECOVER_COMMANDS, "list", "show", "retry", "words", "export", "new", "notes", "compare", "code",
+    *RECOVER_COMMANDS, "list", "show", "retry", "words", "export", "new", "notes", "compare",
     "retention",
 )
 
@@ -129,21 +130,27 @@ def main(
         return 1
 
 
-def _open_or_recover(deps: Deps) -> Literal["damaged", "missing"] | None:
-    """Gets the database ready for the service. When it is damaged or gone, why: the service then only
-    offers a restore."""
+def _open_or_recover(deps: Deps) -> restore.Reason | None:
+    """Gets the database ready for the service. When it is damaged, gone or too new, why: the service then
+    only offers a restore."""
     reason = restore.why_not_open(deps.data_dir)
+    version = os.environ.get(backup.VERSION_ENV)
     if reason is None:
         try:
+            trial_copy.before_opening(deps.db_path, version)
             _maintain(deps, recover=True)
             if safety.database_damaged(deps.db_path):
                 # Damage in a part that was not read yet; the service would stop on it later.
                 reason = "damaged"
-        except (sqlite3.DatabaseError, safety.UpgradeBackupError) as exc:
+            else:
+                tidy.rewrite_once(deps)
+        except (sqlite3.DatabaseError, safety.UpgradeBackupError, safety.DatabaseTooNewError) as exc:
             reason = restore.why_not_open(deps.data_dir, exc)
             if reason is None:
                 raise
-    if reason is not None:
+    if reason is None:
+        trial_copy.opened(deps.data_dir, version)
+    else:
         log.error("the database cannot be opened: %s", reason)
     return reason
 
@@ -157,7 +164,6 @@ def _maintain(deps: Deps, *, recover: bool) -> None:
         app.delete_orphan_audio(deps, conn)
         audio_import.delete_leftovers(deps.data_dir)
         restore.set_aside_unknown_audio(deps.data_dir, lambda: store.meeting_ids(conn))
-        coderepos.finish_removals(conn)
     finally:
         conn.close()
 
@@ -359,28 +365,6 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("name", choices=ENGINE_NAMES)
     q.add_argument("--force", action="store_true", help="also when the engine is not ready yet")
     q.set_defaults(func=cmd_engines_use)
-
-    p = sub.add_parser("code", help="where in the code: linked repo folders, their index, meeting matches")
-    code_sub = p.add_subparsers(dest="code_command", required=True)
-    q = code_sub.add_parser("add", help="link a repo folder to a space and index it")
-    q.add_argument("path", help="full path of the repo folder on this PC")
-    q.add_argument("--space", required=True, help="a space's key; only its meetings use the repo")
-    q.add_argument("--name", help="shown name (default: the folder name)")
-    q.add_argument("--no-index", action="store_true", help="link only; run `code index` later")
-    q.set_defaults(func=cmd_code_add)
-    q = code_sub.add_parser("list", help="linked repo folders and their index state")
-    q.set_defaults(func=cmd_code_list)
-    q = code_sub.add_parser("remove", help="unlink a repo folder and delete its index (not the folder)")
-    q.add_argument("id", type=int)
-    q.set_defaults(func=cmd_code_remove)
-    q = code_sub.add_parser("index", help="re-index changed files of one repo, or of all")
-    q.add_argument("id", type=int, nargs="?", help="default: every linked repo")
-    q.set_defaults(func=cmd_code_index)
-    q = code_sub.add_parser("matches", help="files and symbols for the topics of a meeting's summary")
-    q.add_argument("id", type=int, help="meeting id")
-    q.add_argument("--refresh", action="store_true", help="find them again now from the current index")
-    q.add_argument("--topics", action="store_true", help="show each topic's text from the summary")
-    q.set_defaults(func=cmd_code_matches)
 
     p = sub.add_parser("serve", help="run the local API for the desktop app (127.0.0.1 only)")
     p.add_argument("--port", type=int, default=0, help="default: a free port, printed on the first line")
@@ -661,6 +645,10 @@ def process_now(io: Io, conn, meeting_id: int, job_id: int, done_hint: str | Non
         io.fail(f"processing stopped: {type(errors[0]).__name__}")
         return 1
     job = store.get_job(conn, job_id)
+    if job.state == "queued":
+        io.say(f"The summary waits until the recording has stopped. Then run `meetingnotes worker` to finish"
+               f" meeting {meeting_id}.")
+        return 0
     if job.state != "done":
         io.fail(f"processing failed at step {job.step}: {job.error}")
         io.say(f"Fix the cause, then run `meetingnotes retry {meeting_id}`.")
@@ -1275,7 +1263,7 @@ def cmd_engines_test(args: argparse.Namespace, io: Io) -> int:
 
     sent_to = engine_status.destination(io.deps.settings, args.name)[0]
     io.say(f"Sending a short test prompt (no meeting text) to {sent_to}...")
-    result = engine_status.run_test(io.deps.settings, args.name)
+    result = engine_status.run_test(io.deps.settings, args.name, hold=io.deps.is_recording)
     if not result.ok:
         io.fail(result.reason or "the test failed")
         return 1
@@ -1415,148 +1403,6 @@ def cmd_speakers_label(args: argparse.Namespace, io: Io) -> int:
         conn.close()
 
 
-# code
-
-
-def cmd_code_add(args: argparse.Namespace, io: Io) -> int:
-    conn = io.deps.connect()
-    try:
-        try:
-            repo = coderepos.add_repo(
-                conn, args.path, args.space, args.name,
-                keep_out=coderepos.app_folders(conn, io.deps.data_dir, io.deps.settings),
-            )
-        except coderepos.RepoError as exc:
-            io.fail(str(exc))
-            return 1
-        io.say(f"Linked repo {repo.id} ({repo.name}) to the {repo.space} space.")
-        if args.no_index:
-            return 0
-        return _index_and_report(io, conn, [repo.id])
-    finally:
-        conn.close()
-
-
-def cmd_code_list(args: argparse.Namespace, io: Io) -> int:
-    conn = io.deps.connect()
-    try:
-        repos = store.list_repos(conn)
-    finally:
-        conn.close()
-    if not repos:
-        io.say("No repo folders linked. Link one with `meetingnotes code add PATH --space work`.")
-        return 0
-    io.say(
-        f"{'ID':>4}  {'Space':<8}  {'State':<8}  {'Files':>6}  {'Symbols':>7}  {'Indexed':<16}"
-        "  Name and folder"
-    )
-    for r in repos:
-        indexed = local_time(r.last_indexed_at) if r.last_indexed_at else "never"
-        io.say(
-            f"{r.id:>4}  {r.space:<8}  {r.index_state:<8}  {r.file_count:>6}  {r.symbol_count:>7}"
-            f"  {indexed:<16}  {r.name}  {r.path}"
-        )
-        if r.index_error:
-            io.say(f"      {r.index_error}")
-    return 0
-
-
-def cmd_code_remove(args: argparse.Namespace, io: Io) -> int:
-    conn = io.deps.connect()
-    try:
-        removed = coderepos.remove_repo(conn, args.id)
-    finally:
-        conn.close()
-    if not removed:
-        io.fail(f"no repo {args.id}")
-        return 1
-    io.say(f"Unlinked repo {args.id} and deleted its index. The folder was not touched.")
-    return 0
-
-
-def cmd_code_index(args: argparse.Namespace, io: Io) -> int:
-    conn = io.deps.connect()
-    try:
-        if args.id is None:
-            ids = [r.id for r in store.list_repos(conn)]
-            if not ids:
-                io.say("No repo folders linked.")
-                return 0
-        else:
-            try:
-                store.get_repo(conn, args.id)
-            except KeyError:
-                io.fail(f"no repo {args.id}")
-                return 1
-            ids = [args.id]
-        return _index_and_report(io, conn, ids)
-    finally:
-        conn.close()
-
-
-def _index_and_report(io: Io, conn, repo_ids: list[int]) -> int:
-    failed = 0
-    for repo_id in repo_ids:
-        try:
-            result = coderepos.index_repo(
-                conn, repo_id, keep_out=coderepos.app_folders(conn, io.deps.data_dir, io.deps.settings)
-            )
-        except coderepos.IndexBusy:
-            io.fail(f"repo {repo_id} is being indexed by another run; try again when it is done")
-            failed += 1
-            continue
-        except Exception:
-            result = None  # the reason is on the repo
-        repo = store.get_repo(conn, repo_id)
-        if result is None or result.state != "ready":
-            io.fail(f"repo {repo_id} not indexed: {repo.index_error or repo.index_state}")
-            failed += 1
-            continue
-        cut = " Not every file fits: the index is cut." if result.truncated else ""
-        io.say(
-            f"Indexed repo {repo_id}: {repo.file_count} files, {repo.symbol_count} symbols,"
-            f" {result.changed} new or changed, {result.removed} removed, {result.skipped} skipped"
-            f" ({result.seconds:.1f} s).{cut}"
-        )
-    return 1 if failed else 0
-
-
-def cmd_code_matches(args: argparse.Namespace, io: Io) -> int:
-    conn = io.deps.connect()
-    try:
-        try:
-            store.get_meeting(conn, args.id)
-        except KeyError:
-            io.fail(f"no meeting {args.id}")
-            return 1
-        if args.refresh:
-            coderepos.refresh_matches(conn, args.id)
-        run = store.get_code_match_run(conn, args.id)
-        matches = store.get_code_matches(conn, args.id) if run else []
-        stale = run is not None and store.code_matches_stale(conn, args.id, run)
-        repo_count = store.count_repos(conn)
-    finally:
-        conn.close()
-    if not repo_count:
-        io.say("No repo folder is linked.")
-        return 0
-    if run is None:
-        io.say(f"No matches made yet. Run `meetingnotes code matches {args.id} --refresh`.")
-        return 0
-    topics = len({m.topic_index for m in matches})
-    io.say(f"{topics} of {run.topic_count} topics have a match ({local_time(run.computed_at)}).")
-    if stale:
-        io.say(f"The summary or the index changed since; `meetingnotes code matches {args.id} --refresh`.")
-    shown = None
-    for m in matches:
-        if m.topic_index != shown:
-            shown = m.topic_index
-            io.say(f"\nTopic {m.topic_index + 1} ({m.topic_kind})" + (f": {m.topic}" if args.topics else ""))
-        symbol = f"  {m.symbol_kind} {m.symbol}" if m.symbol else ""
-        io.say(f"  {m.score:.2f}  {m.repo_name}: {m.path}:{m.line}{symbol}")
-    return 0
-
-
 def cmd_serve(args: argparse.Namespace, io: Io) -> int:
     from meetingnotes.api import TAURI_ORIGINS, check_dev_origin, serve
 
@@ -1622,7 +1468,8 @@ def _list_auto_backups(io: Io) -> int:
     found = safety.list_auto_backups(io.deps.data_dir)
     before_deletes = safety.list_auto_backups(io.deps.data_dir, safety.RETENTION_PREFIX)
     daily = safety.list_auto_backups(io.deps.data_dir, safety.DAILY_PREFIX)
-    if not found and not before_deletes and not daily:
+    before_test = safety.list_auto_backups(io.deps.data_dir, safety.TRIAL_PREFIX)
+    if not found and not before_deletes and not daily and not before_test:
         io.say(
             f"No automatic database copies yet. They are made in {folder} once a day and before an upgrade."
         )
@@ -1642,6 +1489,12 @@ def _list_auto_backups(io: Io) -> int:
     if daily:
         io.say(f"Database copies made once a day, newest first; the newest {safety.DAILY_KEEP} are kept.")
         _say_copies(io, daily)
+    if before_test:
+        io.say(
+            "The database copy from before the first test version; it is kept until"
+            f" {trial_copy.KEEP_DAYS} days after you go back to a normal version."
+        )
+        _say_copies(io, before_test)
     return 0
 
 

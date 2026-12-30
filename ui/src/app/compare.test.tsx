@@ -46,8 +46,8 @@ const others = () => screen.getByRole('region', { name: 'Notes from others' })
 describe('a meeting without a recording', () => {
   it('is made from the sidebar and shows only what such a meeting has', async () => {
     const { user, db } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
-    await user.click(screen.getByRole('menuitem', { name: /^Notes only/ }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Notes without a recording' }))
     const dialog = screen.getByRole('dialog', { name: 'New meeting without a recording' })
     await user.click(within(dialog).getByRole('button', { name: 'Create' }))
     expect(within(dialog).getByText('Give the meeting a title.')).toBeInTheDocument()
@@ -71,7 +71,7 @@ describe('a meeting without a recording', () => {
 describe('compare notes without a meeting', () => {
   it('starts at once on the Compare tab with the form open until two sets are pasted', async () => {
     const { user, db } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
     expect(await screen.findByRole('heading', { name: 'Notes comparison', level: 1 })).toBeInTheDocument()
     const created = db.meetings.find((m) => m.title === 'Notes comparison')
@@ -93,7 +93,7 @@ describe('compare notes without a meeting', () => {
 
   it('closes the form on cancel and gives back the Add notes button', async () => {
     const { user } = renderApp('#/meetings/1')
-    await user.click(await screen.findByRole('button', { name: 'New meeting' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(screen.getByRole('menuitem', { name: 'Compare notes' }))
     await screen.findByRole('heading', { name: 'Notes comparison', level: 1 })
     const form = await within(others()).findByRole('form', { name: 'Notes from person 1' })
@@ -413,6 +413,17 @@ describe('the result', () => {
     expect(screen.queryByRole('textbox', { name: 'Combined summary' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit the combined summary' })).not.toBeInTheDocument()
     expect(paused).toHaveAccessibleDescription('Editing is paused while the notes are compared.')
+  })
+
+  it('keeps the cursor in its place when the combined summary is saved', async () => {
+    const { user, db } = renderApp('#/meetings/10')
+    await openTab(user, /^Combined summary/)
+    await user.click(await screen.findByRole('group', { name: 'Combined summary' }))
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Combined summary' })
+    await user.type(editor, 'Now ', { initialSelectionStart: 0, initialSelectionEnd: 0 })
+    await waitFor(() => expect(db.comparisons.find((c) => c.id === 2)?.body_markdown).toMatch(/^Now /), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(editor.selectionStart).toBe(4)
   })
 
   it('edits the combined summary on a click and gives the pencil the focus on Escape', async () => {

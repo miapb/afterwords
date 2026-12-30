@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse, type RequestHandler } from 'msw'
 import { MOCK_CONNECTION } from '../api/connection'
 import { resetClient } from '../api/client'
+import { dayKey, formatDay } from '../lib/actionItems'
 import type { Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
@@ -50,6 +51,12 @@ function renderApp(hash: string, start: Scenario | ((db: Db) => void) = 'default
     server.close()
   }
   return { db, server, user: userEvent.setup() }
+}
+
+const SAID_FRIDAY = 'Update the release page with the new scope'
+/** The item that says "Friday", with the day the service worked out. */
+const saidFriday = (day: string) => (db: Db) => {
+  for (const i of db.actionItems.filter((i) => i.task === SAID_FRIDAY)) i.due_date = day
 }
 
 const url = (path: string) => `${MOCK_CONNECTION.baseUrl}${path}`
@@ -178,6 +185,25 @@ describe('action items page', () => {
     expect(names()).not.toContain('Kari')
   })
 
+  it('takes a name with another hyphen for the same person', async () => {
+    const { user } = renderApp('#/action-items', (db) => {
+      for (const item of db.actionItems) {
+        if (item.task === OVERDUE) item.owner = 'Anne\u2011Marie'
+        if (item.task === DONE) item.owner = 'Anne-Marie'
+      }
+    })
+    await pageTitle()
+    await screen.findByRole('checkbox', { name: OVERDUE })
+    const owner = screen.getByRole('combobox', { name: 'Owner' })
+    await user.click(show('Done'))
+    await user.selectOptions(owner, 'Anne-Marie')
+    expect(owner).toHaveValue('Anne-Marie')
+    expect(screen.getAllByRole('checkbox')).toEqual([box(DONE)])
+    await user.click(show('Open'))
+    expect(owner).toHaveValue('Anne\u2011Marie')
+    expect(screen.getAllByRole('checkbox')).toEqual([box(OVERDUE)])
+  })
+
   it('filters by meeting, together with the owner', async () => {
     const { db, user } = renderApp('#/action-items', nameSpeakers)
     await pageTitle()
@@ -185,6 +211,11 @@ describe('action items page', () => {
     const owner = screen.getByRole('combobox', { name: 'Owner' })
     const meeting = screen.getByRole('combobox', { name: 'Meeting' })
     const options = (menu: HTMLElement) => within(menu).getAllByRole('option').map((o) => o.textContent)
+
+    // Newest first, under their months.
+    const months = within(meeting).getAllByRole('group')
+    expect(months.length).toBeGreaterThan(0)
+    expect(months.flatMap((m) => options(m))).toEqual(options(meeting).slice(1))
 
     await user.selectOptions(meeting, '1')
     expect(box(NO_DATE)).toBeInTheDocument()
@@ -198,6 +229,8 @@ describe('action items page', () => {
 
     await user.click(show('Done'))
     expect(screen.getByText('Nothing done for Kari from this meeting yet.')).toBeInTheDocument()
+    expect(meeting).toHaveValue('1')
+    expect(options(meeting)).toEqual(['All meetings', expect.stringContaining(`${title}, `)])
     await user.click(show('Open'))
     await user.selectOptions(owner, 'Everyone')
     await user.selectOptions(meeting, 'All meetings')
@@ -288,15 +321,18 @@ describe('action items page', () => {
   })
 
   it('changes the person and the day on the row, and keeps what was said until a day is chosen', async () => {
-    const { db, user } = renderApp('#/action-items')
+    const said = SAID_FRIDAY
+    const today = new Date()
+    const { db, user } = renderApp('#/action-items', saidFriday(dayKey(today)))
     await pageTitle()
     await screen.findByRole('checkbox', { name: NO_DATE })
-    const said = 'Update the release page with the new scope'
-    // "Friday" was said: no day is set, and the words show in its place.
-    expect(within(group(/^No date/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
-    const day = screen.getByLabelText(`Due date for: ${said}. Said in the meeting: Friday`)
+    // "Friday" was said: the item is listed by that day, but no day is set and the words show in its place.
+    expect(within(group(/^This week/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
+    const meaning = `Said in the meeting: Friday. Taken to mean ${formatDay(dayKey(today), today)}`
+    const day = screen.getByLabelText(`Due date for: ${said}. ${meaning}`)
     expect(day).toHaveValue('')
     expect(day.previousSibling).toHaveTextContent(/^Friday$/)
+    expect(day.parentElement).toHaveAttribute('title', meaning)
 
     const person = screen.getByRole('combobox', { name: `Person for: ${said}` })
     expect(person).toHaveValue('Speaker 2')
@@ -308,6 +344,30 @@ describe('action items page', () => {
     await waitFor(() => expect(within(group(/^Later/)).getByRole('checkbox', { name: said })).toBeInTheDocument())
     expect(db.actionItems.find((i) => i.task === said)?.due_date).toBe('2031-01-15')
     await waitFor(() => expect(more(said)).toHaveFocus())
+  })
+
+  it('never calls an item late for a day that was only worked out', async () => {
+    renderApp('#/action-items', saidFriday('2026-01-02'))
+    await pageTitle()
+    const said = SAID_FRIDAY
+    await screen.findByRole('checkbox', { name: said })
+    expect(within(group(/^No date/)).getByRole('checkbox', { name: said })).toBeInTheDocument()
+    expect(within(group(/^Overdue/)).getAllByRole('checkbox')).toHaveLength(1)
+    expect(screen.getByLabelText(new RegExp(`^Due date for: ${said}`)).getAttribute('aria-label')).not.toContain('overdue')
+  })
+
+  it('lists such an item on the start page by its day, with the words', async () => {
+    const today = new Date()
+    renderApp('#/', (db) => {
+      saidFriday(dayKey(today))(db)
+      for (const i of db.actionItems.filter((i) => i.task === SAID_FRIDAY)) i.owner = 'me'
+    })
+    const items = await screen.findByRole('region', { name: 'Your action items' })
+    const boxes = await within(items).findAllByRole('checkbox')
+    // After the one that is overdue, before those without a day.
+    expect(boxes.map((b) => b.getAttribute('aria-label')).slice(0, 2)).toEqual([`Done: ${OVERDUE}`, `Done: ${SAID_FRIDAY}`])
+    const words = within(items).getByText('Friday')
+    expect(words).toHaveAttribute('title', `Said in the meeting: Friday. Taken to mean ${formatDay(dayKey(today), today)}`)
   })
 
   it('keeps keys on the hidden date field from changing the day', async () => {
@@ -351,6 +411,25 @@ describe('action items page', () => {
     db.actionItems.push({ ...taken, id: 99, task: 'Taken after the start' })
     db.revision += 1
     expect(await screen.findByRole('checkbox', { name: 'Taken after the start' })).toBeInTheDocument()
+  })
+
+  it("gives a meeting's owners room for their names, until the person chooses a width", async () => {
+    const names = 'Aleksander Haugland, Bjørn-Åge Kvamme'
+    const { user } = renderApp('#/meetings/1', (db) => {
+      const item = db.actionItems.find((i) => i.meeting_id === 1)
+      if (item) item.owner = names
+    })
+    await openTab(user, 'Action items')
+    expect(await screen.findByDisplayValue(names)).toHaveAttribute('title', names)
+    const handle = screen.getByRole('separator', { name: 'Width of the Owner column' })
+    const width = () => Number(handle.getAttribute('aria-valuenow'))
+    expect(width()).toBeGreaterThan(272)
+    handle.focus()
+    await user.keyboard('{Home}')
+    expect(width()).toBe(80)
+    // Back to the usual width, which fits the names again.
+    await user.keyboard('{Enter}')
+    expect(width()).toBeGreaterThan(272)
   })
 
   it('widens a column from the keyboard and keeps the width', async () => {

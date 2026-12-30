@@ -28,6 +28,8 @@
 .searchInput {
   flex: 1;
   min-width: 0;
+  /* For the name of a long tag. */
+  text-overflow: ellipsis;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -137,5 +139,12 @@
 @media (prefers-reduced-motion: reduce) {
   .top {
     transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .search:not(:focus-within) {
+    outline: 1px solid ButtonBorder;
+    outline-offset: -1px;
   }
 }

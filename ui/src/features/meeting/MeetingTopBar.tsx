@@ -14,7 +14,7 @@ import {
   useTranscript,
   useUpdateMeeting,
 } from '../../api/queries'
-import type { EngineName, FilePart, MeetingDetail } from '../../api/types'
+import type { EngineName, EngineStatus, FilePart, Meeting, MeetingDetail } from '../../api/types'
 import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { EngineSelect } from '../../components/EngineSelect'
@@ -28,14 +28,18 @@ import {
   destinationName,
   findEngine,
   movedDestination,
+  sentToText,
+  sentToTitle,
   WHERE_UNCHECKED,
-  whereText,
   whereTextAfterStop,
+  whereTextCombined,
+  whereTextGoes,
   whereUnchecked,
 } from '../../lib/engines'
-import { isProcessed, type MeetingState } from '../../lib/status'
+import { isProcessed, whyNotDeleted, type MeetingState } from '../../lib/status'
 import { languageName } from '../../lib/format'
-import { copyRecordingNotice } from '../../lib/recordingNotice'
+import { copyRecordingNotice, NOTICE_COPIED } from '../../lib/recordingNotice'
+import { markOthersTold } from '../../lib/toldOthers'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
 import { FLASH_MS, useSavedFlash } from '../../lib/useSavedFlash'
@@ -49,7 +53,7 @@ import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from 
 import { useNoteDraft, useNoteDrafts } from './noteDraftsContext'
 import { PrintSheet } from './PrintSheet'
 import styles from './MeetingTopBar.module.css'
-import { ASK_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+import { ASK_TOGGLE_ID, NOTES_TOGGLE_ID, TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
 
 interface Props {
   detail: MeetingDetail
@@ -65,22 +69,17 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
   const engines = useEngines()
-  const engine = findEngine(engines.data, meeting.engine)
-  const unchecked = !engine && whereUnchecked(engines)
-  const notice = engine ? cloudNotice(engine) : null
-  // Short in the bar; the whole sentence is its title.
+  const next = nextText(meeting)
+  const engine = next && findEngine(engines.data, next.engine)
+  const sent = detail.sent_to ?? []
   // A recording is not summarized by itself with an engine that nobody has chosen yet.
-  const cloud =
-    engine && notice && !(engine.needs_choice && meeting.recorded)
-      ? {
-          text: meeting.status === 'recording' ? whereTextAfterStop(engine) : whereText(engine),
-          title: meeting.recorded
-            ? meeting.status === 'recording'
-              ? `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(engine)} to write the summary.`
-              : notice
-            : `Your notes and the notes from others are sent to ${destinationName(engine)} to combine them.`,
-        }
-      : null
+  const waitsForChoice = engine?.needs_choice && meeting.recorded && !meeting.job?.engine
+  const goes = next && engine && !engine.is_local && !waitsForChoice && !sent.some((s) => s.host === engine.host) ? next.words(engine) : null
+  const went = sent.length > 0 ? { text: sentToText(sent), title: sentToTitle(sent) } : null
+  // What is on its way comes first; what only may be sent never hides what has been. The title has both.
+  const shown = next?.underWay ? (goes ?? went) : (went ?? goes)
+  const cloud = shown && { text: shown.text, title: [goes?.title, went?.title].filter(Boolean).join(' ') }
+  const unchecked = !cloud && !engine && whereUnchecked(engines)
   const change = (patch: Parameters<typeof update.mutate>[0]) => {
     onError(null)
     update.mutate(patch, { onError: (e) => onError(`Not saved: ${errorText(e)}`) })
@@ -102,6 +101,8 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
           <span className={styles.cloud} title={cloud.title}>
             <Icon name="cloud" size={15} />
             <span className={styles.cloudText}>{cloud.text}</span>
+            {/* The names are nowhere else for somebody who cannot point at it. */}
+            {sent.length > 1 && <span className="visually-hidden">{cloud.title}</span>}
           </span>
         )}
         {unchecked && (
@@ -114,6 +115,44 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
       {children}
     </header>
   )
+}
+
+interface Next {
+  underWay: boolean
+  engine: EngineName
+  words: (to: EngineStatus) => { text: string; title: string }
+}
+
+/**
+ * The engine that gets this meeting's text next, and how that is said; null when nothing is planned.
+ * Under way: it goes by itself, or after Stop. Short in the bar; the whole sentence is its title.
+ */
+function nextText({ status, recorded, engine, job }: Meeting): Next | null {
+  if (status === 'recording')
+    return {
+      underWay: true,
+      engine,
+      words: (to) => ({
+        text: whereTextAfterStop(to),
+        title: `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(to)} to write the summary.`,
+      }),
+    }
+  if (job?.destination && (job.state === 'queued' || job.state === 'running'))
+    return {
+      underWay: true,
+      engine: job.engine ?? engine,
+      words: (to) => ({ text: whereTextGoes(to), title: `Text of this meeting goes to ${destinationName(to)}. No sound is sent.` }),
+    }
+  if (!recorded)
+    return {
+      underWay: false,
+      engine,
+      words: (to) => ({
+        text: whereTextCombined(to),
+        title: `Your notes and the notes from others are sent to ${destinationName(to)} when you combine them.`,
+      }),
+    }
+  return null
 }
 
 interface ActionsProps {
@@ -143,14 +182,14 @@ export function MeetingActions({ detail, state, drawerOpen, onToggleDrawer, note
     <div className={styles.right}>
       {notesBeside != null && (
         <button
+          id={NOTES_TOGGLE_ID}
           type="button"
           className={cx(styles.transcript, notesBeside && styles.transcriptOn, 'press')}
           aria-pressed={notesBeside}
-          aria-label="Your notes beside"
-          title="Your notes beside"
+          title="Notes"
           onClick={onToggleNotes}
         >
-          <Icon name="edit" size={16} />
+          <Icon name="notes" size={16} />
           <span className={styles.transcriptText}>Notes</span>
         </button>
       )}
@@ -271,12 +310,7 @@ function MoreMenu({
 
   const language = meeting.recorded && meeting.language ? languageName(meeting.language) : null
   const comparing = state.kind === 'comparing'
-  const blocked =
-    state.kind === 'recording' ? 'Stop the recording first'
-    : state.kind === 'processing' ? 'Wait until processing is done'
-    : comparing && !state.queued ? 'Wait until the comparison is done'
-    : answering ? 'Wait until the answer is written'
-    : null
+  const blocked = whyNotDeleted(state, answering)
   const busy = state.kind === 'processing' || state.kind === 'queued' || state.kind === 'recording' || comparing
   // The service's own rule for exports, so the menu and the answer agree.
   const unfinished =
@@ -412,7 +446,10 @@ function MoreMenu({
       hint: 'A sentence to tell the others',
       onSelect: () => {
         copyRecordingNotice().then(
-          () => onFlash({ text: 'Recording notice copied' }),
+          () => {
+            onFlash({ text: NOTICE_COPIED })
+            if (state.kind === 'recording') markOthersTold(meeting.id)
+          },
           () => onError('Not copied: the clipboard could not be written.'),
         )
       },
@@ -498,7 +535,7 @@ function MoreMenu({
         buttonLabel="More actions"
         buttonClassName={styles.iconButton}
         align="end"
-        items={items}
+        items={inGroups(items)}
         triggerRef={trigger}
         onOpen={() => setOpen(null)}
       />
@@ -611,6 +648,19 @@ function MoreMenu({
   )
 }
 
+const GROUPS: { label: string; keys: string[] }[] = [
+  { label: 'Share', keys: ['copy-llm', 'export', 'notice'] },
+  { label: 'Change', keys: ['others', 'language', 'retry', 'redo'] },
+  { label: 'Put away', keys: ['keep', 'archive', 'delete'] },
+]
+
+function inGroups(items: readonly MenuItem[]): MenuItem[] {
+  const placed = GROUPS.flatMap(({ label, keys }) =>
+    keys.flatMap((key) => items.filter((item) => item.key === key).map((item) => ({ ...item, group: label }))),
+  )
+  return [...placed, ...items.filter((item) => !GROUPS.some(({ keys }) => keys.includes(item.key)))]
+}
+
 interface RedoFormProps {
   current: EngineName
   currentType: number | null
@@ -653,7 +703,7 @@ function RedoForm({ current, currentType, onCancel, onRedo }: RedoFormProps) {
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" variant="accent" type="submit" disabled={unusable} data-autofocus={unusable ? undefined : true}>
+        <Button size="sm" variant="primary" type="submit" disabled={unusable} data-autofocus={unusable ? undefined : true}>
           Redo
         </Button>
       </div>

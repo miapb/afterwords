@@ -184,6 +184,19 @@ export function meetingState(meeting: Meeting, live?: Job, speechModelBytes?: nu
   return { kind: 'done' }
 }
 
+/** What failed and why, in a sentence. */
+export function failureText(state: Extract<MeetingState, { kind: 'failed' }>, meeting: Meeting): string {
+  const reason = state.error.replace(/\.$/, '')
+  if (state.again != null && meeting.job?.step === 'transcribe')
+    return `This meeting could not be transcribed again in ${state.again}: ${reason}. The transcript and the summary you had are still here.`
+  const what = state.summary
+    ? 'The summary could not be written'
+    : state.labels
+      ? 'Speaker labels could not be added'
+      : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
+  return `${what}: ${reason}.`
+}
+
 /** The meeting has been processed; a redo, labels or a new transcription that failed leaves it so. */
 export function isProcessed(state: MeetingState): boolean {
   return state.kind === 'done' || (state.kind === 'failed' && (state.redo || state.labels || state.again != null))
@@ -218,14 +231,14 @@ export function compareRun(meeting: Meeting, live?: Job): CompareRun {
 }
 
 /**
- * Each meeting's own job. A question or code insights never are: they leave the meeting as it is, as the
+ * Each meeting's own job. A question never is: it leaves the meeting as it is, as the
  * service's `job` does.
  */
 export function liveJobsByMeeting(jobs: readonly Job[] | undefined): Map<number, Job> {
   const map = new Map<number, Job>()
   for (const job of jobs ?? []) {
     // Running first in the snapshot, so the first one per meeting wins.
-    if (job.kind !== 'ask' && job.kind !== 'code_insights' && !map.has(job.meeting_id)) map.set(job.meeting_id, job)
+    if (job.kind !== 'ask' && !map.has(job.meeting_id)) map.set(job.meeting_id, job)
   }
   return map
 }
@@ -293,3 +306,15 @@ export function recordedTracks(status: Pick<RecordingStatus, 'mic_active' | 'sys
   if (system) return { text: 'Computer audio only: the microphone is not being recorded', missing: true }
   return { text: 'Nothing is being recorded: no microphone or computer audio', missing: true }
 }
+
+/** Why a meeting can't be deleted now, or null. The service has the same rule. */
+export function whyNotDeleted(state: MeetingState, answering: boolean): string | null {
+  if (state.kind === 'recording') return 'Stop the recording first'
+  if (state.kind === 'processing') return 'Wait until processing is done'
+  if (state.kind === 'comparing' && !state.queued) return 'Wait until the comparison is done'
+  return answering ? 'Wait until the answer is written' : null
+}
+
+/** A question about the meeting is being answered. */
+export const isAnswering = (jobs: readonly Job[] | undefined, meetingId: number) =>
+  jobs?.some((j) => j.meeting_id === meetingId && j.kind === 'ask' && j.state === 'running') ?? false

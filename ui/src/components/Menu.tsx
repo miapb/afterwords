@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { cx } from '../lib/cx'
+import { moveInMenu } from '../lib/moveInMenu'
 import styles from './Floating.module.css'
 import { Icon } from './Icon'
 import { useOutsideClose } from './useOutsideClose'
@@ -12,6 +13,8 @@ export interface MenuItem {
   checked?: boolean
   disabled?: boolean
   danger?: boolean
+  /** Picking it changes what the menu lists, so the menu stays. */
+  staysOpen?: boolean
   /** Neighbouring items with the same group stand under it as their heading. */
   group?: string
   onSelect: () => void
@@ -75,24 +78,19 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, className
     start?.focus()
   }, [open])
 
+  // An item that goes away while it has the focus would leave the menu open with no way to close it by keyboard.
+  useEffect(() => {
+    if (open && document.activeElement === document.body) list.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
+  }, [open, items])
+
   const close = (returnFocus: boolean) => {
     setOpen(false)
     if (returnFocus) trigger.current?.focus()
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const entries = [...(list.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
-    const index = entries.findIndex((el) => el === document.activeElement)
-    const next =
-      event.key === 'ArrowDown' ? (index + 1) % entries.length
-      : event.key === 'ArrowUp' ? (index - 1 + entries.length) % entries.length
-      : event.key === 'Home' ? 0
-      : event.key === 'End' ? entries.length - 1
-      : null
-    if (next != null) {
-      event.preventDefault()
-      entries[next]?.focus()
-    } else if (event.key === 'Escape') {
+    if (moveInMenu(event, list.current)) return
+    if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
       close(true)
@@ -131,54 +129,67 @@ export function Menu({ button, buttonLabel, buttonClassName, buttonId, className
           className={cx(styles.surface, styles.menu, align === 'end' && styles.end)}
           onKeyDown={onKeyDown}
         >
-          {runs(items).map((run, index) => {
-            const buttons = run.items.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-                aria-checked={item.checked}
-                aria-disabled={item.disabled ? true : undefined}
-                tabIndex={-1}
-                className={cx(styles.item, item.danger && styles.danger)}
-                onClick={() => {
-                  if (item.disabled) return
-                  close(true)
-                  item.onSelect()
-                }}
-              >
-                {item.checked !== undefined && <span className={styles.mark}>{item.checked && <Icon name="check" size={14} />}</span>}
-                <span className={styles.itemText}>
-                  <span>
-                    {item.danger && (
-                      <span className={styles.dangerIcon}>
-                        <Icon name="trash" size={14} />
-                      </span>
-                    )}
-                    {item.label}
-                  </span>
-                  {item.hint && <span className={styles.hint}>{item.hint}</span>}
-                </span>
-              </button>
-            ))
-            return (
-              <Fragment key={run.items[0]?.key}>
-                {index > 0 && <div className={styles.rule} role="separator" />}
-                {run.group ? (
-                  <div role="group" aria-label={run.group}>
-                    <div className={styles.groupLabel} aria-hidden="true">
-                      {run.group}
-                    </div>
-                    {buttons}
-                  </div>
-                ) : (
-                  buttons
-                )}
-              </Fragment>
-            )
-          })}
+          <MenuItems
+            items={items}
+            onPick={(item) => {
+              if (!item.staysOpen) close(true)
+              item.onSelect()
+            }}
+          />
         </div>
       )}
     </div>
+  )
+}
+
+/** The entries of a menu, under the headings of their groups. */
+export function MenuItems({ items, onPick }: { items: readonly MenuItem[]; onPick: (item: MenuItem) => void }) {
+  return (
+    <>
+      {runs(items).map((run, index) => {
+        const buttons = run.items.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+            aria-checked={item.checked}
+            aria-disabled={item.disabled ? true : undefined}
+            tabIndex={-1}
+            className={cx(styles.item, item.danger && styles.danger)}
+            onClick={() => {
+              if (!item.disabled) onPick(item)
+            }}
+          >
+            {item.checked !== undefined && <span className={styles.mark}>{item.checked && <Icon name="check" size={14} />}</span>}
+            <span className={styles.itemText}>
+              <span>
+                {item.danger && (
+                  <span className={styles.dangerIcon}>
+                    <Icon name="trash" size={14} />
+                  </span>
+                )}
+                {item.label}
+              </span>
+              {item.hint && <span className={styles.hint}>{item.hint}</span>}
+            </span>
+          </button>
+        ))
+        return (
+          <Fragment key={run.items[0]?.key}>
+            {index > 0 && <div className={styles.rule} role="separator" />}
+            {run.group ? (
+              <div role="group" aria-label={run.group}>
+                <div className={styles.groupLabel} aria-hidden="true">
+                  {run.group}
+                </div>
+                {buttons}
+              </div>
+            ) : (
+              buttons
+            )}
+          </Fragment>
+        )
+      })}
+    </>
   )
 }

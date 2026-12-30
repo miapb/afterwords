@@ -1,5 +1,5 @@
 """measure.py with llama-server on this machine. args: name seed meetings..."""
-import sys,json,time
+import os,sys,json,time
 
 from meetings import *
 from measure import summarize
@@ -8,6 +8,7 @@ from meetingnotes.engines.openai_compat import OpenAICompatibleEngine
 name,seed,*names=sys.argv[1:]
 found={m.name:m for f in (INVENTED,LONG,AMI) for m in all_in(f)}
 class E(OpenAICompatibleEngine):
+    name = 'local' if os.environ.get('TWEAK') else 'openai'  # the app's own instructions for this engine
     def _ask(self,body,m,*,waits=True):
         return super()._ask(body|{'seed':int(seed)},m,waits=waits)
 eng=E('http://127.0.0.1:8099/v1',name,None,context_tokens=8192,timeout_s=7200)

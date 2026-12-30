@@ -13,6 +13,8 @@ export default defineConfig({
   workers: INSTALLED ? 1 : undefined,
   reporter: [['list'], ['html', { outputFolder: 'out/report', open: 'never' }]],
   expect: { timeout: 10_000 },
+  // Scrollbars take their room here too, as they do in the app on Windows.
+  use: { launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } },
   projects: [
     { name: 'invented meetings', testDir: 'tests/setup', testMatch: 'meetings.setup.ts' },
     { name: 'models', testDir: 'tests/setup', testMatch: 'models.setup.ts' },
@@ -29,12 +31,13 @@ export default defineConfig({
       testDir: 'tests/recordings',
       dependencies: ['models'],
       workers: 1,
-      timeout: 8 * 60_000,
+      timeout: 12 * 60_000,
     },
     ...(INSTALLED
       ? [
-          { name: 'installed', testDir: 'tests/installed', dependencies: ['invented meetings', 'models'], timeout: 8 * 60_000 },
-          { name: 'update', testDir: 'tests/update', timeout: 12 * 60_000 },
+          { name: 'installed', testDir: 'tests/installed', dependencies: ['invented meetings', 'models'], timeout: 12 * 60_000 },
+          { name: 'update', testDir: 'tests/update', testMatch: 'update.spec.ts', timeout: 12 * 60_000 },
+          { name: 'test-versions', testDir: 'tests/update', testMatch: 'test-versions.spec.ts', timeout: 12 * 60_000 },
           { name: 'release', testDir: 'tests/release', timeout: 12 * 60_000 },
         ]
       : []),

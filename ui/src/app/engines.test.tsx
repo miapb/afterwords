@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { delay, http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
 import { MOCK_CONNECTION } from '../api/connection'
-import { engineStatuses, type Scenario } from '../mocks/data'
+import { engineStatuses, type MockDb, type Scenario } from '../mocks/data'
 import { createMockServer } from '../mocks/node'
 import { App } from './App'
 import { Providers } from './Providers'
@@ -91,17 +91,83 @@ describe('redo summary', () => {
 })
 
 describe('where the text goes', () => {
-  it('names the host of a hosted general engine in the meeting', async () => {
+  /** The meeting's texts so far, as one summary that went there. */
+  const wentTo = (db: MockDb, id: number, destination: string) => {
+    const last = db.summaries.filter((s) => s.meeting_id === id).at(-1)
+    if (!last) throw new Error('no summary')
+    db.summaries = [...db.summaries.filter((s) => s.meeting_id !== id), { ...last, engine: 'openai', destination }]
+    db.comparisons = db.comparisons.filter((c) => c.meeting_id !== id)
+    db.questions = db.questions.filter((q) => q.meeting_id !== id)
+  }
+
+  it('says where the text of a meeting went, whatever engine is chosen now', async () => {
+    const { db } = renderApp('localgeneral', '#/meetings/1')
+    const meeting = db.meetings.find((m) => m.id === 1)
+    if (meeting) meeting.engine = 'ollama'
+    wentTo(db, 1, 'Ours (one.example.test)')
+    const chip = await screen.findByText('Sent to one.example.test')
+    expect(chip.parentElement).toHaveAttribute('title', 'Text of this meeting was sent to Ours (one.example.test). No sound was sent.')
+  })
+
+  it('names every service that had the text', async () => {
     const { db } = renderApp('default', '#/meetings/1')
+    const first = db.summaries.find((s) => s.meeting_id === 1)
+    if (first) db.summaries.push({ ...first, id: 9_999, engine: 'openai', destination: 'one.example.test' })
+    const chip = await screen.findByText('Sent to 2 services')
+    expect(chip.parentElement).toHaveAttribute('title', expect.stringContaining('Anthropic (api.anthropic.com) and one.example.test'))
+  })
+
+  it('does not say that a meeting kept on this PC was sent, after the address was changed', async () => {
+    const { db, user } = renderApp('default', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.engine = 'openai'
-    expect(await screen.findByText('Sent to llm.example.test')).toBeInTheDocument()
+    wentTo(db, 1, 'this PC (localhost)')
+    expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
+    // Shown from the engine list, so the list has loaded.
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Redo summary' }))
+    const form = screen.getByRole('dialog', { name: 'Redo the summary' })
+    expect(await within(form).findByText(/are sent to llm\.example\.test/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Sent to|text goes to/)).not.toBeInTheDocument()
+  })
+
+  it('says where the text goes while a summary waits', async () => {
+    const { db } = renderApp('default', '#/meetings/1')
+    wentTo(db, 1, 'this PC (localhost)')
+    const job = db.jobs.find((j) => j.state === 'queued')
+    if (!job) throw new Error('no queued job')
+    db.jobs.push({ ...job, id: 9_999, meeting_id: 1, kind: 'redo', step: 'summarize', engine: 'openai', destination: 'https://llm.example.test:443' })
+    expect(await screen.findByText('The text goes to llm.example.test')).toBeInTheDocument()
+    expect(screen.queryByText(/^Sent to/)).not.toBeInTheDocument()
+  })
+
+  it('says for notes without a recording where combining them sends the text', async () => {
+    const { db } = renderApp('default', '#/meetings/11')
+    const meeting = db.meetings.find((m) => m.id === 11)
+    if (!meeting) throw new Error('no meeting')
+    Object.assign(meeting, { recorded: false, engine: 'openai' })
+    db.summaries = db.summaries.filter((s) => s.meeting_id !== 11)
+    expect(await screen.findByText('When combined, the text goes to llm.example.test')).toBeInTheDocument()
+  })
+
+  it('keeps saying where such notes went when another engine is chosen for the next time', async () => {
+    const { db } = renderApp('default', '#/meetings/11')
+    const meeting = db.meetings.find((m) => m.id === 11)
+    const example = db.summaries[0]
+    if (!meeting || !example) throw new Error('no meeting')
+    meeting.engine = 'openai'
+    db.summaries.push({ ...example, id: 9_999, meeting_id: 11, engine: 'claude_api', destination: 'Anthropic (api.anthropic.com)' })
+    const chip = await screen.findByText('Sent to api.anthropic.com')
+    await waitFor(() =>
+      expect(chip.parentElement).toHaveAttribute('title', expect.stringMatching(/are sent to llm\.example\.test when you combine them\. .*was sent to Anthropic/)),
+    )
   })
 
   it('says nothing leaves the PC for the general engine pointed at this PC', async () => {
     const { db, user } = renderApp('localgeneral', '#/meetings/1')
     const meeting = db.meetings.find((m) => m.id === 1)
     if (meeting) meeting.engine = 'openai'
+    wentTo(db, 1, 'this PC (localhost)')
     await screen.findByRole('heading', { level: 1, name: /^Weekly sync/ })
     expect(screen.queryByText(/^Sent to/)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'More actions' }))
@@ -181,11 +247,14 @@ describe('the key field', () => {
     db.engines.claudeApi = { ...db.engines.claudeApi, keySet: false, keyFromEnv: true }
     // The engines are known from here on, so the meeting's first picture is its last.
     expect(await within(await card('Claude (API key)')).findByText(/^Found a key in ANTHROPIC_API_KEY/)).toBeInTheDocument()
+    const waiting = db.jobs.find((j) => j.state === 'queued')
+    if (!waiting) throw new Error('no queued job')
+    waiting.destination = 'https://api.anthropic.com:443'
     act(() => {
-      window.location.hash = '#/meetings/1'
+      window.location.hash = `#/meetings/${waiting.meeting_id}`
     })
-    expect(await screen.findByRole('heading', { name: 'Decisions' })).toBeInTheDocument()
-    expect(screen.queryByText('Sent to api.anthropic.com')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(screen.queryByText(/(Sent|goes) to api\.anthropic\.com/)).not.toBeInTheDocument()
   })
 
   it('removes the key only after the confirmation, and gives focus back on Cancel', async () => {
@@ -419,6 +488,380 @@ describe('the general engine fields', () => {
     expect(await within(section).findByText('Default')).toBeInTheDocument()
     expect(db.settings.default_engine).toBe('openai')
     expect(within(await card('Claude (API key)')).getByRole('button', { name: 'Use Claude (API key) as default' })).toBeDisabled()
+  })
+})
+
+describe('a value corrected while the one before it is being saved', () => {
+  const FIELDS = [
+    ['Address', 'base_url', 'https://one.example.test/v1', 'https://two.example.test/v1'],
+    ['Display name', 'display_name', 'One', 'Two'],
+    ['Model', 'model', 'model-one', 'model-two'],
+    ['Context size (tokens)', 'context_tokens', '8192', '16384'],
+  ] as const
+  type Answer = 'saved' | 'refused'
+
+  /** Types the first value and presses Enter. The answers wait for `arrive`. */
+  async function typeFirst([label, name, first]: readonly [string, string, string, string], answer: Answer = 'saved') {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const sent: string[] = []
+    const app = renderApp(
+      'default',
+      '#/settings',
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        sent.push(String(((await request.clone().json()) as Record<string, unknown>)[name]))
+        const isFirst = sent.length === 1
+        await held
+        return isFirst && answer === 'refused' ? HttpResponse.json({ detail: 'disk full' }, { status: 503 }) : undefined
+      }),
+    )
+    await card('llm.example.test')
+    // Looked up each time: the page may put another field in its place.
+    const field = () => screen.getByLabelText<HTMLInputElement>(label)
+    const type = (text: string) => app.user.type(field(), `{Control>}a{/Control}${text}`)
+    await type(`${first}{Enter}`)
+    await waitFor(() => expect(sent).toEqual([first]))
+    return { ...app, arrive, field, sent, type }
+  }
+
+  it.each(FIELDS)('is saved after it, and stays: %s', async (...of) => {
+    const [, , first, second] = of
+    const { user, arrive, field, sent, type } = await typeFirst(of)
+    await type(second)
+    await user.tab()
+    // One at a time, so that the first can't come last.
+    expect(sent).toEqual([first])
+    expect(field()).toHaveValue(second)
+    arrive()
+    await waitFor(() => expect(sent).toEqual([first, second]))
+    await screen.findByText('Saved.')
+    // Long enough for the answers to be shown.
+    await delay(100)
+    expect(field()).toHaveValue(second)
+    expect(sent).toEqual([first, second])
+  })
+
+  it.each(FIELDS)('stays while it is being typed: %s', async (...of) => {
+    const [, , first, second] = of
+    const { user, arrive, field, sent, type } = await typeFirst(of)
+    await type(second.slice(0, -1))
+    arrive()
+    await screen.findByText('Saved.')
+    await delay(100)
+    expect(field()).toHaveValue(second.slice(0, -1))
+    expect(field()).toHaveFocus()
+    await user.keyboard(second.slice(-1))
+    await user.tab()
+    await waitFor(() => expect(sent).toEqual([first, second]))
+  })
+
+  it.each(FIELDS)('does not get the error of the one before, and is saved: %s', async (...of) => {
+    const [, , first, second] = of
+    const { user, arrive, field, sent, type } = await typeFirst(of, 'refused')
+    await type(second)
+    arrive()
+    await screen.findByText('Not saved: Disk full.')
+    expect(field()).toBeValid()
+    expect(field()).toHaveValue(second)
+    await user.tab()
+    await waitFor(() => expect(sent).toEqual([first, second]))
+    await screen.findByText('Saved.')
+    expect(field()).toBeValid()
+  })
+
+  it('is not sent twice by Enter and by leaving the field, also when it is refused', async () => {
+    const { user, arrive, field, sent } = await typeFirst(FIELDS[1], 'refused')
+    await user.tab()
+    arrive()
+    await waitFor(() => expect(field()).toBeInvalid())
+    expect(field()).toHaveAccessibleDescription(/Disk full\./)
+    await delay(50)
+    expect(sent).toEqual(['One'])
+  })
+
+  it('is saved when it is what was there before', async () => {
+    const { db, user, arrive, field, sent, type } = await typeFirst(FIELDS[3])
+    const before = String(db.engines.openai.contextTokens)
+    await type(before)
+    await user.tab()
+    arrive()
+    await waitFor(() => expect(sent).toEqual(['8192', before]))
+    await waitFor(() => expect(String(db.engines.openai.contextTokens)).toBe(before))
+    expect(field()).toHaveValue(before)
+  })
+
+  it.each(['saved', 'refused'] as const)('is what Test waits for, when the one before was %s', async (answer) => {
+    const { db, user, arrive, type } = await typeFirst(FIELDS[3], answer)
+    db.engines.testDelayMs = 0
+    await type('16384')
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    arrive()
+    await screen.findByText('Works (1.2 s).')
+    expect(db.engines.openai.contextTokens).toBe(16384)
+  })
+
+  it('is saved also when the page is left', async () => {
+    const { arrive, sent, type } = await typeFirst(FIELDS[1])
+    await type('Two{Enter}')
+    act(() => {
+      window.location.hash = '#/'
+    })
+    await waitFor(() => expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument())
+    arrive()
+    await waitFor(() => expect(sent).toEqual(['One', 'Two']))
+  })
+
+  it('does not take the place of a service that is chosen after it', async () => {
+    const { db, user, arrive, sent, type } = await typeFirst(FIELDS[0])
+    await type(FIELDS[0][3])
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    arrive()
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('https://api.groq.com/openai/v1'))
+    await delay(100)
+    expect(db.engines.openai.baseUrl).toBe('https://api.groq.com/openai/v1')
+    expect(sent).not.toContain(FIELDS[0][3])
+  })
+
+  it('is not saved after a click on the service that is saved', async () => {
+    const { user, arrive, sent } = await startWithGroq()
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1{Enter}')
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:9090/v1')
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    arrive()
+    await screen.findByText('Saved.')
+    await delay(100)
+    expect(sent).toEqual(['http://localhost:8080/v1'])
+  })
+
+  it.each([
+    ['address', 'http://localhost:8080/v1'],
+    ['model', 'model-one'],
+  ])('does not come after a service that is chosen while a first %s is saved', async (name, first) => {
+    const { db, user, arrive, order } = await startWithGroqLate()
+    const label = name === 'address' ? 'Address' : 'Model'
+    await user.type(screen.getByLabelText(label), `{Control>}a{/Control}${first}{Enter}`)
+    await waitFor(() => expect(order).toEqual([`${first} sent`]))
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    // Shown at once, though it waits.
+    expect(screen.getByRole('button', { name: 'Mistral' })).toHaveAttribute('aria-pressed', 'true')
+    await delay(50)
+    arrive()
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('https://api.mistral.ai/v1'))
+    expect(order).toEqual([`${first} sent`, `${first} answered`, 'https://api.mistral.ai/v1 sent', 'https://api.mistral.ai/v1 answered'])
+    expect(await screen.findByLabelText('Address')).toHaveValue('https://api.mistral.ai/v1')
+    expect(screen.getByLabelText('Model')).toHaveValue('')
+  })
+
+  it.each(['saved', 'refused'] as const)('goes back to the service from before when that is chosen, and the address was %s', async (answer) => {
+    const { db, user, arrive, order } = await startWithGroqLate(answer)
+    db.engines.openai.model = 'kept'
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1')
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    await waitFor(() => expect(order).toHaveLength(1))
+    arrive()
+    await waitFor(() => expect(order).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText('Choosing Groq…')).not.toBeInTheDocument())
+    expect(db.engines.openai).toMatchObject({ baseUrl: 'https://api.groq.com/openai/v1', model: answer === 'refused' ? 'kept' : '' })
+    expect(screen.getByLabelText('Address')).toHaveValue('https://api.groq.com/openai/v1')
+    expect(screen.getByRole('button', { name: 'Groq' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('is not tested before the service that is chosen after it is saved', async () => {
+    const order: string[] = []
+    const { user, arrive } = await startWithGroqLate('saved', [
+      http.post(url('/engines/openai/test'), () => {
+        order.push('tested')
+      }),
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url } = (await request.clone().json()) as { base_url?: string }
+        if (!base_url?.includes('mistral')) return
+        await delay(100)
+        order.push('Mistral saved')
+      }),
+    ])
+    await user.type(screen.getByLabelText('Model'), 'model-one{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    arrive()
+    await waitFor(() => expect(order).toEqual(['Mistral saved', 'tested']))
+  })
+
+  it('keeps the name of an own service when a service that was chosen meanwhile is not saved after all', async () => {
+    const { db, user, arrive } = await startWithGroqLate()
+    db.engines.openai = { ...db.engines.openai, baseUrl: 'http://localhost:9090/v1', name: 'My server' }
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    // The page reads the own service.
+    await user.click(screen.getByRole('button', { name: 'Test' }))
+    await waitFor(() => expect(screen.getByLabelText('Address')).toHaveValue('http://localhost:9090/v1'))
+    await user.type(screen.getByLabelText('Model'), 'model-one{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Mistral' }))
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1{Enter}')
+    arrive()
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe('http://localhost:8080/v1'))
+    expect(db.engines.openai.name).toBe('My server')
+  })
+
+  it('leaves no refused display name behind when the saved service is chosen', async () => {
+    const { user, arrive } = await startWithGroqLate('saved', [
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url, display_name } = (await request.clone().json()) as { base_url?: string; display_name?: string }
+        return base_url === undefined && display_name ? HttpResponse.json({ detail: 'disk full' }, { status: 503 }) : undefined
+      }),
+    ])
+    arrive()
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Display name'), '{Control>}a{/Control}Mine{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('Display name')).toBeInvalid())
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    expect(screen.getByLabelText('Display name')).toBeValid()
+    expect(screen.getByLabelText('Display name').closest('details')).not.toBeNull()
+  })
+
+  it('leaves a display name alone that is being typed when the address is saved', async () => {
+    const { db, user, arrive, order } = await startWithGroqLate()
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://localhost:8080/v1{Enter}')
+    await user.type(screen.getByLabelText('Display name'), '{Control>}a{/Control}My ser')
+    arrive()
+    await waitFor(() => expect(order).toHaveLength(2))
+    await delay(100)
+    expect(screen.getByLabelText('Display name')).toHaveValue('My ser')
+    expect(screen.getByLabelText('Display name')).toHaveFocus()
+    await user.keyboard('ver{Enter}')
+    await waitFor(() => expect(db.engines.openai.name).toBe('My server'))
+    await delay(100)
+    expect(screen.getByLabelText('Display name')).toHaveValue('My server')
+  })
+
+  /** With Groq saved; the first change after it waits for `arrive`, and `order` says what came when. */
+  async function startWithGroqLate(answer: 'saved' | 'refused' = 'saved', overrides: Handlers = []) {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const order: string[] = []
+    const app = renderApp(
+      'firstrun',
+      '#/',
+      ...overrides,
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url, model } = (await request.clone().json()) as { base_url?: string; model?: string }
+        const what = base_url ?? model
+        if (!what || what.includes('groq')) return
+        order.push(`${what} sent`)
+        const isFirst = order.length === 1
+        if (isFirst) await held
+        order.push(`${what} answered`)
+        return isFirst && answer === 'refused' ? HttpResponse.json({ detail: 'disk full' }, { status: 503 }) : undefined
+      }),
+    )
+    await app.user.click(await screen.findByRole('radio', { name: 'OpenAI or another service' }))
+    await app.user.click(screen.getByRole('button', { name: 'Groq' }))
+    await screen.findByLabelText('API key')
+    return { ...app, arrive, order }
+  }
+
+  it('is saved in another field also after a click on the service that is saved', async () => {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const sent: (string | undefined)[] = []
+    const { user } = await startWithGroq(
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url, model } = (await request.clone().json()) as { base_url?: string; model?: string }
+        if (base_url) return
+        sent.push(model)
+        await held
+      }),
+    )
+    await user.type(screen.getByLabelText('Model'), 'model-one{Enter}{Control>}a{/Control}model-two')
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    arrive()
+    await waitFor(() => expect(sent).toEqual(['model-one', 'model-two']))
+    await delay(100)
+    expect(screen.getByLabelText('Model')).toHaveValue('model-two')
+  })
+
+  it('goes away with its error on a click on the service that is saved', async () => {
+    const { user, arrive } = await startWithGroq()
+    arrive()
+    await user.click(screen.getByRole('button', { name: 'Another service' }))
+    await user.type(screen.getByLabelText('Address'), '{Control>}a{/Control}http://example.com/v1{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('Address')).toBeInvalid())
+    await user.click(screen.getByRole('button', { name: 'Groq' }))
+    expect(screen.getByLabelText('Address')).toHaveValue('https://api.groq.com/openai/v1')
+    expect(screen.getByLabelText('Address')).toBeValid()
+    await user.type(screen.getByLabelText('API key'), 'invented-key{Enter}')
+    expect(await screen.findByText('A key is saved.')).toBeVisible()
+  })
+
+  it('stays when it is typed back to the first one, over another that waits', async () => {
+    const { user, arrive, field, sent, type } = await typeFirst(FIELDS[1])
+    await type('Two{Enter}')
+    await type('One')
+    arrive()
+    await screen.findByText('Saved.')
+    await user.tab()
+    await delay(100)
+    expect(field()).toHaveValue('One')
+    expect(sent).toEqual(['One'])
+  })
+
+  /** With Groq saved; the answer to the next change waits for `arrive`. */
+  async function startWithGroq(...overrides: Handlers) {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const sent: string[] = []
+    const app = renderApp(
+      'firstrun',
+      '#/',
+      ...overrides,
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url } = (await request.clone().json()) as { base_url?: string }
+        if (!base_url || base_url.includes('groq')) return
+        sent.push(base_url)
+        await held
+      }),
+    )
+    await app.user.click(await screen.findByRole('radio', { name: 'OpenAI or another service' }))
+    await app.user.click(screen.getByRole('button', { name: 'Groq' }))
+    await screen.findByLabelText('API key')
+    return { ...app, arrive, sent }
+  }
+
+  it.each([
+    ['of a known service', 'Groq', 'http://localhost:8080/v1', 'http://localhost:9090/v'],
+    ['that turns out to be a known one', 'Another service', 'https://api.groq.com/openai/v1', 'https://api.groq.com/openai/v'],
+  ])('stays while it is being typed, in the address %s', async (_, button, first, typed) => {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    const { db, user } = renderApp(
+      'firstrun',
+      '#/',
+      http.patch(url('/engines/openai'), async ({ request }) => {
+        const { base_url } = (await request.clone().json()) as { base_url: string }
+        if (base_url === first) await held
+      }),
+    )
+    await user.click(await screen.findByRole('radio', { name: 'OpenAI or another service' }))
+    await user.click(screen.getByRole('button', { name: button }))
+    await user.type(await screen.findByLabelText('Address'), `{Control>}a{/Control}${first}{Enter}`)
+    await user.keyboard(`{Control>}a{/Control}${typed}`)
+    arrive()
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe(first))
+    await delay(100)
+    expect(screen.getByLabelText('Address')).toHaveValue(typed)
+    expect(screen.getByLabelText('Address')).toHaveFocus()
+    await user.keyboard('2{Enter}')
+    await waitFor(() => expect(db.engines.openai.baseUrl).toBe(`${typed}2`))
+    await waitFor(() => expect(screen.getByLabelText('Address')).toHaveValue(`${typed}2`))
   })
 })
 

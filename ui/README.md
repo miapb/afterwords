@@ -54,9 +54,7 @@ setup), `?scenario=localgeneral` (the general engine pointed at a server on this
 `?scenario=newpc` (the default data on a PC without the speech model: meeting 2 is downloading it), `?scenario=retention` (the archive rule on, two archived meetings, 20 and 21, a kept one, 22, and one old enough to delete, 23), for example
 `http://127.0.0.1:5173/?scenario=recording#/meetings/9`. The default data has questions on three
 meetings: a short answered thread (meeting 1), one being answered (meeting 6, it never finishes) and
-one that failed (meeting 5); a new question is answered after a few seconds. Meeting 1 has code
-insights written already and a strong match to write more from; meeting 4 has no match strong enough.
-Set `db.noCodeInsights` in a test for a service from before code insights. Action items sit on meetings 1, 4, 6, 8, 10
+one that failed (meeting 5); a new question is answered after a few seconds. Action items sit on meetings 1, 4, 6, 8, 10
 and 11, with one overdue, two done (one no longer in the summary) and two added by hand; the mock
 reads only ISO dates from a typed deadline.
 
@@ -90,14 +88,22 @@ after a change to a screen the guide shows, and commit the pictures.
 | Folder | What lives there |
 | --- | --- |
 | `src/api` | Connection seam (`connection.ts`), typed client (`client.ts`), generated `schema.d.ts`, type aliases, error text, and all TanStack Query hooks (`queries.ts`) |
-| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, action item groups, due text and the summary without its action item lines, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), code folder states and match paths, backup sizes and progress text, the speech model download note |
+| `src/lib` | Pure, tested logic: dates and day boundaries, formatting, filters to query, search words and match marking, job status and how fresh the state is, autosave state machine and the unsaved-notes store, settings diff, theme, action item groups, due text and the summary without its action item lines, batch export request and result text, compare limits and reason text, the cloud hosts already accepted (shared by compare and ask), a pasted folder path, backup sizes and progress text, the speech model download note |
 | `src/components` | Small shared parts: button, dialog, tabs, Markdown view, engine picker, cloud notice, empty and error states |
-| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box, the action items entry and the new meeting without a recording), `actionItems` (the page across meetings and the block on a meeting), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined summary, the comparison view, the Ask view, where in the code), `settings` |
+| `src/features` | The screens: `engines` (an engine's fields, key and Test, shared by Settings and the first-run setup), `recording` (top bar, new recording), `sidebar` (with the search box, the action items entry and the new meeting without a recording), `actionItems` (the page across meetings and the block on a meeting), `meetings` (list and filters), `search` (results), `meeting` (header, status, notes, notes from others, compare and the combined summary, the comparison view, the Ask view), `settings` |
 | `src/app` | App shell, providers, hash route, theme hook |
 | `src/shell` | Desktop app only: the gate that waits for the service and shows the error screen with Retry, and the bridge to the shell's commands and events |
 | `src-tauri` | The Tauri shell (Rust), see below |
 | `src/mocks` | Invented sample data and MSW handlers, used by mock mode and the tests |
 | `src/styles` | Design tokens (`tokens.css`), global rules, shared input styles |
+
+## Buttons and red
+
+- In a dialog, a small window or a form, Cancel comes first and one filled button stands last, to the right:
+  `primary`, or `danger` when it deletes or throws away. A button that only opens such a question is `dangerText`.
+  `src/styles/buttonOrder.test.ts` checks it.
+- A red box (`--warm-tint` with `--warm-text`) is for what failed, or can lose something now, and says so in words.
+  A reminder or a tip gets a quiet box (`--field`). `src/styles/red.test.ts` has the list.
 
 ## Side panes
 
@@ -124,9 +130,10 @@ OpenAI-compatible engine also its address, display name and context size), each 
 engine that takes a key has a password field that is never filled in: the key is sent once with a plain
 request (not a TanStack mutation, so no cache holds it), the field clears, and the card then says only
 that a key is saved, with Replace and Remove. Test sends the service's fixed test prompt and says how long
-it took or why it failed. Every place that says where text goes (the meeting's top bar, the engine menu,
+it took or why it failed. Every place that says where text goes next (the meeting's top bar, the engine menu,
 the compare notice, the retry button when the engine's address moved since the failed try) takes it
-from the same list; until the list has loaded only the engine names are shown.
+from the same list; until the list has loaded only the engine names are shown. Where a meeting's text has
+been is told from `sent_to` in the meeting, never from the engine chosen now.
 
 While `GET /setup` says `setup_done` is false, the main area shows the first-run setup instead of the
 empty page: the engines to choose from, the chosen one's setup, and Finish (`POST /setup`, enabled once
@@ -156,7 +163,7 @@ transcript, and the combined summary is the latest version, edits included. See 
 
 ## Compare notes
 
-"Compare notes" in the New meeting menu needs no meeting: it makes one without a recording, called
+"Compare notes", behind the arrow beside New recording, needs no meeting: it makes one without a recording, called
 "Notes comparison", at once and opens its Combined summary tab with the form for pasted notes open until two
 sets are in. From there it is the same compare as below.
 
@@ -181,9 +188,10 @@ it; opening another meeting goes to its notes page.
 ## Decision log
 
 The meeting's Decisions tab holds its series (pick one, make one, or none) and, once it has
-one, the decision lines found in the summary. Each line is confirmed by the person: added to the log
+one, the decision lines found in the summary that wait for an answer: added to the log
 as a new decision or as a change to, or the dropping of, an earlier one (pre-selected when the service
-suggests one), or set aside as the same as before or not a decision. What the meeting added to the log
+suggests one), or set aside as the same as before or not a decision. Lines set aside, by the
+person or by the service, are listed at the bottom with Undo; a line in the log is shown there only. What the meeting added to the log
 is listed as cards with Edit (the wording) and Remove, and a decision can be typed by hand. Without a
 series, Add to the log opens the series menu first. See Decision log in `../service/README.md`.
 
@@ -232,32 +240,6 @@ earlier versions, while the items load or when they could not be loaded, and whi
 in that section. Saving an edit that moves an item to another group keeps focus on its Edit button
 there, or gives it to the page title when the item left the list. See Action items in `../service/README.md`.
 
-## Where in the code
-
-Settings > Code links repo folders, each to one space, and shows each folder's index state, counts
-and when it was last indexed, with Index again and Remove (which removes only the index, never the
-folder). While a folder is indexed, its list is polled once a second. A recorded meeting with a
-summary shows "Where in the code" under the summary: the files and symbols the service matched to
-each topic, with Copy path (the path relative to the repo folder, with its line). The section is left
-out when the meeting's space has no linked folder or nothing matched. When the matches were never
-made, Look in the code makes them; when the summary or the code changed since, Look again makes them
-again. Both run on this PC only. See Where in the code
-in `../service/README.md`.
-
-Under the matches, Write code insights asks the engine which files and symbols are likely to change,
-and the risks and open questions. It never runs by itself. When no match is strong enough there is no
-button, only a quiet line; when one cannot be written now, the button is unavailable with the reason.
-With a cloud engine a line says what is sent and where, that obvious secrets are left out by pattern
-only, and the first run asks once per host. The request names the engine the notice was shown for, as
-Ask does, so a meeting switched to another engine meanwhile is not sent there. A host
-accepted for meeting text is asked again here: code has its own list, `meetingnotes.codeCloudHosts`.
-The newest version shows as Code insights, with the engine that wrote it, the number of files sent,
-Delete, and the earlier versions behind Show earlier versions; a muted line says what could not be
-sent, when something was left out. A file in the answer that was sent
-becomes a link that copies its path and first line, as Copy path does; other paths stay text. A
-failed version shows the reason with Retry and Delete. Against a service without code insights the
-matches show as before, with no button and no section. See Code insights in `../service/README.md`.
-
 ## Backup
 
 Settings > Backup keeps the folder backups go into (a full path, saved on blur and checked by the
@@ -299,13 +281,14 @@ section, no menu items, no Archived button, and search sends no `archived` field
 
 The search box at the top of the sidebar (Ctrl+K or `/` to focus it, unless another field such as the
 notes editor has focus) searches transcripts, the latest
-summaries, your notes, notes from others and the latest combined summary once two letters are typed, a quarter second after typing stops (Enter
+summaries, your notes, notes from others, the latest combined summary, titles, series and tags once two letters are typed, a quarter second after typing stops (Enter
 searches at once). The results replace the meeting list and keep the space, tag and date filters. Up
 and Down move through them, Enter opens one, Escape in the box clears it. A transcript hit opens the
 Transcript tab scrolled to that line, which is marked; summary and note hits open their section, a hit
 in notes from others scrolls to that person's notes and a combined-summary hit to the combined summary. The query
 and the opened hit are part of the address (`#/meetings/12?q=budget&tab=transcript&line=345`), so
-back, forward and reload keep them. Highlights come from the service as plain-text parts, never HTML.
+back, forward and reload keep them. Highlights in hits come from the service as plain-text parts, never HTML; those
+in a result's title, series and tags are made here (`markWords`).
 
 ## Speaker labels
 
@@ -401,19 +384,25 @@ Windows shows notifications as coming from PowerShell.
 - **Clean stop.** The service runs with `--exit-on-stdin-eof` and a pipe as stdin. To stop it (Quit,
   or a restart from the error screen) the shell closes that pipe: the service shuts down as on
   Ctrl+C, stops a running recording and stops the worker, which gives a cut-off processing step its
-  attempt back. The shell waits up to 25 seconds (uvicorn's 5 s plus the worker's 10 s stop limit)
-  and only then ends what is left through the job object. The log says which way it went. At Windows
+  attempt back. The shell waits up to 25 seconds (`STOP_WAIT` in `service.rs` says what for) and only
+  then ends what is left through the job object. The log says which way it went. At Windows
   shutdown or sign-out the same stop runs, but Windows may end the processes before it is done; the
   service then finishes an interrupted recording at the next start.
 - **Close and quit.** Closing the window hides it to the tray; recording and processing go on, and a
   notification says so the first time. Tray menu: Open, Start or Stop recording (with the defaults
   from the settings), Quit. Quit first asks the page to save typed notes
-  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, and if a recording runs
-  asks before stopping it through the API (so the audio is finalized) and quitting. If a meeting is
-  being processed it says that processing continues at the next start. Then the service is stopped
-  cleanly (above); the window, or the tray tooltip, says "Closing" while that runs. A second start of
-  the app shows and focuses the running one. On a Linux desktop without tray icons, such as GNOME
-  without an extension, closing the window is Quit: a hidden app could not be ended.
+  (`window.meetingNotes.flushNotes()`), asks before quitting if that failed, asks before it stops a
+  backup, and if a recording runs asks before stopping it through the API (so the audio is
+  finalized) and quitting. If that fails, as on a full disk, it says why and asks whether to quit all the
+  same: the next start finishes the recording. If a meeting is being processed it says that processing continues at the
+  next start. Then the service is stopped cleanly (above); the window, or the tray tooltip, says
+  "Closing" while that runs. A second start of the app shows and focuses the running one. On a Linux
+  desktop without tray icons, such as GNOME without an extension, closing the window is Quit: a
+  hidden app could not be ended.
+- **Size.** Ctrl with +, - and 0 sets the web view's zoom (`src/shell/WindowZoom.tsx`), from 50 to 200%, and
+  the choice is kept in `meetingnotes.zoom`. The interface needs 720 px, so a window that is too narrow for the
+  chosen size shows the largest that fits, and the chosen one comes back when it grows. In a browser tab the
+  browser does this itself.
 - **Service failure.** When the service cannot start or stops, the window shows what failed, where
   the log is and a Retry button. The app stays mounted behind that screen, so typed notes are kept.
 - **Notifications.** Recording started and stopped, meeting processed or failed, and a new summary

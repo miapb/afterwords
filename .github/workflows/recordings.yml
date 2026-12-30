@@ -2,18 +2,22 @@ name: Test recordings
 
 # Plays invented meetings into the app and checks what it writes (e2e/README.md). Each takes as long as the
 # meeting does, so not on every pull request: at night when dev changed, and by hand for a branch from
-# Actions > Test recordings > Run workflow. The table on the run's page shows how well each was written.
+# Actions > Test recordings > Run workflow. The table on the run's page shows how well each was written. The call
+# over a phone line, in every language of the app, gets its summary from a free model on the same machine.
 on:
   schedule:
     - cron: "41 1 * * *"
   workflow_dispatch:
+  # From Release check.
+  workflow_call:
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: recordings-${{ github.ref }}
+  # With the name of the workflow, so that a run of its own does not stop a release check.
+  group: ${{ github.workflow }}-recordings-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,7 +40,7 @@ jobs:
           # Since the last night that went well, so a fault stays red until it is mended.
           last="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/recordings.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
           echo "The last good run was of ${last:-nothing}"
-          if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- service ui e2e .github/workflows/recordings.yml; then
+          if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- service ui e2e .github/workflows/recordings.yml .github/uv.txt; then
             echo changed=true >> "$GITHUB_OUTPUT"
           fi
 
@@ -53,10 +57,36 @@ jobs:
             tests: --grep=call|quiet-microphone|norwegian|one-room
           - name: loudspeakers
             tests: --grep=mostly-listening|loudspeakers|both-at-once
+          - name: phone-no
+            tests: --grep=phone-no
+            model: qwen3:14b
+          - name: phone-en
+            tests: --grep=phone-en
+            model: qwen3:14b
+          - name: phone-sv
+            tests: --grep=phone-sv
+            model: qwen3:14b
+          - name: phone-da
+            tests: --grep=phone-da
+            model: qwen3:14b
+          - name: phone-de
+            tests: --grep=phone-de
+            model: qwen3:14b
+          - name: phone-fr
+            tests: --grep=phone-fr
+            model: qwen3:14b
+          - name: phone-nl
+            tests: --grep=phone-nl
+            model: qwen3:14b
           # All that the others don't have, so a new test is never left out.
           - name: interrupted
-            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once
+            tests: --grep-invert=call|quiet-microphone|norwegian|one-room|mostly-listening|loudspeakers|both-at-once|phone-(no|en|sv|da|de|fr|nl)
     name: recordings (${{ matrix.name }})
+    services:
+      ollama:
+        # Without a name, GitHub starts none.
+        image: ${{ matrix.model && 'ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d' || '' }}
+        ports: ["11434:11434"]
     env:
       UV_PYTHON: "3.13"
     steps:
@@ -73,7 +103,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: pip install --quiet uv==0.12.7
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
         working-directory: service
       - run: npm ci && npm run build
@@ -91,10 +121,28 @@ jobs:
             ~/.cache/huggingface/hub
             e2e/out/models
           key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      # With a fixed seed, so that two nights differ as little as they can.
+      - name: Download the model that writes the summary
+        if: matrix.model
+        run: |
+          jq -n --arg model "$MODEL" '{model: $model, stream: false}' > pull.json
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d @pull.json
+          jq -n --arg model "$MODEL" '{model: "with-a-seed", from: $model, parameters: {seed: 1}, stream: false}' > create.json
+          curl -sS --fail-with-body http://127.0.0.1:11434/api/create -d @create.json
+        env:
+          MODEL: ${{ matrix.model }}
       - run: npm run test:recordings -- "${TESTS}"
         working-directory: e2e
         env:
           TESTS: ${{ matrix.tests }}
+          SUMMARY_MODEL: ${{ matrix.model && 'with-a-seed' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-recordings-${{ matrix.name }}
+          path: e2e/out/numbers
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:

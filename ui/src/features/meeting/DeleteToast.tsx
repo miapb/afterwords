@@ -55,7 +55,14 @@ export function DeleteToast({ onUndone, focusAfter }: Props) {
           <span className={styles.text}>
             {waiting.length === 1 ? `“${waiting[0]?.title ?? ''}” deleted.` : `${waiting.length} meetings deleted.`}
           </span>
-          <Button size="sm" variant="accent" onClick={() => onUndone(deletes.undoAll())}>
+          {/* Only this button stops the clock: the message takes the focus by itself, also after a click. */}
+          <Button
+            size="sm"
+            variant="accent"
+            onFocus={() => deletes.hold()}
+            onBlur={() => deletes.release()}
+            onClick={() => onUndone(deletes.undoAll())}
+          >
             Undo
           </Button>
         </>

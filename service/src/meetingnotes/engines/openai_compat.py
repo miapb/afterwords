@@ -23,6 +23,7 @@ from meetingnotes.engines import (
     EngineConfigError,
     EngineError,
     KeyRefused,
+    TextTooLong,
     catalog,
     report_usage,
 )
@@ -275,7 +276,7 @@ class OpenAICompatibleEngine:
                 f"{self.provider}: rate limit or quota reached ({shown}). Try again later."
             )
         if status == 413 or (status == 400 and is_too_long(response)):
-            raise EngineError(
+            raise TextTooLong(
                 f"The text is too long for this model at {self.provider}. Set the engine's context size"
                 " to the model's real one."
             )

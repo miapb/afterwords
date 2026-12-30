@@ -10,10 +10,14 @@ from typing import Literal
 
 from meetingnotes.core.action_items import is_action_heading
 from meetingnotes.core.merge import format_transcript
+from meetingnotes.core.summary_lines import heading
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 
 Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]
 PARTS: tuple[Part, ...] = ("summary", "combined", "notes", "other_notes", "transcript")
+# Each kind has a file of its own, so one does not replace the other.
+FileKind = Literal["full", "executive", "combined"]
+_KIND_IN_NAME = {"full": "", "executive": " (executive summary)", "combined": " (combined summary)"}
 PART_TITLES = {
     "summary": "Summary",
     "combined": "Combined summary",
@@ -37,7 +41,6 @@ _SEPARATORS = re.compile(r"[/\\|:]")
 _LOGSEQ_CHARS = re.compile(r"[\[\]#{}]")
 _SPACES = re.compile(r"\s+")
 
-_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _LIST_ITEM = re.compile(r"^([ \t]*)(?:[-*+]|(\d+[.)]))\s+(.*)$")
 _TASK = re.compile(r"^\[([ xX])\]\s+")
@@ -127,7 +130,7 @@ def with_action_items(
 def _items_level(lines: list[str]) -> int:
     """The level for the list's own heading: that of the summary's action items heading, else the level
     most of its headings have."""
-    found = [(len(m.group(1)), m.group(2)) for m in _headings(lines)]
+    found = list(_headings(lines))
     own = [level for level, name in found if is_action_heading(name.casefold())]
     levels = own or [level for level, _ in found]
     return max(set(levels), key=lambda level: (levels.count(level), -level)) if levels else 2
@@ -140,7 +143,7 @@ def first_section(markdown: str) -> str:
     for line in markdown.strip().splitlines():
         if _FENCE.match(line):
             fenced = not fenced
-        if not fenced and _HEADING.match(line):
+        if not fenced and heading(line):
             if has_text:
                 break
         elif line.strip():
@@ -183,10 +186,17 @@ def with_executive(
 
 def for_file(
     meeting: MeetingExport, parts: Iterable[str] | None
-) -> tuple[MeetingExport, Iterable[str]]:
-    """The meeting and parts a file, Word or Obsidian export writes."""
-    meeting, chosen = with_executive(meeting, parts)
-    return meeting, FILE_PARTS if chosen is None else chosen
+) -> tuple[MeetingExport, Iterable[str], FileKind]:
+    """The meeting and parts a file, Word or Obsidian export writes, and which of its files that is."""
+    named = None if parts is None else list(parts)
+    kind: FileKind = "full"
+    if named and EXECUTIVE in named:
+        kind = "executive"
+    # Without a summary the combined notes stand in for the full one, and keep its file.
+    elif named and set(named) == {"combined"} and (meeting.summary or "").strip():
+        kind = "combined"
+    meeting, chosen = with_executive(meeting, named)
+    return meeting, FILE_PARTS if chosen is None else chosen, kind
 
 
 def shared_parts(meeting: MeetingExport) -> tuple[Part, ...]:
@@ -248,7 +258,7 @@ def _when(meeting: MeetingExport) -> str:
 def _shift_headings(body: str, top: int) -> str:
     """Moves the body's headings down so the highest is at level `top`, to sit under a part heading."""
     lines = body.strip().split("\n")
-    levels = [len(m.group(1)) for m in _headings(lines)]
+    levels = [level for level, _ in _headings(lines)]
     if not levels or min(levels) >= top:
         return "\n".join(lines)
     shift = top - min(levels)
@@ -257,20 +267,20 @@ def _shift_headings(body: str, top: int) -> str:
     for line in lines:
         if _FENCE.match(line):
             fenced = not fenced
-        match = None if fenced else _HEADING.match(line)
-        if match:
-            line = f"{'#' * min(6, len(match.group(1)) + shift)} {match.group(2)}"
+        if not fenced and (found := heading(line)):
+            level, text = found
+            line = f"{'#' * min(6, level + shift)} {text}"
         out.append(line)
     return "\n".join(out)
 
 
-def _headings(lines: list[str]) -> Iterator[re.Match[str]]:
+def _headings(lines: list[str]) -> Iterator[tuple[int, str]]:
     fenced = False
     for line in lines:
         if _FENCE.match(line):
             fenced = not fenced
-        elif not fenced and (match := _HEADING.match(line)):
-            yield match
+        elif not fenced and (found := heading(line)):
+            yield found
 
 
 # Markdown and the LLM block
@@ -391,13 +401,13 @@ def _outline(body: str, depth: int) -> list[str]:
                 indents.clear()
             fence = [line.strip()]
             continue
-        if heading := _HEADING.match(line):
-            level = len(heading.group(1))
+        if found := heading(line):
+            level, text = found
             while headings and headings[-1] >= level:
                 headings.pop()
             indents.clear()
-            if heading.group(2):
-                out.append("\t" * (depth + len(headings)) + f"- **{logseq_text(heading.group(2))}**")
+            if text:
+                out.append("\t" * (depth + len(headings)) + f"- **{logseq_text(text)}**")
             headings.append(level)
             continue
         if item := _LIST_ITEM.match(line):
@@ -514,8 +524,14 @@ def safe_stem(text: str, max_chars: int = MAX_STEM_CHARS) -> str:
     return name
 
 
-def file_stem(meeting: MeetingExport) -> str:
-    return safe_stem(f"{meeting.started_at:%Y-%m-%d} {one_line(meeting.title)}")
+def file_stem(meeting: MeetingExport, kind: FileKind = "full") -> str:
+    """The date and title, then the kind when it is not the full one. A long title gives way, so that the
+    kind stays whole also when the name gets a number."""
+    name = f"{meeting.started_at:%Y-%m-%d} {one_line(meeting.title)}"
+    ending = _KIND_IN_NAME[kind]
+    if not ending:
+        return safe_stem(name)
+    return safe_stem(name, MAX_STEM_CHARS - len(ending) - len(f" ({MAX_NUMBER})")) + ending
 
 
 def page_name(meeting: MeetingExport) -> str:

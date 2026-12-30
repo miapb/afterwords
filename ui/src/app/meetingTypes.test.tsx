@@ -40,7 +40,7 @@ const typeId = (db: ReturnType<typeof renderApp>['db'], label: string) => db.tem
 describe('meeting types', () => {
   it('records as a type, or as the next meeting of a series, which brings its type', async () => {
     const { db, user } = renderApp('#/', 'standup')
-    await user.click(await screen.findByRole('button', { name: 'Choose a type or series to record' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Retro' }))
     expect(await screen.findByRole('button', { name: 'Type: Retro' })).toBeInTheDocument()
     expect(db.meetings.at(-1)).toMatchObject({ status: 'recording', type_id: typeId(db, 'Retro'), series_id: null })
@@ -48,11 +48,48 @@ describe('meeting types', () => {
 
   it('records the next meeting of a series', async () => {
     const { db, user } = renderApp('#/', 'standup')
-    await user.click(await screen.findByRole('button', { name: 'Choose a type or series to record' }))
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
     await user.click(await screen.findByRole('menuitem', { name: /^Team standup/ }))
     expect(await screen.findByRole('button', { name: 'Type: Standup' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Series: Team standup' })).toBeInTheDocument()
     expect(db.meetings.at(-1)).toMatchObject({ type_id: null, series_id: 90 })
+  })
+
+  it('shows the three series used last when there are many, and all of them by name', async () => {
+    const { user } = renderApp('#/', 'manyseries')
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    const names = () => {
+      const all = screen.getAllByRole('menuitem').map((item) => item.textContent)
+      return all.slice(0, all.indexOf('General'))
+    }
+    await waitFor(() => expect(names()).toHaveLength(4))
+    expect(names().slice(0, 3).sort()).toEqual(['Design review', 'Release planning', 'Vendor follow-up'])
+    await user.click(screen.getByRole('menuitem', { name: 'All 11 series…' }))
+    expect(names()).toHaveLength(11)
+    expect(names()).toEqual([...names()].sort())
+    // Closed and opened again, it is short once more.
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'More ways to start' }))
+    expect(names()).toHaveLength(4)
+  })
+
+  it('has the choices of a meeting in groups', async () => {
+    const { user } = renderApp('#/meetings/1')
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    const groups = within(screen.getByRole('menu', { name: 'More actions' })).getAllByRole('group')
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Share', 'Change', 'Put away'])
+    const first = (g: HTMLElement | undefined) => g && within(g).getAllByRole('menuitem').map((i) => i.textContent)
+    expect(first(groups[0])).toEqual(expect.arrayContaining(['Copy']))
+    expect(first(groups[2])).toEqual(expect.arrayContaining(['Archive', 'Delete']))
+  })
+
+  it('lists the types by name, after General', async () => {
+    const { user } = renderApp('#/')
+    await user.click(await screen.findByRole('button', { name: 'More ways to start' }))
+    const all = screen.getAllByRole('menuitem').map((item) => item.textContent)
+    const types = all.slice(all.indexOf('General'), all.indexOf('Notes without a recording'))
+    expect(types.length).toBeGreaterThan(3)
+    expect(types.slice(1)).toEqual(types.slice(1).sort((a, b) => a.localeCompare(b)))
   })
 
   it('offers to redo a summary written as another type', async () => {
@@ -104,11 +141,14 @@ describe('meeting types', () => {
     await user.clear(text)
     await user.type(text, 'Only the decisions, please.')
     expect(screen.getByText(/There is no section called Action items here/)).toBeInTheDocument()
-    for (const sections of ['Beslutninger og oppgaver', 'Beslut, åtgärder', 'Beslutninger, opgaver', 'Beschlüsse, Aufgaben', 'Avgjersler, oppgåver', 'Beslut, handlingar', 'Beslutninger, handlinger']) {
+    for (const sections of ['Beslutninger og oppgaver', 'Beslut, åtgärder', 'Beslutninger, opgaver', 'Beschlüsse, Aufgaben', 'Avgjersler, oppgåver', 'Beslut, handlingar', 'Beslutninger, handlinger', 'Décisions, actions', 'Décisions et points d’action', 'Décisions, tâches', 'Besluiten en actiepunten', 'Beslissingen, taken']) {
       await user.clear(text)
       await user.type(text, sections)
       expect(screen.queryByText(/There is no section called/)).not.toBeInTheDocument()
     }
+    await user.clear(text)
+    await user.type(text, 'The decisions that were taken, and what actions they lead to.')
+    expect(screen.getByText(/There is no section called Action items here/)).toBeInTheDocument()
 
     await user.click(await screen.findByRole('button', { name: 'Delete the type Board meeting' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete type' }))

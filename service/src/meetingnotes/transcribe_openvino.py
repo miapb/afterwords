@@ -5,18 +5,25 @@ import os
 import re
 import threading
 import time
-import zlib
 from collections.abc import Callable, Iterator, Sequence
 from itertools import groupby, pairwise, zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
-from unicodedata import normalize
 
 import numpy as np
 
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.invented import is_invented_credit
 from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
+from meetingnotes.core.loops import (
+    FASTEST_TALK,
+    MOST_SAID,
+    STUCK_LINES,
+    can_be_said,
+    is_repetitive,
+    said_before_a_loop,
+    words_in,
+)
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_bass import with_bass
 from meetingnotes.core.speech_level import quiet_gain
@@ -75,10 +82,11 @@ LIVE_NEW_S = 0.5
 HOTWORD_TOKENS = 150
 # So many windows in a row that fail only with word times mean that the model or device cannot give them.
 WORD_TIME_REFUSALS = 3
-# Whisper's own threshold for text that is one phrase repeated in a loop.
-MAX_COMPRESSION_RATIO = 2.4
-# The same line so many times in a row is hardly ever what somebody said.
-STUCK_LINES = 4
+# When it gets stuck in what it hears again, the next try begins at least this much later.
+LOOP_STEP_S = 1.0
+MAX_TRIES = 3
+# Talk is about this fast, where the times of the words are not known.
+LETTERS_PER_S = 15
 # When somebody did say it so often, the model can answer with a few other words the second time.
 NEW_WORDS = 5
 # An ordinary word that joins the word list to see whether listed words were really said.
@@ -88,8 +96,9 @@ LINE_TIME_OFF_S = 5.0
 # Shorter sound is not looked at: a made-up line stands for seconds of talk, and for next to nothing the
 # model makes up a line without the list too.
 SHORTEST_STRETCH_S = 0.5
-# Each check has the model hear lines that stand together once or twice more, and Stop waits for that. After
-# so many in one window the lines stay as they are.
+# Each check has the model hear lines that stand together once or twice more, or what comes after a stuck line
+# up to MAX_TRIES times, and Stop can wait for all of them. After so many in one window the lines stay as they
+# are, but for a line nobody can have said.
 MAX_CHECKS = 5
 # A window longer than the model's 30 s is decoded in passes; each moves on at its last full segment,
 # about 25 s of meeting speech. The streamer is called once per pass, without timestamps.
@@ -113,8 +122,6 @@ MODEL_FILES = (
     "preprocessor_config.json",
 )
 _REPO_ID = re.compile(r"[\w-][\w.-]*/[\w.-]+")
-# The words of a line, without its signs.
-_WORDS = re.compile(r"[^\W_]+")
 
 # Size of the default model at its pinned revision (openvino_model_revision), all files: said before
 # the first download, which only then lists the files with their sizes.
@@ -165,6 +172,7 @@ class OpenVinoTranscriber:
         self._model_path: str | None = None
         self._pipe: Any = None
         self._fell_back = False
+        self._processor_only = False
         self._warned: set[str] = set()
         # Speech found while detecting the language, for the transcription of the same files after it.
         self._found: dict[FileKey, list[Region]] = {}
@@ -185,6 +193,14 @@ class OpenVinoTranscriber:
         # The model is fetched only once speech needs it, so a silent meeting needs no download.
         with self._lock:
             self._download_progress = on_progress
+
+    def use_processor(self) -> None:
+        """No other device from now on, for one whose driver ends the whole process: no error comes back
+        then to fall back on."""
+        with self._lock:
+            if self.device != FALLBACK_DEVICE:
+                self._pipe, self.device = None, None
+            self._processor_only = True
 
     def detect_meeting_language(self, paths: list[Path], known: Sequence[str] = ()) -> str:
         """The language heard across the tracks, in stretches from all of the recording."""
@@ -409,6 +425,7 @@ class OpenVinoTranscriber:
                 lines = self._lines(audio, window, without_words(kwargs), at_position)
             elif "hotwords" in kwargs:
                 lines = self._without_invented(lines, audio, window, kwargs, at_position)
+            lines = self._without_loops(lines, audio, window, kwargs, at_position)
             lines = self._without_repeats(lines, audio, window, kwargs, at_position)
             yield from without_afterword(lines, window, len(audio) / SAMPLE_RATE)
 
@@ -472,6 +489,79 @@ class OpenVinoTranscriber:
                     run = self._lines(audio, (start, end), without_words(kwargs), at_position)
             kept += run
         return kept
+
+    def _without_loops(
+        self,
+        lines: list[RawSegment],
+        audio: np.ndarray,
+        window: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """The lines, with the talk itself instead of the same words over and over within one of them.
+
+        A model that is stuck in a line writes until it may write no more, and what was said until the next
+        line is lost. So that is heard once more, from where the words come again. When somebody can have
+        said them that often, the line stays unless the model now hears something else."""
+        kept: list[RawSegment] = []
+        stuck = 0
+        for at, line in enumerate(lines):
+            before = said_before_a_loop(line.text)
+            if before is None:
+                kept.append(line)
+                continue
+            stuck += 1
+            after = lines[at + 1] if at + 1 < len(lines) else None
+            # A line that the model never ended gets the end of the window, which can be minutes later.
+            end = min(line.end, after.start if after else line.end, line.start + MAX_WINDOW_S)
+            rest = time_after(line, before), after.start if after else window[1]
+            again, stuck_again = [], True
+            if stuck <= MAX_CHECKS:
+                again, stuck_again = self._past_loops(audio, rest, before, kwargs, at_position)
+            known = f"{line.text} {after.text}" if after else line.text
+            # What a stuck model writes is no reason to take words away that somebody can have said.
+            other_words = not stuck_again and says_more(again, known)
+            if can_be_said(line.text, end - line.start) and not other_words:
+                kept.append(line)
+                continue
+            self._warn_once("loop inside", "openvino got stuck in a line, the rest of it written again")
+            kept += [until(line, before), *again]
+        return kept
+
+    def _past_loops(
+        self,
+        audio: np.ndarray,
+        part: Region,
+        said: str,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> tuple[list[RawSegment], bool]:
+        """The lines of this part, after the line that had these words before it got stuck, and whether the
+        model got stuck again. What comes after such a place is heard again, a few times."""
+        begin, end = part
+        kept: list[RawSegment] = []
+        tries = 0
+        stuck = False
+        while tries < MAX_TRIES and end - begin >= SHORTEST_STRETCH_S:
+            tries += 1
+            for line in self._lines(audio, (begin, end), without_words(kwargs), at_position):
+                before = said_before_a_loop(line.text)
+                if before is None or is_short_and_can_be_said(line):
+                    kept.append(line)
+                    continue
+                stuck = True
+                # The same words once more are of the same place.
+                if words_in(before) != words_in(said):
+                    kept.append(until(line, before))
+                said = before
+                later = max(time_after(line, before), begin + LOOP_STEP_S)
+                if tries < MAX_TRIES and end - later >= SHORTEST_STRETCH_S:
+                    begin = later
+                    break
+                # Without another try, what the model wrote after it is all there is.
+            else:
+                break
+        return kept, stuck
 
     def _without_repeats(
         self,
@@ -661,7 +751,8 @@ class OpenVinoTranscriber:
         return self._pipeline_factory(path, device, properties)
 
     def _compile(self, path: str) -> tuple[Any, str]:
-        device = self._settings.openvino_device.strip() or FALLBACK_DEVICE
+        device = FALLBACK_DEVICE if self._processor_only else self._settings.openvino_device.strip()
+        device = device or FALLBACK_DEVICE
         log.info("loading openvino speech model on %s", device)
         try:
             return self._load(path, device), device
@@ -782,9 +873,34 @@ def token_count(tokenizer: Any, text: str) -> int:
     return int(tokenizer.encode(text, add_special_tokens=False).input_ids.data.shape[-1])
 
 
-def is_repetitive(text: str) -> bool:
-    data = text.encode("utf-8")
-    return bool(data) and len(data) / len(zlib.compress(data)) > MAX_COMPRESSION_RATIO
+def is_short_and_can_be_said(line: RawSegment) -> bool:
+    return len(line.text) <= MOST_SAID and can_be_said(line.text, line.end - line.start)
+
+
+def until(line: RawSegment, text: str) -> RawSegment:
+    """The line with only this start of its text."""
+    return RawSegment(line.start, time_after(line, text), text, words_until(line, text))
+
+
+def words_until(line: RawSegment, text: str) -> list[SpokenWord]:
+    words, length = [], 0
+    for word in line.words:
+        length += len(word[0])
+        if length > len(text):
+            break
+        words.append(word)
+    return words
+
+
+def time_after(line: RawSegment, text: str) -> float:
+    """When the words after this start of the line begin. A line that the model got stuck in can have no word
+    times, or times that all stand still. Then it is a guess."""
+    said = words_until(line, text)
+    if len(said) < len(line.words):
+        begin = line.words[len(said)][1]
+        if len(text) <= (begin - line.start) * FASTEST_TALK:
+            return begin
+    return min(line.start + len(text) / LETTERS_PER_S, line.end)
 
 
 def says_more(lines: list[RawSegment], known: str) -> bool:
@@ -799,10 +915,6 @@ def says_more(lines: list[RawSegment], known: str) -> bool:
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in kwargs.items() if key != "hotwords"}
-
-
-def words_in(text: str) -> list[str]:
-    return _WORDS.findall(normalize("NFC", text).casefold())
 
 
 def all_words(lines: list[RawSegment]) -> list[str]:
@@ -941,6 +1053,7 @@ def _hub_model(repo_id: str, revision: str | None, on_progress: Progress | None 
     except Exception as exc:
         if progress is not None:
             progress.raise_error()
+        log.warning("the speech model could not be downloaded: %s", _error_names(exc))
         raise TranscriberUnavailableError(download_failed(label, exc)) from exc
     if progress is not None:
         progress.raise_error()
@@ -984,24 +1097,30 @@ def download_failed(label: str, error: Exception) -> str:
     if _lost_connection(error):
         # The hub keeps each finished file in its cache; a file cut off is fetched again whole.
         return (
-            f"The speech model could not be downloaded: the connection to Hugging Face failed "
-            f"({type(error).__name__}). Check the internet connection, then retry. Files that finished "
-            "downloading are kept; an unfinished file starts again from the beginning."
+            "The speech model could not be downloaded: the connection to Hugging Face failed. Check the "
+            "internet connection, then retry. Files that finished downloading are kept; an unfinished file "
+            "starts again from the beginning."
         )
     return (
-        f"Could not download the speech model {label} ({type(error).__name__}). Check the internet "
-        "connection and retry; if it fails again, check the openvino_model and openvino_model_revision "
-        "settings."
+        f"Could not download the speech model {label}. Check the internet connection and retry; if it "
+        "fails again, check the openvino_model and openvino_model_revision settings."
     )
 
 
-def _caused_by(error: BaseException, name: str) -> bool:
+def _causes(error: BaseException) -> Iterator[BaseException]:
     cause: BaseException | None = error
     while cause is not None:
-        if type(cause).__name__ == name:
-            return True
+        yield cause
         cause = cause.__cause__ or cause.__context__
-    return False
+
+
+def _error_names(error: BaseException) -> str:
+    """For the log: the kinds of the error and of what caused it, without their texts."""
+    return " from ".join(type(cause).__name__ for cause in _causes(error))
+
+
+def _caused_by(error: BaseException, name: str) -> bool:
+    return any(type(cause).__name__ == name for cause in _causes(error))
 
 
 def _lost_connection(error: BaseException) -> bool:
@@ -1016,12 +1135,7 @@ def _lost_connection(error: BaseException) -> bool:
         kinds.append(TransportError)
     except ImportError:
         pass
-    cause: BaseException | None = error
-    while cause is not None:
-        if isinstance(cause, tuple(kinds)):
-            return True
-        cause = cause.__cause__ or cause.__context__
-    return False
+    return any(isinstance(cause, tuple(kinds)) for cause in _causes(error))
 
 
 class DownloadProgress:

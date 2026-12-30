@@ -1,6 +1,7 @@
-import type { EngineName, EngineStatus } from '../api/types'
+import type { EngineName, EngineStatus, SentTo } from '../api/types'
 
-/** Engines that need nothing else installed first; Ollama, a separate install, last. */
+/** Engines that need nothing else installed first; Ollama, a separate install, last. The model that AfterWords runs itself is
+ * not offered yet (#589). */
 export const ENGINE_ORDER: readonly EngineName[] = ['claude_api', 'openai', 'ollama']
 
 /** Names to show only while the service's list is loading; never used to say where text goes. */
@@ -8,6 +9,7 @@ const FALLBACK_NAMES: Record<EngineName, string> = {
   ollama: 'Ollama on this PC',
   claude_api: 'Claude (API key)',
   openai: 'OpenAI-compatible service',
+  local: 'On this PC',
 }
 
 export function findEngine(list: readonly EngineStatus[] | undefined, name: string): EngineStatus | undefined {
@@ -73,6 +75,27 @@ export function whereText(status: EngineStatus): string {
 /** While recording: nothing is sent before Stop, and then only text. */
 export function whereTextAfterStop(status: EngineStatus): string {
   return `After Stop, the text goes to ${status.host ?? status.destination ?? 'the cloud'}`
+}
+
+/** While a job waits or runs: the text may not have left yet. */
+export function whereTextGoes(status: EngineStatus): string {
+  return `The text goes to ${status.host ?? status.destination ?? 'the cloud'}`
+}
+
+/** For notes without a recording, which are sent when somebody combines them. */
+export function whereTextCombined(status: EngineStatus): string {
+  return `When combined, the text goes to ${status.host ?? status.destination ?? 'the cloud'}`
+}
+
+/** What has been sent, short; the names are in sentToTitle. */
+export function sentToText(sent: readonly SentTo[]): string {
+  return sent.length === 1 && sent[0] ? `Sent to ${sent[0].host}` : `Sent to ${sent.length} services`
+}
+
+export function sentToTitle(sent: readonly SentTo[]): string {
+  const names = sent.map((s) => s.destination)
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}` : (names[0] ?? '')
+  return `Text of this meeting was sent to ${list}. No sound was sent.`
 }
 
 export function destinationName(status: EngineStatus): string {

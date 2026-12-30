@@ -208,9 +208,6 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
             setError(null)
           }}
         />
-        <Button type="submit" size="sm" variant="primary" disabled={!value.trim() || busy || needsAddress}>
-          {busy ? 'Saving…' : 'Save key'}
-        </Button>
         {replacing && (
           <Button
             size="sm"
@@ -226,6 +223,9 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
             Cancel
           </Button>
         )}
+        <Button type="submit" size="sm" variant="primary" disabled={!value.trim() || busy || needsAddress}>
+          {busy ? 'Saving…' : 'Save key'}
+        </Button>
       </div>
       <p id={hintId} className={fieldStyles.hint}>
         {hint}

@@ -76,6 +76,15 @@ class LivePiece:
 
 
 @runtime_checkable
+class DeviceTranscriber(Protocol):
+    """A transcriber that can run on something else than the processor, such as the graphics card."""
+
+    def use_processor(self) -> None:
+        """Only the processor from now on."""
+        ...
+
+
+@runtime_checkable
 class LiveTranscriber(Protocol):
     """A transcriber that can also follow a recording while it runs. Its transcribe() takes start_s: what
     came before it is left out, and times still count from the start of the track."""
@@ -171,4 +180,18 @@ class SummaryEngine(Protocol):
         """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
         the service refuses that many, and longer while the model can: one that thinks first spends the same
         tokens on it."""
+        ...
+
+
+@runtime_checkable
+class HeavyEngine(SummaryEngine, Protocol):
+    """An engine that holds much of this PC's memory from its first answer until it is closed."""
+
+    # Asked before and during an answer: with True, complete() stops and raises EngineWaits.
+    hold: Callable[[], bool] | None
+    # How long complete() waits while another process uses the model.
+    lock_wait_s: float
+
+    def close(self) -> None:
+        """Frees the memory. The next answer takes it again."""
         ...

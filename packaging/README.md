@@ -81,10 +81,13 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    `PRIVACY.md`), and the pictures when the app looks different. The commands are `docs:images`,
    `site:images` and `site:guide`, see `ui/README.md`.
 3. Run the checks under "Before each shared build" below.
-4. Open the pull request from `dev` to `main`. It also runs **Installed Windows app**: the tests of the whole
-   app in the installed app, with recordings and an update from the last release (`e2e/README.md`). Merge it
-   when all is green. The new version in `ui/package.json` then starts the workflow; a merge without a new
-   version builds nothing. Do not make the tag yourself: GitHub makes it when the draft is published.
+4. Open the pull request from `dev` to `main`. It also runs **Release check**, about an hour: the tests of the
+   whole app in the installed Windows app with an update from the last release, the recordings, the same call in
+   every language with its summary (`e2e/README.md`), the Linux app, and the summaries of the meetings kept apart
+   (`quality/summaries/README.md`). Its last job, "Ready for a release", has one table and is red when a part is.
+   To know earlier, start Actions > **Release check** > Run workflow on `dev`. Merge the pull request when all is
+   green. The new version in `ui/package.json` then starts `release.yml`; a merge without
+   a new version builds nothing. Do not make the tag yourself: GitHub makes it when the draft is published.
 5. The workflow checks that the versions and the changelog match and that the version has no tag yet, runs
    `build.ps1` on a Windows runner and `linux/build.sh` on a Linux one, writes `SHA256SUMS.txt`, tests both files (below), signs them with
    the updater key, writes `latest.json`, attests the installer's build provenance and opens a draft
@@ -120,6 +123,8 @@ The number is that of the release to come with `-beta.` and a count, such as `0.
 A test version reaches nobody by mistake: GitHub never takes a pre-release for the latest release, which is
 where installed apps look, and it has no `latest.json`, only a `latest-test.json`.
 
+- To take a test version back, delete its release. Nobody is offered it any more; who has it keeps it until the
+  next one, so make that soon, with a higher number.
 - A database migration that has been in a test version is as fixed as one in a release: never change it.
 - When a release comes out in between, such as 0.4.1 while testers have `0.5.0-beta.2`, testers are not offered
   it, because its number is lower. Make a new test version with the same fixes on the same day.
@@ -209,8 +214,8 @@ uses Tauri's `CheckIfAppIsRunning` macro, which is internal to Tauri's NSIS temp
 when Tauri is upgraded.
 
 An update from inside the app runs the same installer without questions (passive mode). Before it
-starts, the app does what Quit does: it saves typed notes, asks before stopping a recording or queued
-work, and stops its service cleanly. In passive mode Tauri's check ends a process that is still running
+starts, the app does what Quit does: it saves typed notes, asks before stopping a recording, a backup or
+queued work, and stops its service cleanly. In passive mode Tauri's check ends a process that is still running
 without asking, so the service must already be stopped by then; `update_and_restart` in
 `ui/src-tauri/src/lib.rs` makes sure of that.
 
@@ -258,6 +263,9 @@ steps are those of `build.ps1`, with these differences:
 - Tauri makes an AppImage without the Python runtime. Its helper linuxdeploy changes every library it
   finds, which breaks the Python packages. `linux/pack.sh` then adds the runtime, leaves out a GPL
   library the app has no use for, lists the Ubuntu packages in the notices and makes the file again.
+- Tauri uses helpers that it downloads itself. `build.sh` puts them in Tauri's cache first,
+  with fixed versions and hashes, and stops when Tauri fetched another one. After an update of the Tauri
+  CLI, run "Linux app" under Actions by hand: it can mean new versions at the top of `build.sh`.
 - `linux/tauri.appimage.json` lists the few GStreamer parts needed to play a clip of a speaker. Without
   them WebKitGTK plays no sound.
 - The start script inside the image points the libraries, among others through `LD_LIBRARY_PATH`, to the

@@ -56,7 +56,13 @@ const SHOTS = [
     name: 'recording',
     path: '/?scenario=recording#/meetings/9',
     // On from the start in the app, but not for the sample meeting.
-    act: (page) => page.getByRole('checkbox', { name: 'Label speakers' }).click(),
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Label speakers' }).click()
+      await page.getByRole('checkbox', { name: 'Label speakers' }).click()
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Speaker labels on' }).waitFor()
+      await page.evaluate(() => globalThis.document.activeElement?.blur())
+    },
   },
   {
     name: 'combined-summary',
@@ -87,9 +93,7 @@ const SHOTS = [
     name: 'notes-pictures',
     path: '/#/meetings/1',
     act: async (page) => {
-      // With the transcript closed there is room for the notes beside the summary.
-      await page.getByRole('button', { name: 'Transcript', exact: true }).click()
-      await page.getByRole('button', { name: 'Your notes beside' }).click()
+      await page.getByRole('button', { name: 'Notes', exact: true }).click()
       const notes = page.getByRole('textbox', { name: 'Your notes' })
       const files = await Promise.all(
         ['action-items', 'decision-log'].map(async (name) => (await readFile(`${outDir}${name}.png`)).toString('base64')),

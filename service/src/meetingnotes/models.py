@@ -2,21 +2,21 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 # Summary engines; the interface calls them "free" (ollama), "fast" (claude_api, with the
-# person's own key) and "custom" (openai: any OpenAI-compatible service).
-ENGINE_NAMES = ("ollama", "claude_api", "openai")
+# person's own key), "custom" (openai: any OpenAI-compatible service) and "built_in" (local: a model that
+# AfterWords runs itself).
+ENGINE_NAMES = ("ollama", "claude_api", "openai", "local")
 Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
 # "redo" runs from the summarize step for a meeting that is already processed, or from the start when it has a
 # language of its own; "label" adds speaker labels to one, and summarizes again only when asked; "compare"
-# compares and combines its notes; "ask" answers one question about it; "code_insights" writes code insights
-# from its code matches.
-JobKind = Literal["process", "redo", "label", "compare", "ask", "code_insights"]
+# compares and combines its notes; "ask" answers one question about it.
+JobKind = Literal["process", "redo", "label", "compare", "ask"]
 # Jobs beside the meeting's own: they never change its status and are never its `job`.
-SIDE_JOB_KINDS = ("ask", "code_insights")
+SIDE_JOB_KINDS = ("ask",)
 # How speaker labelling went for a meeting; None when it was not asked for.
 LabelsState = Literal["done", "skipped", "failed"]
-TemplateKind = Literal["summary", "code_insights", "combine", "ask", "resolve"]
+TemplateKind = Literal["summary", "combine", "ask", "resolve"]
 SearchSource = Literal["transcript", "summary", "note", "other_note", "combined"]
 ExportTarget = Literal["file", "logseq", "word", "obsidian"]
 
@@ -24,8 +24,7 @@ ExportTarget = Literal["file", "logseq", "word", "obsidian"]
 STEPS = ("transcribe", "label", "merge", "summarize", "cleanup")
 COMPARE_STEP = "compare"
 ASK_STEP = "ask"
-CODE_INSIGHTS_STEP = "code_insights"
-ALL_STEPS = (*STEPS, COMPARE_STEP, ASK_STEP, CODE_INSIGHTS_STEP)
+ALL_STEPS = (*STEPS, COMPARE_STEP, ASK_STEP)
 # Steps that report progress as they go; merge is instant, the others are one engine call.
 MEASURED_STEPS = frozenset({"transcribe", "label", "cleanup"})
 
@@ -41,8 +40,6 @@ def job_steps(kind: str, with_summary: bool = False) -> tuple[str, ...]:
         return (COMPARE_STEP,)
     if kind == "ask":
         return (ASK_STEP,)
-    if kind == "code_insights":
-        return (CODE_INSIGHTS_STEP,)
     return STEPS
 
 
@@ -74,12 +71,18 @@ class Meeting:
     unarchived_at: str | None = None
     # Never archived or deleted by the retention rules.
     keep: bool = False
+    # The latest summary was asked for in another language than the meeting's; None while nobody looked.
+    other_language: int | None = None
+    # Of the title, the summary and what is taken from it; None while it is not known.
+    text_language: str | None = None
     # When the row was made (null only before schema 12 filled it in).
     created_at: str | None = None
     # The meeting series whose decision log this meeting adds to.
     series_id: int | None = None
     # The meeting type set on the meeting itself; see meeting_types for the one it gets without.
     type_id: int | None = None
+    # The app took the title from a summary, and nobody has written another since.
+    title_from_app: bool = False
 
 
 @dataclass(frozen=True)
@@ -159,13 +162,12 @@ class Summary:
 
 @dataclass(frozen=True)
 class Space:
-    """What meetings and repos are grouped by. The key is stored on them and never changes."""
+    """What meetings are grouped by. The key is stored on them and never changes."""
 
     key: str
     name: str
     export_dir: str | None
     meeting_count: int = 0
-    repo_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -300,50 +302,10 @@ class Question:
     destination: str | None = None
 
 
-CodeInsightState = Literal["pending", "done", "failed"]
-
-
-@dataclass(frozen=True)
-class SentSnippet:
-    """A piece of a file that was sent with a code insights request."""
-
-    repo_id: int
-    repo_name: str
-    path: str
-    symbol: str | None
-    start_line: int
-    end_line: int
-
-
-@dataclass(frozen=True)
-class CodeInsight:
-    """One version of a meeting's code insights. files are the snippets sent; referenced the sent paths
-    the answer names. error is our own sentence."""
-
-    id: int
-    meeting_id: int
-    job_id: int | None
-    summary_id: int | None
-    state: CodeInsightState
-    body_markdown: str | None
-    nothing_found: bool
-    partial: bool
-    files: tuple[SentSnippet, ...]
-    referenced: tuple[str, ...]
-    error: str | None
-    engine: str | None
-    model: str | None
-    created_at: str
-    finished_at: str | None
-    engine_display_name: str | None = None
-    destination: str | None = None
-    # Our own sentence on matched code that was not sent, such as a folder git could not check.
-    note: str | None = None
-
-
 @dataclass(frozen=True)
 class ExportRecord:
-    """The file a meeting was last exported to in one folder; rel_path is relative to that folder."""
+    """The file one kind of a meeting's text was last exported to in one folder; rel_path is relative to that
+    folder."""
 
     meeting_id: int
     target: ExportTarget
@@ -351,6 +313,7 @@ class ExportRecord:
     rel_path: str
     sha256: str
     exported_at: str
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -363,60 +326,6 @@ class LogseqPageRecord:
     page_name: str
     root_uuid: str | None
     exported_at: str
-
-
-RepoIndexState = Literal["new", "indexing", "ready", "missing", "failed"]
-
-
-@dataclass(frozen=True)
-class Repo:
-    """A linked repo folder; its index only ever serves meetings of the same space."""
-
-    id: int
-    path: str
-    name: str
-    space: str
-    created_at: str
-    index_state: RepoIndexState
-    index_error: str | None
-    last_indexed_at: str | None
-    skipped_count: int = 0
-    truncated: bool = False
-    file_count: int = 0
-    symbol_count: int = 0
-    chunk_count: int = 0
-
-
-@dataclass(frozen=True)
-class CodeMatchRun:
-    meeting_id: int
-    summary_id: int | None
-    space: str
-    computed_at: str
-    topic_count: int
-
-
-@dataclass(frozen=True)
-class StoredCodeMatch:
-    topic_index: int
-    topic: str
-    topic_kind: str
-    repo_id: int
-    repo_name: str
-    path: str
-    symbol: str | None
-    symbol_kind: str | None
-    line: int
-    score: float
-
-
-@dataclass(frozen=True)
-class CodeSnippet:
-    repo_id: int
-    path: str
-    start_line: int
-    end_line: int
-    text: str
 
 
 ActionItemSource = Literal["summary", "manual"]
@@ -459,6 +368,7 @@ class ActionItem:
     meeting_title: str
     meeting_started_at: str
     meeting_space: str
+    meeting_language: str | None
     # Everyone in owner, each alone.
     owners: list[str] = field(default_factory=list)
     # They are all in the meeting's list of participants, so surely names.

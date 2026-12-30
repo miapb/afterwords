@@ -1,6 +1,6 @@
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useCodeMatches, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
 import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
@@ -12,10 +12,11 @@ import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength, languageName } from '../../lib/format'
-import { readNotesBeside, saveNotesBeside } from '../../lib/notesBeside'
+import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { speechModelBytes } from '../../lib/speechModel'
-import { isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { failureText, isAnswering, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { useFocusAfter } from '../../lib/useFocusAfter'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -23,9 +24,9 @@ import { FirstHome, type SetupNote } from '../home/FirstHome'
 import { HomePage } from '../home/HomePage'
 import { SinceLastTime } from '../series/SinceLastTime'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { TellOthers } from '../recording/TellOthers'
 import { EngineMenu } from './EngineMenu'
 import { CompareResult } from './CompareResult'
-import { CodeSection } from './CodeSection'
 import { ComparisonView } from './ComparisonView'
 import { MeetingActions, MeetingTopBar, type Flash } from './MeetingTopBar'
 import { MeetingDetails } from './MeetingDetails'
@@ -40,10 +41,11 @@ import { TitleEditor } from './TitleEditor'
 import { COMPARISON_TOGGLE_ID, MEETING_STATE_ID } from './transcriptToggle'
 import { useShownComparison } from './useShownComparison'
 import { useTimeLeft } from './useTimeLeft'
+import { useWorkAnnouncement } from './useWorkAnnouncement'
 
 type View = 'comparison' | 'ask'
 /** The parts of a meeting that each have a tab; the comparison's tab opens its view. */
-type Part = 'summary' | 'code' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
+type Part = 'summary' | 'actions' | 'notes' | 'others' | 'decisions' | 'standup'
 // Where a search hit lands. The combined summary sits under the notes from others.
 const HIT_PARTS: Partial<Record<HitTab, Part>> = { summary: 'summary', others: 'others', combined: 'others', decisions: 'decisions' }
 
@@ -69,8 +71,6 @@ interface Props {
   /** Starts a recording from the first home page; null while one cannot start. */
   onRecord: (() => void) | null
   onImport: () => void
-  /** The list shows search results, which say for themselves what was found. */
-  searching: boolean
   /** A short message for the empty page, such as why the meeting closed. */
   notice: string | null
   /** Leaves the meeting, with the message to show. */
@@ -78,6 +78,10 @@ interface Props {
   onDelete: (meetingId: number, title: string) => void
   drawerOpen: boolean
   onToggleDrawer: () => void
+  notesOpen: boolean
+  onToggleNotes: () => void
+  /** Counts up each time the notes panel asks for the form for someone else's notes. */
+  addOthersAsked: number
   /** Opens the transcript drawer at a line, from the comparison or ask view. */
   onOpenLine: (view: View, segmentId: number) => void
   /** Switches between the notes page (null) and the comparison or ask view. */
@@ -85,7 +89,7 @@ interface Props {
 }
 
 export function MeetingPane(props: Props) {
-  const { meetingId, firstRun, searching, notice, onGone } = props
+  const { meetingId, firstRun, notice, onGone } = props
   const detail = useMeeting(meetingId)
   const drafts = useNoteDrafts()
   const gone = detail.error instanceof ApiError && detail.error.status === 404
@@ -103,10 +107,10 @@ export function MeetingPane(props: Props) {
           <SidebarButton />
         </header>
         <div className={styles.scroll}>
-          <div className={notice || searching ? styles.reading : undefined}>
+          <div className={notice ? styles.reading : undefined}>
             {notice ? (
               <Notice text={notice} />
-            ) : searching ? null : firstRun ? (
+            ) : firstRun ? (
               <FirstHome
                 setupNote={props.setupNote}
                 takeFocus={props.setupFocus}
@@ -173,9 +177,13 @@ function MeetingView({
   onToggleDrawer,
   onOpenLine,
   onShowView,
+  notesOpen,
+  onToggleNotes,
+  addOthersAsked,
 }: Props & { detail: MeetingDetail }) {
   const { meeting } = detail
   const state = meetingState(meeting, liveJob, speechModelBytes(useSetup().data))
+  const announcement = useWorkAnnouncement(detail, state, liveJob)
   // An older service does not say.
   const canStop = (state.kind === 'processing' || state.kind === 'queued') && ((liveJob ?? meeting.job)?.can_stop ?? false)
   const left = useTimeLeft(liveJob)
@@ -196,8 +204,8 @@ function MeetingView({
   const askOpen = focus?.tab === 'ask' && focus.line == null && state.kind !== 'recording'
   const view = comparisonOpen ? 'comparison' : null
   // The meeting cannot be deleted while a question about it is being answered.
-  const answering = queue?.some((j) => j.meeting_id === meeting.id && j.kind === 'ask' && j.state === 'running') ?? false
-  const queueBusy = queue?.some((j) => j.state === 'running') ?? false
+  const answering = isAnswering(queue, meeting.id)
+  const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
@@ -206,29 +214,27 @@ function MeetingView({
   const [othersOpened, setOthersOpened] = useState(picked === 'others')
   const [addingOthers, setAddingOthers] = useState(0)
   const othersTab = !meeting.recorded || othersOpened || detail.comparison != null || (detail.other_notes ?? []).length > 0
-  const code = useCodeMatches(meeting.id, detail.summary != null).data
-  // Once turned on in Settings, the tab is there while a folder is linked, and says when nothing matched.
-  const showCodeTab = useSettings().data?.code_tab === true
-  const codeTab = showCodeTab && code != null && code.repo_count > 0
+  const settings = useSettings().data
+  const [askedBefore, setAskedBefore] = useState(addOthersAsked)
+  if (askedBefore !== addOthersAsked) {
+    setAskedBefore(addOthersAsked)
+    setPicked('others')
+    setOthersOpened(true)
+    setAddingOthers(addingOthers + 1)
+  }
   const standupSeries = useSeries().data?.some((s) => s.id === meeting.series_id && s.kind === 'standup') ?? false
   const part: Part =
     picked === 'summary' && !meeting.recorded
       ? 'actions'
-      : picked === 'code' && !codeTab
-        ? 'summary'
-        : picked === 'standup' && !standupSeries
-          ? 'decisions'
-          : picked
+      : picked === 'standup' && !standupSeries
+        ? 'decisions'
+        : picked
   const panelId = useId()
   const tabId = (key: Part | 'comparison') => (key === 'comparison' ? COMPARISON_TOGGLE_ID : `${panelId}-${key}`)
   // Lists and cards use the width; running text keeps to the reading column, and in the
   // summaries only the text does, so their date line ends at the same right edge as the others.
   const shown: Part | null = view ? null : state.kind === 'recording' ? 'notes' : part
-  // Your own notes have one place: a column beside the part shown. Set once, so a summary that
-  // arrives later does not close the notes being written; without one yet they start open.
-  const [notesBeside, setNotesBeside] = useState(() => readNotesBeside() || !detail.summary || focus?.tab === 'notes')
-  const beside = notesBeside && shown != null && shown !== 'notes'
-  const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'standup' || shown === 'code'
+  const wide = shown === 'summary' || shown === 'actions' || shown === 'others' || shown === 'decisions' || shown === 'standup'
   const openItems = openCount(useActionItems({ meeting_id: meeting.id }).data)
   const toDecide = (useMeetingDecisions(meeting.id).data?.found ?? []).filter((line) => !line.outcome).length
   const toChoose = detail.comparison ? openChoices((version.shown ?? detail.comparison).disagreements).open : 0
@@ -237,7 +243,7 @@ function MeetingView({
     key: 'actions',
     label: 'Action items',
     // With only the first tabs there is room for the whole name.
-    short: othersTab || standupSeries || codeTab ? 'Actions' : undefined,
+    short: othersTab || standupSeries ? 'Actions' : undefined,
     count: openItems,
     countLabel: `${String(openItems)} open`,
     id: tabId('actions'),
@@ -259,7 +265,6 @@ function MeetingView({
           ...(othersTab ? [combinedTab] : []),
           { key: 'decisions' as const, label: 'Decisions', count: toDecide, countLabel: `${String(toDecide)} to go through`, id: tabId('decisions') },
           ...(standupSeries ? [{ key: 'standup' as const, label: 'Standup', id: tabId('standup') }] : []),
-          ...(codeTab ? [{ key: 'code' as const, label: 'Code', id: tabId('code') }] : []),
           ...(detail.comparison ? [{ key: 'comparison' as const, label: 'Differences', count: toChoose, countLabel: `${String(toChoose)} left to choose`, id: tabId('comparison') }] : []),
         ]
   const selectedTab = tabs.length === 0 ? null : comparisonOpen ? 'comparison' : part
@@ -314,11 +319,8 @@ function MeetingView({
           state={state}
           drawerOpen={drawerOpen}
           onToggleDrawer={onToggleDrawer}
-          notesBeside={state.kind === 'recording' || shown === 'notes' ? null : notesBeside}
-          onToggleNotes={() => {
-            setNotesBeside(!notesBeside)
-            saveNotesBeside(!notesBeside)
-          }}
+          notesBeside={state.kind === 'recording' ? null : notesOpen}
+          onToggleNotes={onToggleNotes}
           askOpen={state.kind === 'recording' ? null : askOpen}
           onToggleAsk={() => onShowView(askOpen ? null : 'ask')}
           onAddOthersNotes={
@@ -335,12 +337,15 @@ function MeetingView({
           onFlash={setFlash}
         />
       </MeetingTopBar>
+      <span className="visually-hidden" role="status">
+        {announcement}
+      </span>
       <article ref={pageRef} className={cx(styles.scroll, 'enter')} aria-labelledby="meeting-title">
         <div>
-          <TitleEditor title={meeting.title} onSave={(title) => rename.mutateAsync({ title })} />
+          <TitleEditor title={meeting.title} language={meeting.text_language ?? null} onSave={(title) => rename.mutateAsync({ title })} />
           <div className={styles.meta} id={MEETING_STATE_ID} tabIndex={-1}>
             <StartTimeEditor startedAt={meeting.started_at} onSave={(started_at) => update.mutateAsync({ started_at })} />
-            <StatusMeta state={state} recorder={liveRecording?.state} left={left} />
+            <StatusMeta state={state} recorder={liveRecording?.state} left={left} waitsForOther={waitsForOther} />
             {liveRecording?.state === 'recording' && <Tracks status={liveRecording} />}
             {!meeting.recorded ? (
               <span>No recording</span>
@@ -359,6 +364,14 @@ function MeetingView({
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
           <MeetingDetails detail={detail} state={state} />
+          {settings?.remind_to_tell_others && (liveRecording?.state === 'recording' || liveRecording?.state === 'paused') && (
+            <TellOthers
+              meetingId={meeting.id}
+              onCopied={() => setFlash({ text: NOTICE_COPIED })}
+              onError={setActionError}
+              focusAfter={focusState}
+            />
+          )}
           {state.kind === 'processing' && (
             <div className={styles.progress}>
               <ProgressBar value={state.progress} label="Processing progress" working={!state.measured} />
@@ -385,7 +398,7 @@ function MeetingView({
 
           <div
             id={panelId}
-            className={cx(styles.panel, (wide || beside) && styles.panelWide, beside && styles.split)}
+            className={cx(styles.panel, wide && styles.panelWide)}
             role={selectedTab ? 'tabpanel' : undefined}
             aria-labelledby={selectedTab ? tabId(selectedTab) : undefined}
           >
@@ -399,19 +412,16 @@ function MeetingView({
               />
             )}
             {/* The parts stay mounted, so text typed in one survives a look at another. */}
-            <div className={cx(styles.part, beside && styles.besideNotes)} hidden={shown !== 'notes' && !beside}>
-              <NotesSection ref={notesRef} meetingId={meeting.id} saved={detail.note} recording={state.kind === 'recording'} />
-            </div>
+            {state.kind === 'recording' && (
+              <div className={styles.part}>
+                <NotesSection ref={notesRef} meetingId={meeting.id} saved={detail.note} recording />
+              </div>
+            )}
             {state.kind !== 'recording' && (
               <>
                 {meeting.recorded && (
                   <div className={styles.part} hidden={shown !== 'summary'}>
                     <SummarySection ref={summaryRef} detail={detail} state={state} searchPhrases={searchPhrases} />
-                  </div>
-                )}
-                {codeTab && (
-                  <div className={styles.part} hidden={shown !== 'code'}>
-                    <CodeSection meetingId={meeting.id} queueBusy={queueBusy} onFlash={setFlash} onError={setActionError} />
                   </div>
                 )}
                 <div className={styles.part} hidden={shown !== 'actions'}>
@@ -435,7 +445,7 @@ function MeetingView({
                       paused={state.kind === 'comparing'}
                     />
                   )}
-                  <OtherNotesSection key={addingOthers} ref={othersRef} detail={detail} liveJob={liveJob} startAdding={addingOthers > 0} />
+                  <OtherNotesSection ref={othersRef} detail={detail} liveJob={liveJob} addAsked={addingOthers} />
                 </div>
               </>
             )}
@@ -446,7 +456,15 @@ function MeetingView({
   )
 }
 
-function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: RecordingStatus['state'] | undefined; left: string | null }) {
+interface StatusProps {
+  state: MeetingState
+  recorder: RecordingStatus['state'] | undefined
+  left: string | null
+  /** Another meeting is being worked on, so this one waits for it. */
+  waitsForOther: boolean
+}
+
+function StatusMeta({ state, recorder, left, waitsForOther }: StatusProps) {
   switch (state.kind) {
     case 'recording':
       return recorder === 'paused' || recorder === 'stopped' ? (
@@ -457,18 +475,23 @@ function StatusMeta({ state, recorder, left }: { state: MeetingState; recorder: 
           Recording now
         </span>
       )
-    case 'queued':
+    case 'queued': {
+      const what = state.redo
+        ? 'Summary redo queued'
+        : state.again
+          ? `Queued to be transcribed again in ${state.again}`
+          : state.labels
+            ? 'Speaker labels queued'
+            : waitsForOther
+              ? 'Queued'
+              : 'Getting ready'
       return (
         <span>
-          {state.redo
-            ? 'Summary redo queued, starts after the current meeting'
-            : state.again
-              ? `Queued to be transcribed again in ${state.again}, starts after the current meeting`
-              : state.labels
-                ? 'Speaker labels queued, starts after the current meeting'
-                : 'Queued, starts after the current meeting'}
+          {what}
+          {waitsForOther && ', starts after the current meeting'}
         </span>
       )
+    }
     case 'processing': {
       const what = state.redo ? 'Redoing the summary' : state.labels ? `Adding speaker labels: ${state.step.toLowerCase()}` : state.step
       const detail = state.detail ? state.detail.charAt(0).toLowerCase() + state.detail.slice(1) : ''
@@ -491,12 +514,16 @@ function Tracks({ status }: { status: RecordingStatus }) {
   )
 }
 
+/** The line under the title says what the button that was pressed has started. */
+const focusState = () => document.getElementById(MEETING_STATE_ID)?.focus({ preventScroll: true })
+
 /** Transcribing can take longer than the meeting on a PC without fitting graphics, so it can be put off. */
 function StopTranscription({ meetingId, waiting, again }: { meetingId: number; waiting: boolean; again: boolean }) {
   const stop = useStopTranscription(meetingId)
+  const place = useFocusAfter(focusState)
   return (
-    <div className={styles.stop}>
-      <Button size="sm" onClick={() => stop.mutate()} disabled={stop.isPending}>
+    <div ref={place} className={styles.stop}>
+      <Button size="sm" onClick={() => stop.mutate()} busy={stop.isPending}>
         {stop.isPending ? 'Stopping…' : waiting ? (again ? 'Do not transcribe again' : 'Do not transcribe now') : 'Stop transcribing'}
       </Button>
       {stop.error && <p className={styles.problem}>{errorText(stop.error)}</p>}
@@ -507,11 +534,12 @@ function StopTranscription({ meetingId, waiting, again }: { meetingId: number; w
 function StoppedLine({ meetingId }: { meetingId: number }) {
   const retry = useRetryMeeting(meetingId)
   const openSettings = use(OpenSettingsContext)
+  const place = useFocusAfter(focusState)
   return (
-    <section className={styles.failure} aria-label="Status">
+    <section ref={place} className={styles.failure} aria-label="Status">
       <p>Transcription stopped. The recording is kept, so you can transcribe it later, from the beginning.</p>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+        <Button size="sm" variant="accent" onClick={() => retry.mutate()} busy={retry.isPending}>
           {retry.isPending ? 'Starting…' : 'Transcribe now'}
         </Button>
         <Button size="sm" onClick={() => openSettings('transcription')}>
@@ -523,22 +551,12 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
   )
 }
 
-/** One line under the title: what failed, why, and a retry. The transcript and notes stay usable. */
+/** A red box under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
-  const reason = state.error.replace(/\.$/, '')
-  const notAgain = state.again != null && detail.meeting.job?.step === 'transcribe'
-  const what = notAgain
-    ? `This meeting could not be transcribed again in ${state.again ?? ''}`
-    : state.summary
-      ? 'The summary could not be written'
-      : state.labels
-        ? 'Speaker labels could not be added'
-        : `Processing stopped${state.step ? ` at ${state.step.toLowerCase()}` : ''}`
+  const place = useFocusAfter(focusState)
   return (
-    <section className={styles.failure} aria-label="Status">
-      <p>
-        {what}: {reason}.{notAgain && ' The transcript and the summary you had are still here.'}
-      </p>
+    <section ref={place} className={cx(styles.failure, styles.failed)} aria-label="Status">
+      <p>{failureText(state, detail.meeting)}</p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
       ) : (
@@ -557,7 +575,7 @@ function Retry({ meetingId, engine, failedDestination }: { meetingId: number; en
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+        <Button size="sm" onClick={() => retry.mutate()} busy={retry.isPending}>
           {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
       </div>
@@ -574,7 +592,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
+        <Button size="sm" onClick={() => redo.mutate({ engine })} busy={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />

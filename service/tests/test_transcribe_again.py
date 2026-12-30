@@ -6,6 +6,7 @@ import pytest
 
 from fakes import FakeDiarizer, FakeEngine, FakeTranscriber, make_ctx, make_deps, queue_meeting, write_wav
 from meetingnotes import jobqueue, pipeline, store
+from meetingnotes.engines import EngineError
 from meetingnotes.jobqueue import JobRunner
 from meetingnotes.models import Segment
 from meetingnotes.ports import LiveTranscriber, SpeakerTurn
@@ -124,6 +125,21 @@ def test_what_the_person_wrote_stays(conn, tmp_path):
     assert store.get_meeting(conn, meeting.id).title == "My title"
     items = {i.task: i.done for i in store.list_action_items(conn, meeting_id=meeting.id)}
     assert items == {"Book the hall": False, "Ring kommunen": True, "Mine": False}
+
+
+def test_the_old_summary_is_not_marked_with_the_new_language(conn, tmp_path):
+    ctx, meeting = swedish_meeting(conn, tmp_path)
+    assert meeting.text_language == "sv"
+    ctx.engine_for = lambda name: FakeEngine(error=EngineError("not now"))
+    jobqueue.transcribe_again(conn, meeting.id, "no")
+    runner(ctx).run_next()
+    after = store.get_meeting(conn, meeting.id)
+    assert (after.language, after.text_language) == ("no", None)
+
+    ctx.engine_for = lambda name: FakeEngine(reply="Again")
+    jobqueue.retry(conn, meeting.id)
+    runner(ctx).run_next()
+    assert store.get_meeting(conn, meeting.id).text_language == "no"
 
 
 @pytest.mark.parametrize("track", ["mic", "system"])
@@ -262,6 +278,17 @@ def test_names_stay_when_the_voices_cannot_be_found_again(conn, tmp_path):
     runner(ctx).run_next()
     assert store.get_meeting(conn, meeting.id).labels_state == "failed"
     assert [s for s, _ in said(conn, meeting.id)] == ["me", "Kim", "Speaker 2"]
+
+
+def test_both_parts_of_a_line_that_is_two_now_keep_its_name(conn, tmp_path, monkeypatch):
+    ctx, meeting = swedish_meeting(conn, tmp_path, label=True)
+    store.rename_speaker(conn, meeting.id, "Speaker 1", "Kim")
+    parts = [Segment(1400, 1900, "vi ses", "system"), Segment(2600, 3100, "i morgen", "system")]
+    monkeypatch.setitem(NORWEGIAN, "system", [*parts, NORWEGIAN["system"][1]])
+    ctx.diarizer.error = RuntimeError("no model")
+    jobqueue.transcribe_again(conn, meeting.id, "no")
+    runner(ctx).run_next()
+    assert said(conn, meeting.id)[1:3] == [("Kim", "vi ses"), ("Kim", "i morgen")]
 
 
 def test_the_sound_is_kept_while_it_waits_but_goes_when_it_was_to_go(conn, tmp_path):

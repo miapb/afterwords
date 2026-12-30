@@ -1,7 +1,7 @@
 //! Which lines of the service's stderr reach the log file. Log records are kept as they are; a
 //! traceback can hold values from exception messages, so it becomes one marker with the class name.
 
-/// Successful state polls come every second or two and would fill the size cap.
+/// Successful state polls come several times a second and would fill the size cap.
 fn is_poll(line: &str) -> bool {
     line.contains("\"GET /events/state ") && line.ends_with(" 200")
 }

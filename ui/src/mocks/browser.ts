@@ -6,6 +6,8 @@ import { createHandlers } from './handlers'
 const SCENARIOS: readonly Scenario[] = [
   'default',
   'recording',
+  'call',
+  'call-over',
   'nosignal',
   'lowdisk',
   'empty',
@@ -24,6 +26,7 @@ const SCENARIOS: readonly Scenario[] = [
   'retention',
   'standup',
   'series',
+  'manyseries',
 ]
 
 /** Starts the in-browser mock service. `?scenario=recording` or `?scenario=empty` picks another data set. */

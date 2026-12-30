@@ -1,15 +1,15 @@
 [project]
 name = "meetingnotes"
-version = "0.4.0"
+version = "0.5.0"
 description = "Local service for the meeting notes app: recording, transcription, summaries"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
-  "fastapi==0.168.1",
+  "fastapi==0.168.3",
   # Imported directly; the MISSING sentinel is stable (not experimental) from 2.14.
   "pydantic==2.14.4",
   "uvicorn==0.58.0",
-  "platformdirs==4.15.1",
+  "platformdirs==4.16.0",
   "httpx==0.29.0",
   "numpy>=2.0",
   "soundfile==0.14.0",
@@ -25,17 +25,17 @@ audio = ["pyaudiowpatch==0.2.12.9; sys_platform == 'win32'"]
 openvino = [
   "openvino-genai==2026.5.1.0",
   "openvino==2026.5.1",
-  "huggingface-hub==2.7.0",
+  "huggingface-hub==2.8.0",
 ]
 # Own-key Claude engine (official SDK).
-claude-api = ["anthropic==2.22.0"]
+claude-api = ["anthropic==2.23.0"]
 secrets = ["keyring==25.7.0"]
 
 [project.scripts]
 meetingnotes = "meetingnotes.cli:main"
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "pytest-xdist==3.9.0", "ruff==0.17.7"]
+dev = ["pytest==9.2.0", "pytest-xdist==3.9.0", "ruff==0.17.8"]
 
 [build-system]
 requires = ["hatchling==1.33.0"]
