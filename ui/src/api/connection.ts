@@ -5,7 +5,8 @@ export interface Connection {
   token: string
 }
 
-export const MOCK_CONNECTION: Connection = { baseUrl: 'http://127.0.0.1:8765', token: 'mock-token-not-secret' }
+/** Not the port of a development service (README.md): what the mock service does not answer must not reach one. */
+export const MOCK_CONNECTION: Connection = { baseUrl: 'http://127.0.0.1:8766', token: 'mock-token-not-secret' }
 
 /**
  * Where the service runs and its token. The one place that knows.
