@@ -1,7 +1,8 @@
-import { useRef, useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { errorText } from '../../api/errors'
-import { useAddSpeaker, useRenameSpeaker } from '../../api/queries'
+import { useAddSpeaker, useChooseInvited, useRenameSpeaker } from '../../api/queries'
 import type { Meeting, MeetingDetail, MentionedLabel } from '../../api/types'
+import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
@@ -16,19 +17,23 @@ import { SpeakerLabels } from './SpeakerLabels'
 type Speaker = MeetingDetail['speakers'][number]
 
 const SHOWN_AVATARS = 4
+const SHOWN_INVITED = 12
 
 interface Props {
   meeting: Meeting
   state: MeetingState
   speakers: readonly Speaker[]
   mentioned?: readonly MentionedLabel[]
+  /** Names from the calendar that nobody in the meeting has yet. */
+  invited?: readonly string[]
 }
 
 /** Who was in the meeting: their letters and names on one button, which opens the list to edit and to label the voices. */
-export function Participants({ meeting, state, speakers: unsorted, mentioned = [] }: Props) {
+export function Participants({ meeting, state, speakers: unsorted, mentioned = [], invited = [] }: Props) {
   const speakers = speakersInOrder(unsorted)
   const labels = labelsButton(meeting, state)
   const [open, setOpen] = useState(false)
+  const [pointed, setPointed] = useState<string | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   // The list waited for its number to be saved while the keyboard went on to the page: now it can close.
@@ -38,7 +43,8 @@ export function Participants({ meeting, state, speakers: unsorted, mentioned = [
     // On nothing is not left: a click on an empty part of the list does that too.
     if (at !== document.body && !box?.contains(at) && !box?.querySelector('[data-unsaved]')) setOpen(false)
   }
-  const unnamed = speakers.filter(needsName).length
+  const waiting = speakers.filter(needsName)
+  const unnamed = waiting.length
   const names = speakers.map(nameOf).join(', ')
   const unnamedText = unnamed === 1 ? '1 needs a name' : `${String(unnamed)} need names`
 
@@ -83,8 +89,9 @@ export function Participants({ meeting, state, speakers: unsorted, mentioned = [
               Participants
             </span>
           </div>
-          <People meetingId={meeting.id} speakers={speakers} />
+          <People meetingId={meeting.id} speakers={speakers} onPoint={setPointed} />
           <AddPerson meetingId={meeting.id} />
+          <Invited meetingId={meeting.id} names={invited} speaker={waiting.find((s) => s.label === pointed) ?? waiting[0]} />
           <MentionedLabels meetingId={meeting.id} speakers={speakers} mentioned={mentioned} />
           {meeting.recorded && (
             <div className={styles.voices}>
@@ -105,12 +112,12 @@ function labelsButton(meeting: Meeting, state: MeetingState): string | null {
 }
 
 /** The list keeps its order while it is open, or a name that was just typed would move under the keyboard. */
-function People({ meetingId, speakers }: { meetingId: number; speakers: readonly Speaker[] }) {
+function People({ meetingId, speakers, onPoint }: { meetingId: number; speakers: readonly Speaker[]; onPoint: (label: string) => void }) {
   const [order, setOrder] = useState(() => speakers.map((s) => s.label))
   const arrived = speakers.filter((s) => !order.includes(s.label))
   if (arrived.length > 0) setOrder([...order, ...arrived.map((s) => s.label)])
   const kept = [...speakers].sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label))
-  return kept.length > 0 ? <PeopleList meetingId={meetingId} speakers={kept} /> : null
+  return kept.length > 0 ? <PeopleList meetingId={meetingId} speakers={kept} onPoint={onPoint} /> : null
 }
 
 /** Labels the summary or action items still have for a voice that is gone, each with a choice of who it was. */
@@ -148,6 +155,69 @@ function MentionedLabels({ meetingId, speakers, mentioned }: { meetingId: number
       {identify.isError && (
         <p className={styles.error} role="alert">
           {errorText(identify.error)}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Who the calendar says was invited. A name does nothing until it is pressed: then the speaker without a name has it. */
+function Invited({ meetingId, names, speaker }: { meetingId: number; names: readonly string[]; speaker: Speaker | undefined }) {
+  const choose = useChooseInvited(meetingId)
+  const [all, setAll] = useState(false)
+  // Whom the text named when the button went down. The page can change before the click.
+  const meant = useRef<string | null>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const before = useRef(names)
+  useEffect(() => {
+    const gone = before.current.findIndex((name) => !names.includes(name))
+    before.current = names
+    if (gone < 0 || document.activeElement !== document.body) return
+    // The keyboard was on the name that was chosen, so it goes on to the next one.
+    const left = list.current?.querySelectorAll('button') ?? []
+    left[Math.min(gone, left.length - 1)]?.focus()
+  }, [names])
+  useEffect(() => {
+    // The button that showed them all is gone.
+    if (all && document.activeElement === document.body) list.current?.querySelectorAll('button').item(SHOWN_INVITED).focus()
+  }, [all])
+  if (names.length === 0) return null
+  const label = speaker?.label ?? null
+  const shown = all ? names : names.slice(0, SHOWN_INVITED)
+  return (
+    <div className={styles.invited}>
+      <p className={styles.mentionedText}>Invited, from your calendar. Press a name to {speaker ? `use it for ${speaker.label}` : 'add it'}.</p>
+      <ul ref={list} className={styles.invitedList} aria-label="Invited">
+        {shown.map((name) => (
+          <li key={name}>
+            <Button
+              size="sm"
+              className={styles.invitedName}
+              title={name}
+              busy={choose.isPending}
+              onPointerDown={() => (meant.current = label)}
+              // A key held down would go on with the next names.
+              onKeyDown={(event) => event.repeat && event.preventDefault()}
+              onClick={(event) => {
+                // The second click of a double click would land on the name that has moved there. Zero is the keyboard.
+                if (event.detail < 2) choose.mutate({ label: event.detail === 0 ? label : meant.current, name })
+              }}
+            >
+              <span>{name}</span>
+            </Button>
+          </li>
+        ))}
+        {shown.length < names.length && (
+          <li>
+            <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
+              Show all {names.length}
+            </Button>
+          </li>
+        )}
+      </ul>
+      {choose.error && (
+        <p className={styles.error} role="alert">
+          {errorText(choose.error)}
         </p>
       )}
     </div>
