@@ -6,7 +6,7 @@ name: Try the hour
 # hand for a branch from Actions > Test an hour > Run workflow.
 on:
   push:
-    branches: [test/one-hour-try]
+    branches: [test/one-hour-voices]
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - id: list
         run: echo "list=$(jq -cn --arg all "$LANGUAGES" '$all | split(" ")')" >> "$GITHUB_OUTPUT"
         env:
-          LANGUAGES: en fr sv da de nl
+          LANGUAGES: no en fr sv da de nl
 
   installer:
     uses: ./.github/workflows/installer.yml
@@ -71,7 +71,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        language: ${{ fromJSON(needs.languages.outputs.list) }}
+        language: ["no"]
     services:
       ollama:
         image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
