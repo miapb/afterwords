@@ -116,7 +116,7 @@ jobs:
           ps -eo rss,comm --sort=-rss | grep -m1 llama
         working-directory: service
       - run: |
-          curl -s http://127.0.0.1:11434/api/ps
+          curl -s http://127.0.0.1:11434/api/ps || true
           tail -v -n +1 out/*/*
         if: always()
         working-directory: quality/summaries
