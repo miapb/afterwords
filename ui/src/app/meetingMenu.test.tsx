@@ -62,18 +62,11 @@ describe('right click on a meeting in the side menu', () => {
     expect(window.location.hash).toBe('#/meetings/4')
   })
 
-  it('asks before it deletes, and the delete can be undone', async () => {
+  it('deletes at once, and the delete can be undone', async () => {
     const { db, user } = renderApp('#/meetings/4')
     fireEvent.contextMenu(await row(/^Design review/))
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
-    const ask = screen.getByRole('dialog', { name: 'Delete this meeting?' })
-    expect(within(ask).getByRole('button', { name: 'Cancel' })).toHaveFocus()
-    await user.click(within(ask).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog', { name: 'Delete this meeting?' })).toBeNull()
-
-    fireEvent.contextMenu(await row(/^Design review/))
-    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
-    await user.click(within(screen.getByRole('dialog', { name: 'Delete this meeting?' })).getByRole('button', { name: 'Delete' }))
     expect((await side()).queryByRole('button', { name: /^Design review/ })).toBeNull()
     // It was the meeting on the page.
     expect(window.location.hash).toBe('#/')
@@ -103,14 +96,14 @@ describe('right click on a meeting in the side menu', () => {
     const remove = screen.getByRole('menuitem', { name: /^Delete/ })
     expect(remove).toHaveAccessibleName(/Wait until processing is done/)
     await user.click(remove)
-    expect(screen.queryByRole('dialog', { name: 'Delete this meeting?' })).toBeNull()
+    expect(open).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })
 
   it('leaves another meeting on the page, also after Undo', async () => {
     const { user } = renderApp('#/meetings/1')
     fireEvent.contextMenu(await row(/^Design review/))
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(window.location.hash).toBe('#/meetings/1')
     await user.click(await screen.findByRole('button', { name: 'Undo' }))
     expect(await row(/^Design review/)).toBeInTheDocument()
@@ -127,7 +120,6 @@ describe('right click on a meeting in the side menu', () => {
     await user.click(screen.getByRole('button', { name: 'Show meetings' }))
     fireEvent.contextMenu(await row(/^Design review/))
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
     const undo = await screen.findByRole('button', { name: 'Undo' })
     expect(undo.closest('[inert]')).toBeNull()
     expect(undo.closest('[role="status"]')).toHaveFocus()
