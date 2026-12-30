@@ -2585,12 +2585,13 @@ def _rows_of_lines(
     lines = [item.line for item in found]
     if len(rows) >= len(lines) or not rows:
         return list(zip(rows, lines, strict=False))
-    said = {(item.task, item.owner, item.due_text) for line in lines if (item := now_read.get(line))}
-    if len(said) <= 1:
-        return list(zip(rows, lines, strict=False))
     by_due = {row["due_text"]: row for row in rows if not row["edited"]}
     pairs = [(by_due[item.due_text], item.line) for item in found if item.due_text in by_due]
-    return pairs if len(by_due) == len(rows) == len(pairs) else None
+    if len(by_due) == len(rows) == len(pairs) == len({row["id"] for row, _ in pairs}):
+        return pairs
+    # When all of them say the same now, each can be any of them.
+    said = {(item.task, item.owner, item.due_text) for line in lines if (item := now_read.get(line))}
+    return list(zip(rows, lines, strict=False)) if len(said) <= 1 else None
 
 
 def _update_found(

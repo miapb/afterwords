@@ -191,3 +191,15 @@ def test_a_tick_from_0_3_1_stays_on_its_own_line(conn, words):
     read_by_0_3_1(conn, meeting, body, ("Kari", None, None, 1), ("Kari", None, words, 0))
     assert store.backfill_action_items(conn) == 1
     assert shown(conn, meeting) == ["Order the chairs - Kari [x]", "Call the baker - Kari"]
+
+
+def test_a_tick_from_0_3_1_stays_on_its_own_line_when_two_say_the_same_now(conn):
+    lines = ["Call the baker - ikke stated - ikke stated", "Call the baker - ikke oppgitt - nicht gestellt"]
+    meeting = store.create_notes_meeting(conn, title="Sync", space="work", engine="claude_api").id
+    body = "## Action items\n" + "\n".join(f"- {line}" for line in lines)
+    # The first was deleted and the second ticked.
+    read_by_0_3_1(conn, meeting, body, ("Call the baker", None, "nicht gestellt", 1))
+    assert store.backfill_action_items(conn) == 1
+    assert shown(conn, meeting) == ["Call the baker [x]"]
+    rows = conn.execute("SELECT read_from FROM action_items WHERE meeting_id = ?", (meeting,)).fetchall()
+    assert [row["read_from"].strip() for row in rows] == lines[1:]
