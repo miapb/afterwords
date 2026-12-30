@@ -8,6 +8,10 @@ final class Player: NSObject, AVAudioPlayerDelegate {
   var positionMs: UInt64 { UInt64((player?.currentTime ?? 0) * 1000) }
 
   func play(_ path: String, id: String, fromMs: UInt64) throws {
+    if id == self.id, let player {
+      player.currentTime = Double(fromMs) / 1000
+      return
+    }
     stop()
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playback)

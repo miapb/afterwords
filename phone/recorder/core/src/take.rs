@@ -11,6 +11,8 @@ pub const MAX_SAMPLES: u64 = (8 * 3600 - 10) * RATE;
 const SAVE_EVERY: u64 = 5 * RATE;
 /// Smaller jumps come from rounding, not from lost sound.
 const SMALLEST_GAP_NS: u64 = 20_000_000;
+/// The sound of a call's first moment stops a little before the phone tells about it.
+const PAUSE_NEWS_NS: u64 = 1_000_000_000;
 /// A working microphone is never quite silent, so zeros for this long mean that it is switched off.
 const SILENT_AFTER: u64 = 5 * RATE;
 pub const LOW_DISK: u64 = 500 * 1024 * 1024;
@@ -144,19 +146,34 @@ impl Take {
                     self.first_at = Some(paused_at);
                     self.sound_until = paused_at;
                 }
+                // When the sound stopped long before the phone said that it paused, that part is lost sound.
+                if paused_at.saturating_sub(self.sound_until) >= PAUSE_NEWS_NS {
+                    if !self.fill(paused_at, GapKind::Lost)? {
+                        return Ok(false);
+                    }
+                    self.sound_until = paused_at;
+                }
                 GapKind::Paused
             }
             None => GapKind::Lost,
         };
-        let gap = at.saturating_sub(self.sound_until);
-        if kind == GapKind::Lost && gap < SMALLEST_GAP_NS {
+        if kind == GapKind::Lost && at.saturating_sub(self.sound_until) < SMALLEST_GAP_NS {
             return Ok(true);
         }
+        if !self.fill(at, kind)? {
+            return Ok(false);
+        }
+        self.paused_at = None;
+        Ok(true)
+    }
+
+    /// Writes silence from the last sound until `at`. False when that would make the recording too long.
+    fn fill(&mut self, at: u64, kind: GapKind) -> io::Result<bool> {
+        let gap = at.saturating_sub(self.sound_until);
         let missing = gap * (RATE / 1000) / 1_000_000;
         if self.meta.samples + missing >= MAX_SAMPLES {
             return Ok(false);
         }
-        self.paused_at = None;
         self.meta.add_gap(gap / 1_000_000, kind);
         self.meta.samples += missing;
         // Making the file longer gives zeros without writing them.

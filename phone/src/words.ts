@@ -50,4 +50,4 @@ const ERRORS: Record<string, string> = {
 
 /** The recorder answers with a fixed word when something fails. */
 export const explain = (error: unknown): string =>
-  (typeof error === 'string' ? ERRORS[error] : undefined) ?? 'That didn’t work. Try again, or share the log below.'
+  (typeof error === 'string' ? ERRORS[error] : undefined) ?? 'That didn’t work. Try again. If it keeps failing, share the log.'

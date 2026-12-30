@@ -10,6 +10,7 @@ export function App() {
   const [status, askStatus] = usePoll(recorder.status, 200)
   const [recordings, setRecordings] = useState<Recording[] | null>(null)
   const [reminding, setReminding] = useState(false)
+  const [quiet, setQuiet] = useState(false)
   const [microphoneOff, setMicrophoneOff] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -36,7 +37,8 @@ export function App() {
 
   const prepare = () =>
     attempt(async () => {
-      const { microphone } = await recorder.prepare()
+      const { microphone, notifications } = await recorder.prepare()
+      setQuiet(!notifications)
       setMicrophoneOff(!microphone)
       setReminding(microphone)
     })
@@ -80,7 +82,7 @@ export function App() {
       ) : (
         <RecordingNow status={status} onStop={stop} onResume={() => attempt(recorder.resume)} />
       )}
-      {reminding && <Reminder onStart={() => void start()} onCancel={() => setReminding(false)} />}
+      {reminding && <Reminder quiet={quiet} onStart={() => void start()} onCancel={() => setReminding(false)} />}
     </>
   )
 }

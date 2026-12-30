@@ -17,10 +17,13 @@ final class Recorder {
   private var useBeep = false
   private var active = false
   private var paused = false
+  /// The microphone is on again after a pause, but no sound has come yet.
+  private var waitingForSound = false
   /// Goes up with every start, so that late news from an earlier microphone is ignored.
   private var round = 0
   private var lastSound: UInt64 = 0
   private var lastTry: UInt64 = 0
+  private var nextTry: UInt64 = 0
   private var watch: DispatchSourceTimer?
   private var extraTime = UIBackgroundTaskIdentifier.invalid
 
@@ -43,6 +46,7 @@ final class Recorder {
       }
       active = true
       paused = false
+      waitingForSound = false
       startWatch()
     }
   }
@@ -91,7 +95,8 @@ final class Recorder {
     // Without a microphone the format is empty, and a tap on it would end the app.
     let format = microphone.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.microphoneBusy }
-    microphone.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 10), format: format) {
+    // Without a format it takes the one of that moment; another one than the microphone's would end the app.
+    microphone.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate / 10), format: nil) {
       buffer, time in input.receive(buffer, at: time)
     }
     engine.prepare()
@@ -111,6 +116,11 @@ final class Recorder {
   private func heard(_ notice: Core.Notice, round: Int) {
     guard active, round == self.round else { return }
     lastSound = Core.now
+    if waitingForSound {
+      waitingForSound = false
+      Notify.clearPaused()
+      giveBackExtraTime()
+    }
     guard notice != .taken else { return }
     Notify.about(notice)
     if notice.ended { end() }
@@ -120,6 +130,7 @@ final class Recorder {
     guard active else { return }
     active = false
     paused = false
+    waitingForSound = false
     watch?.cancel()
     watch = nil
     closeMicrophone()
@@ -131,16 +142,17 @@ final class Recorder {
   // MARK: Pauses
 
   /// The phone took the microphone: a call, an alarm, Siri or another app.
-  private func pause(_ reason: String) {
+  private func pause(_ reason: String, tryAgainAfter seconds: UInt64 = 5) {
     guard active, !paused else { return }
-    Core.log("the phone took the microphone: \(reason)")
+    Core.log("paused: \(reason)")
     paused = true
+    waitingForSound = false
     closeMicrophone()
     Core.pause()
     // Set up at once, because the phone may put the app to sleep any moment. It is taken away if recording goes on.
     Notify.paused()
     askForExtraTime()
-    lastTry = Core.now
+    nextTry = Core.now + seconds * Self.second
   }
 
   @discardableResult
@@ -151,11 +163,12 @@ final class Recorder {
     } catch {
       Core.log("could not go on: \((error as NSError).code)")
       closeMicrophone()
+      nextTry = Core.now + 5 * Self.second
       return false
     }
     paused = false
-    Notify.clearPaused()
-    giveBackExtraTime()
+    // The notification stays until sound really arrives: the phone may put the app to sleep before that.
+    waitingForSound = true
     return true
   }
 
@@ -168,7 +181,8 @@ final class Recorder {
       try openMicrophone()
     } catch {
       Core.log("could not start again: \((error as NSError).code)")
-      closeMicrophone()
+      // At once, because without a microphone the phone may put the app to sleep any moment.
+      pause("the microphone did not start again", tryAgainAfter: 1)
     }
     lastSound = heardAt
   }
@@ -184,11 +198,11 @@ final class Recorder {
 
   private func look() {
     let now = Core.now
-    let sinceTry = now - min(lastTry, now)
     if paused {
-      if sinceTry > 5 * Self.second { tryAgain() }
+      if now >= nextTry { tryAgain() }
       return
     }
+    let sinceTry = now - min(lastTry, now)
     let quiet = now - min(lastSound, now)
     if quiet > 10 * Self.second {
       pause("no sound arrives")
@@ -229,7 +243,9 @@ final class Recorder {
       }
     }
     on(.AVAudioEngineConfigurationChange) { recorder, note in
-      if let engine = recorder.engine, note.object as? AVAudioEngine === engine { recorder.reopen("another sound device") }
+      // It has stopped by then. One that still runs was started again already.
+      guard let engine = recorder.engine, note.object as? AVAudioEngine === engine, !engine.isRunning else { return }
+      recorder.reopen("another sound device")
     }
     on(AVAudioSession.mediaServicesWereResetNotification) { recorder, _ in
       recorder.reopen("the phone's sound was reset")

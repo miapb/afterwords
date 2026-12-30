@@ -15,10 +15,11 @@ final class SoundInput {
 
   func receive(_ buffer: AVAudioPCMBuffer, at time: AVAudioTime) {
     let duration = UInt64(Double(buffer.frameLength) / buffer.format.sampleRate * 1e9)
-    onNotice(send(buffer, at: Self.captured(time, duration: duration), duration: duration))
+    // Sound that could not be used is not reported, so that the recorder starts the microphone again, or says so.
+    if let notice = send(buffer, at: Self.captured(time, duration: duration), duration: duration) { onNotice(notice) }
   }
 
-  private func send(_ buffer: AVAudioPCMBuffer, at: UInt64, duration: UInt64) -> Core.Notice {
+  private func send(_ buffer: AVAudioPCMBuffer, at: UInt64, duration: UInt64) -> Core.Notice? {
     if converter?.inputFormat != buffer.format {
       converter = AVAudioConverter(from: buffer.format, to: Self.target)
       converter?.downmix = true
@@ -26,7 +27,7 @@ final class SoundInput {
     let room = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate) + 64
     guard let converter, let out = AVAudioPCMBuffer(pcmFormat: Self.target, frameCapacity: room) else {
       Core.log("no converter from \(buffer.format.sampleRate) Hz, \(buffer.format.channelCount) channels")
-      return .taken  // The missing sound is counted when the next piece arrives.
+      return nil
     }
     var given = false
     var error: NSError?
@@ -38,7 +39,7 @@ final class SoundInput {
     }
     guard status != .error, let samples = out.int16ChannelData?[0] else {
       Core.log("could not convert: \(error?.code ?? 0)")
-      return .taken
+      return nil
     }
     return Core.push(samples, count: Int(out.frameLength), at: at, duration: duration)
   }

@@ -26,6 +26,7 @@ const DONE: Recording = {
 let status: Status
 let recordings: Recording[]
 let microphone: boolean
+let notifications: boolean
 let calls: string[]
 let fail: Record<string, string>
 let args: unknown
@@ -34,6 +35,7 @@ beforeEach(() => {
   status = IDLE
   recordings = []
   microphone = true
+  notifications = true
   calls = []
   fail = {}
   // jsdom has the element but not the method.
@@ -48,7 +50,7 @@ beforeEach(() => {
     args = payload
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- the recorder answers with a word
     if (fail[name]) throw fail[name]
-    if (name === 'prepare') return { microphone, notifications: true }
+    if (name === 'prepare') return { microphone, notifications }
     if (name === 'list') return recordings
     if (name === 'start') status = { ...IDLE, state: 'recording', id: 'x' }
     if (name === 'stop') {
@@ -99,6 +101,15 @@ test('shows how to switch the microphone on', async () => {
   expect(screen.queryByRole('dialog')).toBeNull()
   await press('Open Settings')
   expect(calls).toContain('open_settings')
+})
+
+test('says what is missed without notifications', async () => {
+  notifications = false
+  render(<App />)
+  await press('Record')
+  expect(await screen.findByRole('dialog')).toHaveTextContent(/Notifications are off/)
+  await press('Start recording')
+  expect(calls).toContain('start')
 })
 
 test.each([

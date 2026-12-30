@@ -111,6 +111,24 @@ fn a_call_is_a_pause_and_not_lost_sound() {
 }
 
 #[test]
+fn sound_that_was_missing_before_the_pause_is_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut take = take(dir.path());
+    hear(&mut take, 0, 1000);
+    take.pause(START + 11_000 * MS).unwrap();
+    hear(&mut take, 31_000, 32_000);
+    let meta = take.finish(End::Stopped).unwrap();
+    assert_eq!((meta.duration_ms(), meta.lost_ms), (32_000, 10_000));
+    assert_eq!(
+        meta.gaps,
+        [
+            crate::Gap { at_ms: 1000, ms: 10_000, kind: GapKind::Lost },
+            crate::Gap { at_ms: 11_000, ms: 20_000, kind: GapKind::Paused },
+        ]
+    );
+}
+
+#[test]
 fn a_pause_that_never_ends_adds_no_silence() {
     let dir = tempfile::tempdir().unwrap();
     let mut take = take(dir.path());
