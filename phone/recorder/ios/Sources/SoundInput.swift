@@ -7,6 +7,7 @@ final class SoundInput {
     commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
 
   private var converter: AVAudioConverter?
+  private var complained = false
   private let onNotice: (Core.Notice) -> Void
 
   init(onNotice: @escaping (Core.Notice) -> Void) {
@@ -26,7 +27,7 @@ final class SoundInput {
     }
     let room = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate) + 64
     guard let converter, let out = AVAudioPCMBuffer(pcmFormat: Self.target, frameCapacity: room) else {
-      Core.log("no converter from \(buffer.format.sampleRate) Hz, \(buffer.format.channelCount) channels")
+      complain("no converter from \(buffer.format.sampleRate) Hz, \(buffer.format.channelCount) channels")
       return nil
     }
     var given = false
@@ -38,10 +39,16 @@ final class SoundInput {
       return given ? nil : buffer
     }
     guard status != .error, let samples = out.int16ChannelData?[0] else {
-      Core.log("could not convert: \(error?.code ?? 0)")
+      complain("could not convert: \(error?.code ?? 0)")
       return nil
     }
     return Core.push(samples, count: Int(out.frameLength), at: at, duration: duration)
+  }
+
+  /// Once is enough: this can happen ten times a second.
+  private func complain(_ text: String) {
+    if !complained { Core.log(text) }
+    complained = true
   }
 
   /// The phone gives times on a clock that stops while it sleeps. What lies between then and now is the same on both.

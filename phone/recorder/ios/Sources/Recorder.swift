@@ -146,11 +146,13 @@ final class Recorder {
     guard active, !paused else { return }
     Core.log("paused: \(reason)")
     paused = true
+    // A microphone that starts without giving sound, again and again, is told about only once.
+    let alreadyTold = waitingForSound
     waitingForSound = false
     closeMicrophone()
     Core.pause()
     // Set up at once, because the phone may put the app to sleep any moment. It is taken away if recording goes on.
-    Notify.paused()
+    if !alreadyTold { Notify.paused() }
     askForExtraTime()
     nextTry = Core.now + seconds * Self.second
   }
