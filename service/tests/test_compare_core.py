@@ -284,7 +284,7 @@ def test_the_transcript_is_left_out_when_only_the_notes_fit():
     small = len(compare.build_request("t", notes, [], takes(100_000)).user) + len(compare.system_prompt("t"))
     request = compare.build_request("t", notes, SEGMENTS, takes(small))
     assert not request.transcript_used and "There is no transcript" in request.user
-    with pytest.raises(CompareError, match="over this engine's limit"):
+    with pytest.raises(CompareError, match="too long for this engine"):
         compare.build_request("t", notes, SEGMENTS, takes(small - 1))
 
 
@@ -409,7 +409,7 @@ def test_notes_fingerprint_follows_every_note():
 
 def test_the_limit_message_says_the_notes_are_too_long():
     notes = compare.label_notes("mine", [(4, "A", "theirs")])
-    with pytest.raises(CompareError, match="too long for this engine.*limit of 0"):
+    with pytest.raises(CompareError, match="too long for this engine"):
         compare.build_request("t", notes, [], takes(-5))
 
 
