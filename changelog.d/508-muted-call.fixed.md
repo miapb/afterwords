@@ -1,1 +1,1 @@
-**Calls:** AfterWords also asks to stop recording after a call in which you were muted all the time, when you started the recording from its question.
+**Calls:** when you start recording from the question while you are muted, and stay muted, AfterWords now also asks whether to stop when the call is over.
