@@ -1691,6 +1691,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/summary-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Summary Model
+         * @description Whether the model that AfterWords runs itself is on this PC, and how far its download is. Cheap to
+         *     poll.
+         */
+        get: operations["getSummaryModel"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Summary Model
+         * @description Delete the model, or what is here of a download, and free the disk space. 409 while it writes.
+         */
+        delete: operations["removeSummaryModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/summary-model/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download Summary Model
+         * @description Download the model from Hugging Face, from where an earlier download stopped. It goes on after a
+         *     lost connection and at the next start of the app. The speech model is downloaded first when it is
+         *     missing. 409 when it can't run on this PC or there is too little disk space.
+         */
+        post: operations["downloadSummaryModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/summary-model/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Summary Model
+         * @description Stop the download. What is here stays, and the next download goes on from there.
+         */
+        post: operations["stopSummaryModelDownload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/speech/devices": {
         parameters: {
             query?: never;
@@ -5555,6 +5622,39 @@ export interface components {
             base_id: number;
             /** Body Markdown */
             body_markdown: string;
+        };
+        /**
+         * SummaryModelStatus
+         * @description The model that AfterWords runs itself (the engine "local").
+         */
+        SummaryModelStatus: {
+            /** Present */
+            present: boolean;
+            /**
+             * Size Bytes
+             * @description The whole file
+             */
+            size_bytes: number;
+            /**
+             * Done Bytes
+             * @description What is on this PC of a download that has not ended, also of one that was stopped
+             */
+            done_bytes: number;
+            /**
+             * Phase
+             * @description What a running download does now; null when none runs
+             */
+            phase: ("waiting_for_speech_model" | "downloading" | "waiting_for_connection" | "checking") | null;
+            /**
+             * Problem
+             * @description Why it can't be downloaded on this PC now, such as too little memory or disk space, in a sentence
+             */
+            problem: string | null;
+            /**
+             * Error
+             * @description Why the last download failed, in a sentence
+             */
+            error: string | null;
         };
         /** SummaryUsage */
         SummaryUsage: {
@@ -11446,6 +11546,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSummaryModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    removeSummaryModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadSummaryModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    stopSummaryModelDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
                 };
             };
         };

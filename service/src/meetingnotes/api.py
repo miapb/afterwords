@@ -78,6 +78,7 @@ from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
+from meetingnotes.summary_model import CannotDownload, InUse, SummaryModel
 from meetingnotes.worker_process import WorkerProcess
 
 log = logging.getLogger(__name__)
@@ -227,6 +228,7 @@ class _State:
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
     speech_download: SpeechDownload | None = None
+    summary_model: SummaryModel | None = None
     calls: Calls | None = None
     backup: "_Backup | None" = None
     backup_starting: threading.Lock = dataclasses.field(default_factory=threading.Lock)
@@ -615,6 +617,7 @@ def create_app(
     backup_schedule: bool | None = None,
     daily_copies: bool | None = None,
     speech_download: SpeechDownload | None = None,
+    summary_model: SummaryModel | None = None,
     calls: Calls | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
@@ -642,6 +645,22 @@ def create_app(
             progress=download.progress,
             error=download.error,
         )
+
+    def fetch_speech_model() -> bool:
+        """The speech model comes before the summary model: a first meeting needs it first."""
+        download = state.speech_download
+        if download is None or deps.transcriber.model_presence().present:
+            return False
+        if not download.state().running and not download.state().error:
+            try:
+                download.start()
+            except OSError as exc:
+                log.warning("the speech model download did not start: %s", type(exc).__name__)
+                return False
+        return download.state().running
+
+    def summary_model_status() -> m.SummaryModelStatus:
+        return m.SummaryModelStatus.model_validate(asdict(state.summary_model.state()))
 
     def found_damaged() -> None:
         state.damaged = True
@@ -755,6 +774,10 @@ def create_app(
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
         state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
+        state.summary_model = summary_model or SummaryModel(
+            deps.data_dir, fetch_speech_model=fetch_speech_model
+        )
+        state.summary_model.go_on()
         if calls is not None or run_jobs:
             state.calls = calls or CallWatcher(
                 enabled=lambda: deps.settings.notice_calls,
@@ -794,6 +817,7 @@ def create_app(
             if state.daily_copies is not None:
                 state.daily_copies.join(BACKUP_STOP_TIMEOUT_S)
             restores.close()
+            state.summary_model.close()
             state.speech_download.stop()
             if state.worker is not None:
                 state.worker.stop()
@@ -2954,6 +2978,52 @@ def create_app(
                 log.warning("the speech model download did not start: %s", type(exc).__name__)
                 raise HTTPException(503, "The download could not be started.") from None
         return speech_model_status()
+
+    @app.get("/summary-model", operation_id="getSummaryModel", tags=["settings"])
+    def get_summary_model() -> m.SummaryModelStatus:
+        """Whether the model that AfterWords runs itself is on this PC, and how far its download is. Cheap to
+        poll."""
+        return summary_model_status()
+
+    @app.post(
+        "/summary-model/download",
+        operation_id="downloadSummaryModel",
+        tags=["settings"],
+        status_code=202,
+        responses={409: _PROBLEM},
+    )
+    def download_summary_model() -> m.SummaryModelStatus:
+        """Download the model from Hugging Face, from where an earlier download stopped. It goes on after a
+        lost connection and at the next start of the app. The speech model is downloaded first when it is
+        missing. 409 when it can't run on this PC or there is too little disk space."""
+        try:
+            state.summary_model.start()
+        except CannotDownload as exc:
+            raise HTTPException(409, str(exc)) from None
+        return summary_model_status()
+
+    @app.post("/summary-model/stop", operation_id="stopSummaryModelDownload", tags=["settings"])
+    def stop_summary_model() -> m.SummaryModelStatus:
+        """Stop the download. What is here stays, and the next download goes on from there."""
+        state.summary_model.stop()
+        return summary_model_status()
+
+    @app.delete(
+        "/summary-model",
+        operation_id="removeSummaryModel",
+        tags=["settings"],
+        responses={409: _PROBLEM, 503: _PROBLEM},
+    )
+    def remove_summary_model() -> m.SummaryModelStatus:
+        """Delete the model, or what is here of a download, and free the disk space. 409 while it writes."""
+        try:
+            state.summary_model.remove()
+        except InUse as exc:
+            raise HTTPException(409, str(exc)) from None
+        except OSError as exc:
+            log.warning("the summary model was not removed: %s", type(exc).__name__)
+            raise HTTPException(503, "The model could not be removed. Try again in a moment.") from None
+        return summary_model_status()
 
     @app.get("/speech/devices", operation_id="getSpeechDevices", tags=["settings"])
     def get_speech_devices() -> m.SpeechDevices:

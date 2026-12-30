@@ -1481,6 +1481,24 @@ class SpeechModelStatus(BaseModel):
     error: str | None = Field(None, description="Why the last such download failed, in one sentence")
 
 
+class SummaryModelStatus(BaseModel):
+    """The model that AfterWords runs itself (the engine "local")."""
+
+    present: bool
+    size_bytes: int = Field(description="The whole file")
+    done_bytes: int = Field(
+        ge=0, description="What is on this PC of a download that has not ended, also of one that was stopped"
+    )
+    phase: Literal["waiting_for_speech_model", "downloading", "waiting_for_connection", "checking"] | None = (
+        Field(description="What a running download does now; null when none runs")
+    )
+    problem: str | None = Field(
+        description="Why it can't be downloaded on this PC now, such as too little memory or disk space,"
+        " in a sentence"
+    )
+    error: str | None = Field(description="Why the last download failed, in a sentence")
+
+
 class SetupStatus(BaseModel):
     setup_done: bool = Field(description="The first-run setup was finished")
     default_engine: EngineName
