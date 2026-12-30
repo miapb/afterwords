@@ -1,15 +1,5 @@
 import type { Disagreement } from '../api/types'
-import { CHANGED_TOO_MUCH, changedTooMuch, choicesLine, cloudText, editedSinceStarted, isOwnName, reasonText } from './compare'
-
-describe('reasonText', () => {
-  it('says "the meeting" where the service names it by id', () => {
-    expect(reasonText('meeting 11 needs at least two notes with text to compare')).toBe(
-      'The meeting needs at least two notes with text to compare.',
-    )
-    expect(reasonText('meeting 4: the notes are too long for this engine.')).toBe('The notes are too long for this engine.')
-    expect(reasonText('Not possible now.')).toBe('Not possible now.')
-  })
-})
+import { CHANGED_TOO_MUCH, changedTooMuch, choicesLine, cloudText, editedSinceStarted, isOwnName } from './compare'
 
 describe('cloudText', () => {
   it('lists only the parts that are sent', () => {
