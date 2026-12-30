@@ -1108,7 +1108,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
-| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
+| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics) or `CPU`. `NPU` was a choice up to 0.5 and is now read as `GPU`. When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them) |
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |

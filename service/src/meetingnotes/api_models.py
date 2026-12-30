@@ -1564,7 +1564,7 @@ class SetupStatus(BaseModel):
 class SpeechDevice(BaseModel):
     id: str = Field(description="The value for the openvino_device setting")
     name: str
-    kind: Literal["cpu", "integrated", "discrete", "npu", "other"]
+    kind: Literal["cpu", "integrated", "discrete", "other"]
 
 
 class SpeechDevices(BaseModel):

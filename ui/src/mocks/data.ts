@@ -226,7 +226,7 @@ export interface MockDb {
   /** The chosen Logseq database graph, and the graph open in Logseq. */
   logseqDb: { chosen: string; open: string; token: boolean; running: boolean }
   /** What the hardware check finds; empty when the PC's devices cannot be listed. */
-  speechDevices: { id: string; name: string; kind: 'cpu' | 'integrated' | 'discrete' | 'npu' | 'other' }[]
+  speechDevices: { id: string; name: string; kind: 'cpu' | 'integrated' | 'discrete' | 'other' }[]
   /** For trying a failed comparison: the reason the next compare job fails with. */
   compareFailure: string | null
   /** For trying a choice that is not saved: the service's answer to every choice change. */
@@ -1357,7 +1357,6 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     speechDevices: [
       { id: 'CPU', name: 'Example Core 7', kind: 'cpu' },
       { id: 'GPU', name: 'Example Graphics (iGPU)', kind: 'integrated' },
-      { id: 'NPU', name: 'Example AI Boost', kind: 'npu' },
     ],
     compareFailure: null,
     choicesFailure: null,
