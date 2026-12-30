@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { configure } from '@testing-library/react'
+import { requests } from '../mocks/requests'
 
 // How long findBy and waitFor wait: normally a page is there in half a second, on a busy computer after four.
 configure({ asyncUtilTimeout: 10_000 })
@@ -36,6 +37,15 @@ Object.assign(HTMLDialogElement.prototype, {
 Object.assign(HTMLElement.prototype, { showPopover: () => undefined, hidePopover: () => undefined })
 
 Element.prototype.scrollIntoView = () => undefined
+
+// A request that comes when no mock service listens, such as notes that are saved while a test ends, goes nowhere:
+// a service that runs on this computer must not get it.
+const send = globalThis.fetch
+globalThis.fetch = (...request) => (requests.listens() ? send(...request) : Promise.reject(new TypeError('Failed to fetch')))
+
+afterEach(() => {
+  expect(requests.unanswered.splice(0), 'requests that the mock service has no answer for').toEqual([])
+})
 
 // Tests talk to the MSW mock service, never to a configured one.
 vi.mock('../api/connection', async (importOriginal) => {
