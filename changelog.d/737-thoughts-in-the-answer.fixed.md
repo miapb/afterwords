@@ -1,1 +1,1 @@
-**Ollama and LM Studio:** Some models, such as qwen3:4b, write their thoughts before the answer. They are no longer in the summary.
+**Summaries and answers:** They no longer show the thoughts that some models, such as qwen3:4b in Ollama, write first.
