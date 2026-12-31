@@ -8,7 +8,7 @@ export type Tab = 'home' | 'meetings' | 'action-items' | 'decisions'
 interface Props {
   /** The part of the app that is open; null in Settings. */
   current: Tab | null
-  /** Starts a recording; null while one cannot start. */
+  /** Starts a recording or says why that cannot be; null while one starts. */
   onRecord: (() => void) | null
   /** The meeting being recorded: the button then leads to it. */
   recordingId: number | null

@@ -39,7 +39,8 @@ export function SpeechModelDownload({ setup }: { setup: SetupStatus }) {
             <div className={styles.download}>
               <ProgressBar value={model.progress ?? 0} label="Downloading the speech model" working={model.progress == null} />
               <p className={styles.downloadText}>
-                {bytes ? `Downloading, ${bytes}.` : 'Downloading…'} You can go on with the setup meanwhile.
+                {bytes ? `Downloading, ${bytes}.` : 'Downloading…'}{' '}
+                {isPhone() ? 'Keep AfterWords open until it is done.' : 'You can go on with the setup meanwhile.'}
               </p>
             </div>
           ) : (
@@ -53,7 +54,9 @@ export function SpeechModelDownload({ setup }: { setup: SetupStatus }) {
                 <Button size="sm" variant="secondary" disabled={download.isPending} onClick={() => download.mutate()}>
                   {problem ? 'Try again' : 'Download now'}
                 </Button>
-                <span className={styles.downloadText}>Otherwise it is downloaded when the first meeting is transcribed.</span>
+                <span className={styles.downloadText}>
+                  {isPhone() ? 'Your recordings wait for it.' : 'Otherwise it is downloaded when the first meeting is transcribed.'}
+                </span>
               </div>
             </div>
           )}

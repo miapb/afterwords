@@ -15,8 +15,9 @@ export async function phoneFetch(request: Request): Promise<Response> {
     const value = request.headers.get(name)
     if (value !== null) headers[`x-${name}`] = value
   }
-  const answer = await invoke<ArrayBuffer>('plugin:service|request', new Uint8Array(await request.arrayBuffer()), { headers })
-  return readAnswer(answer)
+  const answer = await invoke<ArrayBuffer | number[]>('plugin:service|request', new Uint8Array(await request.arrayBuffer()), { headers })
+  // An iPhone gives a list of numbers when the quick way between the page and the app failed.
+  return readAnswer(Array.isArray(answer) ? Uint8Array.from(answer).buffer : answer)
 }
 
 /** Four bytes with the length of the head, the head as JSON, then the body. */

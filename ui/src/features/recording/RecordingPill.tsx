@@ -111,9 +111,12 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
             <Icon name="play" size={14} />
           </button>
         ) : (
-          <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => press(pause)} aria-disabled={busy}>
-            <Icon name="pause" size={14} />
-          </button>
+          // On a phone only a call pauses a recording.
+          !isPhone() && (
+            <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => press(pause)} aria-disabled={busy}>
+              <Icon name="pause" size={14} />
+            </button>
+          )
         )}
         <button type="button" className={cx(styles.stop, 'press')} onClick={() => press(stop)} aria-disabled={busy}>
           <Icon name="stop" size={12} />

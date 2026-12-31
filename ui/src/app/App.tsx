@@ -51,6 +51,7 @@ import { useStoredFlag } from '../lib/useStoredFlag'
 import { forgetOthersTold, markOthersTold } from '../lib/toldOthers'
 import { cx } from '../lib/cx'
 import { AskFirst } from '../phone/AskFirst'
+import { CannotRecord } from '../phone/CannotRecord'
 import { PhoneTabs, PhoneTools, type Tab } from '../phone/PhoneTabs'
 import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
@@ -110,6 +111,7 @@ export function App() {
   const [foldChoice, setFolded] = useStoredFlag(SIDEBAR_FOLDED_KEY, false)
   // Settings keep their menu there: it is the only way between the sections.
   const folded = foldChoice && !sidebarOverlay && route.view !== 'settings'
+  const [refused, setRefused] = useState(false)
   const [askingFirst, setAskingFirst] = useState<RecordAs | null>(null)
   const searchFirst = useRef(false)
   const { start: startRecorder } = useRecordingControls()
@@ -725,8 +727,18 @@ export function App() {
           {phone && (
             <PhoneTabs
               current={tabOf(route)}
-              onRecord={canRecord ? () => record() : null}
+              onRecord={startRecorder.isPending ? null : canRecord ? () => record() : () => setRefused(true)}
               recordingId={recording && isRecording(live) ? recording.meeting_id : null}
+            />
+          )}
+          {phone && (refused || startRecorder.isError) && (
+            <CannotRecord
+              live={live}
+              error={startRecorder.error}
+              onClose={() => {
+                setRefused(false)
+                forgetFailures()
+              }}
             />
           )}
           {askingFirst && (

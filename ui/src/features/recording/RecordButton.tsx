@@ -60,7 +60,8 @@ function Start({ live, place, records, onStart, starting, startError, onDismissE
   const hasButton = records && !isPhone()
   const look = cx(styles.button, hasButton && ready && styles.primary, place === 'bar' && styles.small)
   // Why an earlier start failed says nothing about the recording that runs now.
-  const startFailed = records ? startError : null
+  // A phone says it on every page, see `CannotRecord`.
+  const startFailed = records && !isPhone() ? startError : null
   const error = startFailed ?? compareError
 
   const start = (how?: RecordAs) => {

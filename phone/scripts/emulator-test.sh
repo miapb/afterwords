@@ -104,6 +104,7 @@ until adb shell uiautomator dump /sdcard/window.xml > /dev/null &&
   fi
   sleep 2
 done
+own cat recorder.txt | grep -c "the interface got an answer" > /dev/null || fail "the interface did not reach the service"
 echo "It showed the recording after 5 seconds and $((SECONDS - since)) more"
 
 echo "End the app in the middle and open it again"

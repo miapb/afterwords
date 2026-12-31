@@ -1,13 +1,14 @@
 name: Phone app
 
-# The test app for phones (phone/). It is not a required check and runs only when that folder changes, so it never
-# holds up the PC app. Nothing here has a key; phone-testflight.yml signs.
+# The test app for phones (phone/). It is not a required check and runs only when that folder or the phone's
+# parts of ui/ change, so it never holds up the PC app. ci.yml builds the interface for both. Nothing here has a key;
+# phone-testflight.yml signs.
 on:
   push:
     branches: [main, dev]
-    paths: [phone/**, .github/workflows/phone.yml]
+    paths: [phone/**, ui/src/phone/**, ui/vite.config.ts, ui/src-tauri/src/known_pages.rs, .github/workflows/phone.yml]
   pull_request:
-    paths: [phone/**, .github/workflows/phone.yml]
+    paths: [phone/**, ui/src/phone/**, ui/vite.config.ts, ui/src-tauri/src/known_pages.rs, .github/workflows/phone.yml]
   workflow_dispatch:
 
 concurrency:

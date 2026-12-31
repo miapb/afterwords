@@ -6,6 +6,7 @@ import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { reminderText } from '../../lib/backup'
 import { cx } from '../../lib/cx'
+import { isPhone } from '../../lib/system'
 import styles from './BackupReminder.module.css'
 
 export const REMINDER_SNOOZE_KEY = 'meetingnotes.backupReminderSnoozedUntil'
@@ -30,7 +31,8 @@ export function BackupReminder() {
   const data = status.data
   // Compared with the time of the last fetch, which comes every few minutes: the reminder returns by itself.
   const damaged = data?.damaged === true
-  const shown = data != null && !damaged && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
+  // A phone has no backups yet.
+  const shown = !isPhone() && data != null && !damaged && data.remind && !data.running && status.dataUpdatedAt >= snoozedUntil
 
   const folderProblem = data?.folder ? data.folder_problem : null
   // The title says what failed: in a low window it is all there is room for.
@@ -68,12 +70,18 @@ export function BackupReminder() {
           <p id={titleId} className={styles.title}>
             Your meetings file is damaged
           </p>
-          <p className={styles.text}>Some meetings may not open. Restore a copy from before the damage.</p>
-          <div className={styles.actions}>
-            <Button size="sm" onClick={() => openSettings('backup')}>
-              Restore a copy
-            </Button>
-          </div>
+          {isPhone() ? (
+            <p className={styles.text}>Some meetings may not open. Don’t remove AfterWords: the meetings that still open would go too.</p>
+          ) : (
+            <>
+              <p className={styles.text}>Some meetings may not open. Restore a copy from before the damage.</p>
+              <div className={styles.actions}>
+                <Button size="sm" onClick={() => openSettings('backup')}>
+                  Restore a copy
+                </Button>
+              </div>
+            </>
+          )}
         </section>
       )}
       {shown && (

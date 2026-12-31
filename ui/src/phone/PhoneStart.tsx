@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { LogoMark } from '../components/LogoMark'
 import { ProgressBar } from '../components/ProgressBar'
+import { ErrorState, Loading } from '../components/States'
 import { APP_NAME } from '../lib/appName'
 import { downloadedText } from '../lib/status'
 import styles from './PhoneStart.module.css'
@@ -40,10 +41,18 @@ function useRecordingAlready(): boolean {
   const [recording, setRecording] = useState(false)
   useEffect(() => {
     if (!isTauri()) return
-    recorderStatus().then(
-      ({ state }) => setRecording(state !== 'idle'),
-      () => undefined,
-    )
+    const look = () => {
+      if (document.hidden) return
+      recorderStatus().then(
+        ({ state }) => {
+          if (state !== 'idle') setRecording(true)
+        },
+        () => undefined,
+      )
+    }
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
   }, [])
   return recording
 }
@@ -95,7 +104,8 @@ function Welcome({ onStart }: { onStart: () => void }) {
 /** The two things that a recording needs. The engine for summaries is asked for in the app, as on the PC. */
 function Setup({ onDone }: { onDone: () => void }) {
   const microphone = useMicrophone()
-  const { data: model } = useSpeechModel(true)
+  const speech = useSpeechModel(true)
+  const model = speech.data
   const download = useDownloadSpeechModel()
   const problem = download.error ? errorText(download.error) : model?.error
   return (
@@ -124,6 +134,12 @@ function Setup({ onDone }: { onDone: () => void }) {
           </Item>
         )}
       </ol>
+      {!model && (speech.isError ? <ErrorState title="The speech model could not be checked" error={speech.error} onRetry={() => void speech.refetch()} /> : <Loading label="Getting ready" />)}
+      {!model && speech.isError && (
+        <Button variant="ghost" className={styles.big} onClick={onDone}>
+          Do this later
+        </Button>
+      )}
       {model?.present && (
         <Button variant="primary" className={styles.big} onClick={onDone}>
           Open {APP_NAME}

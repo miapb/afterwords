@@ -31,6 +31,11 @@ describe('asking the service inside the phone’s app', () => {
     expect(await response.json()).toEqual({ title: 'Møte on this PC' })
   })
 
+  it('reads an answer that comes as numbers', async () => {
+    vi.mocked(invoke).mockResolvedValue([...new Uint8Array(answer(200, [], '[]'))])
+    expect(await (await phoneFetch(new Request(`${PHONE_BASE_URL}/meetings`))).json()).toEqual([])
+  })
+
   it('says phone in what went wrong', async () => {
     const response = readAnswer(answer(409, [], '{"detail":"The model is not on this PC."}'))
     expect(response.status).toBe(409)

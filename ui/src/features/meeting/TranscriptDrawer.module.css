@@ -214,7 +214,7 @@
 /* On a phone it is a page over the meeting, down to the bar at the bottom. */
 :global(:root[data-phone]) .drawer {
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--bar-space, 0px);
   z-index: 20;
   width: auto;
   max-width: none;

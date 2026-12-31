@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
+import { useDevices, useSettings, useSetup, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
 import { Checkbox } from '../../components/Checkbox'
@@ -10,6 +10,7 @@ import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
 import { OTHER_MODEL, revisionFor, SPEECH_MODELS, speechModelId } from '../../lib/speechModels'
 import type { ThemePreference } from '../../lib/theme'
+import { SpeechModelDownload } from '../engines/SpeechModelDownload'
 import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { UpdateSettings } from '../updates/UpdateSettings'
@@ -207,6 +208,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
           'openvino_model_revision',
         ]}
         description="Turns the recording into text on this PC. The default language is used when the language cannot be heard."
+        extra={isPhone() && <PhoneSpeechModel />}
       >
         {(d) => (
           <div className={styles.grid}>
@@ -310,4 +312,11 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
       </section>
     )
   return <EnginesSettings settings={settings} />
+}
+
+/** A phone doesn't download the speech model by itself, so there has to be a place to do it later. */
+function PhoneSpeechModel() {
+  const setup = useSetup()
+  if (setup.data) return <SpeechModelDownload setup={setup.data} />
+  return setup.isError ? <ErrorState title="The speech model could not be checked" error={setup.error} onRetry={() => void setup.refetch()} /> : null
 }
