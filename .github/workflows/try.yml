@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hour-${{ github.ref }}-${{ github.event_name }}-${{ 'the summary by a free model' }}
+  group: hour-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 defaults:
@@ -32,13 +32,13 @@ jobs:
           LANGUAGES: sv
 
   installer:
-    if: 'the summary by a free model' != 'the summary by a free model'
+    if: github.event_name != 'push'
     uses: ./.github/workflows/installer.yml
 
   linux:
     name: linux (${{ matrix.language }})
     needs: languages
-    if: 'the summary by a free model' != 'the summary by a free model'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -100,7 +100,7 @@ jobs:
   summary:
     name: summary (${{ matrix.language }})
     needs: languages
-    if: 'the summary by a free model' != 'the recording'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # A computer without a graphics card needs hours for it, and GitHub stops a job after six.
     timeout-minutes: 355
