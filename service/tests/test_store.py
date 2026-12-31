@@ -6,7 +6,12 @@ from importlib import resources
 import pytest
 
 from meetingnotes import store
-from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, EARLIER_SUMMARY_DEFAULTS
+from meetingnotes.core.prompts import (
+    DEFAULT_SUMMARY_TEMPLATE,
+    DEFAULT_TEMPLATES,
+    EARLIER_SUMMARY_DEFAULTS,
+    MEETING_TYPES,
+)
 from meetingnotes.db.connection import _split, connect, known_version, migrate
 from meetingnotes.models import Segment
 
@@ -568,8 +573,25 @@ def test_an_unedited_default_summary_of_an_earlier_version_gives_way_to_the_new_
     assert store.get_template(conn, "summary") == (template_id, old + " Mine.")
 
 
-def test_the_current_default_summary_is_not_listed_as_an_earlier_one():
-    assert hashlib.sha256(DEFAULT_SUMMARY_TEMPLATE.encode()).hexdigest() not in EARLIER_SUMMARY_DEFAULTS
+@pytest.mark.parametrize("name, prompt", [(name, prompt) for name, _, prompt in MEETING_TYPES])
+def test_every_meeting_type_that_nobody_edited_gets_the_new_instructions(conn, monkeypatch, name, prompt):
+    old = "The default of an earlier version."
+    monkeypatch.setattr(store, "EARLIER_SUMMARY_DEFAULTS", {hashlib.sha256(old.encode()).hexdigest()})
+    store.seed_templates(conn)
+
+    def after(stored):
+        conn.execute("UPDATE templates SET prompt = ? WHERE name = ?", (stored, name))
+        store.seed_templates(conn)
+        return {t.name: t.prompt for t in store.list_templates(conn)}
+
+    unedited = after(old)
+    assert unedited[name] == prompt and unedited == {t[0]: t[2] for t in DEFAULT_TEMPLATES}
+    assert after(old + " Mine.")[name] == old + " Mine."
+
+
+def test_the_current_defaults_are_not_listed_as_earlier_ones():
+    for _, _, prompt in MEETING_TYPES:
+        assert hashlib.sha256(prompt.encode()).hexdigest() not in EARLIER_SUMMARY_DEFAULTS
 
 
 def test_audio_that_a_job_still_has_to_read_is_not_due(conn):

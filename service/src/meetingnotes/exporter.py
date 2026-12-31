@@ -161,8 +161,8 @@ def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
 
 def _summary_text(conn: sqlite3.Connection, summary: Summary, names: SpeakerNames) -> str:
     """The summary as the meeting's page has it: once the list of action items says something else than the
-    summary's own lines, the list is what others get."""
-    text = names.in_text(summary.body_markdown)
+    summary's own lines, the list is what others get. Its own lines go without "not stated"."""
+    text = names.in_text(store.without_not_stated(conn, summary))
     items = store.changed_action_items(conn, summary)
     if items is None:
         return text

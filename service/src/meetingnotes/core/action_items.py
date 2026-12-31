@@ -301,6 +301,33 @@ def extract(
     return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections, has_known_name)
 
 
+def without_not_stated(summary_markdown: str, day: date, people: frozenset[str] = frozenset()) -> str:
+    """The summary with "not stated" left out of its action items: "Send it - Kari" for "Send it - Kari - not
+    stated". The model has to write it, since the parts of a line are told apart by it, but nobody needs to
+    read it. The lines keep their numbers."""
+    found = extract(summary_markdown, day, people)
+    if not found.sections:
+        return summary_markdown
+    # As the lines are numbered: only at LF and CRLF.
+    parts = re.split(r"(\r?\n)", summary_markdown)
+    for number in {item.line for item in found.items}:
+        parts[number * 2] = _without_not_stated(parts[number * 2])
+    return "".join(parts)
+
+
+def _without_not_stated(line: str) -> str:
+    missing = _not_stated(VERSION)
+
+    def is_said(part: str) -> bool:
+        return _simple(_DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))) not in missing
+
+    if _TABLE_ROW.match(line):
+        return "|".join(cell if is_said(cell) else " " for cell in line.split("|"))
+    task, *rest = re.split(rf"({_SEPARATOR.pattern})", line)
+    pairs = zip(rest[::2], rest[1::2], strict=True)
+    return task + "".join(dash + part for dash, part in pairs if is_said(part))
+
+
 def _task_sections(
     lines: list[SummaryLine], people: frozenset[str], version: int
 ) -> tuple[list[list[SummaryLine]], bool]:
