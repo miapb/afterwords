@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "main",
-  "description": "The only window: the recorder and nothing else.",
+  "description": "The only window: the recorder and the speech model.",
   "windows": ["main"],
   "local": true,
-  "permissions": ["recorder:default"]
+  "permissions": ["recorder:default", "speech:default"]
 }

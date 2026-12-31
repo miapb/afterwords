@@ -45,6 +45,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: phone
+      - run: scripts/get-whisper.sh
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace
 
@@ -71,6 +72,7 @@ jobs:
       - run: npm ci
       # The file, the clock and the repair on Apple's own system.
       - run: cargo test --locked -p recorder-core
+      - run: scripts/get-whisper.sh
       - run: npm run ios:init
       - name: Build for the simulator, with a beep in place of the microphone
         run: npx tauri ios build --ci --debug --no-sign --target aarch64-sim --features selftest
@@ -107,6 +109,7 @@ jobs:
         with:
           workspaces: phone
       - run: npm ci
+      - run: scripts/get-whisper.sh
       - run: npm run ios:init
       - name: Build, unsigned
         run: npx tauri ios build --ci --no-sign --archive-only --target aarch64
@@ -144,6 +147,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: npm ci
       - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
+      - run: scripts/get-whisper.sh
       - run: npm run android:init
       - name: Build for the emulator, with a beep in place of the microphone
         run: npx tauri android build --ci --debug --apk --target x86_64 --features selftest
@@ -214,6 +218,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: npm ci
       - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
+      - run: scripts/get-whisper.sh
       - run: npm run android:init
       - name: Build, unsigned
         run: npx tauri android build --ci --apk --target aarch64

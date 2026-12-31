@@ -4,6 +4,7 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 import type { Recording, Status } from './recorder.ts'
+import type { Speech } from './speech.ts'
 
 const IDLE: Status = {
   state: 'idle',
@@ -22,8 +23,17 @@ const DONE: Recording = {
   gaps: [],
   end: 'stopped',
 }
+const NO_MODEL: Speech = {
+  modelHere: false,
+  modelBytes: 574_041_195,
+  doing: null,
+  progress: 0,
+  error: null,
+  written: null,
+}
 
 let status: Status
+let speech: Speech
 let recordings: Recording[]
 let microphone: boolean
 let notifications: boolean
@@ -33,6 +43,7 @@ let args: unknown
 
 beforeEach(() => {
   status = IDLE
+  speech = NO_MODEL
   recordings = []
   microphone = true
   notifications = true
@@ -43,7 +54,8 @@ beforeEach(() => {
     this.open = true
   }
   mockIPC((command, payload) => {
-    const name = command.replace('plugin:recorder|', '')
+    if (command === 'plugin:speech|state') return speech
+    const name = command.replace(/^plugin:\w+\|/, '')
     if (name === 'status') return status
     if (name === 'player') return { id: null, positionMs: 0 }
     calls.push(name)
@@ -185,4 +197,35 @@ test('does not ask the recorder while the page is hidden', async () => {
   expect(screen.queryByRole('heading')).toBeNull()
   hidden.mockRestore()
   expect(await screen.findByRole('heading', { name: 'AfterWords' })).toBeVisible()
+})
+
+test('the speech model is fetched only when asked for', async () => {
+  recordings = [DONE]
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Download it (574 MB)' }))
+  expect(calls).toContain('download')
+  expect(screen.queryByRole('button', { name: 'Write the transcript' })).not.toBeInTheDocument()
+})
+
+test('a transcript stands with its recording, and says what it took', async () => {
+  recordings = [DONE, { ...DONE, id: '1798655885001-00000002' }]
+  speech = {
+    ...NO_MODEL,
+    modelHere: true,
+    written: {
+      id: DONE.id,
+      lines: [{ atS: 62, text: 'We move it to March.' }],
+      recordingS: 3753,
+      speechS: 3000,
+      loadS: 2,
+      tookS: 401,
+      memoryMb: 900,
+    },
+  }
+  render(<App />)
+  expect(await screen.findByText(/We move it to March/)).toHaveTextContent('1:02 We move it to March.')
+  expect(screen.getAllByText(/Written in/)).toHaveLength(1)
+  expect(screen.getByText(/Written in/)).toHaveTextContent('Written in 6:41, for 1:02:33 of sound')
+  await userEvent.click(screen.getByRole('button', { name: 'Write the transcript' }))
+  expect(args).toEqual({ id: '1798655885001-00000002' })
 })

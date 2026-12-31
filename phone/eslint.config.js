@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'src-tauri', 'recorder', 'target'] },
+  { ignores: ['dist', 'src-tauri', 'recorder', 'speech', 'target'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

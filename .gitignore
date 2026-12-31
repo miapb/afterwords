@@ -29,3 +29,6 @@ shell.json
 
 # installer build output
 packaging/out/
+
+# Fetched by phone/scripts/get-whisper.sh.
+phone/speech/whisper.cpp/

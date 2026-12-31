@@ -1,0 +1,24 @@
+[package]
+name = "tauri-plugin-speech"
+description = "Writes down on the phone what a recording says"
+links = "tauri-plugin-speech"
+publish = false
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+recorder-core = { path = "../recorder/core" }
+tauri = { version = "=2.13.1", default-features = false, features = ["wry"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+sha2 = "=0.11.3"
+ureq = "=3.6.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.192"
+
+[build-dependencies]
+cc = "=1.16.0"
+cmake = "=0.1.58"
+tauri-plugin = { version = "=2.8.0", features = ["build"] }
