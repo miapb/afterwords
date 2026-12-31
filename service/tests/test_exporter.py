@@ -552,10 +552,12 @@ def add_items_meeting(conn, body=ITEMS_SUMMARY):
     return meeting_id, {i.task: i for i in store.list_action_items(conn, meeting_id=meeting_id)}
 
 
-def test_untouched_action_items_are_exported_as_the_summary_says_them(conn):
+def test_untouched_action_items_are_exported_without_not_stated(conn):
     meeting_id, items = add_items_meeting(conn)
     assert len(items) == 3
-    assert exporter.load(conn, meeting_id).summary == ITEMS_SUMMARY
+    assert exporter.load(conn, meeting_id).summary == ITEMS_SUMMARY.replace(" - not stated", "")
+    # The summary itself keeps it: the items are read from it.
+    assert store.latest_summary(conn, meeting_id).body_markdown == ITEMS_SUMMARY
 
 
 def test_export_has_the_action_items_as_the_list_has_them(conn):
@@ -592,6 +594,29 @@ def test_one_change_to_the_list_is_enough(conn, change):
     assert summary.count("## Action items") == 1 and "not stated" not in summary
 
 
+def test_not_stated_stays_out_when_the_list_was_changed_and_what_was_typed_stays(conn):
+    # With two parts only, the whole line is the task.
+    meeting_id, items = add_items_meeting(
+        conn, "## Action items\n- Order paint - not stated\n- Call Ola - not stated"
+    )
+    order, call = items["Order paint - not stated"], items["Call Ola - not stated"]
+    store.update_action_item(conn, meeting_id, order.id, done=True)
+    store.update_action_item(conn, meeting_id, call.id, task="Ask: price - not stated")
+    assert exporter.load(conn, meeting_id).summary == (
+        "## Action items\n\n- [x] Order paint\n- [ ] Ask: price - not stated"
+    )
+
+
+@pytest.mark.parametrize("change, line", [
+    ({"owner": "Kari"}, "- [ ] Order paint - Kari"),
+    ({"due_text": "2027-01-08"}, "- [ ] Order paint - 2027-01-08"),
+])
+def test_not_stated_stays_out_when_someone_fills_in_the_rest(conn, change, line):
+    meeting_id, items = add_items_meeting(conn, "## Action items\n- Order paint - not stated")
+    store.update_action_item(conn, meeting_id, items["Order paint - not stated"].id, **change)
+    assert exporter.load(conn, meeting_id).summary == f"## Action items\n\n{line}"
+
+
 def test_every_item_deleted_leaves_no_action_items_in_the_export(conn):
     meeting_id, items = add_items_meeting(conn)
     for item in items.values():
@@ -607,6 +632,7 @@ def test_a_section_that_says_more_than_its_items_stays_with_the_list_after_it(co
         "Nobody took the budget, which waits for the new plan.\n\n## Open questions\n- None"
     )
     meeting_id, items = add_items_meeting(conn, body)
+    body = body.replace(" - not stated", "")
     assert exporter.load(conn, meeting_id).summary == body
     store.update_action_item(conn, meeting_id, items["Send the price list"].id, done=True)
     assert exporter.load(conn, meeting_id).summary == (
