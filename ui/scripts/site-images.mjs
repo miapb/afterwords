@@ -22,7 +22,7 @@ const hideMenu = (page) => page.getByRole('button', { name: 'Hide the side menu'
 async function seedDecisions(page) {
   await page.evaluate(async () => {
     const send = async (method, path, body) => {
-      const response = await fetch(`http://127.0.0.1:8765${path}`, {
+      const response = await fetch(`http://127.0.0.1:8766${path}`, {
         method,
         headers: { authorization: 'Bearer mock-token-not-secret', 'content-type': 'application/json' },
         body: JSON.stringify(body),

@@ -34,7 +34,6 @@ def test_detect_names_each_device_and_its_kind():
     assert detect(FakeCore(LAPTOP)) == [
         SpeechDevice("CPU", "Example CPU", "cpu"),
         SpeechDevice("GPU", "Example Graphics (iGPU)", "integrated"),
-        SpeechDevice("NPU", "Example AI Boost", "npu"),
     ]
     # A device that does not answer keeps its id as the name; an unknown family is "other".
     odd = detect(FakeCore({"GPU": {}, "HETERO": {"FULL_DEVICE_NAME": "x" * 500}}))

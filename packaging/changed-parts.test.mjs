@@ -18,6 +18,7 @@ test('a change in one part leaves out the checks that never see it', () => {
 
 test('files that parts share count for each of them', () => {
   assert.deepEqual(parts('service/openapi.json'), ['service', 'ui', 'app'])
+  assert.deepEqual(parts('service/section-names.json'), ['service', 'ui', 'app'])
   assert.deepEqual(parts('CHANGELOG.md'), ['ui', 'app'])
 })
 

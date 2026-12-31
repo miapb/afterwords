@@ -14466,6 +14466,14 @@
             "title": "Invited",
             "description": "Names from the invitation in the person's calendar that nobody in the meeting has yet, to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent"
           },
+          "sleeps": {
+            "items": {
+              "$ref": "#/components/schemas/Sleep"
+            },
+            "type": "array",
+            "title": "Sleeps",
+            "description": "When the PC slept for a minute or more during the recording, oldest first. That time was not recorded. Always sent"
+          },
           "other_notes": {
             "items": {
               "$ref": "#/components/schemas/OtherNote"
@@ -17294,6 +17302,32 @@
         ],
         "title": "SilenceStop"
       },
+      "Sleep": {
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "at_ms": {
+            "type": "integer",
+            "title": "At Ms",
+            "description": "The place in the recording, where this time is missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "ended_at",
+          "at_ms"
+        ],
+        "title": "Sleep"
+      },
       "SnippetPart": {
         "properties": {
           "text": {
@@ -17671,7 +17705,6 @@
               "cpu",
               "integrated",
               "discrete",
-              "npu",
               "other"
             ],
             "title": "Kind"

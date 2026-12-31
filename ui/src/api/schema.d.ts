@@ -4189,6 +4189,11 @@ export interface components {
              */
             invited?: string[];
             /**
+             * Sleeps
+             * @description When the PC slept for a minute or more during the recording, oldest first. That time was not recorded. Always sent
+             */
+            sleeps?: components["schemas"]["Sleep"][];
+            /**
              * Other Notes
              * @description Notes added from other people, oldest first. Always sent
              */
@@ -5406,6 +5411,24 @@ export interface components {
              */
             minutes: number;
         };
+        /** Sleep */
+        Sleep: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * At Ms
+             * @description The place in the recording, where this time is missing
+             */
+            at_ms: number;
+        };
         /** SnippetPart */
         SnippetPart: {
             /** Text */
@@ -5590,7 +5613,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "cpu" | "integrated" | "discrete" | "npu" | "other";
+            kind: "cpu" | "integrated" | "discrete" | "other";
         };
         /** SpeechDevices */
         SpeechDevices: {
