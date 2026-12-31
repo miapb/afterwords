@@ -394,17 +394,17 @@ def test_a_swap_cut_off_at_any_move_loses_nothing(deps, target, monkeypatch, mov
 
     def cut(source, goal, rel):
         nonlocal count
-        # Only an iPhone has this one to move, so it doesn't count.
-        if not rel.endswith("-shm"):
-            if count == moves:
-                raise PowerCut
-            count += 1
+        if count == moves:
+            raise PowerCut
+        count += 1
         real(source, goal, rel)
 
-    # Out: database, settings and two audio folders; in: database, settings and one audio folder.
+    # Out: database, settings and two audio folders; in: database, settings and one audio folder. The SQLite of
+    # an iPhone leaves files beside the database that go out too.
+    beside = sum((deps.data_dir / f"{restore.DB_NAME}{ending}").exists() for ending in ("-wal", "-shm"))
     with monkeypatch.context() as patch:
         patch.setattr(restore, "_move", cut)
-        if moves < 7:
+        if moves < 7 + beside:
             with pytest.raises(PowerCut):
                 restore.settle(deps.data_dir, apply=True)
         else:
