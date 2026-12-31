@@ -7,7 +7,7 @@ import { calls, isReady, judge, page, PARTS, read } from './release-check.mjs'
 
 const job = (name, conclusion = 'success') => ({ name, conclusion, html_url: `https://example.com/${encodeURIComponent(name)}` })
 const GREEN = [
-  job('Installed Windows app / build'),
+  job('Installed Windows app / build / installer'),
   job('Installed Windows app / test (calls)'),
   job('Test recordings / recordings (phone-sv)'),
   job('Linux app / appimage'),

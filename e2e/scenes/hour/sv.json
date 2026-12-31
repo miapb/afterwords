@@ -1,0 +1,92 @@
+{
+  "start": [
+    ["me", "God morgon allihop. Vi har en hel timme i dag och många bagerier att prata om, så vi tar dem ett i taget, som vi brukar."],
+    ["kari", "God morgon. Jag har siffrorna från förra månaden framför mig, och de ser bättre ut än jag var rädd för."],
+    ["eva", "Jag läste alla breven från kunderna i går kväll. De flesta är nöjda, men inte alla, och vi borde lyssna på dem också."],
+    ["ola", "Och jag körde runt i fyra dagar förra veckan, så jag kan säga något om ugnarna och om dem som använder dem."]
+  ],
+  "break": [
+    ["me", "Jag tror att vi behöver nytt kaffe innan vi går vidare. Vi tar en kort paus och ses här igen om två minuter."],
+    ["me", "Är alla tillbaka? Bra. Då fortsätter vi med den andra halvan av listan."]
+  ],
+  "end": [
+    ["me", "Det var det sista bageriet på listan. Är det något som vi har glömt?"],
+    ["eva", "Bara att de nya förklädena kommer nästa vecka. De är gröna, och den här gången har de en ficka för pennan."],
+    ["ola", "Det är den bästa nyheten på hela mötet. Jag har tappat bort minst tjugo pennor sedan i somras."],
+    ["me", "Då slutar vi här. Tack för att ni tog er tid, så pratar vi igen nästa månad."]
+  ],
+  "topics": [
+    [
+      ["me", "Nästa är {place}. {name} har haft ansvaret där sedan i våras. Kari, vill du börja med siffrorna?"],
+      ["kari", "Ja. Försäljningen gick upp lite från månaden innan, mest på grund av det varma brödet på eftermiddagen. Kaffet är fortfarande det som folk köper först, och kakorna säljer bra i slutet av veckan."],
+      ["ola", "Jag märkte samma sak när jag var där. Det var kö utanför dörren innan de öppnade, och hälften av hyllorna var tomma när jag gick."],
+      ["me", "Det låter bra. Vad lägger de mer pengar på än de borde?"],
+      ["kari", "Mjölet, som överallt. Priset gick upp igen, och de slänger för mycket av degen på lugna dagar. Jag bad dem skriva upp varje kväll vad som är kvar."],
+      ["eva", "Det skrev kunderna också om. En dam frågade varför vi inte ger bort det gamla brödet. Jag sa att vi gärna vill det, men att någon måste komma och hämta det."],
+      ["kari", "{problem}"],
+      ["ola", "{cause}"],
+      ["me", "Hur länge har det varit så? Jag hörde inget om det förra gången."],
+      ["ola", "Några veckor, tror jag. De försökte lösa det själva först, och de ville inte störa oss mitt i den bråda tiden."],
+      ["eva", "Det är likt dem. Men jag vill hellre veta det för tidigt än för sent, och jag tycker att vi ska säga det till dem."],
+      ["me", "Jag håller med dig. {decision}"],
+      ["kari", "Det är bra för mig. Det kostar lite nu, men vi får tillbaka pengarna innan året är slut om försäljningen håller i sig."],
+      ["{who}", "{task}"],
+      ["me", "När vi ändå håller på, hur är det med trädgården bakom butiken? I somras ville ni ställa ut några stolar där."],
+      ["eva", "Den är jättefin, men det är för kallt nu. De planterade äppelträd längs muren, och barnen från skolan kom och hjälpte dem. Om några år kan vi baka våra egna kakor med äpplena."],
+      ["ola", "Stolarna står i källaren under vintern. Jag bar ner dem själv, och min rygg minns fortfarande varenda en."],
+      ["kari", "Trädgården kostade mindre än vi trodde. Det finns lite pengar kvar, och jag vill gärna spara dem till ett litet tak, så att folk kan sitta ute när det regnar."],
+      ["me", "Det är en bra plan. Vi tittar på det när snön är borta, och inte förr."],
+      ["me", "Tack. Och hur är det med dem som arbetar där? Är de tillräckligt många på helgerna?"],
+      ["eva", "Precis tillräckligt. Två av studenterna börjar skolan igen snart, så vi måste leta efter någon ny. {name} har redan pratat med en granne som gärna vill prova."],
+      ["ola", "Han hjälpte dem med lådorna en morgon när jag var där. Han var snabb och vänlig, och han hade inget emot att gå upp tidigt."],
+      ["me", "Bra. Då låter vi honom prova i en månad och ser hur det går. Jag behöver inte höra mer om det om allt är i ordning."]
+    ],
+    [
+      ["me", "Då kommer vi till {place}. Jag har inte varit där på länge. Hur ser butiken ut nu, Ola?"],
+      ["ola", "Mycket bättre än förut. De målade väggarna i en ljus färg, och det stora bordet vid fönstret är alltid fullt. {name} är stolt över det, och det med rätta."],
+      ["eva", "Folk skriver om det bordet hela tiden. De sitter där med sina datorer på morgonen, och på eftermiddagen kommer familjerna med sina barn."],
+      ["kari", "Det är trevligt att de sitter där, men de köper inte så mycket. En kopp kaffe på tre timmar betalar inte hyran."],
+      ["me", "Nej, men de kommer tillbaka, och de tar med sig sina vänner. Det skulle jag inte ändra på. Hur var försäljningen?"],
+      ["kari", "Ungefär som förra året. Brödet säljer mindre än det gjorde, och smörgåsarna säljer mer. Jag skulle vilja se vad som händer om vi ställer smörgåsarna närmare dörren."],
+      ["ola", "Det kan vi prova. Det tar en kväll att flytta hyllorna, och om det inte fungerar flyttar vi tillbaka dem igen."],
+      ["eva", "{problem}"],
+      ["kari", "{cause}"],
+      ["me", "Jag förstår. Var det någon som klagade, eller märkte ni det själva?"],
+      ["eva", "Det kom tre brev om det, och alla var artiga. Jag svarade samma dag och lovade att vi skulle titta på det."],
+      ["ola", "Jag tittade på det när jag var där, och det är inte farligt. Det blir bara dyrare ju längre vi väntar."],
+      ["me", "Då ska vi inte vänta. {decision}"],
+      ["{who}", "{task}"],
+      ["me", "Innan vi lämnar den här butiken, vad hände med kurserna på kvällarna? Jag minns att ni ville lära folk att baka."],
+      ["eva", "De började i höstas, och alla platser är tagna till mars. De flesta är nybörjare, och de skrattar mycket. En man brände sitt bröd tre gånger och kom tillbaka en fjärde gång."],
+      ["ola", "Jag hjälpte till med den första. Det är hårt arbete att städa efteråt, så vi borde ta lite mer betalt, eller låta dem diska skålarna själva."],
+      ["kari", "Jag röstar för skålarna. Om vi höjer priset stannar några av dem hemma, och de köper mjöl och kaffe av oss när de är här."],
+      ["me", "Då diskar de skålarna. Jag är säker på att de kan skratta medan de gör det också."],
+      ["me", "Mycket bra. Är det något mer om den här butiken, eller kan vi gå vidare?"],
+      ["kari", "En liten sak. Räkningen för elen var mycket högre än vanligt. Det kan vara det gamla kylskåpet i källaren, som aldrig slutar att surra."],
+      ["ola", "Det är äldre än jag. Vi får se vad ett nytt skulle kosta, så kan vi prata om det nästa gång."],
+      ["eva", "Kom ihåg att trappan där nere är smal. Förra gången vi köpte något stort stod det på gården i en vecka."]
+    ]
+  ],
+  "places": [
+    {"place": "Stockholm", "name": "Margareta", "who": "kari", "problem": "Det största problemet där är leveransen, för lastbilen får inte stanna på gatan längre.", "cause": "Staden stängde hela gatan för bilar på morgonen, så förarna bär allt från hörnet.", "decision": "Vi bestämmer att Stockholm får mjölet på kvällen från och med nu.", "task": "Jag ringer föraren på måndag och berättar om de nya tiderna."},
+    {"place": "Göteborg", "name": "Peter", "who": "ola", "problem": "Flera har skrivit att soppan är kall när de får den.", "cause": "Den gamla spisen har bara två plattor, och en av dem är trasig.", "decision": "Vi bestämmer att Göteborg får en ny spis före vintern.", "task": "Jag beställer spisen i morgon och frågar när de kan komma med den."},
+    {"place": "Malmö", "name": "Susanne", "who": "eva", "problem": "Bagaren som bakade rågbrödet har flyttat till Danmark, och ingen annan kan receptet.", "cause": "Han hade receptet i huvudet och skrev aldrig ner det åt de andra.", "decision": "Vi bestämmer att alla recept i Malmö skrivs ner i en bok.", "task": "Jag skriver till den gamla bagaren den här veckan och ber honom om receptet."},
+    {"place": "Västerås", "name": "Tomas", "who": "kari", "problem": "Det regnar in genom taket över lagret.", "cause": "Hyresvärden känner till taket, men han säger att vi måste betala hälften.", "decision": "Vi bestämmer att vi betalar hälften av det nya taket i Västerås.", "task": "Jag skickar vårt svar till hyresvärden före fredag."},
+    {"place": "Uppsala", "name": "Helena", "who": "ola", "problem": "Kön vid lunch är så lång att många studenter ger upp och går.", "cause": "Det finns bara en kassa, och kortläsaren är väldigt långsam.", "decision": "Vi bestämmer att Uppsala öppnar en kassa till vid lunch.", "task": "Jag köper en kortläsare till och sätter upp den på onsdag."},
+    {"place": "Örebro", "name": "Göran", "who": "eva", "problem": "Ett nytt bageri öppnade på andra sidan gatan, och deras bullar är billigare än våra.", "cause": "De använder fryst deg, så de behöver ingen bagare på natten.", "decision": "Vi bestämmer att Örebro behåller priserna och ger en gratis bulle till var tionde kaffe.", "task": "Jag ritar de små korten till bullarna och låter trycka dem."},
+    {"place": "Linköping", "name": "Alice", "who": "kari", "problem": "Degblandaren stannar mitt i degen nästan varje morgon.", "cause": "Motorn blir för varm, och de tillverkar inte reservdelarna längre.", "decision": "Vi bestämmer att vi hyr en maskin till Linköping tills vi vet vad en ny kostar.", "task": "Jag frågar tre företag vad de vill ha för en ny maskin."},
+    {"place": "Visby", "name": "Robert", "who": "ola", "problem": "Turisterna frågar efter kakor utan gluten, och vi har inget att erbjuda dem.", "cause": "Vi kan inte baka dem i samma rum som de andra kakorna, för det är mjöl i luften överallt.", "decision": "Vi bestämmer att Visby köper kakor utan gluten från bageriet i nästa by.", "task": "Jag kör till byn på torsdag och smakar på deras kakor."},
+    {"place": "Helsingborg", "name": "Emma", "who": "eva", "problem": "Måsarna stjäl smörgåsarna från borden utomhus, och förra veckan blev ett barn skrämt.", "cause": "Folk matar fåglarna från bron bredvid oss, så de är alltid där.", "decision": "Vi bestämmer att Helsingborg sätter upp stora parasoller över alla borden.", "task": "Jag letar upp parasoller i våra färger och skickar en bild till er."},
+    {"place": "Norrköping", "name": "Vilhelm", "who": "kari", "problem": "Grannarna klagar på ljudet när vi börjar arbeta klockan tre på natten.", "cause": "Fläkten på väggen är gammal och skakar, och deras sovrum ligger precis bakom den.", "decision": "Vi bestämmer att Norrköping får en tystare fläkt, och till dess börjar de klockan fem.", "task": "Jag besöker grannarna med en kaka och berättar om fläkten."},
+    {"place": "Karlskrona", "name": "Charlotta", "who": "ola", "problem": "Lamporna i skyltfönstret slocknar flera gånger om dagen.", "cause": "Saltvatten från hamnen har kommit in i kablarna bakom fönstret.", "decision": "Vi bestämmer att Karlskrona får nya kablar, även om butiken måste stänga en dag.", "task": "Jag letar efter en elektriker som kan komma på en söndag."},
+    {"place": "Falun", "name": "Henrik", "who": "eva", "problem": "Ingen hittar butiken, för skylten hänger bakom ett stort träd.", "cause": "Trädet tillhör kyrkan, och de vill inte fälla det.", "decision": "Vi bestämmer att Falun får en skylt till på hörnet vid busshållplatsen.", "task": "Jag frågar kommunen om lov att sätta upp skylten."},
+    {"place": "Gävle", "name": "Lucia", "who": "kari", "problem": "Smöret var för mjukt tre gånger den här månaden, och vi fick slänga det.", "cause": "Mejeriet ändrade sin väg, så smöret står nu i solen i en timme.", "decision": "Vi bestämmer att Gävle byter till mejeriet som vi har i de andra butikerna.", "task": "Jag säger upp avtalet med det gamla mejeriet i eftermiddag."},
+    {"place": "Sundsvall", "name": "Anders", "who": "ola", "problem": "Festivalen drar så mycket folk att allt är slutsålt före klockan tolv.", "cause": "Ugnen är för liten för att baka mer än vi redan gör.", "decision": "Vi bestämmer att Sundsvall lånar den stora ugnen av skolan under festivalen.", "task": "Jag pratar med rektorn om ugnen nästa tisdag."},
+    {"place": "Kiruna", "name": "Maja", "who": "eva", "problem": "Många frågar efter en meny på finska, och vi har bara en på svenska.", "cause": "Den gamla menyn försvann när butiken målades.", "decision": "Vi bestämmer att Kiruna trycker alla menyer på två språk.", "task": "Jag ber min moster att översätta menyn före helgen."},
+    {"place": "Umeå", "name": "Oliver", "who": "kari", "problem": "Värmepannan låter konstigt, och vissa dagar finns det inget varmvatten.", "cause": "Den har inte blivit rengjord sedan vi tog över butiken.", "decision": "Vi bestämmer att Umeå låter rengöra värmepannan två gånger om året.", "task": "Jag gör ett avtal med en rörmokare och skriver in datumen i kalendern."},
+    {"place": "Halmstad", "name": "Fanny", "who": "ola", "problem": "Födelsedagstårtorna är ofta sena, och förra månaden stod det fel namn på en av dem.", "cause": "Beställningarna skrivs på små lappar, och några av dem hamnar under disken.", "decision": "Vi bestämmer att Halmstad skriver alla beställningar på den stora tavlan i köket.", "task": "Jag tar med mig en tavla när jag kör dit på onsdag."},
+    {"place": "Kalmar", "name": "Daniel", "who": "eva", "problem": "Varannan fredag kommer det ett stort fartyg, och då vill trehundra personer ha glass på en gång.", "cause": "Frysen är nästan tom då, för leveransen kommer på lördagen.", "decision": "Vi bestämmer att Kalmar får glassen på torsdagar i stället.", "task": "Jag skriver en lista över alla fartygen och skickar den till glassfabriken."},
+    {"place": "Jönköping", "name": "Rakel", "who": "kari", "problem": "Två av bagarna pratar inte med varandra längre, och alla märker det.", "cause": "Båda ville ha lediga lördagar i somras, och bara en av dem fick det.", "decision": "Vi bestämmer att de lediga lördagarna i Jönköping delas lika från och med nu.", "task": "Jag gör ett nytt schema för lördagarna och pratar med båda två."},
+    {"place": "Östersund", "name": "Konrad", "who": "ola", "problem": "Dörren fastnar när det är kallt, och äldre människor kan inte öppna den själva.", "cause": "Karmen är gjord av trä som blir blött när det snöar.", "decision": "Vi bestämmer att Östersund får en dörr som öppnar sig själv.", "task": "Jag mäter dörren nästa vecka och letar efter en som passar."}
+  ]
+}

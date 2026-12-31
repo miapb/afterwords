@@ -100,7 +100,33 @@ model and set `SUMMARY_MODEL=qwen3:14b`. Without that, only the transcript is ch
 
 What is said in these calls is in `scenes/phone.json`. When the app gets another language, add the call there, have
 `scenes/make_phone.py` speak it, and name the language in `scenes/scene.py`, `phone.spec.ts`, `rig/judge-summary.ts`,
-`.github/workflows/recordings.yml` and `packaging/release-check.mjs`.
+`.github/workflows/recordings.yml` and `packaging/release-check.mjs`. Write the meeting of an hour in that language too.
+
+### A meeting of an hour
+
+What goes well for five minutes can fail after fifty. `tests/hour/` records one meeting of a full hour, from the first
+word to the summary: a chain of bakeries goes through its shops, with a break of two minutes in the middle. Every ten
+minutes count on their own: the words lost, the names, how far the live text is behind, how fast the page draws itself,
+and how much memory the service, the speech model's process and the window use. Then come the time that the rest takes
+after Stop, the time to open the transcript, and whether the summary service gets the shops of the beginning, the middle
+and the end.
+
+A second test gives the words of the same hour to `qwen3:14b` in Ollama and looks for the shops in its summary. That
+takes a computer without a graphics card two hours or more, so nothing is recorded there.
+
+Both take hours, so they are in no pull request and not in Release check. **Actions > Test an hour** runs them every
+Saturday night and with **Run workflow**, in every language, the recording on Linux and in the installed Windows app. On
+Linux you can also run them yourself, in the same way as the recordings:
+
+```
+HOUR_LANGUAGE=no npm run test:hour                                   # an hour
+HOUR_LANGUAGE=no HOUR_SHOPS=1 npm run test:hour                      # four minutes, to try the test itself
+HOUR_LANGUAGE=no SUMMARY_MODEL=qwen3:14b npm run test:hour:summary   # the summary, with Ollama
+```
+
+`scenes/hour/` has what is said in every language, `scenes/make_hour.py` spoke it once and `scenes/hour.py` puts it
+together. After a change of the words, have `make_hour.py` speak the new lines. `HOUR_SMALL_MODEL=1` takes the small
+speech model, which hears Norwegian as Swedish.
 
 ### The voices and the noise
 
@@ -115,9 +141,10 @@ The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl)'s. The English o
 Norwegian one learned from [NVCC](https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-75/) (the National
 Library of Norway, CC0).
 
-The calls over a phone line are spoken by [Chatterbox Multilingual](https://huggingface.co/ResembleAI/chatterbox)
-(Resemble AI, MIT), which speaks all the languages. Its voices are made after the synthetic ones of the English lines, not
-after recordings of a person, and it puts a mark into the sound that says it is synthetic.
+The calls over a phone line and the meeting of an hour are spoken by
+[Chatterbox Multilingual](https://huggingface.co/ResembleAI/chatterbox) (Resemble AI, MIT), which speaks all the
+languages. Its voices are made after the synthetic ones of the English lines, not after recordings of a person, and it
+puts a mark into the sound that says it is synthetic.
 
 ## The installed Windows app
 
