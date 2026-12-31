@@ -76,6 +76,12 @@ sound after that is transcribed again. The same goes for one line many times in 
 said that often stays, unless other words come out the second time. Such a row in a quiet stretch, far quieter
 than the rest of the track, is left out: nobody talks there.
 
+The model can also leave out talk: it writes one short line, or only dots, for up to half a minute, and no line
+shows it (`core/lost_talk.py`). So speech without a word is transcribed again from up to four starting points. When two
+of them give much the same words, the longer answer is put in. What the model makes up is hardly ever the same twice.
+Noise and music can count as speech, so this takes at most four pieces of sound more and one for each half minute of
+speech, in a recording, and in each stretch of the live text.
+
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
 it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
