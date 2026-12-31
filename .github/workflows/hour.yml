@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hour-${{ github.ref }}
+  group: hour-${{ github.ref }}-${{ github.event_name }}-${{ inputs.languages }}
   cancel-in-progress: true
 
 defaults:
@@ -121,7 +121,7 @@ jobs:
     name: windows (${{ matrix.language }})
     needs: [languages, installer]
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       # So that the checks of pull requests don't have to wait for a machine.

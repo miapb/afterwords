@@ -111,7 +111,7 @@ and how much memory the service, the speech model's process and the window use. 
 after Stop, the time to open the transcript, and whether the summary knows the shops of the beginning, the middle and
 the end.
 
-It takes one and a half to four hours, so it is in no pull request and not in Release check. **Actions > Test an hour**
+It takes one to four hours, so it is in no pull request and not in Release check. **Actions > Test an hour**
 runs it every Saturday night and with **Run workflow**, in every language: on Linux with `qwen3:14b`, which needs most
 of the time for the summary, and in the installed Windows app with the stand-in. On Linux you can also run it yourself,
 in the same way as the recordings:
