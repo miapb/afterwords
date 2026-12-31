@@ -178,12 +178,12 @@ def test_summarize_split_covers_whole_transcript_in_order():
 
 
 def test_summarize_reduces_recursively_when_partials_do_not_fit():
-    segs = segments(80)
+    segs = segments(160)
 
     def reply(system, user):
-        return "x" * 700 if is_partial((system, user)) else "final"
+        return "x" * 500 if is_partial((system, user)) else "final"
 
-    engine = engine_with(2500, reply=reply)
+    engine = engine_with(3000, reply=reply)
     assert summarize(engine, TEMPLATE, segs) == "final"
 
     partial_calls = engine.calls[:-1]
@@ -446,7 +446,7 @@ def test_a_part_leaves_more_room_for_its_notes():
     engine = engine_with(2000)
     summarize_text(engine, TEMPLATE, format_transcript(segments(60)))
     parts = [system + user for system, user in engine.calls if "partial notes" in system]
-    assert len(parts) > 2 and all(len(part) <= 1800 for part in parts)
+    assert len(parts) > 2 and all(len(part) <= 1750 for part in parts)
     # A service keeps the parts it had: more of them would cost more.
     engine = engine_with(2000)
     engine.is_local = False

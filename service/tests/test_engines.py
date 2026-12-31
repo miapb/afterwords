@@ -357,13 +357,13 @@ def test_a_part_that_fills_ollamas_room_is_done_in_halves_also_when_it_wrote_not
     def handler(request):
         user = json.loads(request.content)["messages"][1]["content"]
         asked.append(user)
-        if "Part 1 of" in user or len(user) < 3000:
+        if "Part 1 of" in user or len(user) < 2200:
             return ok_reply("- We move in May.")
         return httpx.Response(200, json={"message": {"content": ""}, "done": True, "done_reason": "length"})
 
     transcript = "".join(f"[00:00:{i % 60:02}] me: This is line {i} of the meeting.\n" for i in range(200))
     engine = ollama(handler, num_ctx=4096)
     assert summarize_text(engine, "Write notes.", transcript) == "- We move in May."
-    assert any(len(user) >= 3000 for user in asked)
-    halves = "".join(user for user in asked if len(user) < 3000)
+    assert any(len(user) >= 2200 for user in asked)
+    halves = "".join(user for user in asked if len(user) < 2200)
     assert all(f"line {i} of" in halves for i in range(200))

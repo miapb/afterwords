@@ -74,10 +74,11 @@ def build_user_message(transcript: str, notes: str, about: str = "") -> str:
     return message
 
 
-# How much of the room of a model on this PC a part of a long transcript takes. The rest goes to its notes:
-# those of a Norwegian part took up to 2,049 tokens, and names, times and spoken words take more tokens than
-# the engine counts.
-PART_OF_ROOM = 0.9
+# How much of the room of a model on this PC a part of a long transcript takes. The rest goes to its notes.
+# With what a model thinks before it writes, those of a part took 900 to more than 2,600 tokens in Norwegian
+# and up to 3,800 in English, and Norwegian words take more tokens than the engine counts. A part that is cut
+# off costs its time twice.
+PART_OF_ROOM = 0.75
 
 
 def split_transcript(transcript: str, room: int) -> list[str]:
@@ -135,8 +136,8 @@ def _partial_message(transcript: str, about: str, language: str | None) -> str:
 def _summarize_parts(engine: SummaryEngine, text: str, about: str, language: str | None) -> str:
     # Worst-case part numbers, so the budget holds whatever n turns out to be.
     overhead = text_size(_partial_system(999_999, 999_999), _partial_message("", about, language))
-    room = engine.max_input_chars * (PART_OF_ROOM if engine.is_local else 1)
-    budget = int(room) - overhead
+    room = engine.max_input_chars - overhead
+    budget = int(room * PART_OF_ROOM) if engine.is_local else room
     if budget < OTHER_SCRIPT:
         raise SummarizeError("engine.max_input_chars is too small for split summarizing")
     chunks = split_transcript(text, budget)
