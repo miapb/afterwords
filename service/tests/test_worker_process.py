@@ -134,6 +134,18 @@ def test_a_dead_child_is_restarted_each_time_with_backoff_up_to_the_cap(tmp_path
     assert waits[:10] == [0.01, 0.02, *[0.04] * 8]
 
 
+def test_a_worker_that_gave_its_memory_back_is_replaced_at_once(tmp_path):
+    popen = FakePopen()
+    worker = WorkerProcess(tmp_path, popen=popen, restart_first_s=60)
+    worker.start()
+    try:
+        popen.procs[0].exit(worker_process.EXIT_GOES_ON)
+        assert wait_until(lambda: len(popen.procs) == 2)
+        assert worker.is_alive()
+    finally:
+        worker.stop()
+
+
 def test_a_child_that_cannot_be_started_is_tried_again(tmp_path):
     popen = FakePopen()
     refusals = [OSError("no memory"), OSError("no memory")]

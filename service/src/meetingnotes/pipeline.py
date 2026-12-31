@@ -850,10 +850,6 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
     on_progress(1.0)
 
 
-# Search hits to pick excerpts from when a meeting is too long to send whole.
-ASK_SEARCH_HITS = 200
-
-
 def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
     """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
     one may be one that the person has taken away."""
@@ -886,7 +882,7 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
         if q.id < question.id and q.state == "answered"
     ]
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
-    ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
+    ranked = store.rank_segments(ctx.conn, meeting_id, match, ask_notes.MAX_SEARCH_HITS) if match else []
     engine = engine_for_job(ctx, job, meeting, "ask")
     written = summary.body_markdown if summary else ""
     request = ask_notes.build_request(

@@ -97,6 +97,15 @@ class DeviceTranscriber(Protocol):
 
 
 @runtime_checkable
+class LoadsAhead(Protocol):
+    """A transcriber whose speech model takes a moment to load."""
+
+    def load(self) -> None:
+        """Loads the model, unless it is loaded."""
+        ...
+
+
+@runtime_checkable
 class LiveTranscriber(Protocol):
     """A transcriber that can also follow a recording while it runs. Its transcribe() takes start_s: what
     came before it is left out, and times still count from the start of the track."""
@@ -162,6 +171,10 @@ class FetchedDiarizer(Diarizer, Protocol):
 
     def fetch_ahead(self) -> None:
         """Starts the download when the model is not on this PC. Returns at once."""
+        ...
+
+    def is_fetching(self) -> bool:
+        """Whether the download is going on. It ends with the process, and then begins from the start."""
         ...
 
     def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:

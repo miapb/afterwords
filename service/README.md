@@ -45,7 +45,8 @@ with the package and run by OpenVINO on the CPU) finds the speech first and only
 so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
 phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
 speech model never hears that copy. The first load compiles the model for the device; the compiled
-model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
+model is cached in `openvino-cache` in the data folder, in a folder for each version of OpenVINO and without the
+model's weights, which makes later starts faster. What earlier versions compiled is deleted after a load. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
 which speaker labels and live text use, and the start of a line that the model puts too long before its first
@@ -74,6 +75,12 @@ writes a syllable or a few words over and over within a line, the line is cut wh
 sound after that is transcribed again. The same goes for one line many times in a row. What somebody can have
 said that often stays, unless other words come out the second time. Such a row in a quiet stretch, far quieter
 than the rest of the track, is left out: nobody talks there.
+
+The model can also leave out talk: it writes one short line, or only dots, for up to half a minute, and no line
+shows it (`core/lost_talk.py`). So speech without a word is transcribed again from up to four starting points. When two
+of them give much the same words, the longer answer is put in. What the model makes up is hardly ever the same twice.
+Noise and music can count as speech, so this takes at most four pieces of sound more and one for each half minute of
+speech, in a recording, and in each stretch of the live text.
 
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
@@ -116,7 +123,8 @@ was. The job notes when all tracks are there (`sound_copied`), so one that was c
 Half copies left behind are deleted by the worker when it has no job.
 
 While a meeting records, the worker transcribes it between its jobs (`live.py`, setting `live_transcript`,
-OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
+OpenVINO only, and never when that would download a model). It loads the speech model when the recording
+starts, before the first words. It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
 at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
 fall inside it. That line can begin a little before its time, so words that the times of the words show to be
@@ -331,6 +339,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies the app made by itself; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
+| `section-names` | Writes the headings that action items and decisions are read under as JSON, for the interface; starts nothing and needs no data folder. | `meetingnotes section-names --out section-names.json` |
 
 `record` and `import` take `--label-speakers` or `--no-label-speakers` to override
 `label_speakers_default` for that meeting.
@@ -421,7 +430,10 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, always restarted if it dies, after a pause that
-grows from a second to a minute, and stops by itself when the API's process is gone. If it died because the processor refused an
+grows from a second to a minute, and stops by itself when the API's process is gone. When a model on this PC
+is to write and the speech or voice model has run in the worker, the worker puts the job back and ends with
+code 75, and a new one goes on at once: only the end of a process gives all their memory back on Windows. While
+something is being recorded or the voice model is being downloaded, the same worker goes on instead. If it died because the processor refused an
 instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
 API ends. `GET /health` shows whether it runs.
 
@@ -752,7 +764,11 @@ when the thread is read. When the material does not answer the question, the ans
 When the transcript does not fit the engine's input limit, the lines that match the question's words
 (the transcript search, with two lines around each) are sent instead, the summary always, and the
 answer is marked `partial`. In scripts without spaces between words, such as Japanese, Chinese and Thai,
-lines that share pairs of characters with the question count as matches too. Earlier questions are dropped before that happens.
+lines that share pairs of characters with the question count as matches too. The search takes twelve
+words of the question. When it has more, the lines with the question's rarest words in this meeting
+take turns with the lines of the search and those of the pairs, so the small words of a long question
+don't stand in the way of what it is about, in any language. Earlier questions are dropped before that
+happens.
 
 One question at a time per meeting, and not while another job of the meeting is queued or running or
 before processing is done; a meeting with neither a transcript nor a note cannot be asked about. While
@@ -791,12 +807,16 @@ What the engine is not shown is compared on this PC, by shared words, with all i
 don't count, and a word with most other endings is the same word. A line that shares a word with such a
 decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
 so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
-languages: when the engine may not see a decision from a meeting that is known to be in another language,
-no line is taken as new. The same goes for a line or a decision in a script whose words can't be compared
-this way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
-suggestion, and `unchecked` is true for a line without one that the engine has not compared with every
-earlier decision. A meeting put in a series after its summary gets the word matching until its summary is
-redone.
+languages: when the engine may not see a decision that may be in another language, no line is taken as new.
+A summary is in its meeting's language, unless the instructions of its meeting type ask for another one. The
+app does not know which one that is, so then the two only count as alike when the same type asked for both
+and the meetings were in one language. What a deleted type asked for counts as another language, and so does
+a summary from before the meeting's language was changed. A meeting whose language is not known, such as one
+with only notes, counts as alike with a summary in its meeting's language. The same as across languages goes
+for a line or a decision in a script whose words can't be compared this way, such as Japanese or Korean. Lines
+without a usable answer wait. Shared words then decide the suggestion, and `unchecked` is true for a line
+without one that the engine has not compared with every earlier decision. A meeting put in a series after its
+summary gets the word matching until its summary is redone.
 Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
 lists the meetings with lines nobody answered, newest first. `GET /meetings/{id}/earlier` lists the meetings held
@@ -851,6 +871,9 @@ without a test` and `No new tasks`, and so does a single one (`No decision yet`)
 the same, but `No measures to take` can be one, and is no action item. Beside other items, such a
 sentence keeps the section shown.
 
+The page of meeting types warns when its instructions have none of these names. It takes them from
+`section-names.json`, which `meetingnotes section-names` writes; a test fails while it is out of date.
+
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
 `-` and which some models write in `2026‑12‑18`, are read as `-`, and the item has that one. `not
@@ -897,21 +920,24 @@ When a summary is redone, its items are matched to the stored ones (`core/same_i
 those from the very same line under the same label, and then those with the same task text (case,
 marks of punctuation and spacing aside). Among several of these the ones that have the most in
 common go together: the owner or the label, which count most, the day, the rest of the line, and the
-place among them when there are as many as before. "Kari" and "Kari Berg" can be the same, and an
-owner that the app is not sure of counts too; what neither of them says does not. When several are
-as likely, their order decides if there are as many items as tasks. Otherwise an item that is done
-or edited is matched to none of them, since a tick on the wrong task is worse than one too few. Nor
-does it go to a task of someone else when several items had its words, unless that task stands in
-its place. "Testing - de Vries - Monday" and "Testing - not stated" are compared as the task
-"Testing", since a name that the app does not know can also be a part of the task; two different
-ones after the same word stay two tasks. "Send the report" and "Send a report" are the same when the
-person and the day are too, and that person has it only once among those that are left. One that is
-no longer in the summary comes back when its task does, but among others with that task only if the
-owner or the label is the same too. A matched item keeps its tick and takes the new task, owner and
-deadline. An item that is gone is removed when it was open and kept with `in_summary: false` when it
-was done. Items added by hand, and items whose task, owner or deadline was edited, are never changed
-or removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
-meeting to another start time reads the relative deadlines again.
+place among them when there are as many as before. "Kari" can be the same as "Kari Berg" or "Kari
+and Ola", unless both were there and still are. An owner that the app is not sure of counts too;
+what neither of them says does not. When several are as likely, their order decides if there are as
+many items as tasks. Otherwise an item that is done or edited is matched to none of them, since a
+tick on the wrong task is worse than one too few. Nor does it go to a task of someone else when
+several items had its words, unless that task stands in its place, or when that person has an item
+of their own that is left. "Testing - de Vries - Monday" and "Testing - not stated" are compared as
+the task "Testing", since a name that the app does not know can also be a part of the task; two
+different ones after the same word stay two tasks. Under a label that is someone the app knows,
+"Testing - de Vries" is that person's, but a line that is the same stays the same task when only the
+label is new or gone and that person has no other. "Send the report" and "Send a report" are the
+same when the person and the day are too, and that person has it only once among those that are
+left. One that is no longer in the summary comes back when its task does, but among others with that
+task only if the owner or the label is the same too. A matched item keeps its tick and takes the new
+task, owner and deadline. An item that is gone is removed when it was open and kept with
+`in_summary: false` when it was done. Items added by hand, and items whose task, owner or deadline
+was edited, are never changed or removed by a redo; an edited one still matches its old task, so it
+is not added twice. Moving a meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
@@ -1104,7 +1130,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
-| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
+| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics) or `CPU`. `NPU` was a choice up to 0.5 and is now read as `GPU`. When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them) |
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |

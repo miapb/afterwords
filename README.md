@@ -121,9 +121,10 @@ your own PC, and each person who uses the app has their own database and their o
 
 - Windows 10 or 11, 64-bit. Or, to try the test version, Linux on a 64-bit Intel or AMD processor, at
   least as new as Ubuntu 24.04, Fedora 40 or Debian 13, with PipeWire or PulseAudio (they all have one).
-- About 540 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
+- About 420 MB for the app, about 830 MB for the speech model, which is downloaded the first time you
   record or transcribe, and about 120 MB for the speaker model, downloaded with the first meeting that
-  gets speaker labels.
+  gets speaker labels. The app also keeps a prepared copy of the speech model, about 210 MB with Intel
+  graphics and less without, so that it starts faster.
 - A microphone. The other participants are recorded from the computer's own audio, so no meeting bot
   joins the call.
 - One [summary engine](#summary-engines). The free one that runs on your PC needs 24 GB of memory and about 13 GB

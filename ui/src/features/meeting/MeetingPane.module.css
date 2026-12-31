@@ -141,7 +141,8 @@
   background: var(--warm);
 }
 
-.twoLanguages {
+/* A part of the recording that is missing or not to be trusted. */
+.partNote {
   margin-top: 14px;
   font-size: var(--fs-meta-lg);
   color: var(--text);

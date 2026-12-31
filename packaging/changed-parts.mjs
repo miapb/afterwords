@@ -16,8 +16,9 @@ const NOWHERE =
  */
 const ELSEWHERE = {
   service: /^(ui|e2e|site)\/|^(CHANGELOG|GUIDE)\.md$/,
-  // The interface takes its types from the service's openapi.json, and the download page its guide from GUIDE.md.
-  ui: /^(service\/(?!openapi\.json$)|quality\/|e2e\/)/,
+  // The interface takes its types from the service's openapi.json and the headings it knows from its
+  // section-names.json, and the download page its guide from GUIDE.md.
+  ui: /^(service\/(?!(?:openapi|section-names)\.json$)|quality\/|e2e\/)/,
   // A test of the shell reads ui/src/lib/services.ts.
   shell: /^(service|quality|e2e|site)\/|^(CHANGELOG|GUIDE)\.md$/,
   // The app shows CHANGELOG.md.
