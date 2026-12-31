@@ -210,7 +210,11 @@ test('an hour', async ({ app, sound }) => {
     const seconds = (step: string) => timings.find((one) => one.step === step)?.seconds ?? 0
     const hours = Math.max(1, length / 3600)
     const still = longestStill(looks)
-    keep({ parts, ready, timings, people, slow: SLOW, still, opens, lost: { mic: tracks.mic.lost, system: tracks.system.lost } })
+    const pause = said.slice(1).flatMap((line, i) => (line.start - said[i]!.end > 60 ? { from: said[i]!.end + 5, to: line.start - 5 } : []))
+    const inTheBreak = lines.filter(({ start }) => pause.some(({ from, to }) => start - ahead > from && start - ahead < to))
+    const whyEnded = app.log.match(/live transcript ended \((.*?)\)/)?.[1]
+    console.log(JSON.stringify({ still, whyEnded }))
+    keep({ parts, ready, timings, people, slow: SLOW, still, whyEnded, opens, lost: { mic: tracks.mic.lost, system: tracks.system.lost } })
     expect.soft(meeting.language, 'the language of the meeting').toBe(said[0]!.language)
     expect.soft(people.tags, 'how many people the transcript names').toBe(Object.keys(people.own).length)
     expect.soft(people.own.me, 'the name of the person at the microphone').toBe('me')
@@ -220,6 +224,7 @@ test('an hour', async ({ app, sound }) => {
       expect.soft(missing.length > LIMITS.lines ? missing : [], `lines missing on ${track}`).toEqual([])
       expect.soft(twice.length > LIMITS.lines ? twice : [], `lines written twice on ${track}`).toEqual([])
     }
+    expect.soft(inTheBreak.map((line) => line.text), 'written in the break, when nobody talks').toEqual([])
     expect.soft(wrongBy, 'seconds that a line stands wrong').toBeLessThan(LIMITS.wrongBy)
     for (const part of parts) {
       expect.soft(part.lost, `lost in minutes ${part.minutes}`).toBeLessThan(LIMITS.lost)
@@ -227,8 +232,10 @@ test('an hour', async ({ app, sound }) => {
       expect.soft(part.frame, `milliseconds to draw the page in minutes ${part.minutes}`).toBeLessThan(LIMITS.frame)
       if (!SLOW) expect.soft(part.behind, `seconds the live text was behind in minutes ${part.minutes}`).toBeLessThan(LIMITS.behind)
     }
-    if (SLOW) expect.soft(app.log, 'why the live text ended on a slow computer').toContain('this PC does not keep up')
-    else {
+    if (SLOW) {
+      // The app needs some minutes to find out, and a small model can be quick enough.
+      if (!SHOPS && !process.env.HOUR_SMALL_MODEL) expect.soft(whyEnded, 'why the live text ended on a slow computer').toBe('this PC does not keep up')
+    } else {
       expect.soft(looks.at(-1)!.state, 'the live text at the end').toBe('on')
       expect.soft(still, 'seconds without a new line').toBeLessThan(LIMITS.still)
     }
@@ -242,7 +249,7 @@ test('an hour', async ({ app, sound }) => {
     expect.soft(seconds('label'), 'seconds to tell the voices apart').toBeLessThan((SLOW ? LIMITS.labelWhenSlow : LIMITS.label) * hours)
     expect.soft(opens, 'milliseconds until the transcript opened').toBeLessThan(LIMITS.opens)
     // A model has to say something about the start, the middle and the end. The stand-in shows what it was given.
-    const told = (MODEL ? text : app.summaries.asked.map(({ messages }) => messages.at(-1)!.content).join('\n'))
+    const told = MODEL ? text : app.summaries.asked.map(({ messages }) => messages.at(-1)!.content).join('\n')
     const places = [...new Set(said.map((line) => line.place).filter(Boolean))]
     for (const [n, third] of ['first', 'second', 'last'].entries()) {
       const there = places.slice(Math.floor((n * places.length) / 3), Math.max(1, Math.floor(((n + 1) * places.length) / 3)))
