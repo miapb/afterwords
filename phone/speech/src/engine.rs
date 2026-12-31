@@ -184,8 +184,10 @@ pub fn read(path: &Path) -> std::io::Result<Vec<f32>> {
     let bytes = std::fs::read(path)?;
     let sound = bytes.get(44..).unwrap_or_default();
     Ok(sound
-        .chunks_exact(2)
-        .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0)
+        .as_chunks()
+        .0
+        .iter()
+        .map(|&sample| f32::from(i16::from_le_bytes(sample)) / 32_768.0)
         .collect())
 }
 
