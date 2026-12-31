@@ -69,7 +69,7 @@ sleep 5
 xcrun simctl io "$udid" screenshot "$out/meeting.png"
 cp "$data/Library/Application Support/$id/recorder.txt" "$out/"
 sed 's/^/log: /' "$out/recorder.txt"
-for line in "the key was kept and removed" "a request over the internet: 200"; do
+for line in "the interface got an answer" "the key was kept and removed" "a request over the internet: 200"; do
   grep -q "$line" "$out/recorder.txt" || fail "missing in the log: $line"
 done
 

@@ -97,7 +97,7 @@ describe('the app on a phone', () => {
     server.use(http.post(`${MOCK_CONNECTION.baseUrl}/recording/start`, () => HttpResponse.json({ detail: 'The microphone is busy.' }, { status: 409 })))
     await user.click(await within(await tabs()).findByRole('button', { name: 'New recording' }))
     await user.click(await screen.findByRole('button', { name: 'Start recording' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Not recording' })
+    const dialog = await screen.findByRole('dialog', { name: 'Can’t start a recording now' })
     expect(dialog).toHaveTextContent('The microphone is busy.')
     await user.click(within(dialog).getByRole('button', { name: 'OK' }))
     await waitFor(() => {

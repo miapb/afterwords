@@ -73,6 +73,8 @@ const LINES = [
 ]
 
 function Welcome({ onStart }: { onStart: () => void }) {
+  // Asked for already here, so that the next page is there at once.
+  useSpeechModel(true)
   return (
     <main className={styles.page}>
       <Brand />

@@ -17,14 +17,14 @@ export function CannotRecord({ live, error, onClose }: Props) {
     error != null
       ? errorText(error)
       : live.link !== 'fresh'
-        ? 'AfterWords is still getting ready. Try again in a moment. If it stays like this, close the app and open it again.'
+        ? 'AfterWords is still getting ready. Try again in a moment.'
         : devices?.available === false
           ? (devices.reason ?? 'The microphone is not available.')
           : 'Finish or skip the setup first.'
   return (
     <Dialog
       open
-      title="Not recording"
+      title="Can’t start a recording now"
       onClose={onClose}
       actions={
         <Button variant="primary" onClick={onClose}>
