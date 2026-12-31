@@ -1274,7 +1274,7 @@ def seed_templates(conn: sqlite3.Connection) -> None:
         stored = conn.execute(
             "SELECT id, prompt FROM templates WHERE name = ? AND kind = 'summary'", (name,)
         ).fetchone()
-        if stored and hashlib.sha256(stored["prompt"].encode()).hexdigest() in EARLIER_SUMMARY_DEFAULTS:
+        if stored and hashlib.sha256(stored["prompt"].encode()).hexdigest() in EARLIER_SUMMARY_DEFAULTS[name]:
             # An earlier version's default that nobody edited.
             conn.execute(
                 "UPDATE templates SET prompt = ? WHERE id = ? AND prompt = ?",

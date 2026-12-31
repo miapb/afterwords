@@ -22,6 +22,7 @@ from platformdirs import user_documents_dir
 from meetingnotes import decisions, store
 from meetingnotes.config import Settings, is_local_folder, replace_file
 from meetingnotes.core import decision_export, docx, export
+from meetingnotes.core.action_items import line_without_not_stated
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.models import ExportTarget, Meeting, Space, Summary
 
@@ -168,7 +169,7 @@ def _summary_text(conn: sqlite3.Connection, summary: Summary, names: SpeakerName
         return text
     listed = [
         export.ListedItem(
-            task=item.task,
+            task=item.task if item.edited or item.source != "summary" else line_without_not_stated(item.task),
             owner=item.owner,
             due=item.due_date if item.due_date and not item.due_approximate else item.due_text,
             done=item.done,
