@@ -237,15 +237,15 @@ def test_added_notes_and_the_latest_combined_draft_are_searchable(conn):
         result_json="{}",
         draft_markdown="Nytt utkast om taket",
     )
-    page = store.search(conn, '"tak"*')
+    page = store.search(conn, [("tak",)])
     [(_, count, hits)] = page.meetings
     assert [(h.source, h.author) for h in hits] == [("other_note", AUTHOR), ("combined", None)]
     assert hits[0].ref_id == note.id and count == 2
     # An earlier version is not a hit, even when edited.
     store.save_combined_draft(conn, meeting.id, first.id, "Endret utkast om veien")
-    assert store.search(conn, '"veien"*').meetings == []
+    assert store.search(conn, [("veien",)]).meetings == []
     store.update_other_note(conn, meeting.id, note.id, body_markdown="Ingenting om det")
-    assert [h.source for h in store.search(conn, '"tak"*').meetings[0][2]] == ["combined"]
+    assert [h.source for h in store.search(conn, [("tak",)]).meetings[0][2]] == ["combined"]
     assert store.check_search_index(conn) == []
     assert store.delete_other_note(conn, meeting.id, note.id) is True
     assert store.delete_other_note(conn, meeting.id, note.id) is False

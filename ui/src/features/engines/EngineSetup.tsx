@@ -22,6 +22,7 @@ import { ownDisplayName, readyText, whereText } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
 import { CLAUDE_GUIDE, findService, ollamaGuide, SERVICES, type Service } from '../../lib/services'
 import { KeyField } from './KeyField'
+import { LocalSetup } from './LocalSetup'
 import { ModelField } from './ModelField'
 import { ServiceGuide } from './ServiceGuide'
 import { useTypedValue, type TypedValue } from './useTypedValue'
@@ -72,7 +73,19 @@ const DEFAULT_CONTEXT_TOKENS = 32_768
 const MIN_CONTEXT_TOKENS = 4096
 
 /** The fields, key and test of one engine; the same in Settings and in the first-run setup. */
-export function EngineSetup({ status, onChecking }: {
+export function EngineSetup(props: { status: EngineStatus; onChecking?: (checking: boolean) => void }) {
+  const { status } = props
+  if (status.included === false) {
+    return (
+      <div className={styles.setup}>
+        <p className={styles.status}>{readyText(status)}</p>
+      </div>
+    )
+  }
+  return status.name === 'local' ? <LocalSetup /> : <ServiceSetup {...props} />
+}
+
+function ServiceSetup({ status, onChecking }: {
   status: EngineStatus
   /** A new key is being checked, or that is over: until then the engine only looks ready. */
   onChecking?: (checking: boolean) => void
@@ -340,14 +353,6 @@ export function EngineSetup({ status, onChecking }: {
     // Folded away again once its last step is done.
     <ServiceGuide key={`${service?.name ?? ''}-${String(done)}`} guide={guide} open={!done} />
   )
-
-  if (status.included === false) {
-    return (
-      <div className={styles.setup}>
-        <p className={styles.status}>{readyText(status)}</p>
-      </div>
-    )
-  }
 
   const addressField = (
     <EngineInput

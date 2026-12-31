@@ -267,7 +267,7 @@ def test_search_still_finds_labelled_lines_with_the_new_name(conn, tmp_path):
     jobqueue.add_speaker_labels(conn, meeting.id)
     runner(make_ctx(conn, diarizer=FakeDiarizer(TURNS))).run_next()
     store.rename_speaker(conn, meeting.id, "Speaker 2", "Kari")
-    page = store.search(conn, '"second"')
+    page = store.search(conn, [("second",)])
     hits = page.meetings[0][2]
     assert [(h.source, h.speaker) for h in hits] == [("transcript", "Kari")]
 

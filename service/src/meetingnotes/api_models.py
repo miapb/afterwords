@@ -200,14 +200,18 @@ class Job(BaseModel):
         " Always sent",
     )
     activity: Literal[
-        "downloading_speaker_model", "downloading_speech_model", "preparing_transcription"
+        "downloading_speaker_model",
+        "downloading_speech_model",
+        "preparing_transcription",
+        "waiting_for_model",
     ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
         " while the label step fetches the speaker model once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
         " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
-        " preparing_transcription while the transcribe step loads the speech model and finds the language"
+        " preparing_transcription while the transcribe step loads the speech model and finds the language;"
+        " waiting_for_model while the job is queued until the summary model on this PC is downloaded"
         " (progress_known is false). Always sent",
     )
     error: str | None
@@ -305,6 +309,12 @@ class Meeting(BaseModel):
         default=None,
         description="The type its latest summary was written with; null without one, or when that type is"
         " deleted. Always sent",
+    )
+    second_language: str | None = Field(
+        default=None,
+        description="A part of the recording seems to be in this language, as a code such as no, though all"
+        " of the transcript is written in language; null without one, and for meetings transcribed before"
+        " this was looked for. Always sent",
     )
     text_language: str | None = Field(
         default=None,
@@ -996,6 +1006,9 @@ class StartRecording(Request):
         " invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the"
         " calendar changes nothing",
     )
+    call_id: int | None = Field(
+        default=None, description="The call whose question this answers. One that is over changes nothing"
+    )
 
 
 class LiveLine(BaseModel):
@@ -1426,7 +1439,7 @@ class EngineStatus(BaseModel):
     )
     included: bool | None = Field(
         default=None,
-        description="False: this app does not include the engine, so it cannot be set up here",
+        description="False: the engine cannot be set up here, as it is not in this app or the PC is small",
     )
     offer: ModelOffer | None = Field(
         default=None,
@@ -1519,6 +1532,7 @@ class SummaryModelStatus(BaseModel):
     phase: Literal["waiting_for_speech_model", "downloading", "waiting_for_connection", "checking"] | None = (
         Field(description="What a running download does now; null when none runs")
     )
+    free_bytes: int | None = Field(description="Free on the disk of the model; null when unknown")
     problem: str | None = Field(
         description="Why it can't be downloaded on this PC now, such as too little memory or disk space,"
         " in a sentence"

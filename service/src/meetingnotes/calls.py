@@ -164,6 +164,8 @@ class CallTracker:
         self._last_id = 0
         # The call that the person was asked about at the last look.
         self._asked_id: int | None = None
+        # The call whose question was answered with a recording, until the next look.
+        self._said_yes_id: int | None = None
         self._now = 0.0
 
     def clear(self) -> None:
@@ -200,9 +202,13 @@ class CallTracker:
         for program in [p for p, use in self._over.items() if use.recording_id != recording_id]:
             del self._over[program]
         for use in self._uses.values():
-            # Muted a moment ago or not: whoever says yes to the question is on a call.
-            if recording is not None and use.call_id == self._asked_id is not None and not use.sure:
+            if recording is None or use.call_id is None:
+                continue
+            # Muted or not: whoever says yes to the question is on a call. A recording that was started
+            # otherwise can be of a room, also when a call has just ended.
+            if use.call_id == self._said_yes_id or (use.call_id == self._asked_id and not use.sure):
                 use.sure, use.recording_id = True, recording_id
+        self._said_yes_id = None
         for program in on_microphone:
             use = self._uses.setdefault(program, _Use(now, store.now_iso()))
             if use.free_from_s is not None:
@@ -277,6 +283,10 @@ class CallTracker:
                 self._uses[call.program].answered = True
                 return call
         return None
+
+    def said_yes(self, call_id: int) -> None:
+        """The recording that runs now was started from the question about this call."""
+        self._said_yes_id = call_id
 
     def keep(self, call_id: int) -> Call | None:
         """The person records on after this call, and after the others that are over. None when it is in no
@@ -375,6 +385,11 @@ class CallWatcher:
         """Never asks about this call again. None when it is over."""
         with self._lock:
             return self._tracker.answer(call_id)
+
+    def recording_started(self, call_id: int) -> None:
+        """The recording that runs now was started from the question about this call, so it is in it."""
+        with self._lock:
+            self._tracker.said_yes(call_id)
 
     def keep_recording(self, call_id: int) -> Call | None:
         """Never asks again whether to stop after this call. None when it is in no recording."""

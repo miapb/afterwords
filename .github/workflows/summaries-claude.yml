@@ -14,7 +14,7 @@ concurrency:
   group: summaries-claude
 
 env:
-  UV_PYTHON: "3.13"
+  UV_PYTHON: "3.14"
 
 jobs:
   measure:
@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv sync --frozen --extra claude-api
       - run: uv run --frozen --extra claude-api python ../quality/summaries/fetch_ami.py

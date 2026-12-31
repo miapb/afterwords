@@ -96,6 +96,8 @@ export interface MockMeeting {
   language: string | null
   /** Its summary was asked for in another language. */
   other_language?: boolean
+  /** A part of the recording seems to be in it. */
+  second_language?: string | null
   space: Space
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
   /** False for a meeting made without a recording, for notes only. */
@@ -955,6 +957,8 @@ export interface MockEngines {
   ollamaContextTokens: number
   claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean; declinedModel?: string }
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
+  /** The model that AfterWords runs itself. `started`: when a running download began, with `done` bytes here then. */
+  local: { present: boolean; done: number; started: number | null; problem: string | null; error: string | null; tooSmall: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
   /** Why the model list fails, per engine; without it the list follows the service. */
@@ -964,6 +968,11 @@ export interface MockEngines {
   /** How long a mock test takes to answer. */
   testDelayMs: number
 }
+
+export const SUMMARY_MODEL_BYTES = 10_014_755_296
+/** How long the whole download takes in the mock. */
+export const SUMMARY_DOWNLOAD_MS = 60_000
+export const TOO_LITTLE_MEMORY = 'The model needs a PC with 24 GB of memory. This one has 16 GB.'
 
 const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
 const KEY_REFUSED = 'The key was refused. Check it and save a new one, or press Test if this one should work.'
@@ -982,6 +991,7 @@ export function createEngines(scenario: Scenario): MockEngines {
       keySet: true,
       serverUp: true,
     },
+    local: { present: false, done: 0, started: null, problem: null, error: null, tooSmall: false },
     tests: {},
     noModels: {},
     keyRefused: {},
@@ -1066,6 +1076,23 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
     ...fields,
   })
 
+  const onThisPc = engines.local
+  const localModel: EngineStatus = {
+    ...status(
+      'local',
+      'free',
+      { display_name: 'On this PC', is_local: true, model: 'Gemma 4 26B' },
+      onThisPc.present
+        ? null
+        : onThisPc.tooSmall
+          ? TOO_LITTLE_MEMORY
+          : onThisPc.started != null
+            ? 'The model is being downloaded.'
+            : 'The model is not downloaded yet.',
+    ),
+    included: !onThisPc.tooSmall,
+  }
+
   const ollamaModel = settings.ollama_model.trim()
   const ollama = status(
     'ollama',
@@ -1136,7 +1163,7 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
               : null,
     local ? null : KEY_CHECKED_LATER,
   )
-  return [ollama, claudeApi, openai]
+  return [ollama, claudeApi, openai, localModel]
 }
 
 /** Where an engine sends text now, as the service fixes it on a job. */
