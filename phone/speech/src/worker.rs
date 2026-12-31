@@ -155,8 +155,10 @@ impl Worker {
             }
             !done
         });
-        // Added, not replaced: the person may just have asked for one of them again.
-        self.now().written.extend(found);
+        let mut now = self.now();
+        // The person may just have asked for one of them again.
+        found.retain(|id| now.first.as_ref() != Some(id));
+        now.written.extend(found);
         next.map(Job::Write)
     }
 
