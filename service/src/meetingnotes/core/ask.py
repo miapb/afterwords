@@ -3,9 +3,12 @@
 Pure: the caller loads the material, ranks the transcript lines for a long meeting and stores the
 result. The answer is untrusted text; the lines it cites are checked against the lines it was shown."""
 import re
-from collections import Counter
+import sys
+from bisect import bisect_left, bisect_right
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from meetingnotes.core.compare import strip_invisible
 from meetingnotes.core.merge import format_timestamp
@@ -27,6 +30,8 @@ MAX_HISTORY_ANSWER_CHARS = 2_000
 # Lines either side of a search hit, so the hit is read in its context.
 NEIGHBOURS = 2
 MAX_SEARCH_TERMS = 12
+# Lines to pick excerpts from when a meeting is too long to send whole.
+MAX_SEARCH_HITS = 200
 # Below this much room for transcript lines, earlier questions are left out to make room.
 MIN_EXCERPT_CHARS = 2_000
 
@@ -97,12 +102,12 @@ def clean_question(text: str) -> str:
 
 def search_terms(question: str) -> list[str]:
     """The question's words worth looking up in the transcript, in order, without filler words."""
-    found: list[str] = []
-    for word in words(question):
-        if word in STOP_WORDS or (len(word) < 2 and not word.isdigit()) or word in found:
-            continue
-        found.append(word)
-    return found[:MAX_SEARCH_TERMS]
+    return _worth_finding(question)[:MAX_SEARCH_TERMS]
+
+
+def _worth_finding(question: str) -> list[str]:
+    found = dict.fromkeys(words(question))
+    return [word for word in found if word not in STOP_WORDS and (len(word) > 1 or word.isdigit())]
 
 
 def match_expression(terms: Sequence[str]) -> str | None:
@@ -120,6 +125,32 @@ def rank_by_pairs(question: str, lines: Sequence[tuple[int, str]]) -> list[int]:
     holding = Counter(pair for pairs in shared.values() for pair in pairs)
     scores = {segment_id: sum(1 / holding[p] for p in pairs) for segment_id, pairs in shared.items() if pairs}
     return sorted(scores, key=lambda segment_id: -scores[segment_id])
+
+
+def rank_by_words(question: str, lines: Sequence[tuple[int, str]]) -> list[int]:
+    """The ids of the lines that share words with a question of more words than the search takes, the rarest
+    words first, and of two such lines the shorter one. The small words of most languages are not left out,
+    but nearly every line has them, so what the question is about counts more, wherever it stands in it."""
+    wanted = _worth_finding(question)
+    if len(wanted) <= MAX_SEARCH_TERMS:
+        return []
+    length: dict[int, int] = {}
+    holding: defaultdict[str, set[int]] = defaultdict(set)
+    for segment_id, line in lines:
+        said = words(line)
+        length[segment_id] = len(said)
+        for word in said:
+            holding[word].add(segment_id)
+    known = sorted(holding)
+    scores: Counter[int] = Counter()
+    for start in wanted:
+        begin_with_it = known[bisect_left(known, start) : bisect_right(known, start + chr(sys.maxunicode))]
+        found = {segment_id for word in begin_with_it for segment_id in holding[word]}
+        for segment_id in found:
+            scores[segment_id] += 1 / len(found)
+    average = sum(length.values()) / max(len(length), 1)
+    best = sorted(scores, key=lambda segment_id: -scores[segment_id] / (average + length[segment_id]))
+    return best[:MAX_SEARCH_HITS]
 
 
 def _pairs(text: str) -> set[str]:
@@ -269,7 +300,13 @@ def build_request(
             ids = frozenset(i for i, _ in lines)
             return AskRequest(system, user, ids, False, len(lines), len(lines), len(kept))
 
-    ranked = [*ranked, *rank_by_pairs(question, lines)]
+    by_pairs = rank_by_pairs(question, lines)
+    if by_words := rank_by_words(question, [(s.id, s.text) for s in segments if s.id is not None]):
+        # In turn, so that what the search finds best has room too: a chance word can be rarer than the topic.
+        turns = zip_longest(by_words, ranked, by_pairs)
+        ranked = [hit for turn in turns for hit in turn if hit is not None]
+    else:
+        ranked = [*ranked, *by_pairs]
     kept = earlier
     while True:
         budget = max_input_chars - size("", True, kept)

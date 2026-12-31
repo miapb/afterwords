@@ -17,7 +17,7 @@ from meetingnotes.db.connection import connect, rollback
 from meetingnotes.db.safety import is_disk_full
 from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
-from meetingnotes.models import Job, Meeting
+from meetingnotes.models import Job, Meeting, Sleep
 from meetingnotes.paths import keep_private
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
 from meetingnotes.ports import Diarizer, SummaryEngine, Transcriber
@@ -291,6 +291,7 @@ class RecordingSession:
             raise
         self._result: RecordingResult | None = None
         self._ended_at = ""
+        self._sleeps_saved = 0
         self._stop_problem: SaveProblem | None = None
         log.info("meeting %d recording", meeting.id)
         # Looked at once the recorder runs, so it can neither hold up nor stop the start.
@@ -307,6 +308,14 @@ class RecordingSession:
 
     def resume(self) -> None:
         self.recorder.resume()
+
+    def save_sleeps(self) -> None:
+        """What the recorder has noticed since the last time. If this raises, it can be called again."""
+        started = datetime.fromisoformat(self.meeting.started_at)
+        for slept in self.recorder.sleeps()[self._sleeps_saved :]:
+            after_ms = max(0, round((slept.began - started).total_seconds() * 1000))
+            store.add_sleep(self.conn, self.meeting_id, Sleep(after_ms, slept.slept_ms, slept.at_ms))
+            self._sleeps_saved += 1
 
     @property
     def stop_failed(self) -> bool:
@@ -329,6 +338,7 @@ class RecordingSession:
             self._result = self.recorder.stop()
             self._ended_at = store.now_iso()
         try:
+            self.save_sleeps()
             meeting, job = self._queue(self._result)
         except Exception as exc:
             self._stop_problem = "disk_full" if is_disk_full(exc) else "other"

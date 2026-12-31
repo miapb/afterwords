@@ -141,3 +141,12 @@ def test_a_settings_file_with_the_code_tab_still_loads_and_drops_it(tmp_path):
     assert (settings.default_language, settings.backup_every_days) == ("no", 1)
     settings.save(tmp_path)
     assert "code_tab" not in json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("saved", "used"),
+    [("NPU", "GPU"), (" npu ", "GPU"), ("NPU.0", "GPU"), ("CPU", "CPU"), ("GPU.1", "GPU.1")],
+)
+def test_the_npu_chosen_in_an_earlier_version_becomes_the_graphics(tmp_path, saved, used):
+    write(tmp_path, openvino_device=saved)
+    assert Settings.load(tmp_path).openvino_device == used

@@ -51,6 +51,7 @@ from meetingnotes.models import (
     SearchHit,
     SearchPage,
     Segment,
+    Sleep,
     Space,
     Speaker,
     Summary,
@@ -628,6 +629,21 @@ def list_speakers(conn: sqlite3.Connection, meeting_id: int) -> list[Speaker]:
         Speaker(r["label"], r["display_name"], bool(r["is_me"]), bool(r["added"]), bool(r["on_mic"]))
         for r in rows
     ]
+
+
+def add_sleep(conn: sqlite3.Connection, meeting_id: int, sleep: Sleep) -> None:
+    """Once, however often it is said."""
+    conn.execute(
+        "INSERT OR IGNORE INTO sleeps (meeting_id, after_ms, slept_ms, at_ms) VALUES (?, ?, ?, ?)",
+        (meeting_id, sleep.after_ms, sleep.slept_ms, sleep.at_ms),
+    )
+
+
+def sleeps(conn: sqlite3.Connection, meeting_id: int) -> list[Sleep]:
+    rows = conn.execute(
+        "SELECT after_ms, slept_ms, at_ms FROM sleeps WHERE meeting_id = ? ORDER BY after_ms", (meeting_id,)
+    )
+    return [Sleep(**dict(r)) for r in rows]
 
 
 def set_invited(conn: sqlite3.Connection, meeting_id: int, names: Iterable[str]) -> None:
@@ -2354,9 +2370,9 @@ def _paired(
         maybe_owner: str | None = None, bare: str = "", its: frozenset[str] = frozenset(), **state: bool,
     ) -> Said:
         # A label can be a topic too. One that is someone the app knows is the owner on the page when the line
-        # has something else than a name there, such as "by mail".
+        # has something else than a name there, such as "by mail", or a name that nobody knows.
         known_label = label if action_items.is_known(label, people) else None
-        who = action_items.sure_owner(owner or "", people) or maybe_owner or known_label or owner
+        who = action_items.sure_owner(owner or "", people) or known_label or maybe_owner or owner
         return Said(
             read_from, names.key(line), names.key(task), names.key(first_part),
             person(owner), person(label), due,
