@@ -18,9 +18,9 @@ from meetingnotes.core import search as search_text
 from meetingnotes.core.language import names_another_language
 from meetingnotes.core.merge import with_track_labels
 from meetingnotes.core.prompts import (
-    DEFAULT_SUMMARY_TEMPLATE,
     DEFAULT_TEMPLATES,
     EARLIER_SUMMARY_DEFAULTS,
+    MEETING_TYPES,
     STANDUP_TYPE,
 )
 from meetingnotes.core.same_items import Said
@@ -1270,16 +1270,16 @@ def seed_templates(conn: sqlite3.Connection) -> None:
     conn.executemany(
         "INSERT OR IGNORE INTO templates (name, kind, prompt) VALUES (?, ?, ?)", DEFAULT_TEMPLATES
     )
-    name, kind, _ = DEFAULT_TEMPLATES[0]
-    stored = conn.execute(
-        "SELECT id, prompt FROM templates WHERE name = ? AND kind = ?", (name, kind)
-    ).fetchone()
-    if stored and hashlib.sha256(stored["prompt"].encode()).hexdigest() in EARLIER_SUMMARY_DEFAULTS:
-        # An earlier version's default that nobody edited.
-        conn.execute(
-            "UPDATE templates SET prompt = ? WHERE id = ? AND prompt = ?",
-            (DEFAULT_SUMMARY_TEMPLATE, stored["id"], stored["prompt"]),
-        )
+    for name, _, prompt in MEETING_TYPES:
+        stored = conn.execute(
+            "SELECT id, prompt FROM templates WHERE name = ? AND kind = 'summary'", (name,)
+        ).fetchone()
+        if stored and hashlib.sha256(stored["prompt"].encode()).hexdigest() in EARLIER_SUMMARY_DEFAULTS[name]:
+            # An earlier version's default that nobody edited.
+            conn.execute(
+                "UPDATE templates SET prompt = ? WHERE id = ? AND prompt = ?",
+                (prompt, stored["id"], stored["prompt"]),
+            )
     # A standup series from before series had types.
     conn.execute(
         "UPDATE series SET type_id = (SELECT id FROM templates WHERE name = ?)"
@@ -2481,6 +2481,21 @@ def _listed_sections(
             )
             pages[item.line] = [*pages[item.line], as_read]
     return read.listed(pages, names.in_text)
+
+
+def tasks_as_read(conn: sqlite3.Connection, meeting_id: int) -> set[int]:
+    """The action items whose task still is what was read from a summary, whatever was changed besides it."""
+    rows = conn.execute(
+        "SELECT id, task, match_key FROM action_items WHERE meeting_id = ? AND source = 'summary'",
+        (meeting_id,),
+    )
+    return {row["id"] for row in rows if action_items.match_key(row["task"]) == row["match_key"]}
+
+
+def without_not_stated(conn: sqlite3.Connection, summary: Summary) -> str:
+    """The summary for others: its action items without the words for an owner or a deadline nobody said."""
+    day = action_items.meeting_date(get_meeting(conn, summary.meeting_id).started_at)
+    return action_items.without_not_stated(summary.body_markdown, day, _line_starts(conn))
 
 
 def listed_lines(conn: sqlite3.Connection, summary: Summary) -> list[tuple[int, int]]:
