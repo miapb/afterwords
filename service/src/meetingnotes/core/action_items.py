@@ -142,7 +142,7 @@ def _not_stated(version: int) -> frozenset[str]:
 _INNER_HEADINGS = 4
 # The first version that finds the action items under a heading that is no known name for them.
 _ANY_HEADING = 5
-# The first version from which each group can have an indent of its own.
+# The first version from which each group can have an indent of its own, and a tab is one.
 _INDENT_OF_GROUP = 6
 _TO_DO = re.compile(pattern("to_do_pattern"))
 _BESIDE_ACTION = frozenset(every("beside_action"))
@@ -366,7 +366,7 @@ def _are_as_asked(lines: list[SummaryLine], people: frozenset[str], version: int
                 )
             continue
         bullet = BULLET.match(raw)
-        depth = _depth(raw)
+        depth = _depth(raw, version)
         if bullet and indent is None:
             indent = depth
         is_nested = bullet and depth > indent + 1
@@ -476,8 +476,24 @@ def _is_about_the_group(line: SummaryLine, level: int, has_text: bool) -> bool:
     return line.level > level and not (has_text and line.level == PSEUDO_LEVEL)
 
 
-def _depth(line: str) -> int:
-    return len(line) - len(line.lstrip())
+def _depth(line: str, version: int) -> int:
+    before = line[: len(line) - len(line.lstrip())]
+    return len(before.expandtabs(4) if version >= _INDENT_OF_GROUP else before)
+
+
+def _starts_a_group(line: str, indent: int | None, is_numbered: bool, version: int) -> bool:
+    """Whether the points under a heading in the section can have another indent than those before it."""
+    if version < _INDENT_OF_GROUP or indent is None:
+        return False
+    depth = _depth(line, version)
+    # "**Details**" as far in as the points under a task is about that task, and "2. **Call Berg**" after
+    # "1. Book the room" is the next task.
+    is_next = is_numbered and depth >= indent - 1 and _is_numbered(line)
+    return depth <= indent + 1 and not is_next
+
+
+def _is_numbered(line: str) -> bool:
+    return line.lstrip()[:1].isdigit()
 
 
 def _section_items(
@@ -489,6 +505,8 @@ def _section_items(
     head = ""
     in_table = False
     indent: int | None = None
+    # Whether the last item was a numbered point.
+    is_numbered = False
     # The group label above the items since it with its level, and where they start in items.
     label: str | None = None
     level = 0
@@ -531,8 +549,7 @@ def _section_items(
                 label = None
             else:
                 label = _label_text(raw)
-                # "**Details**" as far in as the points under a task is about that task, and not a group.
-                if version >= _INDENT_OF_GROUP and not (indent is not None and _depth(raw) > indent + 1):
+                if _starts_a_group(raw, indent, is_numbered, version):
                     indent = None
             level = line.level
             group_start = part_start
@@ -555,12 +572,13 @@ def _section_items(
             continue
         bullet = BULLET.match(raw)
         if bullet:
-            depth = _depth(raw)
-            if indent is None:
+            depth = _depth(raw, version)
+            if indent is None or (depth < indent and version >= _INDENT_OF_GROUP):
                 indent = depth
             if depth > indent + 1:
                 # A nested point belongs to the item above; it is not an item of its own.
                 continue
+            is_numbered = _is_numbered(raw)
             text = bullet.group(1)
         else:
             text = raw.strip()

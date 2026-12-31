@@ -87,6 +87,7 @@ def test_the_list_ends_where_it_did(body):
     ("### Follow-up\nNone", True),
     ("### 1. Follow-up\n- Send it\n### 2. Kari\n- Call Berg", True),
     ("### Kari\n- Send it\n#### Follow-up\n- Call Berg", True),
+    ("### Kari\n- Send it\n### Ola\n  - Call Berg", True),
     # The list does not say these: the note, that Kari has nothing, and what the task is about.
     ("### Follow-up (after the holidays)\n- Send it", False),
     ("### Kari\n### Follow-up\n- Send it", False),
@@ -95,6 +96,8 @@ def test_the_list_ends_where_it_did(body):
     ("### Kari\n- None\n**Follow-up**\n- Send it", False),
     ("- Send it\n### Kari\n- None\nTo-dos:\n- Call Berg", False),
     ("### Budget\nTo-dos:\n- Send it - Kari - Friday\n- Call Berg", False),
+    ("### Kari\n  - Send it\n### Ola\n- Call Berg\n  - He is back on Monday", False),
+    ("1. Send it\n1. **Call Berg**\n   - He is back on Monday", False),
 ])
 def test_the_section_is_left_out_when_the_list_says_it_all(tmp_path, monkeypatch, lines, is_hidden):
     conn = connect(make_deps(tmp_path, monkeypatch).db_path)
@@ -179,8 +182,23 @@ def test_the_same_line_under_two_people_gets_both_of_them(tmp_path, monkeypatch)
      [("Book the room", "Kari"), ("Call Berg", "Ola")]),
     ("  **Kari**\n  - Book the room\n  **Ola**\n- Call Berg\n  - He is back on Monday",
      [("Book the room", "Kari"), ("Call Berg", "Ola")]),
+    ("### Kari\n  - Book the room\n### Ola\n- Call Berg\n\t- He is back on Monday",
+     [("Book the room", "Kari"), ("Call Berg", "Ola")]),
+    ("- Book the room\n### Ola\n\t- Call Berg\n\t\t- He is back on Monday",
+     [("Book the room", None), ("Call Berg", "Ola")]),
+    # The first point of a group can be further in than the next ones.
+    ("- Book the room\n### Ola\n  - Call Berg\n- Send it\n  - By mail",
+     [("Book the room", None), ("Call Berg", "Ola"), ("Send it", "Ola")]),
     # A bold line under a task is about that task.
     ("- Book the room\n  **Details**\n  - For ten people\n  - With a screen", [("Book the room", None)]),
+    ("- Book the room\n\t**Details**\n\t\t- For ten people", [("Book the room", None)]),
+    ("- Book the room\n  ### Details\n  - For ten people", [("Book the room", None)]),
+    # In a numbered list it is the next task, which is not read as one, and not a group.
+    ("1. Book the room\n2. **Call Berg**\n   - He is back on Monday\n3. Send it\n   - By mail",
+     [("Book the room", None), ("Send it", "Call Berg")]),
+    # But numbered names are groups.
+    ("1. **Kari**\n   - Book the room\n2. **Ola**\n      - Call Berg\n        - He is back on Monday",
+     [("Book the room", "Kari"), ("Call Berg", "Ola")]),
 ])
 def test_each_group_has_an_indent_of_its_own(lines, found):
     assert tasks(f"## Action items\n{lines}") == found
@@ -207,4 +225,18 @@ def test_an_older_meeting_keeps_its_items_and_gets_those_that_are_further_in(tmp
     now = {*left, ("Read the draft", "Budget", None, 0), ("Order chairs", "Budget", None, 0)}
     assert {(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting_id)} == now
     assert store.backfill_action_items(conn) == 0
+    conn.close()
+
+
+def test_a_deleted_task_stays_out_of_an_export_beside_a_note_that_was_a_task(tmp_path, monkeypatch):
+    # One was deleted, and a note is on the list that is not read as a task any more: as many as are read.
+    left = ("Call Berg", "Ola", None, 0), ("He is back on Monday", "Ola", None, 0)
+    body = INDENTED.partition("  - He has")[0]
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, body, *left)
+    conn.execute("UPDATE action_item_runs SET words = 5")
+    conn.execute("UPDATE action_items SET read_from = owner || char(10) || task")
+    assert store.backfill_action_items(conn) == 1
+    latest = store.latest_summary(conn, meeting_id)
+    assert len(extract(body, DAY, KNOWN).items) == len(left)
+    assert [i.task for i in store.changed_action_items(conn, latest)] == [task for task, *_ in left]
     conn.close()

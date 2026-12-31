@@ -7,7 +7,7 @@ import re
 import sqlite3
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
@@ -2507,8 +2507,10 @@ def changed_action_items(conn: sqlite3.Connection, summary: Summary) -> list[Act
         return None
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
     read = action_items.extract(summary.body_markdown, day, _line_starts(conn))
-    # A deleted item is not in the list, so it shows only in the count.
-    return items if len(read.items) != len(items) else None
+    # A deleted item is not in the list, so only the lines show it. Their number doesn't: a note that an
+    # earlier version took for an item can be on the list still.
+    rows = conn.execute("SELECT read_from FROM action_items WHERE meeting_id = ?", (meeting_id,))
+    return items if Counter(map(_line_of, rows)) != Counter(item.read_from for item in read.items) else None
 
 
 def _insert_found(
