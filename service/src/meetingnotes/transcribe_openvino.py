@@ -113,6 +113,15 @@ LINE_TIME_OFF_S = 5.0
 # Shorter sound is not looked at: a made-up line stands for seconds of talk, and for next to nothing the
 # model makes up a line without the list too.
 SHORTEST_STRETCH_S = 0.5
+# So much speech without a word is talk that the model left out.
+LOST_TALK_S = 2.5
+LONGEST_WORD_S = 0.7
+# What it left out is heard again with so many seconds of what stands before and after it.
+OTHER_STARTS_S = ((0, 0), (3, 0), (0, 6), (12, 0))
+# The words beside it can be heard as part of it.
+NEAR_S = 3.0
+# So many words of a line can stand before the talk that was left out, and were said after it.
+FIRST_WORDS = 3
 # Each check has the model hear lines that stand together once or twice more, or what comes after a stuck line
 # up to MAX_TRIES times, and Stop can wait for all of them. After so many in one window the lines stay as they
 # are, but for a line nobody can have said.
@@ -374,7 +383,7 @@ class OpenVinoTranscriber:
             return LivePiece([], max(0.0, start - LIVE_TAIL_S), transcribed=False)
         if on_model:
             on_model()
-        raw = list(self._run(audio, [(start, end)], language, hotwords or []))
+        raw = list(self._run(audio, [(start, end)], language, hotwords or [], finished=finished))
         left: list[RawSegment] = []
         if not finished:
             raw, left, end = [], raw, start
@@ -470,6 +479,8 @@ class OpenVinoTranscriber:
         language: str | None,
         words: list[str],
         at_position: Callable[[float], None] | None = None,
+        *,
+        finished: bool = True,
     ) -> Iterator[RawSegment]:
         kwargs: dict[str, Any] = {"task": "transcribe", "return_timestamps": True}
         if language is not None:
@@ -491,6 +502,8 @@ class OpenVinoTranscriber:
                 lines = self._without_invented(lines, audio, window, kwargs, at_position)
             lines = self._without_loops(lines, audio, window, kwargs, at_position)
             lines = self._without_repeats(lines, audio, window, kwargs, at_position)
+            if finished:
+                lines = self._with_lost_talk(lines, audio, window, kwargs, at_position)
             yield from without_afterword(lines, window, len(audio) / SAMPLE_RATE)
 
     def _lines(
@@ -669,6 +682,75 @@ class OpenVinoTranscriber:
                     continue
             kept += run
         return kept
+
+    def _with_lost_talk(
+        self,
+        lines: list[RawSegment],
+        audio: np.ndarray,
+        window: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """The lines, and the talk that the model left out.
+
+        It can write one short sentence, or only dots, for half a minute in which much was said. No line tells
+        about it, but there is speech without a word."""
+        if not any(line.words for line in lines):
+            return lines
+        looked_until = window[0]
+        for _ in range(MAX_CHECKS):
+            silent = (part for part in wordless(lines, window) if part[0] >= looked_until)
+            part = next((part for part in silent if self._talk_in(audio, part) >= LOST_TALK_S), None)
+            if part is None:
+                break
+            found = self._heard_twice(lines, audio, window, part, kwargs, at_position)
+            if found:
+                self._warn_once("lost", "openvino left out what was said, that part written again")
+                lines = put_in(lines, found, part)
+            looked_until = found[-1].end if found else part[1]
+        return lines
+
+    def _heard_twice(
+        self,
+        lines: list[RawSegment],
+        audio: np.ndarray,
+        window: Region,
+        part: Region,
+        kwargs: dict[str, Any],
+        at_position: Callable[[float], None] | None,
+    ) -> list[RawSegment]:
+        """What is said in this part. The model often hears from one starting point what it leaves out from
+        another, and makes up words too, but not the same ones twice. After two times without any it is
+        most likely no talk."""
+        words = [word for line in lines for word in line.words if words_in(word[0])]
+        spoken = [when_said(word) for word in words]
+        begin, stop = part[0] - NEAR_S, part[1] + NEAR_S
+        known = " ".join(word[0] for word in words if word[2] > begin and word[1] < stop)
+        said_before = words_in(" ".join(word[0] for word in words if word[2] <= part[0]))
+        heard: list[list[RawSegment]] = []
+        tried: set[Region] = set()
+        for before, after in OTHER_STARTS_S:
+            start = min((at for at, _ in spoken if part[0] - before <= at < part[0]), default=part[0])
+            end = max((at for _, at in spoken if part[1] < at <= part[1] + after), default=part[1])
+            around = max(start, window[0]), min(end, window[1], start + MAX_WINDOW_S)
+            if around in tried:
+                continue
+            tried.add(around)
+            again = said_in(self._lines(audio, around, without_words(kwargs), at_position), part)
+            again = without_first(again, said_before[-1:])
+            if not is_other_talk(again, known):
+                if not heard and len(tried) > 1:
+                    break
+                continue
+            alike = [other for other in heard if is_alike(again, other)]
+            if alike:
+                return max(again, *alike, key=lambda found: len(all_words(found)))
+            heard.append(again)
+        return []
+
+    def _talk_in(self, audio: np.ndarray, part: Region) -> float:
+        """How many seconds of this part are speech."""
+        return sum(end - start for start, end in self._speech_regions(window_audio(audio, part)))
 
     def _hotwords(self, words: list[str]) -> str | None:
         words = unique_words(words)
@@ -1037,14 +1119,98 @@ def time_after(line: RawSegment, text: str) -> float:
     return min(line.start + len(text) / LETTERS_PER_S, line.end)
 
 
+def when_said(word: SpokenWord) -> Region:
+    """The model counts a pause before a word as part of it."""
+    return max(word[1], word[2] - LONGEST_WORD_S), word[2]
+
+
+def wordless(lines: list[RawSegment], window: Region) -> list[Region]:
+    """Where no word is written for LOST_TALK_S or more. A line without word times counts as full.
+
+    The model can count the talk that it left out as part of the next line, whose first words then stand
+    before it. They were said after it."""
+    parts: list[Region] = []
+    until = window[0]
+    for line in lines:
+        before = until
+        times = [when_said(word) for word in line.words if words_in(word[0])] if line.words else [line[:2]]
+        for at, (start, end) in enumerate(times):
+            if start - until >= LOST_TALK_S:
+                begin = before if at <= FIRST_WORDS else until
+                parts = [*(part for part in parts if part[1] <= begin), (begin, start)]
+            until = max(until, end)
+    return [*parts, (until, window[1])] if window[1] - until >= LOST_TALK_S else parts
+
+
+def said_in(lines: list[RawSegment], part: Region) -> list[RawSegment]:
+    """The lines with only the words of this part."""
+
+    def is_inside(word: SpokenWord) -> bool:
+        return part[0] < sum(when_said(word)) / 2 < part[1]
+
+    cut = (with_words(line, [word for word in line.words if is_inside(word)]) for line in lines)
+    return [line for line in cut if words_in(line.text)]
+
+
+def without_first(lines: list[RawSegment], word: list[str]) -> list[RawSegment]:
+    """The lines without this word at their start: the end of a word before them can be heard as one more."""
+    if not lines or not word or words_in(lines[0].words[0][0]) != word:
+        return lines
+    first = with_words(lines[0], lines[0].words[1:])
+    return [first, *lines[1:]] if words_in(first.text) else lines[1:]
+
+
+def with_words(line: RawSegment, words: list[SpokenWord]) -> RawSegment:
+    if words == line.words:
+        return line
+    text = "".join(word[0] for word in words)
+    return RawSegment(when_said(words[0])[0], words[-1][2], text, words) if words else line._replace(text="")
+
+
+def put_in(lines: list[RawSegment], found: list[RawSegment], part: Region) -> list[RawSegment]:
+    """The lines with what was found in this part, where they had no word. A line around it is cut in two."""
+    before, after = [], []
+    for line in lines:
+        if line.end <= part[0]:
+            before.append(line)
+        elif line.start >= part[1] or not line.words:
+            after.append(line)
+        else:
+            first = [word for word in line.words if word[2] <= part[0]]
+            rest = [(text, max(at, part[1]), max(end, part[1])) for text, at, end in line.words[len(first) :]]
+            before += [with_words(line, first)._replace(start=line.start, end=part[0])] if first else []
+            after += [with_words(line, rest)._replace(end=max(line.end, part[1]))] if rest else []
+    return [line for line in [*before, *found, *after] if words_in(line.text)]
+
+
+def is_alike(lines: list[RawSegment], others: list[RawSegment]) -> bool:
+    """Whether half of the words are the same."""
+    said, other = set(all_words(lines)), set(all_words(others))
+    return 2 * len(said & other) >= max(len(said), len(other))
+
+
 def says_more(lines: list[RawSegment], known: str) -> bool:
-    """Whether the lines have NEW_WORDS words or more that the known text lacks, and nothing over and over:
-    no line, and no few words within a line. Credits that the model makes up are left out of the transcript
-    later."""
+    """Whether the lines have NEW_WORDS words or more that the known text lacks, and nothing over and over."""
+    return len(set(real_words(lines)) - set(words_in(known))) >= NEW_WORDS and not is_over_and_over(lines)
+
+
+def is_other_talk(lines: list[RawSegment], known: str) -> bool:
+    """Whether the lines have NEW_WORDS words or more, of which half are new, and nothing over and over."""
+    said = real_words(lines)
+    new = set(said) - set(words_in(known))
+    return len(said) >= NEW_WORDS and 2 * len(new) >= len(set(said)) and not is_over_and_over(lines)
+
+
+def real_words(lines: list[RawSegment]) -> list[str]:
+    """Their words without credits that the model makes up, which are left out of the transcript later."""
+    return all_words([line for line in lines if not is_invented_credit(line.text)])
+
+
+def is_over_and_over(lines: list[RawSegment]) -> bool:
+    """Whether a line, or a few words within a line, come again and again."""
     texts = [words_in(line.text) for line in lines if not is_invented_credit(line.text)]
     over_and_over = any(said and len(list(run)) >= STUCK_LINES for said, run in groupby(texts))
-    new = {word for said in texts for word in said} - set(words_in(known))
-    return len(new) >= NEW_WORDS and not over_and_over and not any(is_repetitive(line.text) for line in lines)
+    return over_and_over or any(is_repetitive(line.text) for line in lines)
 
 
 def without_words(kwargs: dict[str, Any]) -> dict[str, Any]:

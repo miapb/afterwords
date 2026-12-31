@@ -4,6 +4,7 @@ import sqlite3
 import sys
 import threading
 import time
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1266,7 +1267,7 @@ def test_the_times_of_the_words_tell_where_they_come_again(wav, stand_still):
     texts = ["So we go to the bank", "to the shop, then home and to bed.", "Good."]
     assert [s.text for s in segments] == texts
     begin = len(" So we go to the bank") / transcribe_openvino.LETTERS_PER_S if stand_still else 6
-    assert [n for n, _ in pipeline.calls] == [20 * RATE, pytest.approx((12 - begin) * RATE, abs=320)]
+    assert [n for n, _ in pipeline.calls][:2] == [20 * RATE, pytest.approx((12 - begin) * RATE, abs=320)]
     assert all(words_of(s) for s in segments)
 
 
@@ -1351,6 +1352,112 @@ def test_live_text_goes_on_after_a_stuck_line():
     transcriber = make(Factory(pipeline), [(2.0, 8.0), (15.0, 16.0)])
     piece = transcriber.transcribe_next(sound(20), "mic", language="no")
     assert [s.text for s in piece.segments][1:] == ["De er her nå.", "Fint."]
+
+
+class LinesOfWords(FakePipeline):
+    """Answers with lines given as (start, text), where each word takes half a second. A word can have a time
+    of its own: "later@9.5"."""
+
+    def generate(self, audio, **kwargs):
+        answer = super().generate(audio, **kwargs)
+        lines, answer.chunks, answer.words = answer.chunks or [], [], []
+        for start, text in lines:
+            at = start
+            for word in text.split():
+                word, _, own = word.partition("@")
+                at = float(own or at)
+                answer.words.append(said(f" {word}", at, at + 0.5))
+                at += 0.5
+            text = "".join(f" {word.partition('@')[0]}" for word in text.split())
+            answer.chunks.append(chunk(start, len(audio) / RATE, text))
+        for line, following in pairwise(answer.chunks):
+            line.end_ts = following.start_ts
+        return answer
+
+
+def heard_in_turn(wav, *answers, regions=((10.0, 40.0),)):
+    pipeline = LinesOfWords(chunks=answers)
+    result = make(Factory(pipeline), regions).transcribe(wav(60), "mic", language="en")
+    return pipeline, [(line.start_ms / 1000, line.text) for line in result.segments]
+
+
+LEFT_OUT = "we sell the old van and rent one"
+
+
+def test_talk_that_the_model_left_out_is_heard_again(wav, caplog):
+    pipeline, written = heard_in_turn(
+        wav,
+        # One short line for half a minute.
+        [(0.0, "Thank you.")],
+        [(1.0, LEFT_OUT), (8.0, "Is that fine for all of you?")],
+        [(0.0, "Thank you."), (2.0, LEFT_OUT), (9.0, "Is that fine for all of you?")],
+    )
+    assert written == [(10.0, "Thank you."), (12.0, LEFT_OUT), (19.0, "Is that fine for all of you?")]
+    # From the end of the last word, and once more with the words before it.
+    assert [n / RATE for n, _ in pipeline.calls] == [30.0, 29.0, 30.0]
+    assert caplog.text.count("left out what was said") == 1
+    assert "van" not in caplog.text
+
+
+def test_dots_for_talk_that_the_model_left_out_are_heard_again_too(wav):
+    _, written = heard_in_turn(
+        wav, [(0.0, "Yes."), *[(at, "...") for at in range(1, 30)]], [(1.0, LEFT_OUT)], [(1.5, LEFT_OUT)]
+    )
+    assert written == [(10.0, "Yes."), (11.5, LEFT_OUT)]
+
+
+@pytest.mark.parametrize(
+    "again",
+    [
+        # Other words each time.
+        [LEFT_OUT, "please like and share this video", "the rain falls on the hills today", "..."],
+        # A few words that it writes for next to anything.
+        ["Thank you very much."] * 4,
+        ["I see. " * 20] * 4,
+        # What stands beside it.
+        ["So that is all for now."] * 4,
+    ],
+)
+def test_what_the_model_makes_up_does_not_come_in(wav, again):
+    first = [(0.0, "So that is all for now.")]
+    pipeline, written = heard_in_turn(wav, first, *[[(1.0, text)] for text in again])
+    assert written == [(10.0, "So that is all for now.")]
+    assert len(pipeline.calls) <= 1 + len(transcribe_openvino.OTHER_STARTS_S)
+
+
+def test_the_first_words_of_a_line_after_the_lost_talk_stay_with_it(wav):
+    # The model gave the first word the time of the talk that it left out.
+    first = [(0.0, "Yes."), (1.0, "It@4.0 is@12.0 enough for me.")]
+    _, written = heard_in_turn(wav, first, [(1.0, LEFT_OUT)], [(1.5, LEFT_OUT)], regions=[(10.0, 25.0)])
+    assert written == [(10.0, "Yes."), (11.5, LEFT_OUT), (22.0, "It is enough for me.")]
+
+
+def test_a_line_around_the_lost_talk_is_cut_there(wav):
+    first = [(0.0, "That was the first thing today and@12.0 now the last one.")]
+    _, written = heard_in_turn(wav, first, [(1.0, LEFT_OUT)], [(4.0, LEFT_OUT)], regions=[(10.0, 25.0)])
+    parts = [(10.0, "That was the first thing today"), (14.0, LEFT_OUT), (22.0, "and now the last one.")]
+    assert written == parts
+
+
+def test_a_pause_is_not_heard_again(wav):
+    pipeline = LinesOfWords(chunks=[[(0.0, "Yes."), (9.0, "No.")]])
+    regions = iter([[(10.0, 20.0)], []])
+    transcriber = make(Factory(pipeline))
+    transcriber._speech_regions = lambda audio: next(regions)
+    transcriber.transcribe(wav(30), "mic", language="en")
+    assert len(pipeline.calls) == 1
+
+
+def test_text_while_recording_has_the_lost_talk_too_once_it_is_finished():
+    answers = [[(0.0, "Thank you.")], [(1.0, LEFT_OUT)], [(2.0, LEFT_OUT)]]
+    pipeline = LinesOfWords(chunks=answers)
+    piece = make(Factory(pipeline), [(0.0, 12.0)]).transcribe_next(sound(20), "mic", language="en")
+    assert [line.text for line in piece.segments] == ["Thank you.", LEFT_OUT]
+
+    pipeline = LinesOfWords(chunks=answers)
+    piece = make(Factory(pipeline), [(0.0, 12.0)]).transcribe_next(sound(12), "mic", language="en", heard=0.0)
+    assert [line.text for line in piece.newest] == ["Thank you."]
+    assert len(pipeline.calls) == 1
 
 
 def test_generate_calls_do_not_overlap_between_threads(wav):
