@@ -726,8 +726,8 @@ def test_a_model_on_this_pc_writes_in_a_process_that_never_held_the_speech_model
     meeting, job = queue_meeting(conn, tmp_path / "a")
     assert go_on(ctx) is True
     left = store.get_job(conn, job.id)
-    # It is still the running one, so the next process begins with it, and no try is lost.
-    assert (left.state, left.step, left.attempts) == ("running", "summarize", 0)
+    # No try is lost.
+    assert (left.state, left.step, left.attempts) == ("queued", "summarize", 0)
     assert store.has_transcript(conn, meeting.id) and engine.calls == []
     heard = len(transcriber.calls)
     assert go_on(ctx) is False
@@ -746,4 +746,22 @@ def test_a_service_needs_no_new_process(conn, tmp_path):
 def test_a_worker_that_nobody_starts_again_does_it_all(conn, tmp_path):
     _, job = queue_meeting(conn, tmp_path / "a")
     assert runner(make_ctx(conn)).run_next() is True
+    assert store.get_job(conn, job.id).state == "done"
+
+
+@pytest.mark.parametrize("why", ["recording", "download"])
+def test_no_new_process_while_something_would_be_lost_with_the_old_one(conn, tmp_path, why):
+    class Fetching:
+        def diarize(self, audio_path, *, on_progress=None, speakers=None): ...
+
+        def fetch_ahead(self): ...
+
+        def is_fetching(self):
+            return why == "download"
+
+        def wait_for_model(self, on_progress, seconds): ...
+
+    _, job = queue_meeting(conn, tmp_path / "a")
+    ctx = make_ctx(conn, diarizer=Fetching())
+    assert go_on(ctx, is_recording=lambda: why == "recording") is False
     assert store.get_job(conn, job.id).state == "done"

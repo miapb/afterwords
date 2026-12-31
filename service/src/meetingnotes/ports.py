@@ -173,6 +173,10 @@ class FetchedDiarizer(Diarizer, Protocol):
         """Starts the download when the model is not on this PC. Returns at once."""
         ...
 
+    def is_fetching(self) -> bool:
+        """Whether the download is going on. It ends with the process, and then begins from the start."""
+        ...
+
     def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:
         """Whether the model is here within so many seconds; if not, the download goes on. Raises
         SpeakersUnavailableError when it failed."""

@@ -50,7 +50,7 @@ from meetingnotes.pipeline import (
     job_engine,
     track_paths,
 )
-from meetingnotes.ports import DeviceTranscriber
+from meetingnotes.ports import DeviceTranscriber, FetchedDiarizer
 from meetingnotes.recorder import DeviceLost, RecorderStateError
 from meetingnotes.transcribe import AudioFormatError
 
@@ -247,7 +247,7 @@ class JobRunner:
             for index in range(steps.index(step), len(steps)):
                 step = steps[index]
                 if self._needs_new_process(job, step):
-                    raise NeedsNewProcess
+                    raise NeedsNewProcess("a new process goes on, without the speech model's memory")
                 self._heard_sound = self._heard_sound or step in SOUND_STEPS
                 self._run_step(job, step, steps, index)
         except JobStopped:
@@ -257,6 +257,11 @@ class JobRunner:
                 with contextlib.suppress(KeyError):
                     store.update_meeting(conn, job.meeting_id, audio_delete_after=None)
             log.info("job %d meeting %d stopped by the person at %s", job.id, job.meeting_id, step)
+        except NeedsNewProcess as exc:
+            self._rollback()
+            # Queued, as a recording that starts right now can make it wait.
+            self._put_back(job, exc)
+            raise
         except EngineWaits as exc:
             self._rollback()
             self._put_back(job, exc)
@@ -266,8 +271,7 @@ class JobRunner:
                 return
             self._fail(job, step, error_text(exc), question_error(exc))
         except BaseException:
-            # Ctrl+C, a supervised stop or a change of process is not a crash: give the attempt back, the
-            # step runs again.
+            # Ctrl+C or a supervised stop is not a crash: give the attempt back, the step runs again.
             self._rollback()
             # Gone when the person stopped it in the same moment.
             with contextlib.suppress(KeyError):
@@ -279,13 +283,20 @@ class JobRunner:
     def _needs_new_process(self, job: Job, step: str) -> bool:
         if not (self._starts_again and self._heard_sound) or step not in ENGINE_STEPS:
             return False
-        # A summary that waits for a recording gets its new process when its turn comes.
+        # The live text would forget how loud each track is and how sure it is of the language.
+        if self._is_recording():
+            return False
+        # A summary that has to wait gets its new process when its turn comes.
         if self._waits(replace(job, step=step)):
+            return False
+        # The end of the process would end the download too, and the next one begins from the start.
+        diarizer = self.ctx.diarizer
+        if isinstance(diarizer, FetchedDiarizer) and diarizer.is_fetching():
             return False
         engine = job_engine(job, store.get_meeting(self.ctx.conn, job.meeting_id))
         return engine_status.is_local(self.ctx.settings, engine)
 
-    def _put_back(self, job: Job, why: EngineWaits) -> None:
+    def _put_back(self, job: Job, why: BaseException) -> None:
         """It runs again from the step it was in, and the attempt does not count."""
         conn = self.ctx.conn
         with store.transaction(conn):

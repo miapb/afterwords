@@ -117,7 +117,8 @@ was. The job notes when all tracks are there (`sound_copied`), so one that was c
 Half copies left behind are deleted by the worker when it has no job.
 
 While a meeting records, the worker transcribes it between its jobs (`live.py`, setting `live_transcript`,
-OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
+OpenVINO only, and never when that would download a model). It loads the speech model when the recording
+starts, before the first words. It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
 at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
 fall inside it. That line can begin a little before its time, so words that the times of the words show to be
@@ -423,7 +424,10 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, always restarted if it dies, after a pause that
-grows from a second to a minute, and stops by itself when the API's process is gone. If it died because the processor refused an
+grows from a second to a minute, and stops by itself when the API's process is gone. When a model on this PC
+is to write and the speech or voice model has run in the worker, the worker puts the job back and ends with
+code 75, and a new one goes on at once: only the end of a process gives all their memory back on Windows. That
+waits while something is being recorded or the voice model is being downloaded. If it died because the processor refused an
 instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
 API ends. `GET /health` shows whether it runs.
 

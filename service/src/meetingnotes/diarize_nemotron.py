@@ -124,6 +124,9 @@ class NemotronDiarizer:
     def fetch_ahead(self) -> None:
         self._download.start()
 
+    def is_fetching(self) -> bool:
+        return self._download.goes_on()
+
     def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:
         # A damaged file counts as here until it is removed.
         modelfiles.remove_damaged(self._folder, self._files)

@@ -28,7 +28,10 @@ srv = ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serv
 from meetingnotes import cli, store
 from meetingnotes.db.connection import connect
 from meetingnotes.worker_process import WorkerProcess
-print("import", cli.main(["import", sys.argv[1], "--no-process", "--engine", "ollama"]), flush=True)
+import numpy as np, soundfile as sf
+x, r = sf.read(sys.argv[1], dtype="float32"); n = np.arange(-60, 61); taps = np.sinc(n / 3 * .95) * np.hamming(121); x = np.convolve(x, taps / taps.sum(), "same")[::3]; assert r == 48000
+wav = data / "talk.wav"; sf.write(wav, x, 16000, subtype="PCM_16")
+print("import", cli.main(["import", str(wav), "--no-process", "--engine", "ollama"]), flush=True)
 db = next(data.glob("*.db"), None) or next(data.glob("*.sqlite*"))
 w = WorkerProcess(data); began = time.time(); w.start(); peak = 0; last = 0; steps = {}
 while True:
