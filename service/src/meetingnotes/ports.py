@@ -57,6 +57,18 @@ class Transcriber(Protocol):
     ) -> TrackTranscript: ...
 
 
+@runtime_checkable
+class TwoLanguageTranscriber(Protocol):
+    """A transcriber that can tell whether a part of a meeting is in another language than its text."""
+
+    def second_language(
+        self, paths: list[Path], language: str, still_wanted: Callable[[], None], known: Sequence[str] = ()
+    ) -> str | None:
+        """known: as for detect_meeting_language.
+        still_wanted: raises when the person stopped the job; asked before each slow part."""
+        ...
+
+
 @dataclass(frozen=True)
 class LivePiece:
     """The first finished stretch of a track that is still being recorded. Times count from the start of
@@ -81,6 +93,15 @@ class DeviceTranscriber(Protocol):
 
     def use_processor(self) -> None:
         """Only the processor from now on."""
+        ...
+
+
+@runtime_checkable
+class LoadsAhead(Protocol):
+    """A transcriber whose speech model takes a moment to load."""
+
+    def load(self) -> None:
+        """Loads the model, unless it is loaded."""
         ...
 
 
@@ -152,10 +173,18 @@ class FetchedDiarizer(Diarizer, Protocol):
         """Starts the download when the model is not on this PC. Returns at once."""
         ...
 
+    def is_fetching(self) -> bool:
+        """Whether the download is going on. It ends with the process, and then begins from the start."""
+        ...
+
     def wait_for_model(self, on_progress: Progress, seconds: float) -> bool:
         """Whether the model is here within so many seconds; if not, the download goes on. Raises
         SpeakersUnavailableError when it failed."""
         ...
+
+
+class CutOff(RuntimeError):
+    """The model had no room left for the rest of its answer."""
 
 
 class SummaryEngine(Protocol):
@@ -166,6 +195,7 @@ class SummaryEngine(Protocol):
     is_local: bool
     # Where a service outside this PC gets the text; an engine on this PC need not have it.
     host: str
+    # As core/text_size counts: a character of Latin or Cyrillic script is one, of another script three.
     max_input_chars: int
     # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
     on_usage: Callable[[CallUsage], None] | None
@@ -179,5 +209,19 @@ class SummaryEngine(Protocol):
     ) -> str:
         """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
         the service refuses that many, and longer while the model can: one that thinks first spends the same
-        tokens on it."""
+        tokens on it. Raises CutOff when the answer has not all been written."""
+        ...
+
+
+@runtime_checkable
+class HeavyEngine(SummaryEngine, Protocol):
+    """An engine that holds much of this PC's memory from its first answer until it is closed."""
+
+    # Asked before and during an answer: with True, complete() stops and raises EngineWaits.
+    hold: Callable[[], bool] | None
+    # How long complete() waits while another process uses the model.
+    lock_wait_s: float
+
+    def close(self) -> None:
+        """Frees the memory. The next answer takes it again."""
         ...

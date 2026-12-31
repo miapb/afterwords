@@ -7,6 +7,64 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Added
+
+- **Call detection:** when a call starts, AfterWords asks if you want to record it, and when a call you record ends,
+  if you want to stop. It only looks at which program uses the microphone, and never records by itself. Turn it
+  off in Settings > Recording.
+- **Change the language** of a meeting: click the language beside its date. The transcript and summary are written
+  again; your notes and ticked tasks stay. It needs the recording, or a backup that has it.
+- **French and Dutch:** summaries in the meeting's language, with decisions and action items.
+- **Recording notice:** a reminder to tell the others, with a text to copy.
+- **Search** also finds titles, series and tags, and marks the words that match.
+- **Text and window size:** Ctrl and + makes everything bigger, Ctrl and - smaller, and Ctrl and 0 sets it back.
+- **Right-click a meeting** in the side menu to open, archive or delete it. Delete has Undo.
+- **Test versions:** try new versions early, in Settings > Updates. They can have faults. Off by default.
+- F6 moves between the list and the open meeting, and a click outside a dialog closes it if nothing was changed.
+
+### Changed
+
+- **Front page:** your latest meeting, your open action items and the decisions to go through.
+- **Side menu:** one **New recording** button. Its arrow has notes, audio files and comparing notes.
+- **Meeting page:** Notes, Ask and Transcript open in the panel on the right. The Combined summary tab shows once
+  someone else's notes are added.
+- **Decisions tab:** each decision shows once.
+- **Action items** due "Friday" or "next week" are sorted by the day they mean.
+- **Redo summary** also renews the title, unless you typed it or it is from before this version.
+- **Windows:** a plugged-in PC stays awake until the transcript and summary are done.
+- **Updates** show how much has been downloaded.
+- **Where text is sent:** a meeting shows which services got its text, also after you choose another one. After a
+  restore, Settings > Backup says when new summaries go to another service.
+
+### Removed
+
+- The Code tab, code insights and their saved data. Your linked folders are not touched. Copies and backups from
+  before the update still hold the data.
+
+### Fixed
+
+- **Speakers:** short lines at the start or end of a call no longer get somebody else's name, and repeated words in
+  quiet moments no longer show up as an extra person.
+- **Transcript:** no more gaps of up to half a minute when the speech model gets stuck, and fewer repeated words.
+- **Recording:** late sound from a busy PC is kept, and a microphone that is connected again is used again.
+- **Stability:** a meeting is finished also after a graphics driver crash, and Quit works when the disk is full.
+- **Backups:** Quit and Restart and update ask first while a backup is being made.
+- **Action items:** found under more headings in all seven languages, more often with the right owner and deadline.
+  From now on, ticks stay and deleted items stay away when the summary changes.
+- **Export:** the executive and combined summaries no longer replace the full summary's file.
+- **Speed:** one slow answer no longer keeps the app busy when you have many meetings.
+- **Accessibility:** better keyboard use, screen reader messages and Windows contrast themes.
+- **Linux:** the small recording window is a small bar, not a large dark shape.
+
+### Security
+
+- The text of a deleted meeting is overwritten in the database file within about a minute. The first start cleans
+  the file once, and needs free disk space of twice its size and 100 MB more. Backups and the app's own copies
+  made before you deleted the meeting can still hold its text.
+- Sound files made on purpose to be slow to import are refused.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
@@ -364,7 +422,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/miapb/afterwords/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/miapb/afterwords/compare/v0.2.0...v0.3.0

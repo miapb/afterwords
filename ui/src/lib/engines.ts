@@ -1,13 +1,28 @@
 import type { EngineName, EngineStatus, SentTo } from '../api/types'
 
-/** Engines that need nothing else installed first; Ollama, a separate install, last. */
-export const ENGINE_ORDER: readonly EngineName[] = ['claude_api', 'openai', 'ollama']
+/** The one that needs no account and no other program first; Ollama, a separate install, last. */
+export const ENGINE_ORDER: readonly EngineName[] = ['local', 'claude_api', 'openai', 'ollama']
+
+/** For setting an engine up: what this PC or this app can't have comes last, and says why. */
+export function setupOrder(list: readonly EngineStatus[] | undefined): readonly EngineName[] {
+  const possible = (name: EngineName) => findEngine(list, name)?.included !== false
+  return [...ENGINE_ORDER.filter(possible), ...ENGINE_ORDER.filter((name) => !possible(name))]
+}
+
+/** For choosing an engine for a meeting: only what can be set up here, and the one that is chosen already. */
+export function choosable(list: readonly EngineStatus[] | undefined, chosen: EngineName): readonly EngineName[] {
+  if (!list) return ENGINE_ORDER
+  // An app without the program for the model on this PC leaves it out of the list.
+  const offered = (name: EngineName) => findEngine(list, name)?.included !== false && (name !== 'local' || findEngine(list, name) != null)
+  return ENGINE_ORDER.filter((name) => name === chosen || offered(name))
+}
 
 /** Names to show only while the service's list is loading; never used to say where text goes. */
 const FALLBACK_NAMES: Record<EngineName, string> = {
   ollama: 'Ollama on this PC',
   claude_api: 'Claude (API key)',
   openai: 'OpenAI-compatible service',
+  local: 'On this PC',
 }
 
 export function findEngine(list: readonly EngineStatus[] | undefined, name: string): EngineStatus | undefined {

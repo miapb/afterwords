@@ -5,8 +5,9 @@ import { toOffsetIso } from '../lib/dates'
 import { playWav } from '../lib/playClip'
 import { withChoices } from '../lib/compare'
 import { isGone } from '../lib/pendingDeletes'
+import { needsName } from '../lib/speakers'
 import { liveLink, type LiveLink } from '../lib/status'
-import { api, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
+import { api, CALENDAR_TIMEOUT_MS, IMPORT_TIMEOUT_MS, timedFetch, TimeoutError } from './client'
 import type {
   ActionItem,
   ActionItemCreate,
@@ -44,12 +45,14 @@ import type {
   SpeechModelStatus,
   StandupUpdate,
   StateSnapshot,
+  SummaryModelStatus,
   Template,
 } from './types'
 
 export const keys = {
   state: ['state'] as const,
   speechModel: ['speechModel'] as const,
+  summaryModel: ['summaryModel'] as const,
   // Not under 'engines', which is asked again after each change: this one asks the hosted service.
   engineModels: (name: EngineName, baseUrl: string) => ['engineModels', name, baseUrl] as const,
   meetings: (query?: MeetingsQuery) => (query ? (['meetings', query] as const) : (['meetings'] as const)),
@@ -79,6 +82,7 @@ export const keys = {
   exportFolders: ['exportFolders'] as const,
   speechDevices: ['speechDevices'] as const,
   logseq: ['logseq'] as const,
+  calendar: ['calendar'] as const,
   pictures: (id: number) => ['pictures', id] as const,
   // Its own root: a picture never changes, so a content refresh does not fetch it again.
   pictureData: (id: number, pictureId: number) => ['pictureData', id, pictureId] as const,
@@ -101,6 +105,9 @@ export const keys = {
 
 export const POLL_MS = 1000
 const POLL_TIMEOUT_MS = 3000
+/** It waits for a download to stop first. */
+const REMOVE_MODEL_TIMEOUT_MS = 30_000
+const CALENDAR_POLL_MS = 60_000
 
 /** Everything that the state snapshot's `revision` covers. */
 export function invalidateContent(queryClient: QueryClient) {
@@ -330,6 +337,46 @@ export function useDownloadSpeechModel() {
   return useMutation({
     mutationFn: () => api((c) => c.POST('/speech-model/download')),
     onSuccess: (status) => queryClient.setQueryData<SpeechModelStatus>(keys.speechModel, status),
+  })
+}
+
+/** The model that AfterWords runs itself, asked each second while it is downloaded. */
+export function useSummaryModel(enabled = true) {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: keys.summaryModel,
+    queryFn: () => api((c) => c.GET('/summary-model')),
+    enabled,
+    refetchInterval: ({ state }) => (state.data?.phase ? 1000 : false),
+  })
+  const known = query.data && `${query.data.present} ${query.data.phase === null}`
+  const before = useRef(known)
+  useEffect(() => {
+    // The engine's own status follows from it: ready, on its way or missing.
+    if (known && before.current && known !== before.current) void queryClient.invalidateQueries({ queryKey: keys.engines })
+    before.current = known
+  }, [known, queryClient])
+  return query
+}
+
+/** Starts or stops its download, or removes it. */
+export function useChangeSummaryModel() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (change: 'download' | 'stop' | 'remove') =>
+      api((c) =>
+        change === 'download'
+          ? c.POST('/summary-model/download')
+          : change === 'stop'
+            ? c.POST('/summary-model/stop')
+            : c.DELETE('/summary-model', { fetch: timedFetch(REMOVE_MODEL_TIMEOUT_MS) }),
+      ),
+    onSuccess: async (status) => {
+      // An answer from before the change must not come after it.
+      await queryClient.cancelQueries({ queryKey: keys.summaryModel })
+      queryClient.setQueryData<SummaryModelStatus>(keys.summaryModel, status)
+      void queryClient.invalidateQueries({ queryKey: keys.engines })
+    },
   })
 }
 
@@ -681,6 +728,42 @@ export function useLogseqToken() {
     mutationFn: (token: string | null) =>
       api((c) => (token == null ? c.DELETE('/logseq/token') : c.PUT('/logseq/token', { body: { token } }))),
     onSuccess: (status) => queryClient.setQueryData(keys.logseq, status),
+  })
+}
+
+/** The next meetings, as the service last read them. It reads the calendar by itself. */
+export function useCalendar() {
+  return useQuery({
+    queryKey: keys.calendar,
+    queryFn: () => api((c) => c.GET('/calendar')),
+    // Just after the start the service is still reading.
+    refetchInterval: ({ state: { data } }) => (data?.connected && !data.read_at && !data.problem ? POLL_MS : CALENDAR_POLL_MS),
+  })
+}
+
+/** Connects a calendar by its link, or the Outlook on this PC; null disconnects it. */
+export function useCalendarLink() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    // As for the Logseq token: the link is a secret, so it leaves the cache at once.
+    gcTime: 0,
+    mutationFn: (to: { link: string } | 'outlook' | null) =>
+      api((c) => {
+        if (to == null) return c.DELETE('/calendar/link')
+        const fetch = timedFetch(CALENDAR_TIMEOUT_MS)
+        return to === 'outlook' ? c.PUT('/calendar/outlook', { fetch }) : c.PUT('/calendar/link', { body: to, fetch })
+      }),
+    onSuccess: (calendar) => queryClient.setQueryData(keys.calendar, calendar),
+    // Disconnecting can fail and still have ended the reading.
+    onError: () => queryClient.invalidateQueries({ queryKey: keys.calendar }),
+  })
+}
+
+export function useReadCalendar() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api((c) => c.POST('/calendar/read', { fetch: timedFetch(CALENDAR_TIMEOUT_MS) })),
+    onSuccess: (calendar) => queryClient.setQueryData(keys.calendar, calendar),
   })
 }
 
@@ -1064,6 +1147,34 @@ export function useRenameSpeaker(id: number) {
   })
 }
 
+/**
+ * Gives an invited person's name to the speaker it was pressed for, or adds the person when it was for nobody.
+ * It waits for names on their way, and looks at the meeting again: a speaker who has a name by then keeps it.
+ * Pending until the page has the new list.
+ */
+export function useChooseInvited(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    scope: { id: `speakers-${String(id)}` },
+    mutationFn: async ({ label, name }: { label: string | null; name: string }) => {
+      const path = { meeting_id: id }
+      if (label === null) {
+        await api((c) => c.POST('/meetings/{meeting_id}/speakers', { params: { path }, body: { name } }))
+        return
+      }
+      const now = await api((c) => c.GET('/meetings/{meeting_id}', { params: { path } }))
+      const speaker = now.speakers.find((s) => s.label === label)
+      if (!speaker || !needsName(speaker)) return
+      await api((c) => c.PUT('/meetings/{meeting_id}/speakers/{label}', { params: { path: { ...path, label } }, body: { display_name: name } }))
+    },
+    onSuccess: async () => {
+      invalidateContent(queryClient)
+      // The one that has just begun, not a second one.
+      await queryClient.invalidateQueries({ queryKey: keys.meeting(id) }, { cancelRefetch: false })
+    },
+  })
+}
+
 const ENGINE_SETTINGS = ['ollama_url', 'ollama_model', 'default_engine'] as const
 const EXPORT_SETTINGS = ['export_dir', 'logseq_graph_dir', 'obsidian_vault_dir'] as const
 
@@ -1127,9 +1238,11 @@ export function removeEngineKey(name: KeyEngineName) {
 
 /** The service gives a test up to about 30 s, retries included. */
 const ENGINE_TEST_TIMEOUT_MS = 45_000
+/** It loads the model on this PC first, and gives that up to 5 minutes. */
+const LOCAL_TEST_TIMEOUT_MS = 320_000
 
 export function testEngine(name: EngineName) {
-  return api((c) => c.POST('/engines/{name}/test', { params: { path: { name } }, fetch: timedFetch(ENGINE_TEST_TIMEOUT_MS) }))
+  return api((c) => c.POST('/engines/{name}/test', { params: { path: { name } }, fetch: timedFetch(name === 'local' ? LOCAL_TEST_TIMEOUT_MS : ENGINE_TEST_TIMEOUT_MS) }))
 }
 
 export function useCompleteSetup() {
@@ -1306,6 +1419,15 @@ export function useRecordingControls() {
   const resume = useMutation({ mutationFn: () => api((c) => c.POST('/recording/resume')), onSuccess: settle })
   const stop = useMutation({ mutationFn: () => api((c) => c.POST('/recording/stop')), onSuccess: settle })
   return { start, pause, resume, stop }
+}
+
+/** Says no to the question about a meeting in the calendar. */
+export function useLeaveMeeting() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (meetingId: string) => api((c) => c.POST('/calendar/meetings/{meeting_id}/not-now', { params: { path: { meeting_id: meetingId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.state }),
+  })
 }
 
 /** A no to the question about a call. The yes is starting or stopping the recording. */

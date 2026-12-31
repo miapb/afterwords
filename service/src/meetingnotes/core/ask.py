@@ -3,12 +3,17 @@
 Pure: the caller loads the material, ranks the transcript lines for a long meeting and stores the
 result. The answer is untrusted text; the lines it cites are checked against the lines it was shown."""
 import re
+import sys
+from bisect import bisect_left, bisect_right
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from meetingnotes.core.compare import strip_invisible
 from meetingnotes.core.merge import format_timestamp
 from meetingnotes.core.search import words
+from meetingnotes.core.text_size import text_size
 from meetingnotes.models import Segment
 
 MAX_QUESTION_CHARS = 2_000
@@ -25,6 +30,8 @@ MAX_HISTORY_ANSWER_CHARS = 2_000
 # Lines either side of a search hit, so the hit is read in its context.
 NEIGHBOURS = 2
 MAX_SEARCH_TERMS = 12
+# Lines to pick excerpts from when a meeting is too long to send whole.
+MAX_SEARCH_HITS = 200
 # Below this much room for transcript lines, earlier questions are left out to make room.
 MIN_EXCERPT_CHARS = 2_000
 
@@ -55,6 +62,8 @@ _BLOCK_TAG = re.compile(rf"[<＜﹤](?=\s*[/／]?\s*{_TAGS}\b)", re.IGNORECASE)
 _SAFE_LT = "‹"
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _SPACES = re.compile(r"\s+")
+# Thai, Lao, Burmese and Khmer, Japanese and Chinese.
+_NO_SPACES = re.compile(r"[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3041-\u30ff\u3400-\u4dbf\u4e00-\u9fff]+")
 _ANSWER_OPEN = re.compile(r"<\s*answer\s*>", re.IGNORECASE)
 _ANSWER_CLOSE = re.compile(r"<\s*/\s*answer\s*>", re.IGNORECASE)
 _LINES = re.compile(r"<\s*lines\s*>(.*?)(?:<\s*/\s*lines\s*>|\Z)", re.IGNORECASE | re.DOTALL)
@@ -93,17 +102,59 @@ def clean_question(text: str) -> str:
 
 def search_terms(question: str) -> list[str]:
     """The question's words worth looking up in the transcript, in order, without filler words."""
-    found: list[str] = []
-    for word in words(question):
-        if word in STOP_WORDS or (len(word) < 2 and not word.isdigit()) or word in found:
-            continue
-        found.append(word)
-    return found[:MAX_SEARCH_TERMS]
+    return _worth_finding(question)[:MAX_SEARCH_TERMS]
+
+
+def _worth_finding(question: str) -> list[str]:
+    found = dict.fromkeys(words(question))
+    return [word for word in found if word not in STOP_WORDS and (len(word) > 1 or word.isdigit())]
 
 
 def match_expression(terms: Sequence[str]) -> str | None:
     """An FTS5 MATCH string where any term counts, each as the start of a word."""
     return " OR ".join(f'"{t}"*' for t in terms) or None
+
+
+def rank_by_pairs(question: str, lines: Sequence[tuple[int, str]]) -> list[int]:
+    """The ids of the lines that share pairs of characters with the question, the rarest pairs first. For
+    scripts without spaces between words, where the search takes a whole sentence for one word."""
+    wanted = _pairs(question)
+    if not wanted:
+        return []
+    shared = {segment_id: wanted & _pairs(line) for segment_id, line in lines}
+    holding = Counter(pair for pairs in shared.values() for pair in pairs)
+    scores = {segment_id: sum(1 / holding[p] for p in pairs) for segment_id, pairs in shared.items() if pairs}
+    return sorted(scores, key=lambda segment_id: -scores[segment_id])
+
+
+def rank_by_words(question: str, lines: Sequence[tuple[int, str]]) -> list[int]:
+    """The ids of the lines that share words with a question of more words than the search takes, the rarest
+    words first, and of two such lines the shorter one. The small words of most languages are not left out,
+    but nearly every line has them, so what the question is about counts more, wherever it stands in it."""
+    wanted = _worth_finding(question)
+    if len(wanted) <= MAX_SEARCH_TERMS:
+        return []
+    length: dict[int, int] = {}
+    holding: defaultdict[str, set[int]] = defaultdict(set)
+    for segment_id, line in lines:
+        said = words(line)
+        length[segment_id] = len(said)
+        for word in said:
+            holding[word].add(segment_id)
+    known = sorted(holding)
+    scores: Counter[int] = Counter()
+    for start in wanted:
+        begin_with_it = known[bisect_left(known, start) : bisect_right(known, start + chr(sys.maxunicode))]
+        found = {segment_id for word in begin_with_it for segment_id in holding[word]}
+        for segment_id in found:
+            scores[segment_id] += 1 / len(found)
+    average = sum(length.values()) / max(len(length), 1)
+    best = sorted(scores, key=lambda segment_id: -scores[segment_id] / (average + length[segment_id]))
+    return best[:MAX_SEARCH_HITS]
+
+
+def _pairs(text: str) -> set[str]:
+    return {run[i : i + 2] for run in _NO_SPACES.findall(text) for i in range(len(run) - 1)}
 
 
 @dataclass(frozen=True)
@@ -183,7 +234,7 @@ def build_user_message(
 
 def select_lines(lines: Sequence[tuple[int, str]], ranked: Iterable[int], budget: int) -> list[int]:
     """Positions of the lines to send, in time order: each ranked hit with its neighbours, best hits
-    first, as long as they fit in budget characters (gap marks included)."""
+    first, as long as they fit in the budget, counted as text_size does (gap marks included)."""
     position = {segment_id: i for i, (segment_id, _) in enumerate(lines)}
     chosen: set[int] = set()
     used = 0
@@ -194,10 +245,10 @@ def select_lines(lines: Sequence[tuple[int, str]], ranked: Iterable[int], budget
         near = range(max(hit - NEIGHBOURS, 0), min(hit + NEIGHBOURS + 1, len(lines)))
         group = [p for p in near if p not in chosen]
         # A gap mark may come before and after each new group.
-        cost = sum(len(lines[p][1]) + 1 for p in group) + 2 * (len(_GAP) + 1)
+        cost = sum(text_size(lines[p][1]) + 1 for p in group) + 2 * (len(_GAP) + 1)
         if used + cost > budget:
             group = [hit]
-            cost = len(lines[hit][1]) + 1 + 2 * (len(_GAP) + 1)
+            cost = text_size(lines[hit][1]) + 1 + 2 * (len(_GAP) + 1)
             if used + cost > budget:
                 continue
         chosen.update(group)
@@ -240,7 +291,7 @@ def build_request(
 
     def size(transcript: str, partial: bool, kept: Sequence[str]) -> int:
         user = build_user_message(question, notes, summary, transcript, partial=partial, history=kept)
-        return len(system) + len(user)
+        return text_size(system, user)
 
     whole = "\n".join(line for _, line in lines)
     for kept in (earlier[i:] for i in range(len(earlier) + 1)):
@@ -249,7 +300,13 @@ def build_request(
             ids = frozenset(i for i, _ in lines)
             return AskRequest(system, user, ids, False, len(lines), len(lines), len(kept))
 
-    ranked = list(ranked)
+    by_pairs = rank_by_pairs(question, lines)
+    if by_words := rank_by_words(question, [(s.id, s.text) for s in segments if s.id is not None]):
+        # In turn, so that what the search finds best has room too: a chance word can be rarer than the topic.
+        turns = zip_longest(by_words, ranked, by_pairs)
+        ranked = [hit for turn in turns for hit in turn if hit is not None]
+    else:
+        ranked = [*ranked, *by_pairs]
     kept = earlier
     while True:
         budget = max_input_chars - size("", True, kept)
@@ -258,9 +315,8 @@ def build_request(
         kept = kept[1:]
     if budget < 0:
         raise AskError(
-            f"the notes and the summary are too long for this engine: {max_input_chars - budget} characters"
-            f" with the instructions, over this engine's limit of {max(max_input_chars, 0)}. Choose an engine"
-            " that can read more at once."
+            "the notes and the summary are too long for this engine."
+            " Choose an engine that can read more at once."
         )
     positions = select_lines(lines, ranked, budget)
     excerpt = _excerpt(lines, positions)

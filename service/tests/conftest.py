@@ -1,40 +1,52 @@
 import sqlite3
 import sys
 import types
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 
 from fakes import keyring_errors, make_deps
-from meetingnotes import exporter, logseq_api, modelfiles, speakers, speech_devices
-from meetingnotes.db.connection import connect
+from meetingnotes import calendar_link, exporter, logseq_api, modelfiles, speakers, speech_devices
+from meetingnotes.db import connection
+from meetingnotes.db.connection import connect, known_version
+
+
+@pytest.fixture(scope="session")
+def an_empty_database():
+    """Made by all the migrations, once in each process."""
+    made = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+    connection.migrate(made)
+    yield made
+    made.close()
 
 
 @pytest.fixture(autouse=True)
-def new_databases_do_not_wait_for_the_disk(monkeypatch):
-    """On Windows, making a database waits for the disk after each migration, and tests that run side by
-    side wait for each other. That only matters when the power goes. Files that are there already, such as
-    damaged ones, are opened as in the app, and Linux keeps the wait."""
-    if sys.platform != "win32":
-        return
-    real = sqlite3.connect
+def new_databases_are_copies(monkeypatch, an_empty_database):
+    """A new database gets a copy of one that is ready, 60 times as fast as all the migrations. One that is
+    there already is migrated as in the app, and so is a new one in a test with migrations of its own. On
+    Windows a new one also doesn't wait for the disk, which only matters when the power goes: tests that run
+    side by side would wait for each other."""
+    migrate = connection.migrate
+    files = connection._migration_files, connection.resources.files
 
-    def connect_quickly(database, *args, **kwargs):
-        is_new = not str(database).startswith("file:") and not Path(database).exists()
-        connection = real(database, *args, **kwargs)
-        if is_new:
-            connection.execute("PRAGMA synchronous = OFF")
-        return connection
+    def copy_or_migrate(conn, **kwargs):
+        [tables] = conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        [version] = conn.execute("PRAGMA user_version").fetchone()
+        if tables or version or (connection._migration_files, connection.resources.files) != files:
+            return migrate(conn, **kwargs)
+        if sys.platform == "win32":
+            conn.execute("PRAGMA synchronous = OFF")
+        an_empty_database.backup(conn)
+        return known_version()
 
-    monkeypatch.setattr(sqlite3, "connect", connect_quickly)
+    monkeypatch.setattr(connection, "migrate", copy_or_migrate)
 
 
 @pytest.fixture
 def conn(tmp_path):
-    connection = connect(tmp_path / "test.db")
-    yield connection
-    connection.close()
+    opened = connect(tmp_path / "test.db")
+    yield opened
+    opened.close()
 
 
 @pytest.fixture
@@ -81,6 +93,19 @@ def no_model_downloads(monkeypatch):
         return real(transport)
 
     monkeypatch.setattr(modelfiles, "_client", client)
+
+
+@pytest.fixture(autouse=True)
+def no_real_calendar(monkeypatch):
+    """A calendar comes only through a fake transport in tests, never from the network."""
+    real = calendar_link._client
+
+    def client(transport):
+        if transport is None:
+            raise AssertionError("a test tried to read a calendar from the network")
+        return real(transport)
+
+    monkeypatch.setattr(calendar_link, "_client", client)
 
 
 @pytest.fixture(autouse=True)

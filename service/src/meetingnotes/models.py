@@ -2,8 +2,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 # Summary engines; the interface calls them "free" (ollama), "fast" (claude_api, with the
-# person's own key) and "custom" (openai: any OpenAI-compatible service).
-ENGINE_NAMES = ("ollama", "claude_api", "openai")
+# person's own key), "custom" (openai: any OpenAI-compatible service) and "built_in" (local: a model that
+# AfterWords runs itself).
+ENGINE_NAMES = ("ollama", "claude_api", "openai", "local")
 Track = Literal["mic", "system"]
 MeetingStatus = Literal["recording", "queued", "processing", "done", "failed"]
 JobState = Literal["queued", "running", "done", "failed"]
@@ -72,6 +73,8 @@ class Meeting:
     keep: bool = False
     # The latest summary was asked for in another language than the meeting's; None while nobody looked.
     other_language: int | None = None
+    # What a part of the recording seems to be in, though all of it is written in language.
+    second_language: str | None = None
     # Of the title, the summary and what is taken from it; None while it is not known.
     text_language: str | None = None
     # When the row was made (null only before schema 12 filled it in).
@@ -82,6 +85,17 @@ class Meeting:
     type_id: int | None = None
     # The app took the title from a summary, and nobody has written another since.
     title_from_app: bool = False
+
+
+@dataclass(frozen=True)
+class Sleep:
+    """The PC slept during a recording, so that time is not in it."""
+
+    # Since the meeting started.
+    after_ms: int
+    slept_ms: int
+    # The place in the recording.
+    at_ms: int
 
 
 @dataclass(frozen=True)

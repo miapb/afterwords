@@ -9,7 +9,8 @@ from meetingnotes import meeting_types, store
 from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
-from meetingnotes.core.language import normalize_language
+from meetingnotes.core.language import names_another_language, normalize_language
+from meetingnotes.core.text_size import text_size
 from meetingnotes.db.connection import rollback
 from meetingnotes.engines.status import went_to
 from meetingnotes.models import Meeting
@@ -205,10 +206,16 @@ def _versions(conn: sqlite3.Connection, where: str, args: tuple, order: str) -> 
     return [named(v) for v in found]
 
 
-def _named_title(conn: sqlite3.Connection, title: str, versions: list[Version]) -> str:
+def _named_title(conn: sqlite3.Connection, title: str, first: Version | None) -> str:
     """A decision is named after its first version, so that meeting's speakers are the ones in it."""
-    first = versions[-1].meeting_id if versions else None
-    return title if first is None else store.speaker_names(conn, first).in_text(title)
+    if first is None:
+        return title
+    if title.endswith("…"):
+        # Titles from before 0.6.0 can be cut in the middle of a speaker's label.
+        body = conn.execute("SELECT text FROM decision_versions WHERE id = ?", (first.id,)).fetchone()[0]
+        if text.is_cut_from(title, body):
+            title = min(title, text.title_of(body), key=len)
+    return title if first.meeting_id is None else store.speaker_names(conn, first.meeting_id).in_text(title)
 
 
 def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]:
@@ -226,13 +233,12 @@ def series_decisions(conn: sqlite3.Connection, series_id: int) -> list[Decision]
         "SELECT id, series_id, number, title, status FROM decisions WHERE series_id = ? ORDER BY number",
         (series_id,),
     )
-    return [
-        Decision(
-            **dict(r) | {"title": _named_title(conn, r["title"], versions.get(r["id"], []))},
-            versions=versions.get(r["id"], []),
-        )
-        for r in rows
-    ]
+    found = []
+    for r in rows:
+        its = versions.get(r["id"], [])
+        title = _named_title(conn, r["title"], its[-1] if its else None)
+        found.append(Decision(**dict(r) | {"title": title}, versions=its))
+    return found
 
 
 def _lines(
@@ -331,13 +337,46 @@ def _was_read_at(conn: sqlite3.Connection, meeting_id: int, host: str) -> bool:
     return any(sent) or (bool(sent) and not store.has_transcript(conn, meeting_id))
 
 
-def _in_another_language(conn: sqlite3.Connection, meeting: Meeting, version: Version) -> bool:
-    """Whether the version came from a meeting that is known to be in another language than this one."""
-    if version.meeting_id is None:
-        return False
-    theirs = normalize_language(store.get_meeting(conn, version.meeting_id).language or "")
-    mine = normalize_language(meeting.language or "")
-    return bool(mine and theirs) and mine != theirs
+def _asked_by(conn: sqlite3.Connection, meeting: Meeting) -> list[int | str | None]:
+    """For each summary of the meeting, newest first: None when it is in the meeting's language, or else the
+    meeting type whose instructions ask for another one: the instructions of today, for an earlier summary.
+    The app does not know which language that is. A summary that it can't tell this of is like no other
+    meeting's."""
+    unknown = f"unknown in meeting {meeting.id}"
+    rows = conn.execute(
+        "SELECT s.template_id, t.prompt, EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = s.meeting_id"
+        " AND j.language IS NOT NULL AND j.step != 'transcribe' AND j.created_at > s.created_at)"
+        " AS before_the_change"
+        " FROM summaries s LEFT JOIN templates t ON t.id = s.template_id"
+        " WHERE s.meeting_id = ? AND s.engine != ? ORDER BY s.id DESC",
+        (meeting.id, store.EDITED_ENGINE),
+    ).fetchall()
+    found: list[int | str | None] = []
+    for row in rows:
+        if row["before_the_change"]:
+            # Written when the meeting was taken to be in another language. While the job transcribes, or when
+            # that failed, the meeting has the language it had.
+            found.append(unknown)
+            continue
+        asks = None if found else meeting.other_language
+        if asks is None and row["prompt"] is not None:
+            asks = names_another_language(row["prompt"], meeting.language or "")
+        found.append(None if asks is not None and not asks else row["template_id"] or unknown)
+    return found or [None]
+
+
+def _may_be_in_another_language(conn: sqlite3.Connection, meeting: Meeting, others: Iterable[int]) -> bool:
+    """Whether a decision from the summaries of the other meetings may be in another language than those from
+    this meeting's latest one."""
+    mine, my_language = _asked_by(conn, meeting)[0], normalize_language(meeting.language or "")
+    for other in (store.get_meeting(conn, i) for i in others):
+        language = normalize_language(other.language or "")
+        if my_language and language and my_language != language:
+            return True
+        # It can be from an earlier summary: what is in the log stays when the summary is written again.
+        if any(asked != mine for asked in _asked_by(conn, other)):
+            return True
+    return False
 
 
 def _most_likely(
@@ -371,17 +410,18 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     shown = _most_likely(bodies, may_see)
     shown_ids = {decision_id for decision_id, _, _ in shown}
     # What the engine is not shown is compared here, by words: a line that shares one with it waits. Words
-    # say nothing across languages, so every line waits when the engine may not see a decision in another.
-    # Earlier versions count too: a later one often only says what changed, not about what.
+    # say nothing across languages, so every line waits when the engine may not see a decision that may be in
+    # another. Earlier versions count too: a later one often only says what changed, not about what.
     not_shown = [v for decision_id, _, versions in standing if decision_id not in shown_ids for v in versions]
     surely_new = text.about_none(bodies, [v.text for v in not_shown])
-    if any(v.decision_id not in may_see_ids and _in_another_language(conn, meeting, v) for v in not_shown):
+    unseen = {v.meeting_id for v in not_shown if v.decision_id not in may_see_ids}
+    if _may_be_in_another_language(conn, meeting, unseen - {None}):
         surely_new = set()
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
         user = text.judge_message(bodies, [body for _, body, _ in shown])
         # No cap on the answer when the input fits: a thinking model spends it before it writes.
-        fits = len(text.JUDGE_SYSTEM) + len(user) <= engine.input_limit()
+        fits = text_size(text.JUDGE_SYSTEM, user) <= engine.input_limit()
         reply = engine.complete(
             system=text.JUDGE_SYSTEM,
             user=user,
@@ -622,6 +662,33 @@ def redate(conn: sqlite3.Connection, meeting: store.Meeting) -> None:
     for row in moved:
         # Another version may be the newest now.
         _refresh(conn, row["decision_id"], now)
+
+
+def keep_names(conn: sqlite3.Connection, meeting_id: int) -> None:
+    """Write the speakers' names into what the meeting put in a log: they go when the meeting does."""
+    versions = _versions(conn, "v.meeting_id = ?", (meeting_id,), "v.id")
+    if not versions:
+        return
+    names = store.speaker_names(conn, meeting_id)
+    # "Meg" can be a colleague, whom the user typed: what was typed is kept then.
+    typed = dict(conn.execute("SELECT id, person FROM decision_versions WHERE meeting_id = ?", (meeting_id,)))
+    for version in versions:
+        # A decision is named after its first version, so its title is this meeting's only then.
+        row = conn.execute(
+            "SELECT id, title FROM decisions WHERE id = ? AND ? = (SELECT v.id FROM decision_versions v"
+            " WHERE v.decision_id = decisions.id ORDER BY v.decided_on, v.id LIMIT 1)",
+            (version.decision_id, version.id),
+        ).fetchone()
+        if row is not None:
+            title = _named_title(conn, row["title"], version)
+            conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (title, row["id"]))
+    conn.executemany(
+        "UPDATE decision_versions SET text = ?, person = ? WHERE id = ?",
+        [
+            (v.text, typed[v.id] if names.may_be_me_or_a_name(typed[v.id] or "") else v.person, v.id)
+            for v in versions
+        ],
+    )
 
 
 def _refresh(conn: sqlite3.Connection, decision_id: int, now: str) -> None:

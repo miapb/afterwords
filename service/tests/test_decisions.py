@@ -4,8 +4,10 @@ import logging
 import re
 from pathlib import Path
 
+import pytest
+
 from fakes import FakeEngine
-from meetingnotes import decisions, pipeline, store
+from meetingnotes import app, decisions, pipeline, store
 from meetingnotes.core import decisions as text
 from meetingnotes.models import Segment
 from test_api import client_for
@@ -32,7 +34,8 @@ def add_meeting(deps, summary, started_at, title="Customer sync", language=None)
         store.update_meeting(conn, meeting.id, status="done", language=language)
         if summary:
             store.add_summary(
-                conn, meeting.id, engine="ollama", model="m", template_id=None, body_markdown=summary
+                conn, meeting.id, engine="ollama", model="m", template_id=None, body_markdown=summary,
+                other_language=False,
             )
         return meeting.id
     finally:
@@ -756,6 +759,65 @@ def test_shared_words_decide_nothing_about_a_decision_in_another_language(deps):
             conn.close()
 
 
+def test_the_language_of_the_summary_counts_and_not_only_that_of_the_meeting(deps):
+    """A meeting type can ask for another language than the meeting's, and the app does not know which. So a
+    line waits unless the same type asked for both summaries, of meetings in one language."""
+    with client_for(deps) as client:
+        first, second, _ = judged_log(client, deps)
+        general, english, french = (t["id"] for t in client.get("/templates").json()[:3])
+        conn = deps.connect()
+        store.set_template_prompt(conn, english, "Write in English.")
+        store.set_template_prompt(conn, french, "Write in French.")
+
+        def wrote(meeting, *types, language="no"):
+            """The meeting gets a summary by each of these types, the last one is its latest."""
+            conn.execute("DELETE FROM summaries WHERE meeting_id = ?", (meeting,))
+            store.update_meeting(conn, meeting, language=language)
+            for type_id in types:
+                store.add_summary(
+                    conn, meeting, engine="ollama", model="m", template_id=type_id, body_markdown=REWORDED,
+                    other_language=type_id != general,
+                )
+
+        def logged():
+            decisions.judge(conn, second, Outside())
+            return conn.execute("SELECT COUNT(*) FROM decision_judgements").fetchone()[0]
+
+        try:
+            for theirs, mine, new in (
+                ([general], [general], 3),
+                ([english], [general], 0),
+                ([general], [english], 0),
+                ([english], [english], 3),
+                ([english], [french], 0),
+                # The log can have what an earlier summary said. This meeting's lines are from its latest one.
+                ([english, general], [general], 0),
+                ([general, general], [english, general], 3),
+            ):
+                wrote(first, *theirs)
+                wrote(second, *mine)
+                assert logged() == new, (theirs, mine)
+            # Instructions can name a language without asking for it, so the meetings' languages count too.
+            wrote(first, english, language="de")
+            wrote(second, english)
+            assert logged() == 0
+            # The first was taken to be in another language when its summary was written.
+            wrote(first, general)
+            wrote(second, general)
+            conn.execute("UPDATE summaries SET created_at = '2026-11-20T10:00:00+00:00'")
+            job = store.enqueue_job(conn, first, step="transcribe", kind="redo", language="no")
+            assert logged() == 3, "not transcribed again yet"
+            store.update_job(conn, job.id, step="label")
+            assert logged() == 0
+            store.delete_job(conn, job.id)
+            # Summaries from before the app kept it, with a type that is deleted: nobody knows.
+            conn.execute("UPDATE summaries SET template_id = NULL")
+            store.update_meeting(conn, first, other_language=None)
+            assert logged() == 0
+        finally:
+            conn.close()
+
+
 def test_a_comparison_counts_as_read_when_the_whole_meeting_was_sent(deps):
     with client_for(deps) as client:
         first, second, _ = judged_log(client, deps)
@@ -1035,3 +1097,111 @@ def test_correcting_a_meetings_date_moves_what_it_put_in_the_log(deps):
         ]
         # The meeting of the 27th has the last word now.
         assert decision["status"] == "dropped"
+
+
+@pytest.mark.parametrize("label", ["Speaker 12", "Speaker 1/2", "speaker 3"])
+def test_a_title_is_never_cut_inside_a_speakers_label(label):
+    for before in range(60, 90):
+        line = "x" * (before - 1) + f" {label} takes the paper cups to the harbour"
+        title = text.title_of(line)
+        assert len(title) <= text.MAX_TITLE_CHARS
+        kept = title.removesuffix("…")[before:]
+        assert not kept or kept.startswith(label)
+        assert text.is_cut_from(title, line)
+        assert not text.is_cut_from(title, "y" + line) and not text.is_cut_from(line, line)
+
+
+def test_a_title_that_was_cut_inside_a_label_shows_no_other_speaker(deps):
+    conn = deps.connect()
+    series = decisions.create_series(conn, "Weekly sync")
+    meeting_id = add_meeting(deps, None, "2026-11-20T09:00:00+00:00", "One")
+    store.update_meeting(conn, meeting_id, series_id=series.id)
+    for label, name in (("Speaker 1", "Anna"), ("Speaker 12", "Bo")):
+        conn.execute(
+            "INSERT INTO speakers (meeting_id, label, display_name) VALUES (?, ?, ?)",
+            (meeting_id, label, name),
+        )
+    fits = "x" * 68 + " Speaker 12 sends it"
+    decisions.record(conn, meeting_id, kind="agreed", body=fits, person=None)
+    body = "x" * 69 + " Speaker 12 sends it"
+    logged = decisions.record(conn, meeting_id, kind="agreed", body=body, person=None)
+    by_hand = decisions.record(conn, meeting_id, kind="agreed", body=body, person=None)
+    conn.execute(
+        "UPDATE decision_versions SET meeting_id = NULL WHERE decision_id = ?", (by_hand.decision_id,)
+    )
+    # As 0.5.0 saved it.
+    for decision_id in (logged.decision_id, by_hand.decision_id):
+        conn.execute("UPDATE decisions SET title = ? WHERE id = ?", (body[:79] + "…", decision_id))
+
+    def titles():
+        return [d.title for d in decisions.series_decisions(conn, series.id)]
+
+    shown = ["x" * 68 + " Bo…", "x" * 69 + "…", "x" * 69 + "…"]
+    assert titles() == shown
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, meeting_id))
+    assert titles() == shown
+
+
+def test_a_logged_decision_keeps_its_names_when_its_meeting_is_deleted(deps):
+    meetings = [
+        add_meeting(deps, None, f"2026-11-{day}T09:00:00+00:00", title)
+        for day, title in ((20, "One"), (27, "Two"))
+    ]
+    conn = deps.connect()
+    series = decisions.create_series(conn, "Weekly sync")
+    for meeting_id, name in zip(meetings, ("Anna", "Bo"), strict=True):
+        store.update_meeting(conn, meeting_id, series_id=series.id)
+        conn.execute(
+            "INSERT INTO speakers (meeting_id, label, display_name) VALUES (?, 'Speaker 2', ?)",
+            (meeting_id, name),
+        )
+    first, second = meetings
+    plan = decisions.record(conn, first, kind="agreed", body="Speaker 2 sends the plan", person="Speaker 2")
+    decisions.record(
+        conn,
+        second,
+        kind="changed",
+        body="Speaker 2 sends it",
+        person="Speaker 2",
+        decision_id=plan.decision_id,
+    )
+
+    def logged():
+        found = decisions.series_decisions(conn, series.id)
+        return [(d.title, [(v.text, v.person) for v in d.versions]) for d in found]
+
+    before = logged()
+    assert before == [("Anna sends the plan", [("Bo sends it", "Bo"), ("Anna sends the plan", "Anna")])]
+
+    # A rule for old meetings leaves a protected one, and its texts, as they are.
+    store.update_meeting(conn, first, keep=True)
+    assert not app.delete_meeting(deps, conn, store.get_meeting(conn, first), only_if_open=True)
+    raw = conn.execute("SELECT text FROM decision_versions WHERE meeting_id = ?", (first,)).fetchone()[0]
+    assert raw == "Speaker 2 sends the plan"
+
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, second), only_if_open=True)
+    assert logged() == before
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, first))
+    assert logged() == before
+
+
+def test_what_a_deleted_meeting_leaves_in_the_log_names_the_user_and_keeps_typed_names(deps):
+    meeting_id = add_meeting(deps, None, "2026-11-20T09:00:00+00:00")
+    conn = deps.connect()
+    series = decisions.create_series(conn, "Weekly sync")
+    store.update_meeting(conn, meeting_id, series_id=series.id)
+    conn.execute(
+        "INSERT INTO speakers (meeting_id, label, display_name, is_me) VALUES (?, 'me', 'Kari', 1)",
+        (meeting_id,),
+    )
+    decisions.record(conn, meeting_id, kind="agreed", body="We move", person="me")
+    decisions.record(conn, meeting_id, kind="agreed", body="We stay", person="Meg")
+    decisions.record_by_hand(conn, series.id, kind="agreed", body="Speaker 2 stays", decided_on="2026-11-21")
+
+    assert app.delete_meeting(deps, conn, store.get_meeting(conn, meeting_id))
+    found = decisions.series_decisions(conn, series.id)
+    assert [(d.title, d.versions[0].person) for d in found] == [
+        ("We move", "Kari"),
+        ("We stay", "Meg"),
+        ("Speaker 2 stays", None),
+    ]

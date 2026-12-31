@@ -1613,6 +1613,8 @@ export interface paths {
          * Test Engine
          * @description Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in
          *     all, retries included. This contacts the engine's service, which for a cloud engine is off this PC.
+         *     The model that AfterWords runs itself is loaded first, which takes up to some minutes, and not while
+         *     something is being recorded.
          */
         post: operations["testEngine"];
         delete?: never;
@@ -1638,7 +1640,8 @@ export interface paths {
         put?: never;
         /**
          * Complete Setup
-         * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+         * @description Choose the default engine and mark the first-run setup done. The engine must be ready (409); the
+         *     one on this PC may still download its model.
          *     A speech device still at its default is set to the one that suits this PC.
          */
         post: operations["completeSetup"];
@@ -1683,6 +1686,73 @@ export interface paths {
          *     nothing when it is already here or already downloading.
          */
         post: operations["downloadSpeechModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/summary-model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Summary Model
+         * @description Whether the model that AfterWords runs itself is on this PC, and how far its download is. Cheap to
+         *     poll.
+         */
+        get: operations["getSummaryModel"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Summary Model
+         * @description Delete the model, or what is here of a download, and free the disk space. 409 while it writes.
+         */
+        delete: operations["removeSummaryModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/summary-model/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download Summary Model
+         * @description Download the model from Hugging Face, from where an earlier download stopped. It goes on after a
+         *     lost connection and at the next start of the app. The speech model is downloaded first when it is
+         *     missing. 409 when it can't run on this PC or there is too little disk space.
+         */
+        post: operations["downloadSummaryModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/summary-model/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Summary Model
+         * @description Stop the download. What is here stays, and the next download goes on from there.
+         */
+        post: operations["stopSummaryModelDownload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2205,6 +2275,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Calendar
+         * @description The connection to the person's calendar and the next meetings, as last read.
+         */
+        get: operations["getCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect Calendar
+         * @description Reads the calendar once, then stores its private link in the credential store. The link is never
+         *     returned. 409 when there is no calendar to read behind it.
+         */
+        put: operations["connectCalendar"];
+        post?: never;
+        /**
+         * Disconnect Calendar
+         * @description Forgets the link and the meetings. 503 when the link stays in the credential store; the calendar
+         *     is then not read any more either.
+         */
+        delete: operations["disconnectCalendar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect Outlook
+         * @description Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when
+         *     there is none, or it is closed. It is disconnected like a link.
+         */
+        put: operations["connectOutlook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/meetings/{meeting_id}/not-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave Meeting
+         * @description Answers the question about a meeting with no. It holds for the whole meeting, also for a call that
+         *     starts in it. To say yes, start the recording.
+         */
+        post: operations["leaveMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Calendar
+         * @description Reads the calendar now, not at its next turn.
+         */
+        post: operations["readCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recording/start": {
         parameters: {
             query?: never;
@@ -2469,7 +2647,7 @@ export interface components {
              * Engine
              * @description Engine for this update only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
         };
         /** AudioDevices */
         AudioDevices: {
@@ -2691,6 +2869,71 @@ export interface components {
              */
             spaces: components["schemas"]["SpaceExportCount"][];
         };
+        /** Calendar */
+        Calendar: {
+            /** Connected */
+            connected: boolean;
+            /**
+             * Host
+             * @description Where the calendar is, such as calendar.google.com; null while that is not known
+             */
+            host: string | null;
+            /**
+             * Outlook
+             * @description It is read from classic Outlook on this PC, without a link
+             */
+            outlook: boolean;
+            /**
+             * Outlook Here
+             * @description This PC has a classic Outlook that can be connected
+             */
+            outlook_here: boolean;
+            /**
+             * Names Left Out
+             * @description The invited people are left out, because Outlook would ask the person each time
+             */
+            names_left_out: boolean;
+            /**
+             * Problem
+             * @description Why it could not be read the last time
+             */
+            problem: string | null;
+            /**
+             * Read At
+             * @description When it was last read
+             */
+            read_at: string | null;
+            /**
+             * Meetings
+             * @description What is on now and in the next seven days, first ones first. Left out: what lasts all day, what is cancelled and what the person said no to
+             */
+            meetings: components["schemas"]["CalendarMeeting"][];
+        };
+        /** CalendarLink */
+        CalendarLink: {
+            /**
+             * Link
+             * @description Write-only: stored in the credential store and never returned
+             */
+            link: string;
+        };
+        /** CalendarMeeting */
+        CalendarMeeting: {
+            /**
+             * Id
+             * @description The same each time the calendar is read
+             */
+            id: string;
+            /**
+             * Title
+             * @description Empty when the calendar has none
+             */
+            title: string;
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+        };
         /** Call */
         Call: {
             /**
@@ -2722,14 +2965,22 @@ export interface components {
         CallQuestion: {
             /**
              * Kind
-             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over
+             * @description record: a call has started, and nothing records. stop: the call that is recorded seems to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records
              * @enum {string}
              */
-            kind: "record" | "stop";
-            /** Call Id */
-            call_id: number;
-            /** Program */
-            program: string;
+            kind: "record" | "stop" | "meeting";
+            /**
+             * Call Id
+             * @description null with meeting
+             */
+            call_id: number | null;
+            /**
+             * Program
+             * @description null with meeting
+             */
+            program: string | null;
+            /** @description With record and meeting: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent */
+            calendar_meeting?: components["schemas"]["CalendarMeeting"] | null;
         };
         /** ChoiceBody */
         ChoiceBody: {
@@ -2770,12 +3021,12 @@ export interface components {
              * @description The engine a run would use: the one asked for, or the meeting's
              * @enum {string}
              */
-            engine: "ollama" | "claude_api" | "openai";
+            engine: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast" | "custom";
+            label: "free" | "fast" | "custom" | "built_in";
             /**
              * Is Local
              * @description False: the notes, the other people's notes and the transcript are sent to the cloud provider; true: nothing leaves this PC
@@ -2827,7 +3078,7 @@ export interface components {
              * Engine
              * @description Engine for this run only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * After Edit
              * @description Needed when the latest combined draft was edited (CompareInfo.latest_edited): the run then adds a new latest version and the edited one stays as an earlier version
@@ -3241,12 +3492,12 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "ollama" | "claude_api" | "openai";
+            name: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast" | "custom";
+            label: "free" | "fast" | "custom" | "built_in";
             /**
              * Is Local
              * @description True: the text stays on this PC; false: it goes to the destination
@@ -3318,7 +3569,7 @@ export interface components {
             context_tokens?: number | null;
             /**
              * Included
-             * @description False: this app does not include the engine, so it cannot be set up here
+             * @description False: the engine cannot be set up here, as it is not in this app or the PC is small
              */
             included?: boolean | null;
             /** @description A newer model at the same price per token, for the person to take (model) or refuse (declined_model); null when there is none, it was refused, or the engine cannot be used */
@@ -3484,7 +3735,7 @@ export interface components {
              * Engine
              * @description null uses default_engine
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Label Speakers
              * @description null uses label_speakers_default
@@ -3543,9 +3794,9 @@ export interface components {
             progress_known: boolean;
             /**
              * Activity
-             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent
+             * @description What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language; waiting_for_model while the job is queued until the summary model on this PC is downloaded (progress_known is false). Always sent
              */
-            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription") | null;
+            activity?: ("downloading_speaker_model" | "downloading_speech_model" | "preparing_transcription" | "waiting_for_model") | null;
             /** Error */
             error: string | null;
             /** Attempts */
@@ -3554,7 +3805,7 @@ export interface components {
              * Engine
              * @description Summary engine for this job only; null uses the meeting's
              */
-            engine: ("ollama" | "claude_api" | "openai") | null;
+            engine: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Destination
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known
@@ -3815,7 +4066,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine: "ollama" | "claude_api" | "openai";
+            engine: "ollama" | "claude_api" | "openai" | "local";
             /** Label Speakers */
             label_speakers: boolean;
             /**
@@ -3886,6 +4137,11 @@ export interface components {
              */
             summary_type_id?: number | null;
             /**
+             * Second Language
+             * @description A part of the recording seems to be in this language, as a code such as no, though all of the transcript is written in language; null without one, and for meetings transcribed before this was looked for. Always sent
+             */
+            second_language?: string | null;
+            /**
              * Text Language
              * @description The language of the title, the summary and what is taken from it, as a code such as no. Usually the meeting's; null when it is not known, as when the summary's instructions ask for another one. Always sent
              */
@@ -3928,6 +4184,16 @@ export interface components {
              */
             mentioned_labels?: components["schemas"]["MentionedLabel"][];
             /**
+             * Invited
+             * @description Names from the invitation in the person's calendar that nobody in the meeting has yet, to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent
+             */
+            invited?: string[];
+            /**
+             * Sleeps
+             * @description When the PC slept for a minute or more during the recording, oldest first. That time was not recorded. Always sent
+             */
+            sleeps?: components["schemas"]["Sleep"][];
+            /**
              * Other Notes
              * @description Notes added from other people, oldest first. Always sent
              */
@@ -3956,7 +4222,7 @@ export interface components {
              * Engine
              * @enum {string}
              */
-            engine?: "ollama" | "claude_api" | "openai";
+            engine?: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label Speakers
              * @description Only until processing reaches the label step (label_speakers_editable)
@@ -4110,7 +4376,7 @@ export interface components {
              * Engine
              * @description null uses default_engine
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
         };
         /** NoteBody */
         NoteBody: {
@@ -4360,7 +4626,7 @@ export interface components {
              * Asked Engine
              * @description The engine its job uses, which a retry uses again; null once that job is gone
              */
-            asked_engine?: ("ollama" | "claude_api" | "openai") | null;
+            asked_engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /** Model */
             model: string | null;
             /**
@@ -4392,7 +4658,7 @@ export interface components {
              * Engine
              * @description Engine for this question; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
         };
         /** QuestionQueued */
         QuestionQueued: {
@@ -4429,12 +4695,12 @@ export interface components {
              * @description The engine a question would use: the meeting's
              * @enum {string}
              */
-            engine: "ollama" | "claude_api" | "openai";
+            engine: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Label
              * @enum {string}
              */
-            label: "free" | "fast" | "custom";
+            label: "free" | "fast" | "custom" | "built_in";
             /**
              * Is Local
              * @description False: the question, the notes, the summary and the transcript are sent to the cloud provider; true: nothing leaves this PC
@@ -4560,7 +4826,7 @@ export interface components {
              * Engine
              * @description Engine for this redo only; null uses the meeting's
              */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Type Id
              * @description Becomes the meeting's type; null keeps the one it has
@@ -4944,7 +5210,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine: "ollama" | "claude_api" | "openai";
+            default_engine: "ollama" | "claude_api" | "openai" | "local";
             /** Label Speakers Default */
             label_speakers_default: boolean;
             /** Speaker Labels Max Minutes */
@@ -4966,6 +5232,11 @@ export interface components {
              * @description Look at which program uses the microphone, to notice a call. Off: nothing is looked at
              */
             notice_calls: boolean;
+            /**
+             * Ask At Meetings
+             * @description Ask to record when a meeting in the connected calendar starts and nobody is on a call
+             */
+            ask_at_meetings: boolean;
             /**
              * Calls Left Alone
              * @description Programs that are never taken for a call, by the names in a call's program
@@ -5032,7 +5303,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine?: "ollama" | "claude_api" | "openai";
+            default_engine?: "ollama" | "claude_api" | "openai" | "local";
             /** Label Speakers Default */
             label_speakers_default?: boolean;
             /** Speaker Labels Max Minutes */
@@ -5045,6 +5316,8 @@ export interface components {
             remind_to_tell_others?: boolean;
             /** Notice Calls */
             notice_calls?: boolean;
+            /** Ask At Meetings */
+            ask_at_meetings?: boolean;
             /** Calls Left Alone */
             calls_left_alone?: string[];
             /**
@@ -5094,7 +5367,7 @@ export interface components {
              * @description The engine new meetings use; it must be ready
              * @enum {string}
              */
-            default_engine: "ollama" | "claude_api" | "openai";
+            default_engine: "ollama" | "claude_api" | "openai" | "local";
         };
         /** SetupStatus */
         SetupStatus: {
@@ -5107,7 +5380,7 @@ export interface components {
              * Default Engine
              * @enum {string}
              */
-            default_engine: "ollama" | "claude_api" | "openai";
+            default_engine: "ollama" | "claude_api" | "openai" | "local";
             /**
              * Any Ready
              * @description At least one engine is ready
@@ -5137,6 +5410,24 @@ export interface components {
              * @description The stop_after_silence_min setting at the time
              */
             minutes: number;
+        };
+        /** Sleep */
+        Sleep: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * At Ms
+             * @description The place in the recording, where this time is missing
+             */
+            at_ms: number;
         };
         /** SnippetPart */
         SnippetPart: {
@@ -5322,7 +5613,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "cpu" | "integrated" | "discrete" | "npu" | "other";
+            kind: "cpu" | "integrated" | "discrete" | "other";
         };
         /** SpeechDevices */
         SpeechDevices: {
@@ -5445,7 +5736,7 @@ export interface components {
             /** Space */
             space?: string | null;
             /** Engine */
-            engine?: ("ollama" | "claude_api" | "openai") | null;
+            engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
              * Label Speakers
              * @description null uses label_speakers_default
@@ -5461,6 +5752,16 @@ export interface components {
              * @description The series it belongs to
              */
             series_id?: number | null;
+            /**
+             * Calendar Meeting Id
+             * @description A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing
+             */
+            calendar_meeting_id?: string | null;
+            /**
+             * Call Id
+             * @description The call whose question this answers. One that is over changes nothing
+             */
+            call_id?: number | null;
         };
         /** StartRestore */
         StartRestore: {
@@ -5553,6 +5854,44 @@ export interface components {
             base_id: number;
             /** Body Markdown */
             body_markdown: string;
+        };
+        /**
+         * SummaryModelStatus
+         * @description The model that AfterWords runs itself (the engine "local").
+         */
+        SummaryModelStatus: {
+            /** Present */
+            present: boolean;
+            /**
+             * Size Bytes
+             * @description The whole file
+             */
+            size_bytes: number;
+            /**
+             * Done Bytes
+             * @description What is on this PC of a download that has not ended, also of one that was stopped
+             */
+            done_bytes: number;
+            /**
+             * Phase
+             * @description What a running download does now; null when none runs
+             */
+            phase: ("waiting_for_speech_model" | "downloading" | "waiting_for_connection" | "checking") | null;
+            /**
+             * Free Bytes
+             * @description Free on the disk of the model; null when unknown
+             */
+            free_bytes: number | null;
+            /**
+             * Problem
+             * @description Why it can't be downloaded on this PC now, such as too little memory or disk space, in a sentence
+             */
+            problem: string | null;
+            /**
+             * Error
+             * @description Why the last download failed, in a sentence
+             */
+            error: string | null;
         };
         /** SummaryUsage */
         SummaryUsage: {
@@ -6904,7 +7243,7 @@ export interface operations {
     getCompareInfo: {
         parameters: {
             query?: {
-                engine?: ("ollama" | "claude_api" | "openai") | null;
+                engine?: ("ollama" | "claude_api" | "openai" | "local") | null;
             };
             header?: never;
             path: {
@@ -11026,7 +11365,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                name: "ollama" | "claude_api" | "openai";
+                name: "ollama" | "claude_api" | "openai" | "local";
             };
             cookie?: never;
         };
@@ -11190,7 +11529,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                name: "ollama" | "claude_api" | "openai";
+                name: "ollama" | "claude_api" | "openai" | "local";
             };
             cookie?: never;
         };
@@ -11230,7 +11569,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                name: "ollama" | "claude_api" | "openai";
+                name: "ollama" | "claude_api" | "openai" | "local";
             };
             cookie?: never;
         };
@@ -11444,6 +11783,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSummaryModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    removeSummaryModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadSummaryModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    stopSummaryModelDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryModelStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
                 };
             };
         };
@@ -13033,6 +13551,283 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    connectCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disconnectCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connectOutlook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    leaveMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    readCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

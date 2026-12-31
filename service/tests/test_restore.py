@@ -2,6 +2,7 @@ import io
 import json
 import shutil
 import sqlite3
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -607,6 +608,56 @@ def test_audio_of_a_meeting_the_database_lost_is_set_aside_not_deleted(deps):
     # Nothing more to do at the next start.
     cli._maintain(deps, recover=True)
     assert len(restore.list_items(deps.data_dir, None)) == 1
+
+
+def test_audio_that_is_just_being_imported_is_not_set_aside(deps, monkeypatch):
+    add_meeting(deps, "Kept")
+    importing = deps.connect()
+    importing.execute("BEGIN IMMEDIATE")
+    meeting = store.create_meeting(
+        importing, title="Import", space="work", engine="ollama", label_speakers=False
+    )
+    folder = deps.audio_dir_for(meeting.id)
+    folder.mkdir(parents=True)
+    (folder / "system.wav").write_bytes(b"x")
+    # The import is saved a moment after the worker has found its folder.
+    found = restore._audio_ids
+
+    def found_too_early(data_dir):
+        ids = found(data_dir)
+        saved.start()
+        return ids
+
+    saved = threading.Timer(0.3, importing.execute, ["COMMIT"])
+    monkeypatch.setattr(restore, "_audio_ids", found_too_early)
+    cli._maintain(deps, recover=False)
+    saved.join()
+    importing.close()
+    assert (folder / "system.wav").is_file()
+    assert restore.list_items(deps.data_dir, None) == []
+
+
+def test_a_busy_database_does_not_stop_the_start_or_move_audio(deps, monkeypatch):
+    add_meeting(deps, "Kept")
+    folder = deps.data_dir / "audio" / "7"
+    folder.mkdir(parents=True)
+    (folder / "mic.wav").write_bytes(b"x")
+    connect = deps.connect
+
+    def impatient():
+        conn = connect()
+        conn.execute("PRAGMA busy_timeout = 50")
+        return conn
+
+    monkeypatch.setattr(deps, "connect", impatient)
+    writing = connect()
+    writing.execute("BEGIN IMMEDIATE")
+    cli._maintain(deps, recover=False)
+    assert (folder / "mic.wav").is_file()
+    writing.execute("ROLLBACK")
+    writing.close()
+    cli._maintain(deps, recover=False)
+    assert not folder.exists()
 
 
 def test_audio_of_a_deleted_meeting_that_is_still_in_use_is_not_kept(deps, monkeypatch):

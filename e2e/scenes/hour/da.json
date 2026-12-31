@@ -1,0 +1,92 @@
+{
+  "start": [
+    ["me", "Godmorgen alle sammen. Vi har en hel time i dag og mange bagerier at tale om, så lad os tage dem et ad gangen, som vi plejer."],
+    ["kari", "Godmorgen. Jeg har tallene fra sidste måned foran mig, og de ser bedre ud, end jeg frygtede."],
+    ["eva", "Jeg læste alle brevene fra kunderne i går aftes. De fleste er tilfredse, men ikke alle, og vi bør også lytte til dem."],
+    ["ola", "Og jeg kørte rundt i fire dage i sidste uge, så jeg kan sige noget om ovnene og om dem, der bruger dem."]
+  ],
+  "break": [
+    ["me", "Jeg tror, vi har brug for frisk kaffe, før vi går videre. Lad os tage en kort pause og mødes her igen om to minutter."],
+    ["me", "Er alle tilbage? Godt. Så fortsætter vi med den anden halvdel af listen."]
+  ],
+  "end": [
+    ["me", "Det var det sidste bageri på listen. Er der noget, vi har glemt?"],
+    ["eva", "Kun at de nye forklæder kommer i næste uge. De er grønne, og denne gang har de en lomme til blyanten."],
+    ["ola", "Det er den bedste nyhed på hele mødet. Jeg har mistet mindst tyve blyanter siden sommeren."],
+    ["me", "Så stopper vi her. Tak for jeres tid, så tales vi ved igen i næste måned."]
+  ],
+  "topics": [
+    [
+      ["me", "Den næste er {place}. {name} har haft ansvaret der siden foråret. Kari, vil du begynde med tallene?"],
+      ["kari", "Ja. Salget gik lidt op fra måneden før, mest på grund af det varme brød om eftermiddagen. Kaffen er stadig det, folk køber først, og kagerne sælger godt i slutningen af ugen."],
+      ["ola", "Jeg lagde mærke til det samme, da jeg var der. Der var kø uden for døren, før de åbnede, og halvdelen af hylderne var tomme, da jeg gik."],
+      ["me", "Det lyder godt. Hvad bruger de flere penge på, end de burde?"],
+      ["kari", "Melet, som alle andre steder. Prisen steg igen, og de smider for meget af dejen ud på stille dage. Jeg bad dem skrive ned hver aften, hvad der er tilbage."],
+      ["eva", "Det skrev kunderne også om. En dame spurgte, hvorfor vi ikke giver det gamle brød væk. Jeg sagde, at det vil vi gerne, men at nogen skal komme og hente det."],
+      ["kari", "{problem}"],
+      ["ola", "{cause}"],
+      ["me", "Hvor længe har det været sådan? Jeg hørte ikke noget om det sidste gang."],
+      ["ola", "Et par uger, tror jeg. De prøvede først at løse det selv, og de ville ikke forstyrre os midt i den travle tid."],
+      ["eva", "Det ligner dem. Men jeg vil hellere vide det for tidligt end for sent, og jeg synes, vi skal sige det til dem."],
+      ["me", "Det er jeg enig i. {decision}"],
+      ["kari", "Det er fint med mig. Det koster lidt nu, men vi får pengene tilbage, før året er slut, hvis salget bliver ved sådan."],
+      ["{who}", "{task}"],
+      ["me", "Mens vi er i gang, hvordan går det med haven bag butikken? I sommer ville I sætte nogle stole ud."],
+      ["eva", "Den er dejlig, men det er for koldt nu. De plantede æbletræer langs muren, og børnene fra skolen kom og hjalp dem. Om nogle år kan vi bage vores egne kager med æblerne."],
+      ["ola", "Stolene står i kælderen om vinteren. Jeg bar dem selv ned, og min ryg husker stadig hver eneste af dem."],
+      ["kari", "Haven kostede mindre, end vi troede. Der er lidt penge tilbage, og jeg vil gerne gemme dem til et lille tag, så folk kan sidde ude, når det regner."],
+      ["me", "Det er en god plan. Lad os se på det, når sneen er væk, og ikke før."],
+      ["me", "Tak. Og hvad med dem, der arbejder der? Er der nok af dem i weekenden?"],
+      ["eva", "Lige akkurat nok. To af de studerende skal snart i skole igen, så vi må lede efter en ny. {name} har allerede talt med en nabo, som gerne vil prøve."],
+      ["ola", "Han hjalp dem med kasserne en morgen, da jeg var der. Han var hurtig og venlig, og han havde ikke noget imod at stå tidligt op."],
+      ["me", "Godt. Så lader vi ham prøve i en måned og ser, hvordan det går. Jeg behøver ikke at høre mere om det, hvis alt er i orden."]
+    ],
+    [
+      ["me", "Så kommer vi til {place}. Jeg har ikke været der længe. Hvordan ser butikken ud nu, Ola?"],
+      ["ola", "Meget bedre end før. De malede væggene i en lys farve, og det store bord ved vinduet er altid fuldt. {name} er stolt af det, og det med god grund."],
+      ["eva", "Folk skriver om det bord hele tiden. De sidder der med deres computere om morgenen, og om eftermiddagen kommer familierne med deres børn."],
+      ["kari", "Det er hyggeligt, at de sidder der, men de køber ikke ret meget. En kop kaffe på tre timer betaler ikke huslejen."],
+      ["me", "Nej, men de kommer tilbage, og de tager deres venner med. Det ville jeg ikke lave om på. Hvordan var salget?"],
+      ["kari", "Omtrent som sidste år. Brødet sælger mindre, end det gjorde, og sandwichene sælger mere. Jeg vil gerne se, hvad der sker, hvis vi sætter dem tættere på døren."],
+      ["ola", "Det kan vi prøve. Det tager en aften at flytte hylderne, og hvis det ikke virker, flytter vi dem tilbage igen."],
+      ["eva", "{problem}"],
+      ["kari", "{cause}"],
+      ["me", "Jeg forstår. Var der nogen, der klagede, eller fandt I selv ud af det?"],
+      ["eva", "Der kom tre breve om det, og de var alle sammen høflige. Jeg svarede samme dag og lovede, at vi ville se på det."],
+      ["ola", "Jeg så på det, da jeg var der, og det er ikke farligt. Det bliver bare dyrere, jo længere vi venter."],
+      ["me", "Så skal vi ikke vente. {decision}"],
+      ["{who}", "{task}"],
+      ["me", "Før vi forlader den her butik, hvad skete der med kurserne om aftenen? Jeg kan huske, at I ville lære folk at bage."],
+      ["eva", "De begyndte i efteråret, og alle pladser er optaget indtil marts. De fleste er begyndere, og de griner meget. En mand brændte sit brød på tre gange og kom tilbage en fjerde gang."],
+      ["ola", "Jeg hjalp med det første. Det er hårdt arbejde at rydde op bagefter, så vi burde tage lidt flere penge for det, eller lade dem vaske skålene selv."],
+      ["kari", "Jeg stemmer for skålene. Hvis vi sætter prisen op, bliver nogle af dem hjemme, og de køber mel og kaffe af os, når de er her."],
+      ["me", "Så vasker de skålene. Jeg er sikker på, at de også kan grine, mens de gør det."],
+      ["me", "Rigtig godt. Er der mere om den her butik, eller kan vi gå videre?"],
+      ["kari", "En lille ting. Regningen for strømmen var meget højere end normalt. Det kan være det gamle køleskab i kælderen, som aldrig holder op med at brumme."],
+      ["ola", "Det er ældre end mig. Lad os se, hvad et nyt vil koste, så kan vi tale om det næste gang."],
+      ["eva", "Husk, at trappen dernede er smal. Sidst vi købte noget stort, stod det ude i gården i en uge."]
+    ]
+  ],
+  "places": [
+    {"place": "København", "name": "Margrethe", "who": "kari", "problem": "Det største problem der er leveringen, for lastbilen må ikke længere holde på gaden.", "cause": "Kommunen lukkede hele gaden for biler om morgenen, så chaufførerne bærer alt fra hjørnet.", "decision": "Vi beslutter, at København får melet om aftenen fra nu af.", "task": "Jeg ringer til chaufføren på mandag og fortæller ham om de nye tider."},
+    {"place": "Aarhus", "name": "Peter", "who": "ola", "problem": "Flere har skrevet, at suppen er kold, når de får den.", "cause": "Det gamle komfur har kun to plader, og en af dem er i stykker.", "decision": "Vi beslutter, at Aarhus får et nyt komfur før vinteren.", "task": "Jeg bestiller komfuret i morgen og spørger, hvornår de kan komme med det."},
+    {"place": "Odense", "name": "Susanne", "who": "eva", "problem": "Bageren, der lavede rugbrødet, er flyttet til Sverige, og ingen andre kan opskriften.", "cause": "Han havde opskriften i hovedet og skrev den aldrig ned til de andre.", "decision": "Vi beslutter, at alle opskrifterne i Odense bliver skrevet ned i en bog.", "task": "Jeg skriver til den gamle bager i denne uge og beder ham om opskriften."},
+    {"place": "Aalborg", "name": "Thomas", "who": "kari", "problem": "Det regner ind gennem taget over lageret.", "cause": "Udlejeren kender til taget, men han siger, at vi skal betale halvdelen.", "decision": "Vi beslutter, at vi betaler halvdelen af det nye tag i Aalborg.", "task": "Jeg sender udlejeren vores svar inden fredag."},
+    {"place": "Roskilde", "name": "Helene", "who": "ola", "problem": "Køen ved frokosttid er så lang, at mange studerende giver op og går.", "cause": "Der er kun en kasse, og kortlæseren er meget langsom.", "decision": "Vi beslutter, at Roskilde åbner en kasse mere ved frokosttid.", "task": "Jeg køber en kortlæser mere og sætter den op på onsdag."},
+    {"place": "Esbjerg", "name": "Jørgen", "who": "eva", "problem": "Et nyt bageri åbnede på den anden side af gaden, og deres boller er billigere end vores.", "cause": "De bruger frossen dej, så de har ikke brug for en bager om natten.", "decision": "Vi beslutter, at Esbjerg beholder priserne og giver en gratis bolle til hver tiende kaffe.", "task": "Jeg tegner de små kort til bollerne og får dem trykt."},
+    {"place": "Randers", "name": "Alice", "who": "kari", "problem": "Røremaskinen stopper midt i dejen næsten hver morgen.", "cause": "Motoren bliver for varm, og de laver ikke reservedele til den mere.", "decision": "Vi beslutter, at vi lejer en maskine til Randers, indtil vi ved, hvad en ny koster.", "task": "Jeg spørger tre firmaer, hvad de vil have for en ny maskine."},
+    {"place": "Skagen", "name": "Robert", "who": "ola", "problem": "Turisterne spørger efter kager uden gluten, og vi har ikke noget at tilbyde dem.", "cause": "Vi kan ikke bage dem i samme rum som de andre kager, for der er mel i luften overalt.", "decision": "Vi beslutter, at Skagen køber kager uden gluten fra bageriet i den næste landsby.", "task": "Jeg kører til landsbyen på torsdag og smager på deres kager."},
+    {"place": "Helsingør", "name": "Emma", "who": "eva", "problem": "Mågerne stjæler maden fra bordene udenfor, og i sidste uge blev et barn forskrækket.", "cause": "Folk fodrer fuglene fra broen ved siden af os, så de er der altid.", "decision": "Vi beslutter, at Helsingør sætter store parasoller op over alle bordene.", "task": "Jeg finder parasoller i vores farver og sender jer et billede."},
+    {"place": "Kolding", "name": "Villy", "who": "kari", "problem": "Naboerne klager over larmen, når vi begynder at arbejde klokken tre om natten.", "cause": "Ventilatoren på væggen er gammel og ryster, og deres soveværelse ligger lige bag den.", "decision": "Vi beslutter, at Kolding får en ventilator, der larmer mindre, og indtil da begynder de klokken fem.", "task": "Jeg besøger naboerne med en kage og fortæller dem om ventilatoren."},
+    {"place": "Frederikshavn", "name": "Charlotte", "who": "ola", "problem": "Lyset i vinduet går ud flere gange om dagen.", "cause": "Der er kommet saltvand fra havnen ind i kablerne bag vinduet.", "decision": "Vi beslutter, at Frederikshavn får nye kabler, også selv om butikken må lukke en dag.", "task": "Jeg finder en elektriker, som kan komme på en søndag."},
+    {"place": "Viborg", "name": "Henrik", "who": "eva", "problem": "Ingen kan finde butikken, for skiltet hænger bag et stort træ.", "cause": "Træet tilhører kirken, og de vil ikke fælde det.", "decision": "Vi beslutter, at Viborg får et skilt mere på hjørnet ved busstoppestedet.", "task": "Jeg spørger kommunen om lov til at sætte skiltet op."},
+    {"place": "Horsens", "name": "Lucia", "who": "kari", "problem": "Smørret var for blødt tre gange i denne måned, og vi måtte smide det ud.", "cause": "Mejeriet ændrede sin rute, så smørret står nu i solen i en time.", "decision": "Vi beslutter, at Horsens skifter til det mejeri, som vi har i de andre butikker.", "task": "Jeg opsiger aftalen med det gamle mejeri i eftermiddag."},
+    {"place": "Svendborg", "name": "Anders", "who": "ola", "problem": "Festivalen trækker så mange mennesker, at vi har udsolgt før klokken tolv.", "cause": "Ovnen er for lille til at bage mere, end vi allerede gør.", "decision": "Vi beslutter, at Svendborg låner den store ovn af skolen under festivalen.", "task": "Jeg taler med skolens leder om ovnen på tirsdag."},
+    {"place": "Tønder", "name": "Maren", "who": "eva", "problem": "Mange spørger efter et menukort på tysk, og vi har kun et på dansk.", "cause": "Det gamle menukort forsvandt, da butikken blev malet.", "decision": "Vi beslutter, at Tønder trykker alle menukort på to sprog.", "task": "Jeg beder min tante om at oversætte menukortet inden weekenden."},
+    {"place": "Silkeborg", "name": "Oliver", "who": "kari", "problem": "Kedlen laver en mærkelig lyd, og nogle dage er der ikke noget varmt vand.", "cause": "Den er ikke blevet renset, siden vi overtog butikken.", "decision": "Vi beslutter, at Silkeborg får renset kedlen to gange om året.", "task": "Jeg laver en aftale med en blikkenslager og skriver datoerne i kalenderen."},
+    {"place": "Næstved", "name": "Freja", "who": "ola", "problem": "Fødselsdagskagerne er ofte for sent færdige, og i sidste måned stod der et forkert navn på en af dem.", "cause": "Bestillingerne bliver skrevet på små sedler, og nogle af dem havner under disken.", "decision": "Vi beslutter, at Næstved skriver alle bestillinger på den store tavle i køkkenet.", "task": "Jeg tager en tavle med, når jeg kører derned på onsdag."},
+    {"place": "Fredericia", "name": "Daniel", "who": "eva", "problem": "Hver anden fredag kommer der et stort skib, og så vil tre hundrede mennesker have is på en gang.", "cause": "Fryseren er næsten tom på det tidspunkt, for leveringen kommer om lørdagen.", "decision": "Vi beslutter, at Fredericia får isen om torsdagen i stedet.", "task": "Jeg skriver en liste over alle skibene og sender den til isfabrikken."},
+    {"place": "Herning", "name": "Rakel", "who": "kari", "problem": "To af bagerne taler ikke sammen mere, og alle lægger mærke til det.", "cause": "De ville begge to have fri om lørdagen i sommer, og kun en af dem fik det.", "decision": "Vi beslutter, at de frie lørdage i Herning bliver delt lige fra nu af.", "task": "Jeg laver en ny plan for lørdagene og taler med dem begge to."},
+    {"place": "Sønderborg", "name": "Konrad", "who": "ola", "problem": "Døren sidder fast, når det er koldt, og ældre mennesker kan ikke selv åbne den.", "cause": "Karmen er lavet af træ, som bliver vådt, når det sner.", "decision": "Vi beslutter, at Sønderborg får en dør, der åbner af sig selv.", "task": "Jeg måler døren i næste uge og leder efter en, der passer."}
+  ]
+}

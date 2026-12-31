@@ -276,6 +276,11 @@
   background: var(--accent);
 }
 
+.tagsMissing {
+  flex: none;
+  padding: 8px 12px;
+}
+
 .tagsMore {
   flex: none;
   align-self: flex-start;

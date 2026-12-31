@@ -123,8 +123,7 @@ function TagRow({ tag, rename }: { tag: Tag; rename: (name: string) => Promise<u
         }
       >
         <p>
-          It is removed from {tag.meeting_count} {tag.meeting_count === 1 ? 'meeting' : 'meetings'}. The meetings
-          themselves are kept.
+          It is removed from {tag.meeting_count} {tag.meeting_count === 1 ? 'meeting' : 'meetings'}.
         </p>
         {remove.error && (
           <p className={styles.error} role="alert">

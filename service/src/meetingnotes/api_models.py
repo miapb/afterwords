@@ -51,9 +51,9 @@ from meetingnotes.usage import Purpose
 # A space's key, as getSpaces lists them. It stays the same when the space is renamed.
 SpaceName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
 # "ollama" is shown as "free", "claude_api" as "fast", and "openai" (any OpenAI-compatible
-# service) as "custom" (see EngineStatus.label).
-EngineName = Literal["ollama", "claude_api", "openai"]
-EngineLabel = Literal["free", "fast", "custom"]
+# service) as "custom" (see EngineStatus.label). "local" is a model that AfterWords runs itself.
+EngineName = Literal["ollama", "claude_api", "openai", "local"]
+EngineLabel = Literal["free", "fast", "custom", "built_in"]
 KeyEngineName = Literal["claude_api", "openai"]
 StepName = Literal[
     "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"
@@ -200,14 +200,18 @@ class Job(BaseModel):
         " Always sent",
     )
     activity: Literal[
-        "downloading_speaker_model", "downloading_speech_model", "preparing_transcription"
+        "downloading_speaker_model",
+        "downloading_speech_model",
+        "preparing_transcription",
+        "waiting_for_model",
     ] | None = Field(
         default=None,
         description="What the running step does now, when it is not its usual work: downloading_speaker_model"
         " while the label step fetches the speaker model once, downloading_speech_model while the transcribe"
         " step fetches the speech model once (progress is then the download's, and starts again from 0 for"
         " the step's own work; while no bytes of the speech model are counted yet, progress_known is false),"
-        " preparing_transcription while the transcribe step loads the speech model and finds the language"
+        " preparing_transcription while the transcribe step loads the speech model and finds the language;"
+        " waiting_for_model while the job is queued until the summary model on this PC is downloaded"
         " (progress_known is false). Always sent",
     )
     error: str | None
@@ -305,6 +309,12 @@ class Meeting(BaseModel):
         default=None,
         description="The type its latest summary was written with; null without one, or when that type is"
         " deleted. Always sent",
+    )
+    second_language: str | None = Field(
+        default=None,
+        description="A part of the recording seems to be in this language, as a code such as no, though all"
+        " of the transcript is written in language; null without one, and for meetings transcribed before"
+        " this was looked for. Always sent",
     )
     text_language: str | None = Field(
         default=None,
@@ -465,6 +475,12 @@ class SentTo(BaseModel):
     host: str
 
 
+class Sleep(BaseModel):
+    started_at: datetime
+    ended_at: datetime
+    at_ms: int = Field(description="The place in the recording, where this time is missing")
+
+
 class MeetingDetail(BaseModel):
     meeting: Meeting
     summary: Summary | None
@@ -476,6 +492,16 @@ class MeetingDetail(BaseModel):
         default_factory=list,
         description='Labels ("Speaker 9") in the latest summary and action items that are no speaker of'
         " the meeting any more. renameSpeaker says who one is. Always sent",
+    )
+    invited: list[str] = Field(
+        default_factory=list,
+        description="Names from the invitation in the person's calendar that nobody in the meeting has yet,"
+        " to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent",
+    )
+    sleeps: list[Sleep] = Field(
+        default_factory=list,
+        description="When the PC slept for a minute or more during the recording, oldest first. That time was"
+        " not recorded. Always sent",
     )
     other_notes: list[OtherNote] = Field(
         default_factory=list, description="Notes added from other people, oldest first. Always sent"
@@ -985,6 +1011,15 @@ class StartRecording(Request):
         default=None, description="The meeting type; null is the series' type, or the general one"
     )
     series_id: DbId | None = Field(default=None, description="The series it belongs to")
+    calendar_meeting_id: Annotated[str, StringConstraints(max_length=64)] | None = Field(
+        default=None,
+        description="A meeting in the calendar, whose title it gets when title is null. The names of the"
+        " invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the"
+        " calendar changes nothing",
+    )
+    call_id: int | None = Field(
+        default=None, description="The call whose question this answers. One that is over changes nothing"
+    )
 
 
 class LiveLine(BaseModel):
@@ -1070,13 +1105,25 @@ class Call(BaseModel):
     since: str = Field(description="When the program started to use the microphone")
 
 
+class CalendarMeeting(BaseModel):
+    id: str = Field(description="The same each time the calendar is read")
+    title: str = Field(description="Empty when the calendar has none")
+    start: str
+    end: str
+
+
 class CallQuestion(BaseModel):
-    kind: Literal["record", "stop"] = Field(
+    kind: Literal["record", "stop", "meeting"] = Field(
         description="record: a call has started, and nothing records. stop: the call that is recorded seems"
-        " to be over"
+        " to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records"
     )
-    call_id: int
-    program: str
+    call_id: int | None = Field(description="null with meeting")
+    program: str | None = Field(description="null with meeting")
+    calendar_meeting: CalendarMeeting | None = Field(
+        default=None,
+        description="With record and meeting: the one meeting in the person's calendar that is on now. null"
+        " without a calendar, and when it could be more than one. Always sent",
+    )
 
 
 class CallAnswer(Request):
@@ -1195,6 +1242,9 @@ class SettingsOut(BaseModel):
     notice_calls: bool = Field(
         description="Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
     )
+    ask_at_meetings: bool = Field(
+        description="Ask to record when a meeting in the connected calendar starts and nobody is on a call"
+    )
     calls_left_alone: list[str] = Field(
         description="Programs that are never taken for a call, by the names in a call's program"
     )
@@ -1235,6 +1285,7 @@ class SettingsPatch(Request):
     stop_after_silence_min: SilenceMinutes | MISSING = MISSING
     remind_to_tell_others: bool | MISSING = MISSING
     notice_calls: bool | MISSING = MISSING
+    ask_at_meetings: bool | MISSING = MISSING
     calls_left_alone: ProgramNames | MISSING = MISSING
     archive_after_days: RetentionDays | None | MISSING = Field(
         default=MISSING, description="null turns the archive rule off"
@@ -1399,7 +1450,7 @@ class EngineStatus(BaseModel):
     )
     included: bool | None = Field(
         default=None,
-        description="False: this app does not include the engine, so it cannot be set up here",
+        description="False: the engine cannot be set up here, as it is not in this app or the PC is small",
     )
     offer: ModelOffer | None = Field(
         default=None,
@@ -1481,6 +1532,25 @@ class SpeechModelStatus(BaseModel):
     error: str | None = Field(None, description="Why the last such download failed, in one sentence")
 
 
+class SummaryModelStatus(BaseModel):
+    """The model that AfterWords runs itself (the engine "local")."""
+
+    present: bool
+    size_bytes: int = Field(description="The whole file")
+    done_bytes: int = Field(
+        ge=0, description="What is on this PC of a download that has not ended, also of one that was stopped"
+    )
+    phase: Literal["waiting_for_speech_model", "downloading", "waiting_for_connection", "checking"] | None = (
+        Field(description="What a running download does now; null when none runs")
+    )
+    free_bytes: int | None = Field(description="Free on the disk of the model; null when unknown")
+    problem: str | None = Field(
+        description="Why it can't be downloaded on this PC now, such as too little memory or disk space,"
+        " in a sentence"
+    )
+    error: str | None = Field(description="Why the last download failed, in a sentence")
+
+
 class SetupStatus(BaseModel):
     setup_done: bool = Field(description="The first-run setup was finished")
     default_engine: EngineName
@@ -1494,7 +1564,7 @@ class SetupStatus(BaseModel):
 class SpeechDevice(BaseModel):
     id: str = Field(description="The value for the openvino_device setting")
     name: str
-    kind: Literal["cpu", "integrated", "discrete", "npu", "other"]
+    kind: Literal["cpu", "integrated", "discrete", "other"]
 
 
 class SpeechDevices(BaseModel):
@@ -1628,6 +1698,30 @@ class LogseqStatus(BaseModel):
     chosen_graph: str = Field(description="Exports write only while this graph is open; empty: none chosen")
     chosen_problem: str | None
     ready: bool = Field(description="A token is stored, Logseq answers and the chosen graph is open")
+
+
+class Calendar(BaseModel):
+    connected: bool
+    host: str | None = Field(
+        description="Where the calendar is, such as calendar.google.com; null while that is not known"
+    )
+    outlook: bool = Field(description="It is read from classic Outlook on this PC, without a link")
+    outlook_here: bool = Field(description="This PC has a classic Outlook that can be connected")
+    names_left_out: bool = Field(
+        description="The invited people are left out, because Outlook would ask the person each time"
+    )
+    problem: str | None = Field(description="Why it could not be read the last time")
+    read_at: str | None = Field(description="When it was last read")
+    meetings: list[CalendarMeeting] = Field(
+        description="What is on now and in the next seven days, first ones first. Left out: what lasts all"
+        " day, what is cancelled and what the person said no to"
+    )
+
+
+class CalendarLink(Request):
+    link: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] = Field(
+        description="Write-only: stored in the credential store and never returned"
+    )
 
 
 class LogseqToken(Request):

@@ -14,6 +14,14 @@ python_release=20261201
 python_archive="cpython-$python_version+$python_release-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
 python_sha256=5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589
 
+# llama.cpp, which runs the summary model on this PC. The same version as in build.ps1.
+llama_version=b12939
+llama_archive="llama-$llama_version-bin-ubuntu-vulkan-x64.tar.gz"
+llama_sha256=059d59e6debfc0888d2784d99413688fc5d7f2cbf1f51077b2523f9264d8a447
+llama_url="https://github.com/ggml-org/llama.cpp/releases/download/$llama_version/$llama_archive"
+llama_source_sha256=600d7b658eb97a6a32ee0130233ee27df29aa15b146d5d14b598f36e0df455af
+llama_source_url="https://github.com/ggml-org/llama.cpp/archive/refs/tags/$llama_version.tar.gz"
+
 # What pack.sh makes the file with.
 appimagetool_url=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
 appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
@@ -70,7 +78,7 @@ case "${1:-}" in
   *) fail "Unknown option: $1" ;;
 esac
 [ "$(uname -sm)" = 'Linux x86_64' ] || fail 'This build is for Linux on x86_64.'
-for tool in uv npm cargo curl readelf; do
+for tool in uv npm cargo curl readelf cmake; do
   command -v "$tool" >/dev/null || fail "$tool is not on PATH (see packaging/README.md)."
 done
 [ -d "$ui/node_modules" ] || fail "Run 'npm ci' in ui/ first."
@@ -115,7 +123,7 @@ rm -f "$stdlib"/lib-dynload/_tkinter.*.so
 # Berkeley DB, under the Sleepycat licence, which would ask for this app's source on its terms.
 rm -f "$stdlib"/lib-dynload/_dbm.*.so
 rm -rf "$site"/pip "$site"/pip-*.dist-info
-# Test folders of pure helper packages only; openvino and sherpa-onnx are left whole.
+# Test folders of pure helper packages only; leave_out.py takes care of openvino and sherpa-onnx.
 for package in "$site"/*/; do
   case "$(basename "$package")" in
     openvino* | sherpa_onnx*) ;;
@@ -125,6 +133,13 @@ done
 find "$runtime" -type d -name __pycache__ -prune -exec rm -rf {} +
 # Holds the wheel's path on the build PC, user name included.
 rm -f "$site"/meetingnotes-*.dist-info/direct_url.json
+
+"$python" -I -B "$here/leave_out.py" "$runtime"
+
+step "llama.cpp $llama_version"
+download "$llama_url" "$llama_sha256" "$downloads/$llama_archive"
+download "$llama_source_url" "$llama_source_sha256" "$downloads/llama.cpp-$llama_version.tar.gz"
+"$python" -I -B "$here/llama.py" "$downloads/llama.cpp-$llama_version.tar.gz" "$downloads/$llama_archive" "$out/llama" "$runtime"
 
 # The service reads this to word its hints for an installed build (meetingnotes/runtime.py).
 echo "Python $python_version+$python_release" > "$runtime/meetingnotes-installed"

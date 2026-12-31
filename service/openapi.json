@@ -1500,7 +1500,8 @@
                   "enum": [
                     "ollama",
                     "claude_api",
-                    "openai"
+                    "openai",
+                    "local"
                   ],
                   "type": "string"
                 },
@@ -7271,7 +7272,8 @@
               "enum": [
                 "ollama",
                 "claude_api",
-                "openai"
+                "openai",
+                "local"
               ],
               "type": "string",
               "title": "Name"
@@ -7501,7 +7503,8 @@
               "enum": [
                 "ollama",
                 "claude_api",
-                "openai"
+                "openai",
+                "local"
               ],
               "type": "string",
               "title": "Name"
@@ -7548,7 +7551,7 @@
           "settings"
         ],
         "summary": "Test Engine",
-        "description": "Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in\nall, retries included. This contacts the engine's service, which for a cloud engine is off this PC.",
+        "description": "Send one tiny fixed prompt (no meeting text) and say whether it worked, within about 30 s in\nall, retries included. This contacts the engine's service, which for a cloud engine is off this PC.\nThe model that AfterWords runs itself is loaded first, which takes up to some minutes, and not while\nsomething is being recorded.",
         "operationId": "testEngine",
         "parameters": [
           {
@@ -7559,7 +7562,8 @@
               "enum": [
                 "ollama",
                 "claude_api",
-                "openai"
+                "openai",
+                "local"
               ],
               "type": "string",
               "title": "Name"
@@ -7646,7 +7650,7 @@
           "settings"
         ],
         "summary": "Complete Setup",
-        "description": "Choose the default engine and mark the first-run setup done. The engine must be ready (409).\nA speech device still at its default is set to the one that suits this PC.",
+        "description": "Choose the default engine and mark the first-run setup done. The engine must be ready (409); the\none on this PC may still download its model.\nA speech device still at its default is set to the one that suits this PC.",
         "operationId": "completeSetup",
         "requestBody": {
           "content": {
@@ -7799,6 +7803,202 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summary-model": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Summary Model",
+        "description": "Whether the model that AfterWords runs itself is on this PC, and how far its download is. Cheap to\npoll.",
+        "operationId": "getSummaryModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Remove Summary Model",
+        "description": "Delete the model, or what is here of a download, and free the disk space. 409 while it writes.",
+        "operationId": "removeSummaryModel",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summary-model/download": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Download Summary Model",
+        "description": "Download the model from Hugging Face, from where an earlier download stopped. It goes on after a\nlost connection and at the next start of the app. The speech model is downloaded first when it is\nmissing. 409 when it can't run on this PC or there is too little disk space.",
+        "operationId": "downloadSummaryModel",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summary-model/stop": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Stop Summary Model",
+        "description": "Stop the download. What is here stays, and the next download goes on from there.",
+        "operationId": "stopSummaryModelDownload",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryModelStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -9839,6 +10039,320 @@
         }
       }
     },
+    "/calendar": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Get Calendar",
+        "description": "The connection to the person's calendar and the next meetings, as last read.",
+        "operationId": "getCalendar",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/link": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Connect Calendar",
+        "description": "Reads the calendar once, then stores its private link in the credential store. The link is never\nreturned. 409 when there is no calendar to read behind it.",
+        "operationId": "connectCalendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Disconnect Calendar",
+        "description": "Forgets the link and the meetings. 503 when the link stays in the credential store; the calendar\nis then not read any more either.",
+        "operationId": "disconnectCalendar",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/outlook": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Connect Outlook",
+        "description": "Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when\nthere is none, or it is closed. It is disconnected like a link.",
+        "operationId": "connectOutlook",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/meetings/{meeting_id}/not-now": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Leave Meeting",
+        "description": "Answers the question about a meeting with no. It holds for the whole meeting, also for a call that\nstarts in it. To say yes, start the recording.",
+        "operationId": "leaveMeeting",
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/calendar/read": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Read Calendar",
+        "description": "Reads the calendar now, not at its next turn.",
+        "operationId": "readCalendar",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recording/start": {
       "post": {
         "tags": [
@@ -10499,7 +11013,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -10964,6 +11479,132 @@
         ],
         "title": "BatchExportResult"
       },
+      "Calendar": {
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host",
+            "description": "Where the calendar is, such as calendar.google.com; null while that is not known"
+          },
+          "outlook": {
+            "type": "boolean",
+            "title": "Outlook",
+            "description": "It is read from classic Outlook on this PC, without a link"
+          },
+          "outlook_here": {
+            "type": "boolean",
+            "title": "Outlook Here",
+            "description": "This PC has a classic Outlook that can be connected"
+          },
+          "names_left_out": {
+            "type": "boolean",
+            "title": "Names Left Out",
+            "description": "The invited people are left out, because Outlook would ask the person each time"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why it could not be read the last time"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At",
+            "description": "When it was last read"
+          },
+          "meetings": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarMeeting"
+            },
+            "type": "array",
+            "title": "Meetings",
+            "description": "What is on now and in the next seven days, first ones first. Left out: what lasts all day, what is cancelled and what the person said no to"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connected",
+          "host",
+          "outlook",
+          "outlook_here",
+          "names_left_out",
+          "problem",
+          "read_at",
+          "meetings"
+        ],
+        "title": "Calendar"
+      },
+      "CalendarLink": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Link",
+            "description": "Write-only: stored in the credential store and never returned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "title": "CalendarLink"
+      },
+      "CalendarMeeting": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The same each time the calendar is read"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Empty when the calendar has none"
+          },
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "start",
+          "end"
+        ],
+        "title": "CalendarMeeting"
+      },
       "Call": {
         "properties": {
           "id": {
@@ -11016,18 +11657,46 @@
             "type": "string",
             "enum": [
               "record",
-              "stop"
+              "stop",
+              "meeting"
             ],
             "title": "Kind",
-            "description": "record: a call has started, and nothing records. stop: the call that is recorded seems to be over"
+            "description": "record: a call has started, and nothing records. stop: the call that is recorded seems to be over. meeting: calendar_meeting has started, nobody is on a call, and nothing records"
           },
           "call_id": {
-            "type": "integer",
-            "title": "Call Id"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "null with meeting"
           },
           "program": {
-            "type": "string",
-            "title": "Program"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program",
+            "description": "null with meeting"
+          },
+          "calendar_meeting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarMeeting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With record and meeting: the one meeting in the person's calendar that is on now. null without a calendar, and when it could be more than one. Always sent"
           }
         },
         "type": "object",
@@ -11133,7 +11802,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine",
             "description": "The engine a run would use: the one asked for, or the meeting's"
@@ -11143,7 +11813,8 @@
             "enum": [
               "free",
               "fast",
-              "custom"
+              "custom",
+              "built_in"
             ],
             "title": "Label"
           },
@@ -11241,7 +11912,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -12155,7 +12827,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Name"
           },
@@ -12164,7 +12837,8 @@
             "enum": [
               "free",
               "fast",
-              "custom"
+              "custom",
+              "built_in"
             ],
             "title": "Label"
           },
@@ -12335,7 +13009,7 @@
               }
             ],
             "title": "Included",
-            "description": "False: this app does not include the engine, so it cannot be set up here"
+            "description": "False: the engine cannot be set up here, as it is not in this app or the PC is small"
           },
           "offer": {
             "anyOf": [
@@ -12740,7 +13414,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -12862,7 +13537,8 @@
                 "enum": [
                   "downloading_speaker_model",
                   "downloading_speech_model",
-                  "preparing_transcription"
+                  "preparing_transcription",
+                  "waiting_for_model"
                 ]
               },
               {
@@ -12870,7 +13546,7 @@
               }
             ],
             "title": "Activity",
-            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language (progress_known is false). Always sent"
+            "description": "What the running step does now, when it is not its usual work: downloading_speaker_model while the label step fetches the speaker model once, downloading_speech_model while the transcribe step fetches the speech model once (progress is then the download's, and starts again from 0 for the step's own work; while no bytes of the speech model are counted yet, progress_known is false), preparing_transcription while the transcribe step loads the speech model and finds the language; waiting_for_model while the job is queued until the summary model on this PC is downloaded (progress_known is false). Always sent"
           },
           "error": {
             "anyOf": [
@@ -12894,7 +13570,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -13474,7 +14151,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine"
           },
@@ -13629,6 +14307,18 @@
             "title": "Summary Type Id",
             "description": "The type its latest summary was written with; null without one, or when that type is deleted. Always sent"
           },
+          "second_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Language",
+            "description": "A part of the recording seems to be in this language, as a code such as no, though all of the transcript is written in language; null without one, and for meetings transcribed before this was looked for. Always sent"
+          },
           "text_language": {
             "anyOf": [
               {
@@ -13768,6 +14458,22 @@
             "title": "Mentioned Labels",
             "description": "Labels (\"Speaker 9\") in the latest summary and action items that are no speaker of the meeting any more. renameSpeaker says who one is. Always sent"
           },
+          "invited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Invited",
+            "description": "Names from the invitation in the person's calendar that nobody in the meeting has yet, to choose from for a speaker. Empty once every speaker has a name, and after 30 days. Always sent"
+          },
+          "sleeps": {
+            "items": {
+              "$ref": "#/components/schemas/Sleep"
+            },
+            "type": "array",
+            "title": "Sleeps",
+            "description": "When the PC slept for a minute or more during the recording, oldest first. That time was not recorded. Always sent"
+          },
           "other_notes": {
             "items": {
               "$ref": "#/components/schemas/OtherNote"
@@ -13831,7 +14537,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine"
           },
@@ -14135,7 +14842,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -14665,7 +15373,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -14762,7 +15471,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -14844,7 +15554,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Engine",
             "description": "The engine a question would use: the meeting's"
@@ -14854,7 +15565,8 @@
             "enum": [
               "free",
               "fast",
-              "custom"
+              "custom",
+              "built_in"
             ],
             "title": "Label"
           },
@@ -15179,7 +15891,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -16162,7 +16875,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine"
           },
@@ -16192,6 +16906,11 @@
             "type": "boolean",
             "title": "Notice Calls",
             "description": "Look at which program uses the microphone, to notice a call. Off: nothing is looked at"
+          },
+          "ask_at_meetings": {
+            "type": "boolean",
+            "title": "Ask At Meetings",
+            "description": "Ask to record when a meeting in the connected calendar starts and nobody is on a call"
           },
           "calls_left_alone": {
             "items": {
@@ -16298,6 +17017,7 @@
           "stop_after_silence_min",
           "remind_to_tell_others",
           "notice_calls",
+          "ask_at_meetings",
           "calls_left_alone",
           "default_language",
           "live_transcript",
@@ -16327,7 +17047,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine"
           },
@@ -16358,6 +17079,10 @@
           "notice_calls": {
             "type": "boolean",
             "title": "Notice Calls"
+          },
+          "ask_at_meetings": {
+            "type": "boolean",
+            "title": "Ask At Meetings"
           },
           "calls_left_alone": {
             "items": {
@@ -16478,7 +17203,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine",
             "description": "The engine new meetings use; it must be ready"
@@ -16503,7 +17229,8 @@
             "enum": [
               "ollama",
               "claude_api",
-              "openai"
+              "openai",
+              "local"
             ],
             "title": "Default Engine"
           },
@@ -16574,6 +17301,32 @@
           "minutes"
         ],
         "title": "SilenceStop"
+      },
+      "Sleep": {
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "at_ms": {
+            "type": "integer",
+            "title": "At Ms",
+            "description": "The place in the recording, where this time is missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "ended_at",
+          "at_ms"
+        ],
+        "title": "Sleep"
       },
       "SnippetPart": {
         "properties": {
@@ -16952,7 +17705,6 @@
               "cpu",
               "integrated",
               "discrete",
-              "npu",
               "other"
             ],
             "title": "Kind"
@@ -17258,7 +18010,8 @@
                 "enum": [
                   "ollama",
                   "claude_api",
-                  "openai"
+                  "openai",
+                  "local"
                 ]
               },
               {
@@ -17306,6 +18059,31 @@
             ],
             "title": "Series Id",
             "description": "The series it belongs to"
+          },
+          "calendar_meeting_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Meeting Id",
+            "description": "A meeting in the calendar, whose title it gets when title is null. The names of the invited are kept to choose from (see MeetingDetail.invited). One that is no longer in the calendar changes nothing"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "description": "The call whose question this answers. One that is over changes nothing"
           }
         },
         "additionalProperties": false,
@@ -17543,6 +18321,91 @@
           "body_markdown"
         ],
         "title": "SummaryEdit"
+      },
+      "SummaryModelStatus": {
+        "properties": {
+          "present": {
+            "type": "boolean",
+            "title": "Present"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "The whole file"
+          },
+          "done_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Done Bytes",
+            "description": "What is on this PC of a download that has not ended, also of one that was stopped"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "waiting_for_speech_model",
+                  "downloading",
+                  "waiting_for_connection",
+                  "checking"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase",
+            "description": "What a running download does now; null when none runs"
+          },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Bytes",
+            "description": "Free on the disk of the model; null when unknown"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why it can't be downloaded on this PC now, such as too little memory or disk space, in a sentence"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last download failed, in a sentence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "present",
+          "size_bytes",
+          "done_bytes",
+          "phase",
+          "free_bytes",
+          "problem",
+          "error"
+        ],
+        "title": "SummaryModelStatus",
+        "description": "The model that AfterWords runs itself (the engine \"local\")."
       },
       "SummaryUsage": {
         "properties": {

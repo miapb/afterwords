@@ -12,6 +12,8 @@ nothing from it: no meetings, no statistics, no crash reports.
 - Telling speakers apart ("Label speakers"). This runs on your PC. It only separates the voices in one
   meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
   is carried from one meeting to the next.
+- Writing the summary, when you choose "On this PC". AfterWords runs the model itself, and neither the transcript nor
+  your questions leave the PC.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
   (`%LOCALAPPDATA%\MeetingNotes`, on Linux `~/.local/share/MeetingNotes`).
 - What each answer from a summary engine used: the time, the model, where the text went, the number of tokens
@@ -21,6 +23,17 @@ nothing from it: no meetings, no statistics, no crash reports.
   program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
   no microphone for this, never reads the title of a window or a page, and saves nothing except the list of
   programs you leave alone. Settings > Recording turns it off, and then nothing is looked at.
+- Your calendar, if you connect one in Settings > Calendar, with a link or from classic Outlook on this PC. The app reads the title and the time of your
+  meetings from it, whether you said no to one, and the names of the people who are invited. It uses nothing else, such
+  as descriptions and places, and keeps what it read only in memory, until you disconnect or close the app.
+  When you record a meeting from the calendar, it saves two things. The title becomes the title of the recording, and
+  goes to your summary engine like one you type. The names, without addresses, stand under Participants to choose
+  from. When the invitation has only an address like kim.berg@example.com, the app makes the name Kim Berg of it.
+  They are used for nothing and sent nowhere until you press one; then it is like a name you typed. The names you
+  don't choose are removed when every speaker has a name, with the meeting, or after 30 days, while the app is open.
+  A backup made before that still has them. The private link to the calendar is kept with your keys, see below, and
+  is not in backups. The small window about a call or a meeting that starts, which can show the title, is left
+  out when you share your screen on Windows; on Linux others can see it.
 - Keys, in Windows Credential Manager, or on Linux in the desktop's password store. They stay there after
   uninstalling: remove them in Settings first, or delete the `MeetingNotes` entries there.
 
@@ -40,15 +53,17 @@ installed.
 | The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
 | Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
-| A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup or the first time a meeting is transcribed |
+| A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup, when you press Download for the engine "On this PC", or the first time a meeting is transcribed |
+| A request for the summary model file (10 GB), with no meeting text | Hugging Face | Only when you press Download for the engine "On this PC", and again after a break in the download, also at the next start of the app |
 | A request for the speaker model file | Hugging Face | Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off |
 | A request for a second speaker model | GitHub | Once, the first time the number of people you give is more than eight, or more than the first model finds |
 | A request for the latest version number, and the installer when you choose Restart and update | GitHub | Once a day while the app runs, and when you press Check for updates or turn on Get test versions |
 | A request for the list of versions, and for the newest test version | GitHub | Only while **Get test versions** in Settings > Updates is on: when you turn it on, and together with the look above. It is off until you turn it on |
+| A request for your calendar, with its private link | The address in that link, such as Google's or Microsoft's | Only when you have connected a calendar: when you connect it, when the app starts, every 15 minutes while it is open (every 2 minutes after a failure), and when you choose Read now. Nothing about your recordings is sent. Classic Outlook is read on your PC, and AfterWords sends nothing for it |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
-The app never sends sound to a service. With an engine on this PC, such as Ollama, the text is not sent
-anywhere either.
+The app never sends sound to a service. With an engine on this PC ("On this PC" or
+Ollama) the text is not sent anywhere either.
 
 A meeting shows which services have answered with its text, whatever engine you choose later, and where the
 text goes while a recording or a summary is under way. For questions and comparisons the app also asks you
@@ -68,7 +83,9 @@ sending text to a service outside your PC. The people
 you record can ask you what you hold about them and ask you to delete it; deleting a meeting in the app
 removes its recording, transcript, notes and summaries from the app. Within about a minute their text is
 overwritten in the database file too. If the app is stopped before that, it happens after the next start.
-What was in a deleted meeting can still be in these places:
+Versions before 0.5.0 left the text in the file, so a newer version cleans the file once, when it first
+starts. That needs free disk space of twice the size of the database and 100 MB more; without it, the app
+tries again at a later start. What was in a deleted meeting can still be in these places:
 
 - **The app's own copies of the database**, in its data folder. They hold transcripts, notes and
   summaries, but no recordings. One is made on each day that something changed, and the newest five are
@@ -78,14 +95,17 @@ What was in a deleted meeting can still be in these places:
   use test versions, and is deleted 30 days after you are back on a normal version. Versions before 0.5.0 don't
   delete it; the next one does.
 - **What a restore set aside**, recordings included. It is deleted after 30 days, while the app is open.
-- **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, marked
-  "added by hand" because the meeting they came from is gone. Remove them with the bin on each decision, or
-  delete the series, which deletes its whole log.
+- **The decision log of its meeting series**, if the meeting was in one. Its decisions stay there, with
+  the names of the people in them, marked "added by hand" because the meeting they came from is gone. Remove
+  them with the bin on each decision, or delete the series, which deletes its whole log.
 - **Backups and exports you made.** Restoring a backup also brings back meetings you deleted after it was
   made. Delete them again if they should be gone.
 - **Your system's list of notifications.** It can still show the title of a meeting; clear it there.
 - **The disk itself.** As with any deleted file, special tools can sometimes find old contents until the
   space is used again. Disk encryption, as described above, protects them.
+
+Copies and backups made before the file was cleaned can also hold text of meetings that were deleted even
+earlier. So can the copy that the update to 0.5.0 makes, and what a restore set aside.
 
 To remove a meeting from the app's own copies at once, close the app and delete the `backups` and
 `before-restore` folders in `%LOCALAPPDATA%\MeetingNotes`.

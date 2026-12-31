@@ -3,6 +3,71 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-31, talk that the speech model leaves out
+
+**Up to half a minute of talk was missing, and nothing showed it (#715).** For a piece of up to 30 seconds the model can
+write one short line and then nothing more, or only dots. The app now looks for speech without a word and hears it again
+from up to four starting points. What comes twice alike goes into the transcript. Half an hour in each language, put
+together from recordings of real people: speeches in parliaments (VoxPopuli, RixVox, FT Speech), in Norwegian
+conversations (NB Samtale). On a processor:
+
+| Language | Missing stretches | Longest | Missing in all | Words lost before | Words lost now |
+| --- | --- | --- | --- | --- | --- |
+| Dutch | 7 | 30 s | 124 s | 15.3 % | 9.0 % |
+| French | 3 | 27 s | 55 s | 11.2 % | 8.2 % |
+| Danish | 2 | 12 s | 16 s | 11.2 % | 10.7 % |
+| German | 3 | 5 s | 12 s | 7.5 % | 7.0 % |
+| Swedish | no whole sentence | | | 13.8 % | 13.7 % |
+| Norwegian | no whole sentence | | | 26.2 % | 26.2 % |
+| English | none | | | 6.5 % | 6.5 % |
+
+A stretch is 2.5 seconds or more of speech in which somebody says a sentence and no word is written. The transcripts of
+the parliaments are tidied, so many of the words that count as lost were never said.
+
+- **Not all of it comes back.** Two of the Dutch stretches, of 3 seconds each, stay lost: there are fewer than five
+  words in them, and so few can be made up twice.
+- **One time more is not enough.** From where the words stop, nine seconds of Dutch talk gave "Dank u wel." once more,
+  and French that was hard to hear gave words that nobody said. Started some seconds earlier, the same talk came.
+- **No made-up words in noise.** Sentences of each language with 50 kinds of noise between them (ESC-50, ten seconds
+  each), 14 minutes in each language: the words written in the noise are the same with and without the change, 0 to 2 in
+  each language. The 13 noises that voice detection takes for talk, such as a crying baby and a siren, were also given to
+  the model alone. It writes 0 to 58 words in them, and the change adds none.
+- **Singing.** Ten clips of songs, half a minute each, in which voice detection finds talk: 0 to 16 more words in each
+  language, all of them sung. For singing the model also made up the credits of subtitles, in Swedish and Danish twice
+  alike. Those lines are now left out, also where the model writes them at once.
+- **It takes longer where talk is missing.** Per ten minutes of sound, of which writing takes 60 to 130 seconds: Dutch 14
+  to 33 seconds more, Norwegian 4 to 31, French 0 to 18, Danish 0 to 13, Swedish 0 to 8, German 0 to 6, English none.
+  Sound that is taken for talk and has no words costs two short pieces or more each time. At most four pieces are heard
+  again, and one more for each half minute of talk, so in a recording full of noise a stretch can miss its turn.
+- **When the words were said** is how two answers are compared. The times of 3,067 words in the seven languages, heard
+  from different starting points: 99 % less than 0.2 seconds apart, 0.5 % more than half a second.
+- **Read sentences had none.** FLEURS, ten to thirty minutes each in French, Dutch, Swedish and Danish.
+
+**Not measured:** ordinary meetings, and how long it takes on a graphics chip, also for live text.
+
+## 2026-12-30, two languages in one meeting
+
+**A meeting that changes language half-way says so (#568).** Before the words, one stretch of at most 30 seconds of each
+quarter of the recording is heard once more, and what is beside one in another language. Two side by side, or three
+anywhere, make a second language. Recordings of 4 to 6 minutes, put together from the test rig's invented lines in seven
+languages, on a processor:
+
+| Recordings | Right |
+| --- | --- |
+| Two languages, half each: English and Norwegian both ways, German and English, French and Dutch, one where nobody pauses, one with two tracks | 6 of 6 |
+| The same without the one where nobody pauses, other lines | 5 of 5 |
+| Two languages, the second for one minute of six | 2 of 4, the others say nothing |
+| One language, clean: English, Norwegian, Swedish | 3 of 3 say nothing |
+| One language, seven of them, only 300 to 2,600 Hz and noise a little louder than the voice | 7 of 7 say nothing |
+| The same with noise twice as loud as the voice, seven of them | 6 of 7, Danish was heard as English and gets a wrong note |
+| English and Norwegian with noise a little louder than the voice, somebody with Norwegian meetings | 1 of 1 |
+| The same with noise twice as loud | Heard as Swedish |
+
+- **Passes.** Four for one language, four to six for two.
+- **Neighbours.** With noise, Norwegian was heard as Swedish. The language of the person's other meetings now decides
+  between neighbours, unless three stretches say the same.
+- **Not measured:** real meetings, people who mix two languages in one sentence, and neighbours other than the Nordic ones.
+
 ## 2026-12-28, silence around a call
 
 **A late line with the wrong name, and still an early one now and then (#542).** The voice model gets the recording

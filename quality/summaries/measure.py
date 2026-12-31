@@ -203,11 +203,8 @@ def is_there(out: Path, name: str, how: dict) -> bool:
 
 
 def with_ollama(model: str, seed: int) -> tuple[Settings, OllamaEngine, dict]:
-    # A processor alone can take longer than the app would wait for a graphics card.
-    settings = Settings(ollama_model=MEASURED, ollama_timeout_s=3 * 3600)
-    engine = OllamaEngine(
-        settings.ollama_url, MEASURED, num_ctx=settings.ollama_num_ctx, timeout_s=settings.ollama_timeout_s
-    )
+    settings = Settings(ollama_model=MEASURED)
+    engine = OllamaEngine(settings.ollama_url, MEASURED, num_ctx=settings.ollama_num_ctx)
     with httpx.Client(base_url=engine.base_url, timeout=600, trust_env=False) as client:
         digest = prepare_model(client, model, seed)
         version = client.get("/api/version").raise_for_status().json()["version"]

@@ -1,11 +1,10 @@
 """ "Send the list - me (the one who recorded) - Friday": such a note says no more than "me" does."""
 
-import time
 from datetime import date
 
 import pytest
 
-from fakes import make_deps
+from fakes import assert_keeps_pace, make_deps
 from meetingnotes import store
 from meetingnotes.core import action_items
 from meetingnotes.core.speaker_names import SpeakerNames
@@ -123,9 +122,7 @@ def test_it_can_stand_over_the_items_and_in_a_table():
 
 
 def test_a_long_row_of_brackets_is_read_at_once():
-    started = time.perf_counter()
-    read("Send " + "me (the " * 20_000 + "- Lena - Friday")
-    assert time.perf_counter() - started < 1
+    assert_keeps_pace(lambda n: read("Send " + "me (the " * n + "- Lena - Friday"), 20_000)
 
 
 BODIES = {

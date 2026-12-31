@@ -262,6 +262,124 @@ def test_a_meeting_too_long_for_the_engine_gets_a_partial_answer(tmp_path, monke
     assert cited["segment_id"] in shown_ids(user)
 
 
+# What people say in many lines, a long question, and the only line that answers it.
+LONG_QUESTIONS = {
+    "en": (
+        "I can write to them again tomorrow morning|somebody in the group already asked how much we need"
+        "|does anybody remember whether they found it|we talked about it much longer before the break",
+        "Can you remind me, before I write to them tomorrow morning, whether somebody in the group already"
+        " found out how much longer the council needs for the permit?",
+        "the permit comes in March",
+    ),
+    "no": (
+        "jeg kan skrive til dem igjen i morgen tidlig|noen i gruppen har allerede spurt hvor mye vi trenger"
+        "|husker noen om de fant det|vi snakket mye lenger om det før pausen",
+        "Kan du minne meg på, før jeg skriver til dem i morgen tidlig, om noen i gruppen allerede fant ut"
+        " hvor mye lenger kommunen trenger til byggesaken?",
+        "byggesaken er ferdig i mars",
+    ),
+    "sv": (
+        "jag kommer inte ihåg vad de sa om det där|till slut var det någon som sa det|vi var sena med det"
+        "|det var inte riktigt vad vi sa till dem",
+        "Jag kommer faktiskt inte riktigt ihåg vad någon av dem till slut sa om det där med att leveransen"
+        " av skärmarna var så sen?",
+        "skärmarna fastnade i tullen",
+    ),
+    "da": (
+        "jeg kan ikke helt huske hvad de sagde om det|til sidst var der nogen der sagde det"
+        "|vi var for sent på den med det|det var ikke hvad vi sagde til dem dengang",
+        "Jeg kan altså ikke helt huske hvad nogen af dem til sidst sagde om det der med at de dengang var"
+        " alt for sent på den med skærmene?",
+        "skærmene sidder fast i tolden",
+    ),
+    "de": (
+        "ich weiß nicht mehr genau was sie über den Preis gesagt haben|am Ende haben wir das so gemacht"
+        "|die anderen haben das auch gesagt|das ist mehr als wir am Anfang wollten",
+        "Ich weiß nicht mehr genau, was wir am Ende über die Lieferung und den Preis der Bildschirme gesagt"
+        " haben?",
+        "Bildschirme hängen beim Zoll fest",
+    ),
+    "fr": (
+        "je ne sais plus ce que nous avons dit sur le prix|à la fin on ne se souvient plus de rien"
+        "|c'est très bien pour nous|je ne me souviens pas de ce que tu as dit",
+        "Je ne me souviens plus très bien de ce que nous avons dit à la fin sur la livraison des écrans ?",
+        "les écrans sont bloqués à la douane",
+    ),
+    "nl": (
+        "ik weet niet meer wat ze over de prijs hebben gezegd|op het einde hebben we het zo gedaan"
+        "|dat is precies wat de anderen zeggen|het is meer dan we op het begin wilden",
+        "Ik weet niet meer precies wat we op het einde hebben gezegd over de levering en de prijs van de"
+        " schermen?",
+        "schermen zitten vast bij de douane",
+    ),
+}
+
+
+@pytest.mark.parametrize("talk, question, answer", LONG_QUESTIONS.values(), ids=LONG_QUESTIONS)
+def test_a_long_question_finds_its_line_in_a_long_meeting(tmp_path, monkeypatch, talk, question, answer):
+    big = FakeEngine(reply=ask_reply, max_input_chars=100_000)
+    deps = make_deps(tmp_path, monkeypatch, engine=big)
+    meeting_id = add_meeting(deps)
+    said = talk.split("|") * 100
+    said[317] = answer
+    conn = deps.connect()
+    lines = [Segment(i * 1000, i * 1000 + 500, text, "mic") for i, text in enumerate(said)]
+    store.replace_segments(conn, meeting_id, lines)
+    conn.close()
+    big.max_input_chars = 8_000 + ask.ANSWER_ROOM
+    with client_for(deps) as client:
+        client.post(f"/meetings/{meeting_id}/questions", json={"question": question})
+        run_jobs(deps)
+        (answered,) = client.get(f"/meetings/{meeting_id}/questions").json()["questions"]
+    assert answered["partial"] is True
+    assert answer in big.users[-1]
+
+
+def test_the_rarest_words_of_a_long_question_go_first():
+    small = " ".join(f"small{i}" for i in range(ask.MAX_SEARCH_TERMS))
+    lines = [(i, small) for i in range(1, 21)] + [(21, "Landet"), (22, "Neue Läden"), (23, "nothing of it")]
+    # A word is found by its start and with its own letters, as in the search: "läden" is not "laden".
+    assert ask.rank_by_words(f"{small} läden?", lines)[0] == 22
+    assert ask.rank_by_words(f"{small} land?", lines)[0] == 21
+    assert set(ask.rank_by_words(f"{small} laden?", lines)) == set(range(1, 21))
+    # The short line is about it more than the long one, and a line that shares no word is left out.
+    lines = [(1, "neue " + "filler " * 30), (2, "neue"), (3, "nothing of it")]
+    assert ask.rank_by_words(f"{small} neue", lines) == [2, 1]
+    # Not more words than the search takes: the search does it alone.
+    assert ask.rank_by_words(small, lines) == []
+
+
+def test_what_the_search_finds_best_is_sent_for_a_long_question_too():
+    """The topic is in many lines and a chance word of the question in few, so the rarest words alone would
+    put the answer behind all of those."""
+    question = (
+        "Do you remember exactly what the delivery price of the screens was, and whether somebody already"
+        " told the group that tomorrow morning works?"
+    )
+    topic = ("delivery", "price", "screens")
+    chance = ("exactly", "somebody", "already", "told", "tomorrow", "works")
+    said = [f"{word} came up" for word in topic for _ in range(60)]
+    said += [f"{word} came up" for word in chance for _ in range(5)]
+    said += ["nothing of note here"] * 400
+    said[250] = "the delivery price for the screens is twelve thousand"
+    segments = [seg(i, text) for i, text in enumerate(said)]
+    answer = segments[250].id
+    assert ask.rank_by_words(question, [(s.id, s.text) for s in segments]).index(answer) == 30
+    built = request(segments, limit=2_000, question=question, ranked=[answer])
+    assert built.partial and answer in built.segment_ids
+
+
+def test_a_long_question_with_latin_names_finds_a_line_without_spaces():
+    """The names are words that the search and the rarest words find, and the customs papers are not."""
+    names = "Kari Ola Lena Jonas Ingrid Teams Outlook CRM ERP API SSO VPN PDF"
+    question = f"{names} について話した時、税関の書類は誰が準備しますか？"
+    said = [f"{name} の話です" for name in names.split() for _ in range(20)]
+    said.append("税関の書類は木曜日までに田中さんが準備します")
+    *named, answer = [seg(i, text) for i, text in enumerate(said)]
+    built = request([*named, answer], limit=3_000, question=question, ranked=[s.id for s in named[:200]])
+    assert built.partial and answer.id in built.segment_ids
+
+
 def test_a_failed_answer_shows_our_sentence_and_a_retry_answers_it(adeps, engine, caplog):
     caplog.set_level(logging.DEBUG)
     meeting_id = add_meeting(adeps)

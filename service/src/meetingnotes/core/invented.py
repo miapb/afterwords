@@ -3,11 +3,18 @@ of a recording it can write a subtitler's credit that nobody said."""
 
 import re
 
-_NAME = r"[A-ZÆØÅ][\w.'-]+"
+_NAME = r"[A-ZÆØÅÄÖÜÉ][\w.'-]+"
 _CREDITS = (
     # A whole line with a full name, as in "Teksting av Nicolai Winther": "Teksting av møtet" is speech.
     re.compile(rf"(?:Teksting|Undertekster|Undertekstet|Undertekst|Tekstet) av (?:{_NAME}\s?){{2,4}}"),
-    re.compile(r"(?:undertekster|teksting|subtitles) (?:av|af|by) (?:the )?amara\.org\b.*", re.IGNORECASE),
+    # "Subtitles by the Amara.org community", in the languages of the app.
+    re.compile(
+        r"(?:undertekster|teksting|undertexter|subtitles|untertitel|ondertitels|sous-titres)\b"
+        r"[\w\s']{1,40}\bamara\.org\b.*",
+        re.IGNORECASE,
+    ),
+    re.compile(rf"Textning (?:av )?(?:{_NAME}\s?){{2,4}}(?:www\.btistudios\.com)?"),
+    re.compile(rf"Danske tekster af (?:{_NAME}\s?){{2,4}}Scandinavian Text Service \d{{4}}"),
 )
 
 

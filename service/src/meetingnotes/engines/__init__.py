@@ -5,13 +5,15 @@ from collections.abc import Callable
 from meetingnotes.config import Settings
 from meetingnotes.core.prices import CallUsage
 from meetingnotes.models import ENGINE_NAMES
-from meetingnotes.ports import SummaryEngine
+from meetingnotes.ports import CutOff, SummaryEngine
 
 __all__ = [
     "ENGINE_NAMES",
     "AnswerCutOff",
     "EngineConfigError",
     "EngineError",
+    "EngineWaits",
+    "TextTooLong",
     "KeyRefused",
     "get_engine",
     "report_usage",
@@ -28,12 +30,21 @@ class EngineConfigError(EngineError, ValueError):
     """A summary engine setting is invalid."""
 
 
+class EngineWaits(EngineError):
+    """The engine makes room for a recording, or its model is still being downloaded. Nothing is wrong: the
+    job runs again after it."""
+
+
+class TextTooLong(EngineError):
+    """The text does not fit what the model reads at once."""
+
+
 class KeyRefused(EngineError):
     """The service does not accept the key at all. Not for a service that could not be reached, nor for a
     good key that may not list the models."""
 
 
-class AnswerCutOff(EngineError):
+class AnswerCutOff(EngineError, CutOff):
     """The model stopped at its answer length limit."""
 
     def __init__(self, engine: str) -> None:
@@ -84,4 +95,9 @@ def get_engine(name: str, settings: Settings) -> SummaryEngine:
             context_tokens=settings.openai_context_tokens,
             timeout_s=settings.openai_timeout_s,
         )
+    if name == "local":
+        from meetingnotes.config import data_dir
+        from meetingnotes.engines.local import LocalEngine
+
+        return LocalEngine(data_dir())
     raise EngineConfigError(f"Unknown summary engine {name!r}; valid names: {', '.join(ENGINE_NAMES)}")

@@ -1,0 +1,92 @@
+{
+  "start": [
+    ["me", "God morgen, alle sammen. Vi har en hel time i dag og mange bakerier å snakke om, så la oss ta dem ett for ett, slik vi pleier."],
+    ["kari", "God morgen. Jeg har tallene fra forrige måned foran meg, og de ser bedre ut enn jeg fryktet."],
+    ["eva", "Jeg leste alle brevene fra kundene i går kveld. De fleste er fornøyde, men ikke alle, og vi bør høre på dem også."],
+    ["ola", "Og jeg kjørte rundt i fire dager forrige uke, så jeg kan si noe om ovnene og om dem som bruker dem."]
+  ],
+  "break": [
+    ["me", "Jeg tror vi trenger fersk kaffe før vi går videre. La oss ta en kort pause og møtes her igjen om to minutter."],
+    ["me", "Er alle tilbake? Fint. Da fortsetter vi med den andre halvdelen av listen."]
+  ],
+  "end": [
+    ["me", "Det var det siste bakeriet på listen. Er det noe vi har glemt?"],
+    ["eva", "Bare at de nye forklærne kommer neste uke. De er grønne, og denne gangen har de en lomme til blyanten."],
+    ["ola", "Det er den beste nyheten i hele møtet. Jeg har mistet minst tjue blyanter siden i sommer."],
+    ["me", "Da stopper vi her. Takk for at dere tok dere tid, så snakkes vi igjen neste måned."]
+  ],
+  "topics": [
+    [
+      ["me", "Den neste er {place}. {name} har hatt ansvaret der siden i vår. Kari, vil du begynne med tallene?"],
+      ["kari", "Ja. Salget gikk litt opp fra måneden før, mest på grunn av det varme brødet om ettermiddagen. Kaffen er fortsatt det folk kjøper først, og kakene selger godt mot slutten av uken."],
+      ["ola", "Jeg la merke til det samme da jeg var der. Det var kø utenfor døren før de åpnet, og halvparten av hyllene var tomme da jeg gikk."],
+      ["me", "Det høres bra ut. Hva bruker de mer penger på enn de burde?"],
+      ["kari", "Melet, som overalt. Prisen gikk opp igjen, og de kaster for mye av deigen på rolige dager. Jeg ba dem skrive ned hver kveld hva som er igjen."],
+      ["eva", "Kundene skrev om det også. En dame spurte hvorfor vi ikke gir bort det gamle brødet. Jeg sa at vi gjerne vil det, men at noen må komme og hente det."],
+      ["kari", "{problem}"],
+      ["ola", "{cause}"],
+      ["me", "Hvor lenge har det vært slik? Jeg hørte ikke noe om det sist."],
+      ["ola", "Noen uker, tror jeg. De prøvde å løse det selv først, og de ville ikke forstyrre oss midt i den travleste tiden."],
+      ["eva", "Det ligner dem. Men jeg vil heller vite det for tidlig enn for sent, og jeg synes at vi skal si det til dem."],
+      ["me", "Jeg er enig med deg. {decision}"],
+      ["kari", "Det er greit for meg. Det koster litt nå, men vi får pengene igjen før året er over hvis salget holder seg som det er."],
+      ["{who}", "{task}"],
+      ["me", "Mens vi er i gang, hvordan er det med hagen bak butikken? I sommer ville dere sette ut noen stoler der."],
+      ["eva", "Den er nydelig, men det er for kaldt nå. De plantet epletrær langs veggen, og barna fra skolen kom og hjalp dem. Om noen år kan vi lage våre egne kaker av eplene."],
+      ["ola", "Stolene står i kjelleren i vinter. Jeg bar dem ned selv, og ryggen min husker fortsatt hver eneste en."],
+      ["kari", "Hagen kostet mindre enn vi trodde. Det er litt penger igjen, og jeg vil gjerne spare dem til et lite tak, så folk kan sitte ute når det regner."],
+      ["me", "Det er en god plan. La oss se på det når snøen er borte, og ikke før."],
+      ["me", "Takk. Og hva med dem som jobber der? Er de mange nok i helgene?"],
+      ["eva", "Akkurat nok. To av studentene begynner på skolen igjen snart, så vi må lete etter noen nye. {name} har allerede snakket med en nabo som gjerne vil prøve."],
+      ["ola", "Han hjalp dem med eskene en morgen da jeg var der. Han var rask og vennlig, og han hadde ikke noe imot å stå opp tidlig."],
+      ["me", "Fint. Da lar vi ham prøve i en måned og ser hvordan det går. Jeg trenger ikke å høre mer om det hvis alt er i orden."]
+    ],
+    [
+      ["me", "Så kommer vi til {place}. Jeg har ikke vært der på lenge. Hvordan ser butikken ut nå, Ola?"],
+      ["ola", "Mye bedre enn før. De malte veggene i en lys farge, og det store bordet ved vinduet er alltid fullt. {name} er stolt av det, og det med god grunn."],
+      ["eva", "Folk skriver om det bordet hele tiden. De sitter der med maskinene sine om morgenen, og om ettermiddagen kommer familiene med barna sine."],
+      ["kari", "Det er hyggelig at de sitter der, men de kjøper ikke så mye. En kopp kaffe på tre timer betaler ikke husleien."],
+      ["me", "Nei, men de kommer tilbake, og de tar med seg vennene sine. Jeg ville ikke forandret noe på det. Hvordan var salget?"],
+      ["kari", "Omtrent som i fjor. Brødet selger mindre enn det gjorde, og smørbrødene selger mer. Jeg vil gjerne se hva som skjer hvis vi setter smørbrødene nærmere døren."],
+      ["ola", "Det kan vi prøve. Det tar en kveld å flytte hyllene, og hvis det ikke virker, flytter vi dem tilbake igjen."],
+      ["eva", "{problem}"],
+      ["kari", "{cause}"],
+      ["me", "Jeg skjønner. Var det noen som klaget, eller fant dere det ut selv?"],
+      ["eva", "Det kom tre brev om det, og alle var høflige. Jeg svarte samme dag og lovet at vi skulle se på det."],
+      ["ola", "Jeg så på det da jeg var der, og det er ikke farlig. Det blir bare dyrere jo lenger vi venter."],
+      ["me", "Da bør vi ikke vente. {decision}"],
+      ["{who}", "{task}"],
+      ["me", "Før vi forlater denne butikken, hva skjedde med kursene om kvelden? Jeg husker at dere ville lære folk å bake."],
+      ["eva", "De begynte i høst, og alle plassene er tatt til mars. De fleste er nybegynnere, og de ler mye. En mann brente brødet sitt tre ganger og kom tilbake en fjerde gang."],
+      ["ola", "Jeg hjalp til med det første. Det er hardt arbeid å rydde etterpå, så vi burde be om litt mer penger, eller la dem vaske bollene selv."],
+      ["kari", "Jeg stemmer for bollene. Hvis vi setter opp prisen, blir noen av dem hjemme, og de kjøper mel og kaffe av oss når de er her."],
+      ["me", "Da vasker de bollene. Jeg er sikker på at de kan le mens de gjør det også."],
+      ["me", "Veldig bra. Er det noe mer om denne butikken, eller kan vi gå videre?"],
+      ["kari", "En liten ting. Regningen for strømmen var mye høyere enn vanlig. Det kan være det gamle kjøleskapet i kjelleren, som aldri slutter å dure."],
+      ["ola", "Det er eldre enn meg. La oss se hva et nytt vil koste, så kan vi snakke om det neste gang."],
+      ["eva", "Husk at trappen der nede er smal. Sist vi kjøpte noe stort, sto det ute på gården i en uke."]
+    ]
+  ],
+  "places": [
+    {"place": "Oslo", "name": "Marit", "who": "kari", "problem": "Det største problemet der er leveringen, for lastebilen får ikke lov til å stoppe i gaten lenger.", "cause": "Kommunen stengte hele gaten for biler om morgenen, så sjåførene bærer alt fra hjørnet.", "decision": "Vi bestemmer at Oslo får melet om kvelden fra nå av.", "task": "Jeg skal ringe sjåføren på mandag og fortelle ham om de nye tidene."},
+    {"place": "Bergen", "name": "Petter", "who": "ola", "problem": "Flere har skrevet at suppen er kald når de får den.", "cause": "Den gamle komfyren har bare to plater, og en av dem er ødelagt.", "decision": "Vi bestemmer at Bergen får en ny komfyr før vinteren.", "task": "Jeg skal bestille komfyren i morgen og spørre når de kan komme med den."},
+    {"place": "Trondheim", "name": "Solveig", "who": "eva", "problem": "Bakeren som laget rugbrødet, har flyttet til Danmark, og ingen andre kan oppskriften.", "cause": "Han hadde oppskriften i hodet og skrev den aldri ned til de andre.", "decision": "Vi bestemmer at alle oppskriftene i Trondheim skrives ned i en bok.", "task": "Jeg skal skrive til den gamle bakeren denne uken og be ham om oppskriften."},
+    {"place": "Stavanger", "name": "Tor", "who": "kari", "problem": "Det regner inn gjennom taket over lageret.", "cause": "Huseieren vet om taket, men han sier at vi må betale halvparten.", "decision": "Vi bestemmer at vi betaler halvparten av det nye taket i Stavanger.", "task": "Jeg skal sende huseieren svaret vårt før fredag."},
+    {"place": "Drammen", "name": "Hanne", "who": "ola", "problem": "Køen til lunsj er så lang at mange gir opp og går.", "cause": "Det er bare en kasse, og kortleseren er veldig treg.", "decision": "Vi bestemmer at Drammen åpner en kasse til i lunsjen.", "task": "Jeg skal kjøpe en kortleser til og sette den opp på onsdag."},
+    {"place": "Kristiansand", "name": "Jørgen", "who": "eva", "problem": "Et nytt bakeri åpnet på den andre siden av gaten, og bollene deres er billigere enn våre.", "cause": "De bruker frossen deig, så de trenger ingen baker om natten.", "decision": "Vi bestemmer at Kristiansand beholder prisene og gir en gratis bolle til hver tiende kaffe.", "task": "Jeg skal tegne de små kortene til bollene og få dem trykket."},
+    {"place": "Tromsø", "name": "Ingrid", "who": "kari", "problem": "Miksemaskinen stopper midt i deigen nesten hver morgen.", "cause": "Motoren blir for varm, og de lager ikke deler til den lenger.", "decision": "Vi bestemmer at vi leier en maskin til Tromsø til vi vet hva en ny koster.", "task": "Jeg skal spørre tre firmaer hva de vil ha for en ny maskin."},
+    {"place": "Ålesund", "name": "Rolf", "who": "ola", "problem": "Turistene spør etter kaker uten gluten, og vi har ingenting å tilby dem.", "cause": "Vi kan ikke bake dem i samme rom som de andre kakene, for det er mel i luften overalt.", "decision": "Vi bestemmer at Ålesund kjøper kaker uten gluten fra bakeriet i nabobygda.", "task": "Jeg skal kjøre til bygda på torsdag og smake på kakene deres."},
+    {"place": "Bodø", "name": "Emma", "who": "eva", "problem": "Måkene stjeler smørbrødene fra bordene ute, og forrige uke ble et barn skremt.", "cause": "Folk mater fuglene fra broen ved siden av oss, så de er der alltid.", "decision": "Vi bestemmer at Bodø setter opp store parasoller over alle bordene.", "task": "Jeg skal finne parasoller i fargene våre og sende dere et bilde."},
+    {"place": "Hamar", "name": "Knut", "who": "kari", "problem": "Naboene klager på bråket når vi begynner å jobbe klokken tre om natten.", "cause": "Viften på veggen er gammel og rister, og soverommet deres er rett bak den.", "decision": "Vi bestemmer at Hamar får en vifte som bråker mindre, og til da begynner de klokken fem.", "task": "Jeg skal besøke naboene med en kake og fortelle dem om viften."},
+    {"place": "Lillehammer", "name": "Astrid", "who": "ola", "problem": "Lysene i vinduet slukker flere ganger hver dag.", "cause": "Det har kommet vann fra snøen inn i ledningene bak vinduet.", "decision": "Vi bestemmer at Lillehammer får nye ledninger, selv om butikken må stenge en dag.", "task": "Jeg skal finne en elektriker som kan komme på en søndag."},
+    {"place": "Molde", "name": "Henrik", "who": "eva", "problem": "Ingen finner butikken, for skiltet henger bak et stort tre.", "cause": "Treet tilhører kirken, og de vil ikke felle det.", "decision": "Vi bestemmer at Molde får et skilt til på hjørnet ved bussholdeplassen.", "task": "Jeg skal spørre kommunen om lov til å sette opp skiltet."},
+    {"place": "Harstad", "name": "Lise", "who": "kari", "problem": "Smøret var for mykt tre ganger denne måneden, og vi måtte kaste det.", "cause": "Meieriet kjører en annen vei nå, så smøret står i solen i en time.", "decision": "Vi bestemmer at Harstad bytter til det meieriet som vi bruker i de andre butikkene.", "task": "Jeg skal si opp avtalen med det gamle meieriet i ettermiddag."},
+    {"place": "Fredrikstad", "name": "Anders", "who": "ola", "problem": "Festivalen har så mange besøkende at vi er utsolgt før klokken tolv.", "cause": "Ovnen er for liten til at vi kan bake mer enn vi gjør.", "decision": "Vi bestemmer at Fredrikstad låner den store ovnen på skolen under festivalen.", "task": "Jeg skal snakke med rektor om ovnen neste tirsdag."},
+    {"place": "Tønsberg", "name": "Mona", "who": "eva", "problem": "Mange spør etter en meny på engelsk, og vi har bare en på norsk.", "cause": "Den gamle menyen ble borte da butikken ble malt.", "decision": "Vi bestemmer at Tønsberg trykker alle menyene på to språk.", "task": "Jeg skal be tanten min oversette menyen før helgen."},
+    {"place": "Kongsberg", "name": "Olav", "who": "kari", "problem": "Varmtvannstanken lager en rar lyd, og noen dager er det ikke varmt vann.", "cause": "Den har ikke blitt rengjort siden vi overtok butikken.", "decision": "Vi bestemmer at Kongsberg får tanken rengjort to ganger i året.", "task": "Jeg skal lage en avtale med en rørlegger og skrive datoene i kalenderen."},
+    {"place": "Haugesund", "name": "Kristin", "who": "ola", "problem": "Bursdagskakene er ofte for sene, og forrige måned sto det feil navn på en av dem.", "cause": "Bestillingene skrives på små lapper, og noen av dem havner under disken.", "decision": "Vi bestemmer at Haugesund skriver alle bestillingene på den store tavlen på kjøkkenet.", "task": "Jeg skal ta med en tavle når jeg kjører dit på onsdag."},
+    {"place": "Arendal", "name": "Daniel", "who": "eva", "problem": "Det kommer et stort skip annenhver fredag, og da vil tre hundre mennesker ha is på en gang.", "cause": "Fryseren er nesten tom da, for leveringen kommer på lørdag.", "decision": "Vi bestemmer at Arendal får isen på torsdager i stedet.", "task": "Jeg skal skrive en liste over alle skipene og sende den til isfabrikken."},
+    {"place": "Sandefjord", "name": "Randi", "who": "kari", "problem": "To av bakerne snakker ikke med hverandre lenger, og alle legger merke til det.", "cause": "Begge ville ha fri på lørdagene i sommer, og bare en av dem fikk det.", "decision": "Vi bestemmer at de frie lørdagene i Sandefjord deles likt fra nå av.", "task": "Jeg skal lage en ny plan for lørdagene og snakke med begge to."},
+    {"place": "Narvik", "name": "Geir", "who": "ola", "problem": "Døren setter seg fast i kulden, og eldre folk klarer ikke å åpne den selv.", "cause": "Karmen er laget av tre som blir vått når det snør.", "decision": "Vi bestemmer at Narvik får en dør som åpner seg selv.", "task": "Jeg skal måle døren neste uke og lete etter en som passer."}
+  ]
+}
