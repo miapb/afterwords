@@ -894,7 +894,7 @@ class OpenVinoTranscriber:
             folder = self._cache_dir / compiled_folder_name()
             folder.mkdir(parents=True, exist_ok=True)
             properties["CACHE_DIR"] = str(folder)
-            # Without the weights, which are in the model already: a few MB instead of all of it again.
+            # Without the weights, which are in the model already: much less than all of it again.
             properties["CACHE_MODE"] = "OPTIMIZE_SIZE"
         if device.upper() == FALLBACK_DEVICE and os.environ.get(ENV_PLAIN_CPU):
             # Slower on some processors, so only after a crash: without the newest instructions (BF16, FP16).
