@@ -22,9 +22,9 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
-# Some models think in writing, also when they are asked not to, and some write only the end tag. It ends its
-# line, so that a tag that is mentioned in a sentence is left alone.
-_THOUGHTS = re.compile(r"\A.*?</think>[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+# Some models think in writing, also when they are asked not to, and some write only the end tag, on a line of
+# its own. A tag further on in a line can be from the meeting, and what stands before it is kept.
+_THOUGHTS = re.compile(r"\A(?:\s*<think>.*?</think>|.*?^[ \t]*</think>)", re.DOTALL | re.MULTILINE)
 
 
 class EngineError(RuntimeError):

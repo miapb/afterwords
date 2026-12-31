@@ -238,6 +238,9 @@ def test_ollama_bad_or_empty_responses_raise(response):
     [
         ("We are to write notes.\n 1. Topics\n</think>\n\n## Summary\n- A", "## Summary\n- A"),
         ("<think>\nLet me see.</think>\n- A", "- A"),
+        ("<think>Let me see.</think>- A", "- A"),
+        ("Let me see.\n</think>- A", "- A"),
+        ("- A\n- It fails on </think>\n- B", "- A\n- It fails on </think>\n- B"),
         ("- Kari showed the </think> tag to us.\n- B", "- Kari showed the </think> tag to us.\n- B"),
         ("- A", "- A"),
     ],

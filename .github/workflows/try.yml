@@ -31,7 +31,8 @@ jobs:
       - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv sync --frozen
         working-directory: service
-      - run: curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d "{\"model\": \"$MODEL\", \"stream\": false}"
+      - run: |
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d "{\"model\": \"$MODEL\", \"stream\": false}"
         env:
           MODEL: ${{ matrix.model }}
       - run: uv run --project service --no-sync --with numpy --with soundfile python hour729.py ${{ matrix.language }} ${{ matrix.model }} ${{ matrix.shops }}
