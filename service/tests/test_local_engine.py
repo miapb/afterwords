@@ -2,6 +2,7 @@
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -638,6 +639,10 @@ def test_the_program_really_starts_in_its_own_folder(tmp_path, monkeypatch):
     if job is not None:
         job.close()
     assert os.path.samefile(told.read_text(), os.path.dirname(sys.executable))
+
+
+def test_the_model_comes_from_a_fixed_revision():
+    assert re.search(r"/resolve/[0-9a-f]{40}/", local.MODEL_FILE.url)
 
 
 def test_a_program_that_ends_at_once_is_reported(tmp_path, monkeypatch):
