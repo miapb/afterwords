@@ -7,6 +7,60 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+### Added
+
+- **Summaries on this PC:** free, with no account and no key. AfterWords downloads a model (10 GB) once and runs it
+  itself. It needs 24 GB of memory. Find it on the first screen or in Settings > Engines.
+- **Calendar:** connect a private calendar link, or classic Outlook on Windows, in Settings > Calendar. The front page
+  shows your next meetings, and a call that starts during one gets its title. AfterWords never changes your calendar.
+- **Names from the invitation:** in a recording made from your calendar, one press gives a speaker the name of
+  somebody who was invited. Links from Outlook have no names; classic Outlook does.
+- **Meetings in a room:** AfterWords can ask to record when a meeting in your calendar starts without a call. Off by
+  default, in Settings > Calendar.
+- **Sleep during a recording:** the meeting's page and the transcript say when the PC slept, so you see which part was
+  not recorded.
+- **Two languages:** a meeting that changes language says so under its title. All of it is still written in one
+  language.
+
+### Changed
+
+- **Summaries** mark a misheard name, number or date with a short (?), and leave out misheard words that don't matter.
+- **Action items** no longer say "not stated" when you copy or export them.
+- **Disk space:** the speech model is no longer stored twice. That frees up to about 1 GB after the first transcript.
+
+### Removed
+
+- Transcribing on the NPU, as the graphics are faster. If you chose it, AfterWords now uses the graphics, or the
+  processor.
+
+### Fixed
+
+- **Transcripts** have more of what was said. Talk that the speech model leaves out, up to half a minute in a row, is
+  looked for and written.
+- **Long meetings with a model on your PC:** the summary covers much more of the meeting, from beginning to end. With
+  Ollama, no part is dropped without a word, and a slow PC gets the time it needs.
+- **Japanese, Chinese, Greek and other scripts:** long meetings are summarized in full, and the search finds words
+  inside Japanese, Chinese and Thai sentences.
+- **Recording:** it goes on when the PC wakes in the middle of a call, and AfterWords also asks to stop after a call
+  where you were muted.
+- **Ask:** a long question about a long meeting finds the right part more often.
+- **Action items:** half-translated words such as "ikke stated" no longer show as owner or deadline, also in older
+  meetings. Ticks stay with the right person more often after **Redo summary**.
+- **Decisions:** a decision in the log keeps the person's name when its meeting is deleted, and one in another language
+  than before is no longer logged as new by itself.
+- **Standup log:** one person is no longer shown as two, empty updates are left out, and "Also said" links fewer
+  updates by mistake.
+- **Speed and memory:** the app stays quick after an update with hundreds of meetings, and frees the transcription's
+  memory before a model on your PC writes.
+- **Messages:** they say what could not be loaded or saved and what to do. The question before you delete a meeting
+  says what is kept.
+- **Layout:** long names stay inside the page, and the small recording window fits a large Windows text size.
+- **Keyboard:** your place is kept after a link to another page, Retry, Stop transcribing and "Show all".
+- **Meeting types:** no more warning about a heading that works, such as "Next steps".
+- **Linux:** the app asks again when the sound server fails to list the devices.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added
@@ -422,7 +476,8 @@ The first public release.
   deleting old meetings.
 - A per-user Windows installer that needs no administrator rights and nothing installed first.
 
-[Unreleased]: https://github.com/miapb/afterwords/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/miapb/afterwords/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/miapb/afterwords/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/miapb/afterwords/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/miapb/afterwords/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/miapb/afterwords/compare/v0.3.0...v0.3.1

@@ -1,1 +1,0 @@
-**Summaries on this PC**, free and without an account or a key. AfterWords downloads a model (10 GB) once and runs it itself; it needs 24 GB of memory. Find it on the first screen or in Settings > Engines.
