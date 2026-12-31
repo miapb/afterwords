@@ -6,7 +6,7 @@ name: Try the hour
 # hand for a branch from Actions > Test an hour > Run workflow.
 on:
   push:
-    branches: [test/one-hour-710-again]
+    branches: [test/one-hour-four]
 
 permissions:
   contents: read
@@ -89,9 +89,9 @@ jobs:
       # With a fixed seed, so that two runs differ as little as they can.
       - name: Download the model that writes the summary
         run: |
-          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d '{"model": "qwen3:14b", "stream": false}'
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d '{"model": "qwen3:4b", "stream": false}'
           curl -sS --fail-with-body http://127.0.0.1:11434/api/create \
-            -d '{"model": "with-a-seed", "from": "qwen3:14b", "parameters": {"seed": 1}, "stream": false}'
+            -d '{"model": "with-a-seed", "from": "qwen3:4b", "parameters": {"seed": 1}, "stream": false}'
       - run: npm run test:hour
         working-directory: e2e
         env:
