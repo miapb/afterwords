@@ -679,3 +679,24 @@ def test_cli_backup_list_shows_the_copies_before_upgrades(tmp_path, monkeypatch)
     connect(deps.db_path).close()
     code, out = run_cli(deps, "backup", "--list")
     assert code == 0 and "version 3" in out and "meetingnotes.v3." in out
+
+
+def test_a_copy_is_one_file_also_where_sqlite_leaves_its_helper_files(tmp_path, monkeypatch):
+    # As the SQLite of an iPhone does.
+    class Leaves(sqlite3.Connection):
+        def close(self):
+            file = safety.database_file(self)
+            super().close()
+            for ending in ("-shm", "-wal"):
+                file.with_name(file.name + ending).touch()
+
+    source, folder = tmp_path / "source.db", tmp_path / "copies"
+    folder.mkdir()
+    connect(source).close()
+    real = sqlite3.connect
+    with monkeypatch.context() as patch:
+        patch.setattr(safety.sqlite3, "connect", lambda path: real(path, factory=Leaves))
+        safety.copy_database(source, folder / "copy.db")
+
+    assert [p.name for p in folder.iterdir()] == ["copy.db"]
+    safety.check_copy(folder / "copy.db", LATEST)

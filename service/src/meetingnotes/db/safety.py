@@ -147,6 +147,9 @@ def copy_database(source: Path, target: Path) -> None:
             dst.execute("PRAGMA journal_mode = DELETE")
         finally:
             dst.close()
+        # The SQLite of an iPhone leaves these behind. They hold nothing for a file in this mode.
+        for left in ("-shm", "-wal"):
+            target.with_name(target.name + left).unlink(missing_ok=True)
     finally:
         src.close()
 
