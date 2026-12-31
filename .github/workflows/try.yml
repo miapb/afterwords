@@ -1,0 +1,36 @@
+name: Try the machines
+on:
+  push:
+    branches: [test/machine-speed]
+permissions:
+  contents: read
+jobs:
+  machine:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet numpy
+      - shell: python
+        run: |
+          import os, time, platform, subprocess
+          import numpy as np
+          from numpy._core._multiarray_umath import __cpu_features__ as f
+          name = subprocess.run(["node", "-p", "require('os').cpus()[0].model"], capture_output=True, text=True).stdout.strip()
+          a = np.random.default_rng(1).random((2048, 2048), dtype=np.float32)
+          speeds = []
+          for _ in range(3):
+              t, n = time.perf_counter(), 0
+              while time.perf_counter() - t < 3:
+                  a @ a
+                  n += 1
+              speeds.append(round(2 * 2048**3 * n / (time.perf_counter() - t) / 1e9))
+          print("MACHINE", platform.system(), name, os.cpu_count(), "avx512f", f.get("AVX512F"), f.get("AVX512_ICL"), f.get("AVX512_SPR"), "GFLOPS", speeds)
