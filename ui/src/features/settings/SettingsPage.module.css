@@ -421,3 +421,7 @@
 :global(:root[data-phone]) .scroll {
   padding: 12px 20px 40px;
 }
+
+:global(:root[data-phone]) .radio {
+  min-height: 44px;
+}
