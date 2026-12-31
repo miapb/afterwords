@@ -75,6 +75,8 @@ recording. You choose what is right, and get one combined summary.
 ### Also in the app
 
 - **Ask about a meeting.** The answer points to the lines in the transcript it builds on.
+- **Your calendar.** See your next meetings, and get the title and the invited names in the recording. It is off until
+  you connect it.
 - **Meeting types.** A 1-1, a retro and a customer meeting each get a summary with their own sections.
 - **Standup log.** Each person's done, next and blockers, day by day.
 - **Search everything.** Transcripts, summaries and notes from all your meetings.
