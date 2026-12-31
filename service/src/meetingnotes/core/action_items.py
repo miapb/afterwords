@@ -301,6 +301,70 @@ def extract(
     return Extraction(items, [] if _OTHER_BREAKS.search(summary_markdown) else sections, has_known_name)
 
 
+def without_not_stated(summary_markdown: str, day: date, people: frozenset[str] = frozenset()) -> str:
+    """The summary with "not stated" left out of its action items: "Send it - Kari" for "Send it - Kari - not
+    stated". The model has to write it, since the parts of a line are told apart by it, but nobody needs to
+    read it. The lines keep their numbers."""
+    found = extract(summary_markdown, day, people)
+    if not found.sections:
+        return summary_markdown
+    # As the lines are numbered: only at LF and CRLF.
+    parts = re.split(r"(\r?\n)", summary_markdown)
+    for number in {item.line for item in found.items}:
+        parts[number * 2] = line_without_not_stated(parts[number * 2])
+    return "".join(parts)
+
+
+def line_without_not_stated(line: str) -> str:
+    """One line, or the task that was read from one, without "not stated" where the owner and the deadline
+    stand: in the last two parts between dashes, in brackets at the end, or in the cells of a table."""
+    if _TABLE_ROW.match(line):
+        return "|".join(" " if _says_not_stated(cell) else cell for cell in line.split("|"))
+    left = _without_last_parts(_without_in_brackets(line))
+    # Never half of a pair of marks, as when "**" stands in front of a part that goes.
+    return left if _open_marks(left) == _open_marks(line) else line
+
+
+def _open_marks(line: str) -> tuple[int, int, int]:
+    return (
+        len(re.findall(r"\*+", line)) % 2,
+        line.count("(") - line.count(")"),
+        line.count("[") - line.count("]"),
+    )
+
+
+def _says_not_stated(part: str) -> bool:
+    said = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", plain_text(part).strip()))
+    return _simple(said) in _not_stated(VERSION)
+
+
+def _without_in_brackets(line: str) -> str:
+    """ "Send it - Kari" for "Send it - Kari (deadline: not stated)"."""
+    before, bracket, after = line.rpartition("(")
+    inside, closing, end = after.partition(")")
+    if not bracket or not closing or end.strip(" .*_"):
+        return line
+    first, *rest = re.split(rf"({_BRACKET_SEPARATOR.pattern})", inside)
+    parts = [("", first), *zip(rest[::2], rest[1::2], strict=True)]
+    said = [(sign, part) for sign, part in parts if not _says_not_stated(part)]
+    if len(said) == len(parts):
+        return line
+    text = "".join(part if i == 0 else sign + part for i, (sign, part) in enumerate(said))
+    return f"{before}({text}){end}" if said else before.rstrip() + end
+
+
+def _without_last_parts(line: str) -> str:
+    task, *rest = re.split(rf"({_SEPARATOR.pattern})", line)
+    pairs = list(zip(rest[::2], rest[1::2], strict=True))
+    for place in range(max(0, len(pairs) - 2), len(pairs)):
+        dash, part = pairs[place]
+        if _says_not_stated(part):
+            # "**Send it - Kari - not stated**": the marks that end what began before this part stay.
+            marks = re.search(r"[*_]*$", part.rstrip(" ."))[0]
+            pairs[place] = ("", "" if part.lstrip().startswith(marks) else marks)
+    return task + "".join(dash + part for dash, part in pairs)
+
+
 def _task_sections(
     lines: list[SummaryLine], people: frozenset[str], version: int
 ) -> tuple[list[list[SummaryLine]], bool]:

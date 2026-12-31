@@ -22,6 +22,7 @@ from platformdirs import user_documents_dir
 from meetingnotes import decisions, store
 from meetingnotes.config import Settings, is_local_folder, replace_file
 from meetingnotes.core import decision_export, docx, export
+from meetingnotes.core.action_items import line_without_not_stated
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.models import ExportTarget, Meeting, Space, Summary
 
@@ -161,14 +162,15 @@ def _load(conn: sqlite3.Connection, meeting: Meeting) -> export.MeetingExport:
 
 def _summary_text(conn: sqlite3.Connection, summary: Summary, names: SpeakerNames) -> str:
     """The summary as the meeting's page has it: once the list of action items says something else than the
-    summary's own lines, the list is what others get."""
-    text = names.in_text(summary.body_markdown)
+    summary's own lines, the list is what others get. Its own lines go without "not stated"."""
+    text = names.in_text(store.without_not_stated(conn, summary))
     items = store.changed_action_items(conn, summary)
     if items is None:
         return text
+    as_read = store.tasks_as_read(conn, summary.meeting_id)
     listed = [
         export.ListedItem(
-            task=item.task,
+            task=line_without_not_stated(item.task) if item.id in as_read else item.task,
             owner=item.owner,
             due=item.due_date if item.due_date and not item.due_approximate else item.due_text,
             done=item.done,
