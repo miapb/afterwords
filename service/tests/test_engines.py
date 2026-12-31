@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from meetingnotes.config import Settings
+from meetingnotes.core.summarize import summarize_text
 from meetingnotes.engines import ENGINE_NAMES, AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines.ollama import OllamaEngine, check_loopback_url
 
@@ -96,6 +97,8 @@ def test_ollama_posts_system_and_user_messages_with_num_ctx():
         ],
         "stream": True,
         "think": False,
+        # Or Ollama drops half of the text when text and answer don't fit, and says nothing.
+        "shift": False,
         "options": {"num_ctx": 16384, "num_predict": 16384},
     }
 
@@ -345,3 +348,22 @@ def test_ollama_refuses_an_answer_cut_off_at_the_length_limit():
     with pytest.raises(AnswerCutOff, match="cut off") as info:
         ollama(lambda r: httpx.Response(200, json=reply)).complete("s", "u", max_output_tokens=4)
     assert "decided" not in str(info.value)
+
+
+def test_a_part_that_fills_ollamas_room_is_done_in_halves_also_when_it_wrote_nothing():
+    """A model that thinks can use all the room for that."""
+    asked = []
+
+    def handler(request):
+        user = json.loads(request.content)["messages"][1]["content"]
+        asked.append(user)
+        if "Part 1 of" in user or len(user) < 1500:
+            return ok_reply("- We move in May.")
+        return httpx.Response(200, json={"message": {"content": ""}, "done": True, "done_reason": "length"})
+
+    transcript = "".join(f"[00:00:{i % 60:02}] me: This is line {i} of the meeting.\n" for i in range(200))
+    engine = ollama(handler, num_ctx=4096)
+    assert summarize_text(engine, "Write notes.", transcript) == "- We move in May."
+    assert any(len(user) >= 1500 for user in asked)
+    halves = "".join(user for user in asked if len(user) < 1500)
+    assert all(f"line {i} of" in halves for i in range(200))
