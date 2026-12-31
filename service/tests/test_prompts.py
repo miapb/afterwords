@@ -67,4 +67,4 @@ def test_the_words_for_nothing_said_are_known_when_the_summary_is_read():
 
 @pytest.mark.parametrize("prompt", [pytest.param(prompt, id=label) for _, label, prompt in MEETING_TYPES])
 def test_a_misheard_word_gets_a_short_mark(prompt):
-    assert 'with "(?)" after it' in prompt and "unclear" not in prompt
+    assert 'one "(?)" after' in prompt and "(unclear)" not in prompt
