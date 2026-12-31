@@ -1385,6 +1385,8 @@ def of_words(pipeline, regions, later=None):
     """Voice detection finds these regions in the recording. What it is asked about after that is talk from
     its start to its end, or as given."""
     transcriber = make(Factory(pipeline))
+    # With a model to download it would listen once more, to the start of the recording.
+    transcriber._fetch_model()
     found = iter([list(regions)])
     whole = later is None
     transcriber._speech_regions = lambda audio: next(found, [(0.0, len(audio) / RATE)] if whole else later)
