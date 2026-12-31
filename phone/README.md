@@ -67,7 +67,8 @@ moved.
 
 `.github/workflows/phone-testflight.yml` builds the app and, once the maintainer approves it, signs it and sends it to
 Apple. It runs for `dev` and for branches named `test/phone-...`. The environment `testflight` must allow only those
-branches and require a review. It holds:
+branches and require a review. A new `test/phone-...` branch starts it only when its push holds a new commit that changes
+something in `phone/`. In App Store Connect the app is called "AfterWords: Meeting Notes". The environment holds:
 
 | Secret | What |
 | --- | --- |
