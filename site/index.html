@@ -155,7 +155,7 @@
         <h2>Also in the app</h2>
         <ul>
           <li><b>Ask about a meeting</b> The answer points to the lines in the transcript it builds on.</li>
-          <li><b>Your calendar</b> See your next meetings, and get the title and the invited names in the recording. It is off until you connect it.</li>
+          <li><b>Your calendar</b> See your next meetings, and get the title in the recording, with the invited names if your calendar gives them. It is off until you connect it.</li>
           <li><b>Meeting types</b> A 1-1, a retro and a customer meeting each get a summary with their own sections. Make your own types too.</li>
           <li><b>Standup log</b> Each person’s done, next and blockers, day by day, with the ones that keep coming back.</li>
           <li><b>Search everything</b> Transcripts, summaries and notes from all your meetings, and their titles, series and tags.</li>
@@ -187,7 +187,7 @@
                 <li>The text of a meeting, and your questions with the earlier answers, to the engine you chose for summaries. With a model on your PC, this is not sent anywhere</li>
                 <li>Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced</li>
                 <li>One-time downloads of the models that run on your PC, and a daily check for a new version</li>
-                <li>A request to your calendar service, if you connect a calendar</li>
+                <li>A request to your calendar service, if you connect a calendar with a link</li>
               </ul>
             </div>
           </div>
@@ -211,7 +211,7 @@
                   <tr><th scope="row">A request for the summary model, 10 GB</th><td>Hugging Face</td><td>Only when you press Download for “On this PC”, and again after a break in that download</td></tr>
                   <tr><th scope="row">A request for the speaker model</th><td>Hugging Face</td><td>Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off</td></tr>
                   <tr><th scope="row">A request for a second speaker model</th><td>GitHub</td><td>Once, if the number of people you give is more than eight, or more than the first model finds</td></tr>
-                  <tr><th scope="row">A request for your calendar, with its private link. Nothing about your recordings</th><td>The address in that link, such as Google’s or Microsoft’s</td><td>Only when you have connected a calendar with a link: when you connect it, when the app starts, and every 15 minutes while it is open</td></tr>
+                  <tr><th scope="row">A request for your calendar, with its private link. Nothing about your recordings</th><td>The address in that link, such as Google’s or Microsoft’s</td><td>Only when you have connected a calendar with a link: when you connect it, when the app starts, every 15 minutes while it is open (every 2 minutes after a failure), and when you choose Read now</td></tr>
                   <tr><th scope="row">A check for a new version</th><td>GitHub</td><td>Once a day while the app is open, and when you press Check for updates</td></tr>
                   <tr><th scope="row">A check for a new test version</th><td>GitHub</td><td>Only while Get test versions is on: when you turn it on, and with the check above</td></tr>
                 </tbody>

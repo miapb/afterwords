@@ -75,8 +75,8 @@ recording. You choose what is right, and get one combined summary.
 ### Also in the app
 
 - **Ask about a meeting.** The answer points to the lines in the transcript it builds on.
-- **Your calendar.** See your next meetings, and get the title and the invited names in the recording. It is off until
-  you connect it.
+- **Your calendar.** See your next meetings, and get the title in the recording, with the invited names if your calendar
+  gives them. It is off until you connect it.
 - **Meeting types.** A 1-1, a retro and a customer meeting each get a summary with their own sections.
 - **Standup log.** Each person's done, next and blockers, day by day.
 - **Search everything.** Transcripts, summaries and notes from all your meetings.
@@ -92,7 +92,7 @@ your own PC, and each person who uses the app has their own database and their o
 | --- | --- |
 | The recording | The text of a meeting, your notes and your questions, to the engine you chose for summaries. With the engine On this PC, or Ollama on your PC, this is not sent anywhere |
 | Turning speech into text, and telling speakers apart | Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced |
-| Your saved meetings | One-time downloads of the speech and speaker models, and of the summary model if you ask for it, a daily check for a new version, and a request to your calendar service if you connect a calendar |
+| Your saved meetings | One-time downloads of the speech and speaker models, and of the summary model if you ask for it, a daily check for a new version, and a request to your calendar service if you connect a calendar with a link |
 
 [PRIVACY.md](PRIVACY.md) lists everything that leaves your PC, and when.
 

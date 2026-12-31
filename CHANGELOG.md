@@ -11,16 +11,20 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
 
 ### Added
 
-- **Summaries on this PC:** free, with no account and no key. AfterWords downloads a model (10 GB) once and runs it
-  itself. It needs 24 GB of memory. Find it on the first screen or in Settings > Engines.
+- **Summaries on this PC:** free, with no account and no key, and the text stays on your PC. AfterWords downloads a
+  model (10 GB) once and runs it itself. It needs 24 GB of memory and about 13 GB of free disk space, and works best
+  for short, clear meetings. Find it on the first screen or in Settings > Engines.
 - **Calendar:** connect a private calendar link, or classic Outlook on Windows, in Settings > Calendar. The front page
-  shows your next meetings, and a call that starts during one gets its title. AfterWords never changes your calendar.
+  shows your next meetings, and a call that starts during one gets its title. That title goes to your summary engine
+  with the transcript. AfterWords never changes your calendar.
 - **Names from the invitation:** in a recording made from your calendar, one press gives a speaker the name of
-  somebody who was invited. Links from Outlook have no names; classic Outlook does.
+  somebody who was invited. Names you don't press are not sent anywhere. Links from Outlook have no names; classic
+  Outlook does.
 - **Meetings in a room:** AfterWords can ask to record when a meeting in your calendar starts without a call. Off by
   default, in Settings > Calendar.
 - **Sleep during a recording:** the meeting's page and the transcript say when the PC slept, so you see which part was
   not recorded.
+- **Another engine:** when the first summary of a recording fails, choose another engine beside **Retry**.
 - **Two languages:** a meeting that changes language says so under its title. All of it is still written in one
   language.
 
@@ -41,10 +45,11 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   looked for and written.
 - **Long meetings with a model on your PC:** the summary covers much more of the meeting, from beginning to end. With
   Ollama, no part is dropped without a word, and a slow PC gets the time it needs.
-- **Japanese, Chinese, Greek and other scripts:** long meetings are summarized in full, and the search finds words
-  inside Japanese, Chinese and Thai sentences.
-- **Recording:** it goes on when the PC wakes in the middle of a call, and AfterWords also asks to stop after a call
-  where you were muted.
+- **Japanese, Chinese, Greek and other scripts:** the summary of a long meeting covers all parts of it, and the search
+  finds words inside Japanese, Chinese and Thai sentences.
+- **Stop after silence:** the time the PC slept no longer counts as silence, so a recording goes on when it wakes in
+  the middle of a call.
+- **Call detection:** AfterWords now also asks whether to stop when you were muted for the whole call.
 - **Ask:** a long question about a long meeting finds the right part more often.
 - **Action items:** half-translated words such as "ikke stated" no longer show as owner or deadline, also in older
   meetings. Ticks stay with the right person more often after **Redo summary**.
