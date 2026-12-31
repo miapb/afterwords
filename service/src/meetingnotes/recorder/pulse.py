@@ -150,7 +150,7 @@ class Connection:
         self._loop = self._context = None
         self._defaults: Defaults | None = None
         self._sources: list[Source] = []
-        self._listed = False
+        self._listed = self._list_failed = False
         # Kept as long as the connection: libpulse calls them later.
         self._on_server = _ServerCallback(self._server_info)
         self._on_source = _SourceCallback(self._source_info)
@@ -209,17 +209,21 @@ class Connection:
 
     def ask_sources(self) -> None:
         """The answer is in `latest_sources` after a later pump."""
-        self._sources, self._listed = [], False
+        self._sources, self._listed, self._list_failed = [], False, False
         self._start(self._lib.pa_context_get_source_info_list(self._context, self._on_source, None))
 
     @property
     def latest_sources(self) -> list[Source] | None:
-        return self._sources if self._listed else None
+        return self._sources if self._listed and not self._list_failed else None
 
     def sources(self) -> list[Source]:
-        self.ask_sources()
-        self.wait(lambda: self._listed)
-        return self._sources
+        # Asked once more when it could not answer: the page that shows the list doesn't ask again by itself.
+        for _ in range(2):
+            self.ask_sources()
+            self.wait(lambda: self._listed)
+            if not self._list_failed:
+                return self._sources
+        raise DeviceLost("the sound server did not say which devices there are")
 
     def record(self, source: str) -> "Stream":
         return Stream(self, self._lib, self._context, source)
@@ -236,7 +240,8 @@ class Connection:
 
     def _source_info(self, _context: int, info: Any, end: int, _data: Any) -> None:
         if end or not info:
-            self._listed = True
+            # Below zero it could not answer, and the list is not whole.
+            self._listed, self._list_failed = True, end < 0
             return
         found = info.contents
         name = _text(found.name)

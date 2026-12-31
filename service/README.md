@@ -803,12 +803,16 @@ What the engine is not shown is compared on this PC, by shared words, with all i
 don't count, and a word with most other endings is the same word. A line that shares a word with such a
 decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
 so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
-languages: when the engine may not see a decision from a meeting that is known to be in another language,
-no line is taken as new. The same goes for a line or a decision in a script whose words can't be compared
-this way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
-suggestion, and `unchecked` is true for a line without one that the engine has not compared with every
-earlier decision. A meeting put in a series after its summary gets the word matching until its summary is
-redone.
+languages: when the engine may not see a decision that may be in another language, no line is taken as new.
+A summary is in its meeting's language, unless the instructions of its meeting type ask for another one. The
+app does not know which one that is, so then the two only count as alike when the same type asked for both
+and the meetings were in one language. What a deleted type asked for counts as another language, and so does
+a summary from before the meeting's language was changed. A meeting whose language is not known, such as one
+with only notes, counts as alike with a summary in its meeting's language. The same as across languages goes
+for a line or a decision in a script whose words can't be compared this way, such as Japanese or Korean. Lines
+without a usable answer wait. Shared words then decide the suggestion, and `unchecked` is true for a line
+without one that the engine has not compared with every earlier decision. A meeting put in a series after its
+summary gets the word matching until its summary is redone.
 Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
 lists the meetings with lines nobody answered, newest first. `GET /meetings/{id}/earlier` lists the meetings held
@@ -1126,7 +1130,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |
-| `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
+| `ollama_timeout_s` | `900` | Seconds without a new word before an Ollama call gives up. For a long text, which the model reads first, the first word may take longer, two hours at most |
 | `claude_api_model` | `claude-sonnet-5-6` | Model for the `claude_api` engine (own API key, kept in the credential store). A settings file keeps the model it has: someone on `claude-sonnet-5-5` is offered the newer one in the app |
 | `claude_api_declined_model` | empty | The offered model the person said no to; it is not offered again |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |

@@ -420,6 +420,16 @@ def test_a_sound_server_that_cannot_answer_is_a_failure_not_an_empty_list():
         with pytest.raises(DeviceLost):
             look.on_microphone()
 
+    # The same when it can't say which devices are the computer's own sound: the next look asks again.
+    def no_sources():
+        raise DeviceLost("the sound server did not say which devices there are")
+
+    look.sources = no_sources
+    look._start = lambda _operation: look._output_info(None, None, 1, None)
+    for _ in range(2):
+        with pytest.raises(DeviceLost):
+            look.on_microphone()
+
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_windows_answers_who_uses_the_microphone_and_who_plays():
