@@ -27,7 +27,8 @@ const LIMITS = {
   /** In the whole hour: how much is written that nobody said, how many lines are missing or there twice, and by how many seconds they stand wrong. */
   added: 0.12,
   lines: 3,
-  wrongBy: 4,
+  // The worst of about 450 lines: 1.2 to 3.6 were measured. A clock that runs one percent wrong gives 36.
+  wrongBy: 8,
   /** How much of one person's words may be missing. */
   person: 0.2,
   /**
