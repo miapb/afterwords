@@ -102,7 +102,7 @@ jobs:
           SUMMARY_MODEL: with-a-seed
       - name: How long the model read and wrote
         if: ${{ !cancelled() }}
-        run: docker logs "$OLLAMA" 2>&1 | grep -v "GET  \|print_info\|load_tensors" | tail -300
+        run: docker logs "$OLLAMA" 2>&1 | grep -E "eval time|total time|context shift|level=(ERROR|WARN)|POST" | tail -300
         env:
           OLLAMA: ${{ job.services.ollama.id }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
