@@ -34,6 +34,7 @@ def test_it_goes_in_every_language(code):
     ("- Order paint (white) - Kari - not stated", "- Order paint (white) - Kari"),
     ("- **Order paint - Kari - not stated**", "- **Order paint - Kari**"),
     ("- Order paint - not stated", "- Order paint"),
+    ("- Order paint - **Owner:** Kari - **Deadline:** not stated", "- Order paint - **Owner:** Kari"),
     ("| Task | Owner | Deadline |\n|---|---|---|\n| Order paint | Kari | not stated |",
      "| Task | Owner | Deadline |\n|---|---|---|\n| Order paint | Kari | |"),
 ])
@@ -44,6 +45,7 @@ def test_the_rest_of_the_line_stays(line, left):
 @pytest.mark.parametrize("line", [
     "- Order paint - Kari - Friday", "- Ask why the price was not stated - Kari - Friday",
     "- Order paint - unclear - Friday", "- not stated", "- Order paint - **not stated - Friday**",
+    "- Order paint (Kari - not stated) - Friday", "- Order paint (Kari - not stated)!",
     "- Ask what the contract says - not stated - Kari - Friday", "- Order paint (the price was not stated)",
 ])
 def test_other_lines_stay_as_they_are(line):

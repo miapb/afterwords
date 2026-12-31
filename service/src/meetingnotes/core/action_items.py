@@ -322,12 +322,20 @@ def line_without_not_stated(line: str) -> str:
         return "|".join(" " if _says_not_stated(cell) else cell for cell in line.split("|"))
     left = _without_last_parts(_without_in_brackets(line))
     # Never half of a pair of marks, as when "**" stands in front of a part that goes.
-    marks, marks_left = (len(re.findall(r"\*+", text)) for text in (line, left))
-    return left if marks % 2 == marks_left % 2 else line
+    return left if _open_marks(left) == _open_marks(line) else line
+
+
+def _open_marks(line: str) -> tuple[int, int, int]:
+    return (
+        len(re.findall(r"\*+", line)) % 2,
+        line.count("(") - line.count(")"),
+        line.count("[") - line.count("]"),
+    )
 
 
 def _says_not_stated(part: str) -> bool:
-    return _simple(_DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))) in _not_stated(VERSION)
+    said = _DUE_LABEL.sub("", _OWNER_LABEL.sub("", plain_text(part).strip()))
+    return _simple(said) in _not_stated(VERSION)
 
 
 def _without_in_brackets(line: str) -> str:

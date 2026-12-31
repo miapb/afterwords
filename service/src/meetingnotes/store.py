@@ -2483,6 +2483,15 @@ def _listed_sections(
     return read.listed(pages, names.in_text)
 
 
+def tasks_as_read(conn: sqlite3.Connection, meeting_id: int) -> set[int]:
+    """The action items whose task still is what was read from a summary, whatever was changed besides it."""
+    rows = conn.execute(
+        "SELECT id, task, match_key FROM action_items WHERE meeting_id = ? AND source = 'summary'",
+        (meeting_id,),
+    )
+    return {row["id"] for row in rows if action_items.match_key(row["task"]) == row["match_key"]}
+
+
 def without_not_stated(conn: sqlite3.Connection, summary: Summary) -> str:
     """The summary for others: its action items without the words for an owner or a deadline nobody said."""
     day = action_items.meeting_date(get_meeting(conn, summary.meeting_id).started_at)

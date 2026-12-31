@@ -167,9 +167,10 @@ def _summary_text(conn: sqlite3.Connection, summary: Summary, names: SpeakerName
     items = store.changed_action_items(conn, summary)
     if items is None:
         return text
+    as_read = store.tasks_as_read(conn, summary.meeting_id)
     listed = [
         export.ListedItem(
-            task=item.task if item.edited or item.source != "summary" else line_without_not_stated(item.task),
+            task=line_without_not_stated(item.task) if item.id in as_read else item.task,
             owner=item.owner,
             due=item.due_date if item.due_date and not item.due_approximate else item.due_text,
             done=item.done,

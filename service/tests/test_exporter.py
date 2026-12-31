@@ -607,6 +607,16 @@ def test_not_stated_stays_out_when_the_list_was_changed_and_what_was_typed_stays
     )
 
 
+@pytest.mark.parametrize("change, line", [
+    ({"owner": "Kari"}, "- [ ] Order paint - Kari"),
+    ({"due_text": "2027-01-08"}, "- [ ] Order paint - 2027-01-08"),
+])
+def test_not_stated_stays_out_when_someone_fills_in_the_rest(conn, change, line):
+    meeting_id, items = add_items_meeting(conn, "## Action items\n- Order paint - not stated")
+    store.update_action_item(conn, meeting_id, items["Order paint - not stated"].id, **change)
+    assert exporter.load(conn, meeting_id).summary == f"## Action items\n\n{line}"
+
+
 def test_every_item_deleted_leaves_no_action_items_in_the_export(conn):
     meeting_id, items = add_items_meeting(conn)
     for item in items.values():
