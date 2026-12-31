@@ -72,6 +72,9 @@ class FetchedFake(FakeDiarizer):
     def fetch_ahead(self):
         self.asked.append("fetch")
 
+    def is_fetching(self):
+        return not self.here
+
     def wait_for_model(self, on_progress, seconds):
         self.asked.append(seconds)
         return self.here
