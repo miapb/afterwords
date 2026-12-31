@@ -321,6 +321,17 @@ def test_a_damaged_file_is_fetched_within_the_wait(tmp_path):
     go_on.set()
 
 
+def test_it_says_whether_the_download_goes_on(tmp_path):
+    go_on = threading.Event()
+    diarizer = nemotron(tmp_path, fetch=slow_fetch([], go_on))
+    assert diarizer.is_fetching() is False
+    diarizer.fetch_ahead()
+    assert diarizer.is_fetching() is True
+    go_on.set()
+    diarizer.wait_for_model(lambda p: None, 5)
+    assert diarizer.is_fetching() is False
+
+
 def test_after_a_failed_download_the_next_wait_tries_again(tmp_path):
     fails = [DownloadError("no connection (ConnectError)")]
 
