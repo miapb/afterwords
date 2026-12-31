@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
 from meetingnotes.core.speech_timestamps import model_frames
 
 SIZE = 128

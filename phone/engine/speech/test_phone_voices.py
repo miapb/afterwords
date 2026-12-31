@@ -8,8 +8,9 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "service" / "tests")]
 
-from meetingnotes import silero  # noqa: E402
 from phone_voices import speech_probabilities  # noqa: E402
+
+from meetingnotes import silero  # noqa: E402
 from test_silero import silence_then_noise, voice  # noqa: E402
 
 

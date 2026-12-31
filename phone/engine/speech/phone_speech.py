@@ -12,9 +12,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+from phone_voices import speech_probabilities
+
 from meetingnotes.transcribe import SAMPLE_RATE
 from meetingnotes.transcribe_openvino import OpenVinoTranscriber
-from phone_voices import speech_probabilities
 
 ON_PASS = ctypes.CFUNCTYPE(c_bool)
 FLOATS = POINTER(c_float)
