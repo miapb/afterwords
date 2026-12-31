@@ -1,9 +1,8 @@
 import { useState } from 'react'
+import { Icon } from './Icon.tsx'
+import { ANDROID } from './phone.ts'
 import type { Status } from './recorder.ts'
 import { clock, lost } from './words.ts'
-
-// On an iPhone, swiping an app away ends it.
-const ANDROID = /android/i.test(navigator.userAgent)
 
 interface Props {
   status: Status
@@ -47,7 +46,8 @@ export function RecordingNow({ status, onStop, onResume }: Props) {
       <p className="muted">
         {ANDROID
           ? 'You can lock the screen, use other apps or swipe AfterWords away. The recording goes on until you press Stop.'
-          : 'You can lock the screen or use other apps. Don’t swipe AfterWords away: that ends the recording.'}
+          : // On an iPhone, swiping an app away ends it.
+            'You can lock the screen or use other apps. Don’t swipe AfterWords away: that ends the recording.'}
       </p>
       <footer>
         <button
@@ -58,6 +58,7 @@ export function RecordingNow({ status, onStop, onResume }: Props) {
             void onStop().finally(() => setStopping(false))
           }}
         >
+          <Icon name="stop" />
           Stop
         </button>
       </footer>

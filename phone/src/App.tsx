@@ -1,12 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Recordings } from './Recordings.tsx'
+import { Home } from './Home.tsx'
 import { RecordingNow } from './RecordingNow.tsx'
+import { RecordingPage } from './RecordingPage.tsx'
 import { Reminder } from './Reminder.tsx'
 import { recorder, type Recording } from './recorder.ts'
+import { Settings } from './Settings.tsx'
+import { Setup } from './Setup.tsx'
+import { speech } from './speech.ts'
+import { usePage } from './usePage.ts'
 import { usePoll } from './usePoll.ts'
+import { Welcome } from './Welcome.tsx'
 import { explain } from './words.ts'
 
+/** How far the person is at the start. Kept in the app's own storage. */
+type Start = 'welcome' | 'setup' | 'done'
+const START = 'start'
+
 export function App() {
+  const [start, setStart] = useState(() => (localStorage.getItem(START) as Start | null) ?? 'welcome')
   const [status, askStatus] = usePoll(recorder.status, 200)
   const [recordings, setRecordings] = useState<Recording[] | null>(null)
   const [reminding, setReminding] = useState(false)
@@ -43,7 +54,7 @@ export function App() {
       setReminding(microphone)
     })
 
-  const start = async () => {
+  const record = async () => {
     setReminding(false)
     await attempt(recorder.start)
     await askStatus()
@@ -54,11 +65,15 @@ export function App() {
     await askStatus()
   }
 
+  const go = (next: Start) => {
+    localStorage.setItem(START, next)
+    setStart(next)
+  }
+
   if (!status) return null
 
   return (
     <>
-      <h1>AfterWords</h1>
       {error && (
         <p className="notice" role="alert">
           {error}
@@ -70,19 +85,59 @@ export function App() {
           <button onClick={() => void attempt(recorder.openSettings)}>Open Settings</button>
         </div>
       )}
-      {idle ? (
-        <>
-          <Recordings recordings={recordings} attempt={attempt} refresh={refresh} />
-          <footer>
-            <button className="record" onClick={() => void prepare()}>
-              Record
-            </button>
-          </footer>
-        </>
-      ) : (
-        <RecordingNow status={status} onStop={stop} onResume={() => attempt(recorder.resume)} />
+      {!idle && <RecordingNow status={status} onStop={stop} onResume={() => attempt(recorder.resume)} />}
+      {idle && start === 'welcome' && <Welcome onStart={() => go('setup')} />}
+      {idle && start === 'setup' && <Setup attempt={attempt} onDone={() => go('done')} />}
+      {idle && start === 'done' && (
+        <Pages recordings={recordings} attempt={attempt} refresh={refresh} onRecord={() => void prepare()} />
       )}
-      {reminding && <Reminder quiet={quiet} onStart={() => void start()} onCancel={() => setReminding(false)} />}
+      {reminding && <Reminder quiet={quiet} onStart={() => void record()} onCancel={() => setReminding(false)} />}
+    </>
+  )
+}
+
+interface PagesProps {
+  /** Empty while they are being read. */
+  recordings: Recording[] | null
+  attempt: (action: () => Promise<unknown>) => Promise<void>
+  refresh: () => Promise<void>
+  onRecord: () => void
+}
+
+function Pages({ recordings, attempt, refresh, onRecord }: PagesProps) {
+  const page = usePage()
+  const [player, askPlayer] = usePoll(recorder.player, 500)
+  const [state, askState] = usePoll(speech.state, 500)
+  const act = (action: () => Promise<unknown>) =>
+    void attempt(async () => {
+      await action()
+      await Promise.all([askPlayer(), askState()])
+    })
+
+  if (!recordings) return null
+  if (page === 'settings') return <Settings state={state} act={act} />
+  const recording = recordings.find(({ id }) => id === page)
+  if (recording) {
+    return (
+      <RecordingPage
+        key={recording.id}
+        recording={recording}
+        player={player}
+        state={state}
+        act={act}
+        refresh={refresh}
+      />
+    )
+  }
+  return (
+    <>
+      <Home recordings={recordings} state={state} act={act} />
+      <footer>
+        <button className="record" onClick={onRecord}>
+          <span className="dot" aria-hidden="true" />
+          New recording
+        </button>
+      </footer>
     </>
   )
 }
