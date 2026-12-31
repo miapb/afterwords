@@ -12,10 +12,9 @@ Each line starts with who spoke: "me" is the person who recorded the meeting, "o
 else, and any other name is one participant. Use these names for who decided or owns what; never
 invent a name. Where it matters who said, suggested or objected to something, say so by that
 name, as in "Kari suggested moving the date".
-Speech recognition makes mistakes. When a word looks wrong, leave it out if the point is clear without
-it. Only a name, number, date or term that matters is written as it stands, with "(?)" after it. Leave
-out a remark that makes no sense, but never a decision or a task. Do not comment on how something was
-worded or on what was hard to hear.
+Speech recognition makes mistakes. When a name, number or term that matters looks wrong, write it as
+it stands with "(?)" after it: never correct it, and never leave the mark out. When any other word looks
+wrong, leave the word out. Do not write that something was unclear or hard to hear.
 
 """
 _SECTIONS = """\
