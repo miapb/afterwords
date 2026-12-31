@@ -3,6 +3,41 @@
 Newest first. Transcripts are measured with `run.py` and the shipped speech model on a processor, not on
 built-in graphics. Each sample is one five-minute recording, so a difference of a few words means nothing.
 
+## 2026-12-31, talk that the speech model leaves out
+
+**Up to half a minute of talk was missing, and nothing showed it (#715).** For a piece of up to 30 seconds the model can
+write one short line and then nothing more, or only dots. The app now looks for speech without a word and hears it again
+from up to four starting points. What comes twice alike goes into the transcript. Half an hour in each language, put
+together from recordings of real people: speeches in parliaments (VoxPopuli, RixVox, FT Speech), in Norwegian
+conversations (NB Samtale). On a processor:
+
+| Language | Missing stretches | Longest | Missing in all | Words lost before | Words lost now |
+| --- | --- | --- | --- | --- | --- |
+| Dutch | 7 | 30 s | 124 s | 15.3 % | 9.0 % |
+| French | 3 | 27 s | 55 s | 11.2 % | 8.2 % |
+| Danish | 2 | 12 s | 16 s | 11.2 % | 10.7 % |
+| German | 3 | 5 s | 12 s | 7.5 % | 7.0 % |
+| Swedish | no whole sentence | | | 13.8 % | 13.7 % |
+| Norwegian | no whole sentence | | | 26.2 % | 26.2 % |
+| English | none | | | 6.5 % | 6.5 % |
+
+A stretch is 2.5 seconds or more of speech in which somebody says a sentence and no word is written. The transcripts of
+the parliaments are tidied, so many of the words that count as lost were never said.
+
+- **Not all of it comes back.** Two of the Dutch stretches, of 3 seconds each, stay lost: there are fewer than five
+  words in them, and so few can be made up twice.
+- **One time more is not enough.** From where the words stop, nine seconds of Dutch talk gave "Dank u wel." once more,
+  and French that was hard to hear gave words that nobody said. Started some seconds earlier, the same talk came.
+- **No made-up words in noise.** Sentences of each language with 50 kinds of noise between them (ESC-50, ten seconds
+  each), 14 minutes in each language: the words written in the noise were
+  the same with and without the change, 0 to 2 in each language.
+- **It takes longer where talk is missing.** Per ten minutes of sound 10 to 25 seconds more in Dutch, up to 15 in French
+  and up to 35 in the conversations, in which people mumble. Writing ten minutes takes 60 to 130 seconds. Where nothing
+  is missing it takes nothing.
+- **Read sentences had none.** FLEURS, ten to thirty minutes each in French, Dutch, Swedish and Danish.
+
+**Not measured:** ordinary meetings, a song in the background, and built-in graphics.
+
 ## 2026-12-30, two languages in one meeting
 
 **A meeting that changes language half-way says so (#568).** Before the words, one stretch of at most 30 seconds of each
