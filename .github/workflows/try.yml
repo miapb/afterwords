@@ -11,13 +11,13 @@ jobs:
   probe:
     name: ${{ matrix.os }} ${{ matrix.mode }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
         os: [windows-latest]
-        mode: [live-cap0, live-cap200, nowords-cap0]
+        mode: [live, live-re40]
     defaults:
       run:
         shell: bash
@@ -39,5 +39,5 @@ jobs:
           key: ${{ matrix.os == 'windows-latest' && 'models-windows-' || 'models-' }}${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
       - run: |
           uv run --frozen --extra openvino python ../e2e/scenes/hour.py no hour --shops 6
-          uv run --frozen --extra openvino python ../memprobe.py ${{ matrix.mode }} 12 hour/system.flac
+          uv run --frozen --extra openvino python ../memprobe.py ${{ matrix.mode }} 20 hour/system.flac
         working-directory: service

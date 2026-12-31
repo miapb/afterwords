@@ -16,7 +16,7 @@ from meetingnotes.config import Settings
 from meetingnotes.transcribe_openvino import OpenVinoTranscriber
 from meetingnotes.silero import speech_probabilities
 from meetingnotes import transcribe_openvino as T, silero
-mode, _, cap = mode.partition("-cap")
+mode, _, again = mode.partition("-re"); mode, _, cap = mode.partition("-cap")
 if cap:
     make = T._default_pipeline_factory
     def factory(path, device, properties): return make(path, device, {**properties, "CPU_RUNTIME_CACHE_CAPACITY": cap})
@@ -38,6 +38,8 @@ while time.time() - began < minutes * 60:
         s = 16000 * (12 if mode == "samelength" else int(rng.integers(3, 29))); s += 0 if mode == "samelength" else int(rng.integers(0, 50)) * 320
         t._pipeline().generate(x[a : a + s], **kw, **({} if mode == "nowords" else {"word_timestamps": True})); at += 16000 * 7
     passes += 1
+    if again and passes % int(again) == 0:
+        import gc; t._pipe = None; gc.collect(); print('let go', round(used()[0]), flush=True); t0 = time.time(); t._pipeline(); print('loaded again in', round(time.time() - t0, 1), 's', round(used()[0]), flush=True)
     if time.time() - last > 30:
         last = time.time(); print(f"{(last - began) / 60:.1f} min {passes} passes, private {used()[0]:.0f} MB, resident {used()[1]:.0f} MB", flush=True)
 print("end", passes, *[round(v) for v in used()], flush=True)
