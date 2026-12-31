@@ -31,7 +31,8 @@ def test_a_meeting_goes_through_the_apps_own_steps():
     def answer(request):
         asked.append(json.loads(request.content))
         message = {"role": "assistant", "content": "# Beslutninger\n- Lansering 15. februar."}
-        return httpx.Response(200, json={"message": message, "prompt_eval_count": 1500, "eval_count": 20})
+        used = {"prompt_eval_count": 1500, "eval_count": 20}
+        return httpx.Response(200, json={"message": message, "done": True, **used})
 
     client = httpx.Client(transport=httpx.MockTransport(answer))
     settings = Settings(ollama_model=MEASURED)
@@ -57,8 +58,8 @@ def test_an_answer_the_model_spoiled_is_told_from_ollama_stopping():
             engine(**reply).complete("system", "user")
         return is_the_models_fault(raised.value)
 
-    assert fault(status_code=200, json={"message": {"content": ""}})
-    assert fault(status_code=200, json={"message": {"content": "- a"}, "done_reason": "length"})
+    assert fault(status_code=200, json={"message": {"content": ""}, "done": True})
+    assert fault(status_code=200, json={"message": {"content": "- a"}, "done": True, "done_reason": "length"})
     assert not fault(status_code=500, json={"error": "unexpected EOF"})
     assert is_the_models_fault(EngineError("Claude declined to answer this request (refusal)."))
 
