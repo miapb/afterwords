@@ -1,16 +1,44 @@
 //! What the Kotlin code in `android/` calls, through its `Core` object. It must be quick: it runs between two pieces
 //! of sound.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
-use jni::JNIEnv;
-use jni::objects::{JClass, JShortArray, JString};
+use jni::objects::{GlobalRef, JClass, JShortArray, JString};
+use jni::{JNIEnv, JavaVM};
 use jni::sys::jint;
 use recorder_core::{Push, Reads, nanoseconds, now_ns};
 
 use crate::{ENGINE, code};
 
 static READS: Mutex<Option<Reads>> = Mutex::new(None);
+
+/// The way back to Kotlin. It doesn't go through Tauri, whose way ends when the app is swiped away.
+static CORE: OnceLock<(JavaVM, GlobalRef)> = OnceLock::new();
+
+/// The app opened, so `Core` can be called from now on.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_afterwords_recorder_Core_ready(env: JNIEnv, class: JClass) {
+    if let (Ok(java), Ok(class)) = (env.get_java_vm(), env.new_global_ref(class)) {
+        let _ = CORE.set((java, class));
+    }
+}
+
+/// What goes on besides a recording, as `work::NOW` has it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_afterwords_recorder_Core_work(_env: JNIEnv, _class: JClass) -> jint {
+    crate::work::now()
+}
+
+/// Asks for the service that keeps the phone awake. Without it the work goes on when the app is opened.
+pub fn start_work() {
+    let Some((java, core)) = CORE.get() else { return };
+    let Ok(mut env) = java.attach_current_thread() else { return };
+    let class: &JClass = core.as_obj().into();
+    if env.call_static_method(class, "startWork", "()V", &[]).is_err() {
+        // One that stays would end the app at the next call.
+        let _ = env.exception_clear();
+    }
+}
 
 fn reads() -> MutexGuard<'static, Option<Reads>> {
     READS.lock().unwrap_or_else(PoisonError::into_inner)

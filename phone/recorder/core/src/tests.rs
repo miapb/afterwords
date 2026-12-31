@@ -348,3 +348,31 @@ fn a_disk_that_fills_up_ends_the_recording_and_keeps_it() {
     engine.begin().unwrap();
     assert_eq!(engine.push(sound(), START, 100 * MS), Push::Taken);
 }
+
+#[test]
+fn tells_when_a_recording_starts_and_when_it_has_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = Engine::with_disk(dir.path().join("recordings"), Arc::new(Log::new(dir.path().join("log.txt"))), plenty).unwrap();
+    let (tell, told) = channel();
+    let shared = engine.shared.clone();
+    // Asks for the state, as the speech model does, so this hangs if it is told too early.
+    engine.on_change(move || tell.send(lock(&shared).status.state).unwrap());
+    engine.begin().unwrap();
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(State::Recording));
+    engine.push(sound(), START, 100 * MS);
+    engine.stop().unwrap();
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(State::Idle));
+}
+
+#[test]
+fn what_was_said_goes_away_with_the_recording() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut take = take(dir.path());
+    hear(&mut take, 0, 1000);
+    let id = take.finish(End::Stopped).unwrap().id;
+    fs::write(crate::text_path(dir.path(), &id), "{}").unwrap();
+    // The app ended while it saved.
+    fs::write(crate::half_text_path(dir.path(), &id), "{").unwrap();
+    repair::remove(dir.path(), &id).unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}

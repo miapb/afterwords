@@ -1,7 +1,7 @@
 # AfterWords on a phone
 
-A test app that records meetings with the screen locked. It is not released, and it cannot send anything to the PC
-yet: share the file and import it there. See issue 107.
+A test app that records meetings with the screen locked and writes out what was said, on the phone itself. It is not
+released, and it cannot send anything to the PC yet: share the file and import it there. See issue 107.
 
 | Folder | What |
 | --- | --- |
@@ -11,6 +11,7 @@ yet: share the file and import it there. See issue 107.
 | `recorder/ios/` | Swift: the microphone, calls, headphones, notifications |
 | `recorder/android/` | Kotlin: the same for Android, with a service that keeps the recording going |
 | `recorder/src/` | Rust between the interface, the phone's code and the core |
+| `speech/` | Rust around whisper.cpp: fetches the speech model and writes the transcripts |
 
 ## How it records
 
@@ -21,6 +22,20 @@ yet: share the file and import it there. See issue 107.
 - Android keeps the recording going when the app is swiped away. An iPhone ends it, and the next start repairs the file.
 - The recordings are left out of the phone's backup, and Android doesn't move them to a new phone.
 - The log (`recorder.txt`) says what happened and when. It never holds sound, names or the name of a recording.
+
+## How it writes transcripts
+
+- By itself after each recording, one at a time, the newest first. Nothing has to be pressed. What was recorded before
+  the speech model came is written after the download.
+- What was said is saved beside the recording (`<id>.text.json`) after each half minute of talk, so a transcript that
+  was cut off goes on where it was. It is deleted with the recording.
+- It waits while something is recorded: the recording needs the phone more.
+- **iPhone:** iOS lets no app use the graphics chip while the phone is locked or another app is open, and without it the
+  model takes many times as long. So AfterWords stops at once then, lets the model go and goes on when it is opened. The
+  screen stays on by itself while it writes.
+- **Android:** a service with a notification keeps it going with the phone locked, in another app and after AfterWords
+  is swiped away, for at most six hours a day.
+- A stretch that ended the app three times is left alone until someone presses Try again.
 
 ## Checks
 

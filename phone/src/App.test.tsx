@@ -1,10 +1,10 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 import type { Recording, Status } from './recorder.ts'
-import type { Speech } from './speech.ts'
+import type { Speech, Transcript } from './speech.ts'
 
 const IDLE: Status = {
   state: 'idle',
@@ -26,15 +26,27 @@ const DONE: Recording = {
 const NO_MODEL: Speech = {
   modelHere: false,
   modelBytes: 574_041_195,
-  doing: null,
+  downloading: false,
+  downloadError: null,
+  writing: null,
   progress: 0,
-  error: null,
-  written: null,
+  written: [],
+  failed: {},
+}
+const LATER: Recording = { ...DONE, id: '1798655885001-00000002' }
+const TRANSCRIPT: Transcript = {
+  done: true,
+  lines: [{ atS: 62, text: 'We move it to March.' }],
+  recordingS: 3753,
+  speechS: 3000,
+  tookS: 401,
+  memoryMb: 900,
 }
 
 let status: Status
 let speech: Speech
 let recordings: Recording[]
+let transcripts: Record<string, Transcript>
 let microphone: boolean
 let notifications: boolean
 let calls: string[]
@@ -45,6 +57,9 @@ beforeEach(() => {
   status = IDLE
   speech = NO_MODEL
   recordings = []
+  transcripts = {}
+  localStorage.setItem('start', 'done')
+  history.replaceState(null, '', '/')
   microphone = true
   notifications = true
   calls = []
@@ -57,6 +72,7 @@ beforeEach(() => {
     if (command === 'plugin:speech|state') return speech
     const name = command.replace(/^plugin:\w+\|/, '')
     if (name === 'status') return status
+    if (name === 'transcript') return transcripts[(payload as { id: string }).id] ?? null
     if (name === 'player') return { id: null, positionMs: 0 }
     calls.push(name)
     args = payload
@@ -76,30 +92,31 @@ beforeEach(() => {
 
 afterEach(() => clearMocks())
 
+const openMeeting = async (name: RegExp) => userEvent.click(await screen.findByRole('link', { name }))
+
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
 
 test('reminds to tell the others before each recording, then records, stops and lists', async () => {
   render(<App />)
-  await press('Record')
+  await press('New recording')
   expect(await screen.findByRole('dialog', { name: 'Tell the others first' })).toBeVisible()
   expect(calls).not.toContain('start')
   await press('Start recording')
 
   expect(await screen.findByText('Recording')).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Record' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'New recording' })).toBeNull()
   status = { ...status, duration_ms: 65_400 }
   expect(await screen.findByText('1:05')).toBeVisible()
 
   await press('Stop')
-  const item = await screen.findByRole('article', { name: 'Wed 30 Dec 2026, 19:38' })
-  expect(within(item).getByText('1:02:33')).toBeVisible()
-  await press('Record')
+  expect(await screen.findByText('1 h 2 min')).toBeVisible()
+  await press('New recording')
   expect(await screen.findByRole('dialog')).toBeVisible()
 })
 
 test('says no to a recording without starting one', async () => {
   render(<App />)
-  await press('Record')
+  await press('New recording')
   await press('Not now')
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(calls).not.toContain('start')
@@ -108,7 +125,7 @@ test('says no to a recording without starting one', async () => {
 test('shows how to switch the microphone on', async () => {
   microphone = false
   render(<App />)
-  await press('Record')
+  await press('New recording')
   expect(await screen.findByText(/may not use the microphone/)).toBeVisible()
   expect(screen.queryByRole('dialog')).toBeNull()
   await press('Open Settings')
@@ -118,7 +135,7 @@ test('shows how to switch the microphone on', async () => {
 test('says what is missed without notifications', async () => {
   notifications = false
   render(<App />)
-  await press('Record')
+  await press('New recording')
   expect(await screen.findByRole('dialog')).toHaveTextContent(/Notifications are off/)
   await press('Start recording')
   expect(calls).toContain('start')
@@ -131,7 +148,7 @@ test.each([
 ])('explains why it could not start: %s', async (word, text) => {
   fail.start = word
   render(<App />)
-  await press('Record')
+  await press('New recording')
   await press('Start recording')
   expect(await screen.findByRole('alert')).toHaveTextContent(text)
 })
@@ -180,13 +197,14 @@ test('tells what happened to a recording', async () => {
 test('shares under a readable name and deletes only after a second press', async () => {
   recordings = [DONE]
   render(<App />)
+  await openMeeting(/1 h 2 min/)
   await press('Share')
   await waitFor(() => expect(calls).toContain('share'))
   expect(args).toEqual({ id: DONE.id, name: 'AfterWords Wed 30 Dec 2026, 19:38' })
   await press('Delete')
   expect(calls).not.toContain('remove')
   await press('Delete for good')
-  expect(await screen.findByText(/Nothing recorded yet/)).toBeVisible()
+  expect(await screen.findByText('Record your first meeting')).toBeVisible()
   expect(calls).toContain('remove')
 })
 
@@ -196,36 +214,90 @@ test('does not ask the recorder while the page is hidden', async () => {
   await new Promise((resolve) => setTimeout(resolve, 300))
   expect(screen.queryByRole('heading')).toBeNull()
   hidden.mockRestore()
-  expect(await screen.findByRole('heading', { name: 'AfterWords' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Your meetings' })).toBeVisible()
 })
 
-test('the speech model is fetched only when asked for', async () => {
-  recordings = [DONE]
-  render(<App />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Download it (574 MB)' }))
+test('welcomes a new person, asks for the microphone and fetches the speech model only when asked to', async () => {
+  localStorage.clear()
+  const { unmount } = render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Talk now, read later.' })).toBeVisible()
+  expect(calls).not.toContain('prepare')
+  await press('Get started')
+  expect(await screen.findByRole('img', { name: 'Done' })).toBeVisible()
+  expect(calls).toContain('prepare')
+  expect(calls).not.toContain('download')
+
+  await press('Download')
   expect(calls).toContain('download')
-  expect(screen.queryByRole('button', { name: 'Write the transcript' })).not.toBeInTheDocument()
+  speech = { ...NO_MODEL, downloading: true, progress: 0.42 }
+  expect(await screen.findByText('241 of 574 MB')).toBeVisible()
+  await press('Look around while you wait')
+  expect(await screen.findByRole('heading', { name: 'Record your first meeting' })).toBeVisible()
+
+  unmount()
+  render(<App />)
+  expect(await screen.findByRole('button', { name: 'New recording' })).toBeVisible()
 })
 
-test('a transcript stands with its recording, and says what it took', async () => {
-  recordings = [DONE, { ...DONE, id: '1798655885001-00000002' }]
-  speech = {
-    ...NO_MODEL,
-    modelHere: true,
-    written: {
-      id: DONE.id,
-      lines: [{ atS: 62, text: 'We move it to March.' }],
-      recordingS: 3753,
-      speechS: 3000,
-      loadS: 2,
-      tookS: 401,
-      memoryMb: 900,
-    },
-  }
+test('the start can go on without the microphone and without the speech model', async () => {
+  localStorage.clear()
+  microphone = false
   render(<App />)
+  await press('Get started')
+  await press('Open Settings')
+  microphone = true
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  expect(await screen.findByRole('img', { name: 'Done' })).toBeVisible()
+  await press('Do this later')
+  await press('Download')
+  expect(calls).toContain('download')
+})
+
+test('says what stopped the download', async () => {
+  speech = { ...NO_MODEL, downloadError: 'no-network' }
+  render(<App />)
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Check the internet connection/)
+})
+
+test('each meeting shows how far its transcript is, and the text comes while it is written', async () => {
+  recordings = [LATER, DONE]
+  speech = { ...NO_MODEL, modelHere: true, writing: LATER.id, progress: 0.2 }
+  render(<App />)
+  expect(await screen.findByText('Writing the transcript, 20 %')).toBeVisible()
+  expect(screen.getByText('Waiting for its transcript')).toBeVisible()
+
+  await openMeeting(/20 %/)
+  expect(await screen.findByText(/Keep AfterWords open/)).toBeVisible()
+  transcripts = { [LATER.id]: { ...TRANSCRIPT, done: false } }
+  speech = { ...speech, progress: 0.6 }
   expect(await screen.findByText(/We move it to March/)).toHaveTextContent('1:02 We move it to March.')
-  expect(screen.getAllByText(/Written in/)).toHaveLength(1)
-  expect(screen.getByText(/Written in/)).toHaveTextContent('Written in 6:41, for 1:02:33 of sound')
-  await userEvent.click(screen.getByRole('button', { name: 'Write the transcript' }))
-  expect(args).toEqual({ id: '1798655885001-00000002' })
+  expect(screen.queryByText(/Written in/)).toBeNull()
+
+  transcripts = { [LATER.id]: TRANSCRIPT }
+  speech = { ...speech, writing: DONE.id, progress: 0, written: [LATER.id] }
+  expect(await screen.findByText(/Written in/)).toHaveTextContent('Written in 6:41, for 1:02:33 of sound')
+  await press('Write it again')
+  expect(calls).toContain('again')
+  expect(args).toEqual({ id: LATER.id })
+})
+
+test('a transcript that stopped can be tried again', async () => {
+  recordings = [DONE]
+  speech = { ...NO_MODEL, modelHere: true, failed: { [DONE.id]: 'model' } }
+  render(<App />)
+  await openMeeting(/The transcript stopped/)
+  expect(await screen.findByRole('alert')).toHaveTextContent(/too little free memory/)
+  await press('Try again')
+  expect(args).toEqual({ id: DONE.id })
+})
+
+test('says when nobody speaks', async () => {
+  recordings = [DONE]
+  transcripts = { [DONE.id]: { ...TRANSCRIPT, lines: [] } }
+  speech = { ...NO_MODEL, modelHere: true, written: [DONE.id] }
+  render(<App />)
+  await openMeeting(/1 h 2 min/)
+  expect(await screen.findByText('Nobody speaks in this recording.')).toBeVisible()
 })

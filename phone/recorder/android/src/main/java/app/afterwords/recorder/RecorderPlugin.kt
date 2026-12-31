@@ -51,6 +51,10 @@ class RecorderPlugin(activity: Activity) : Plugin(activity) {
     private val context: Context = activity.applicationContext
     private val player = Player(context)
 
+    init {
+        Core.open(context)
+    }
+
     private val microphoneAllowed
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -131,6 +135,11 @@ class RecorderPlugin(activity: Activity) : Plugin(activity) {
     fun openSettings(invoke: Invoke) {
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         invoke.resolve()
+    }
+
+    /** The phone refuses the service when the app is not open, so that is asked again here. */
+    override fun onResume(activity: AppCompatActivity) {
+        if (Core.work() > 0) Core.startWork()
     }
 
     /** Only a recording goes on without the app; one that plays would have no button to stop it. */

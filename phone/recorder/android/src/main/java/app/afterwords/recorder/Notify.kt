@@ -16,9 +16,11 @@ internal object Notify {
     private const val MICROPHONE = 3
     private const val DISK = 4
     private const val ENDED = 5
+    const val WORK = 6
 
     private const val QUIET = "recording"
     private const val ALERT = "alerts"
+    private const val TEXT = "transcripts"
 
     /** Stands there as long as the recording runs. */
     fun recording(context: Context, startedAt: Long, paused: Boolean): Notification {
@@ -38,6 +40,16 @@ internal object Notify {
             .addAction(0, "Stop", stop)
             .build()
     }
+
+    /** Stands there as long as `work` (see `Core.work`) goes on. */
+    fun work(context: Context, work: Int): Notification =
+        builder(context, TEXT)
+            .setContentTitle(if (work >= 2000) "Getting the speech model" else "Writing the transcript")
+            .setProgress(100, work % 1000, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
 
     fun paused(context: Context) = tell(
         context, PAUSED, "Recording paused",
@@ -89,6 +101,8 @@ internal object Notify {
                     .setName("Recording now").build(),
                 NotificationChannelCompat.Builder(ALERT, NotificationManagerCompat.IMPORTANCE_HIGH)
                     .setName("Problems with a recording").build(),
+                NotificationChannelCompat.Builder(TEXT, NotificationManagerCompat.IMPORTANCE_LOW)
+                    .setName("Writing a transcript").build(),
             ),
         )
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)

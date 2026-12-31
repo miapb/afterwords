@@ -9,6 +9,16 @@
 
 typedef bool (*pass_callback)(void);
 
+static pass_callback stop = NULL;
+
+// Asked between the steps of a run. When it says yes, the run ends and answers with a fault.
+EXPORT void phone_stop_when(pass_callback asked) { stop = asked; }
+
+static bool stops(void *data) {
+    (void) data;
+    return stop != NULL && stop();
+}
+
 EXPORT struct whisper_context *phone_open(const char *path, bool gpu, int heads) {
     struct whisper_context_params params = whisper_context_default_params();
     params.use_gpu = gpu;
@@ -46,6 +56,7 @@ EXPORT int phone_run(struct whisper_context *ctx, const float *sound, int sample
     params.print_progress = false;
     params.print_realtime = false;
     params.print_timestamps = false;
+    params.abort_callback = stops;
     if (on_pass != NULL) {
         params.encoder_begin_callback = before_pass;
         params.encoder_begin_callback_user_data = (void *) on_pass;

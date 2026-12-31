@@ -42,6 +42,8 @@ recorded() {
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$id" android.permission.RECORD_AUDIO
 adb shell pm grant "$id" android.permission.POST_NOTIFICATIONS || true
+# "Pixel Launcher isn't responding" on a slow machine would cover the app. For the app itself this looks in the log.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 
 echo "Record"
@@ -94,12 +96,24 @@ until adb shell uiautomator dump /sdcard/window.xml > /dev/null &&
 done
 echo "It showed the recording after 5 seconds and $((SECONDS - since)) more"
 
+[[ $(own ls -1 recordings) != *.text.json* ]] || fail "it wrote a transcript beside the recording that runs"
+
 echo "End the app in the middle and open it again"
 adb shell am force-stop "$id"
 open_app
 sleep 6
 picture recovered
 adb shell pidof "$id" > /dev/null || fail "the app did not stay open the last time"
+# By itself, and without the speech model, because nobody talks in the beep.
+since=$SECONDS
+until [[ $(own cat "recordings/$(own ls -1 recordings | tr -d '\r' | grep '\.wav$' | sed 's/wav$/text.json/')" 2> /dev/null) == *'"stretches":[]'* ]]; do
+  if [ $((SECONDS - since)) -gt 30 ]; then
+    own ls -l recordings
+    own cat recorder.txt
+    fail "no transcript was written after the recording"
+  fi
+  sleep 2
+done
 own cat recorder.txt > "$out/recorder.txt"
 sed 's/^/log: /' "$out/recorder.txt"
 
@@ -108,8 +122,10 @@ for file in $(own ls -1 recordings | tr -d '\r'); do
 done
 result=$(python3 "$here/check_beeps.py" "$out/recordings" --end closed --pauses 1 --at-least 20 2>&1) || fail "$result"
 echo "::notice::$result"
+log=$(adb logcat -d)
+[[ $log != *"ANR in $id"* ]] || fail "the app did not respond for a while"
 flags=$(adb shell dumpsys package "$id" | grep -E "^ *flags=")
 if [[ $flags == *ALLOW_BACKUP* ]]; then
   fail "the recordings are not left out of the backup"
 fi
-echo "::notice::The recording went on with the screen locked and after the app was swiped away, a call paused it, and it was kept"
+echo "::notice::The recording went on with the screen locked and after the app was swiped away, a call paused it, it was kept, and its transcript was written after that"

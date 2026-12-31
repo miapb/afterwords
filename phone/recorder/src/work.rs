@@ -1,0 +1,113 @@
+//! What the phone must know about work that is no recording: a transcript that is written, and its speech model that is
+//! fetched. `speech/` does that work and calls this.
+
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::SeqCst};
+use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+
+use recorder_core::{Engine, State};
+use tauri::AppHandle;
+
+use crate::engine;
+
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Write = 1,
+    Download = 2,
+}
+
+/// An iPhone that is locked or shows another app forbids work on its graphics chip. Android never says that it is closed.
+static OPEN: AtomicBool = AtomicBool::new(true);
+/// Goes up each time the app is closed.
+static CLOSED: AtomicU32 = AtomicU32::new(0);
+/// `Kind` times 1000 and the percentage, or 0.
+static NOW: AtomicI32 = AtomicI32::new(0);
+static CHANGED: OnceLock<fn()> = OnceLock::new();
+static MODEL: Mutex<bool> = Mutex::new(false);
+static MODEL_GONE: Condvar = Condvar::new();
+
+/// The recordings.
+pub fn recordings() -> &'static Engine {
+    engine()
+}
+
+/// Calls `tell` when a recording starts or ends, and when an iPhone opens or closes the app.
+pub fn on_change(tell: fn()) {
+    let _ = CHANGED.set(tell);
+    engine().on_change(tell);
+}
+
+pub fn is_open() -> bool {
+    OPEN.load(SeqCst)
+}
+
+pub fn times_closed() -> u32 {
+    CLOSED.load(SeqCst)
+}
+
+/// Whether the speech model may run. Not beside a recording: that needs the phone's memory and battery more.
+pub fn may_write() -> bool {
+    is_open() && engine().status().state == State::Idle
+}
+
+/// Whether the speech model is in memory.
+pub fn model_is_loaded(loaded: bool) {
+    *MODEL.lock().unwrap_or_else(PoisonError::into_inner) = loaded;
+    MODEL_GONE.notify_all();
+}
+
+pub fn progress(kind: Kind, part: f64) {
+    NOW.store(kind as i32 * 1000 + (part.clamp(0.0, 1.0) * 100.0) as i32, SeqCst);
+}
+
+/// Lets the phone stay awake for the work, until `finished`.
+pub fn begins(app: &AppHandle, kind: Kind) {
+    progress(kind, 0.0);
+    awake(app, true);
+}
+
+pub fn finished(app: &AppHandle) {
+    NOW.store(0, SeqCst);
+    awake(app, false);
+}
+
+#[cfg_attr(not(target_os = "ios"), allow(unused_variables))]
+fn awake(app: &AppHandle, on: bool) {
+    #[cfg(target_os = "ios")]
+    {
+        use tauri::Manager;
+        #[derive(serde::Serialize)]
+        struct Awake {
+            on: bool,
+        }
+        let _ = app.state::<crate::native::Native>().call::<()>("stayAwake", Awake { on });
+    }
+    // The service there asks `now` and ends by itself.
+    #[cfg(target_os = "android")]
+    if on {
+        crate::android::start_work();
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn now() -> i32 {
+    NOW.load(SeqCst)
+}
+
+/// The app was opened or closed. When it closes, this waits until the model has let the graphics chip go: iOS ends what
+/// still runs there.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub(crate) fn open(open: bool) {
+    OPEN.store(open, SeqCst);
+    if !open {
+        CLOSED.fetch_add(1, SeqCst);
+    }
+    if let Some(tell) = CHANGED.get() {
+        tell();
+    }
+    if !open {
+        let loaded = MODEL.lock().unwrap_or_else(PoisonError::into_inner);
+        // iOS ends an app that takes about five seconds here.
+        let limit = std::time::Duration::from_secs(3);
+        let _ = MODEL_GONE.wait_timeout_while(loaded, limit, |loaded| *loaded);
+    }
+}

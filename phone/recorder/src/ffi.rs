@@ -47,3 +47,9 @@ pub unsafe extern "C" fn aw_recorder_log(text: *const c_char) {
         engine.log().line(&unsafe { CStr::from_ptr(text) }.to_string_lossy());
     }
 }
+
+/// The app is on the screen again, or not any more. The last takes up to three seconds.
+#[unsafe(no_mangle)]
+pub extern "C" fn aw_recorder_open(open: bool) {
+    crate::work::open(open);
+}
