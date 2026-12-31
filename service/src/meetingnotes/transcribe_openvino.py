@@ -496,7 +496,7 @@ class OpenVinoTranscriber:
         if hotwords:
             # The pipeline refuses hotwords=None.
             kwargs["hotwords"] = hotwords
-        spare = EXTRA_HEARINGS
+        spare = float(EXTRA_HEARINGS)
         for window in windows:
             lines = self._lines(audio, window, kwargs, at_position)
             if "hotwords" in kwargs and any(is_repetitive(line.text) for line in lines):
@@ -510,7 +510,7 @@ class OpenVinoTranscriber:
             lines = self._without_loops(lines, audio, window, kwargs, at_position)
             lines = self._without_repeats(lines, audio, window, kwargs, at_position)
             if finished:
-                spare += ceil((window[1] - window[0]) / MAX_WINDOW_S)
+                spare += (window[1] - window[0]) / MAX_WINDOW_S
                 lines, spare = self._with_lost_talk(lines, audio, window, kwargs, at_position, gain, spare)
             yield from without_afterword(lines, window, len(audio) / SAMPLE_RATE)
 
@@ -699,14 +699,15 @@ class OpenVinoTranscriber:
         kwargs: dict[str, Any],
         at_position: Callable[[float], None] | None,
         gain: float,
-        most: int,
-    ) -> tuple[list[Line], int]:
+        most: float,
+    ) -> tuple[list[Line], float]:
         """The lines, with the talk that the model left out, and how many more pieces it may hear for that."""
         if all_words(lines) and not any(line.words for line in lines):
             # The model or device cannot give the times of the words.
             return lines, most
+        put_in: list[list[Line]] = []
         looked_until = window[0]
-        while most > 0:
+        while most >= 1:
             part = next(iter(wordless(lines, (looked_until, window[1]))), None)
             if part is None:
                 break
@@ -717,9 +718,12 @@ class OpenVinoTranscriber:
             before, after = around(lines, part)
             found, heard = self._heard_twice(before, after, audio, part, kwargs, at_position)
             most -= heard
-            if found:
+            # What the model makes up twice, it can make up for each part of a noisy stretch.
+            if found and not any(is_alike(found, other) for other in put_in):
                 self._warn_once("lost", "openvino left out what was said, that part written again")
+                before, after = around(lines, part, found)
                 lines = [*before, *found, *after]
+                put_in.append(found)
                 looked_until = found[-1].end
         return lines, most
 
@@ -733,8 +737,8 @@ class OpenVinoTranscriber:
         at_position: Callable[[float], None] | None,
     ) -> tuple[list[Line], int]:
         """What is said in this part, and how many pieces were heard for it. The model often hears from one
-        starting point what it leaves out from another, and makes up words too, but not the same ones twice.
-        After two times without any it is most likely no talk."""
+        starting point what it leaves out from another. It makes up words too, but hardly ever the same ones
+        twice. After two times without any it is most likely no talk."""
         words = [word for line in [*before, *after] for word in line.words if words_in(word[0])]
         near = [word for word in words if word[2] > part[0] - NEAR_S and word[1] < part[1] + NEAR_S]
         known = " ".join(word[0] for word in near)
@@ -742,7 +746,8 @@ class OpenVinoTranscriber:
         heard: list[list[Line]] = []
         tried: set[Region] = set()
         for earlier, later in OTHER_STARTS_S:
-            first = max(0.0, part[0] - earlier)
+            # A little later where there is nothing before it, at the start of the sound.
+            first = part[0] - earlier if part[0] >= earlier else part[0] + earlier / 4
             start = min((at for at, _ in spoken if first <= at < part[0]), default=first)
             end = max((at for _, at in spoken if part[1] < at <= part[1] + later), default=part[1])
             piece = start, min(end, start + MAX_WINDOW_S)
@@ -1014,14 +1019,14 @@ class PassCounter:
 
 
 def rising(on_progress: Progress) -> Progress:
-    """Passes on only values above the last one, so two sources of progress never step back."""
+    """Passes on the highest value so far, so two sources of progress never step back. Each one is passed on,
+    as Stop is only seen then."""
     done = 0.0
 
     def report(fraction: float) -> None:
         nonlocal done
-        if fraction > done:
-            done = fraction
-            on_progress(fraction)
+        done = max(done, fraction)
+        on_progress(done)
 
     return report
 
