@@ -17,6 +17,7 @@ from meetingnotes.core.summarize import (
     summarize_text,
 )
 from meetingnotes.models import Segment
+from meetingnotes.ports import CutOff
 
 TEMPLATE = "Write meeting notes."
 
@@ -177,12 +178,12 @@ def test_summarize_split_covers_whole_transcript_in_order():
 
 
 def test_summarize_reduces_recursively_when_partials_do_not_fit():
-    segs = segments(80)
+    segs = segments(160)
 
     def reply(system, user):
-        return "x" * 700 if is_partial((system, user)) else "final"
+        return "x" * 500 if is_partial((system, user)) else "final"
 
-    engine = engine_with(2500, reply=reply)
+    engine = engine_with(3000, reply=reply)
     assert summarize(engine, TEMPLATE, segs) == "final"
 
     partial_calls = engine.calls[:-1]
@@ -388,3 +389,66 @@ def test_the_apps_own_instructions_name_no_language():
 )
 def test_a_language_is_named_in_english(code, name):
     assert language_name(code) == name
+
+
+class Forgetful(FakeEngine):
+    """An engine whose answer is cut off while the text of a request is longer than `most`."""
+
+    def __init__(self, most, **fields):
+        super().__init__(**fields)
+        self.most = most
+
+    def complete(self, system, user, **limits):
+        answer = super().complete(system, user, **limits)
+        if len(user) > self.most:
+            raise CutOff("cut off")
+        return answer
+
+
+def test_a_part_whose_notes_do_not_fit_is_done_in_halves():
+    transcript = format_transcript(segments(60))
+    engine = Forgetful(1100, max_input_chars=2200, reply="notes")
+    assert summarize_text(engine, TEMPLATE, transcript) == "notes"
+    done = [user for system, user in engine.calls if "partial notes" in system and len(user) <= 1100]
+    assert all(sum(f"line{i} " in user for user in done) == 1 for i in range(60))
+    # Only the halves' notes reach the summary, as the notes of one part.
+    final = engine.calls[-1][1]
+    assert "Part 1 of" in final and "notes\nnotes" in final
+
+
+def test_a_summary_that_does_not_fit_beside_the_text_is_made_from_notes():
+    transcript = format_transcript(segments(20))
+    engine = Forgetful(1000, max_input_chars=2200, reply="notes")
+    assert summarize_text(engine, TEMPLATE, transcript) == "notes"
+    assert is_partial(engine.calls[1]) and "Part 1 of" in engine.calls[-1][1]
+
+
+def test_an_answer_that_is_always_cut_off_ends():
+    engine = Forgetful(0, max_input_chars=2200, reply="notes")
+    for count in (1, 20, 60):
+        engine.calls.clear()
+        with pytest.raises(CutOff):
+            summarize_text(engine, TEMPLATE, format_transcript(segments(count)))
+        assert len(engine.calls) <= 3
+
+
+def test_a_service_is_not_asked_and_paid_again_for_a_cut_off_answer():
+    engine = Forgetful(0, max_input_chars=2200, reply="notes")
+    engine.is_local = False
+    for count in (20, 60):
+        engine.calls.clear()
+        with pytest.raises(CutOff):
+            summarize_text(engine, TEMPLATE, format_transcript(segments(count)))
+        assert len(engine.calls) == 1
+
+
+def test_a_part_leaves_more_room_for_its_notes():
+    engine = engine_with(2000)
+    summarize_text(engine, TEMPLATE, format_transcript(segments(60)))
+    parts = [system + user for system, user in engine.calls if "partial notes" in system]
+    assert len(parts) > 2 and all(len(part) <= 1750 for part in parts)
+    # A service keeps the parts it had: more of them would cost more.
+    engine = engine_with(2000)
+    engine.is_local = False
+    summarize_text(engine, TEMPLATE, format_transcript(segments(60)))
+    assert any(len(system + user) > 1800 for system, user in engine.calls if "partial notes" in system)
