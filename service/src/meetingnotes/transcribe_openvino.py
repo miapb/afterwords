@@ -1155,10 +1155,12 @@ def says_more(lines: list[Line], known: str) -> bool:
 
 
 def is_other_talk(lines: list[Line], known: str) -> bool:
-    """Whether the lines have NEW_WORDS words or more, of which half are new, and nothing over and over."""
+    """Whether the lines have NEW_WORDS words or more, hardly any of them twice, of which half are new."""
     said = real_words(lines)
-    new = set(said) - set(words_in(known))
-    return len(said) >= NEW_WORDS and 2 * len(new) >= len(set(said)) and not is_over_and_over(lines)
+    different = set(said)
+    new = different - set(words_in(known))
+    enough = len(said) >= NEW_WORDS and len(different) >= NEW_WORDS - 1
+    return enough and 2 * len(new) >= len(different) and not is_over_and_over(lines)
 
 
 def real_words(lines: list[Line]) -> list[str]:

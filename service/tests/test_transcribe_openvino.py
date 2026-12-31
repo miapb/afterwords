@@ -1477,6 +1477,9 @@ def test_what_the_model_makes_up_again_and_again_comes_in_once_at_most(wav):
         # A few words that it writes for next to anything.
         ["Thank you very much."] * 4,
         ["I see. " * 12] * 4,
+        # For noise.
+        ["What? What? What? What? What? What? What?"] * 4,
+        ["Textning Stina Hedin www.btistudios.com"] * 4,
         # What stands beside it.
         ["So that is all for now."] * 4,
         ["So that is all for now, I say."] * 4,
