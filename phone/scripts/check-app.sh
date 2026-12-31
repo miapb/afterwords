@@ -19,6 +19,11 @@ is :MinimumOSVersion 17.0
 is :UIBackgroundModes:0 audio
 is :ITSAppUsesNonExemptEncryption false
 is :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName TaoSceneDelegate
+is :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName AppIcon
+[[ -f $app/Assets.car ]] || {
+  echo "::error::The app has no icon"
+  exit 1
+}
 /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$info" > /dev/null || {
   echo "::error::The text that asks for the microphone is missing"
   exit 1
@@ -30,6 +35,13 @@ is :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApp
 # The built-in beep is for the simulator only.
 if grep -q "the test could not start" "$app/AfterWords"; then
   echo "::error::This app was built for the simulator test"
+  exit 1
+fi
+# Info.plist says that the app brings no encryption of its own, so no package may bring one. The names of the packages
+# are surer than a look in the finished app, where they are partly taken out.
+packages=$(cd "$(dirname "$0")/.." && cargo tree --locked -p afterwords-phone --target aarch64-apple-ios -e normal --prefix none)
+if grep -E "^(aws-lc|ring |rustls |openssl)" <<< "$packages"; then
+  echo "::error::These packages bring their own encryption, and Info.plist says that the app doesn't"
   exit 1
 fi
 echo "The app holds what Apple asks for"

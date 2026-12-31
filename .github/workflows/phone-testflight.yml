@@ -34,6 +34,7 @@ jobs:
           package-manager-cache: false
       - run: rustup target add aarch64-apple-ios
       - run: npm ci
+      - run: scripts/get-whisper.sh
       - run: npm run ios:init
       # Apple takes each build number once.
       - name: Build, unsigned

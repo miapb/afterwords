@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { recorder, type Recording } from './recorder.ts'
+import { speech, type Speech } from './speech.ts'
+import { SpeechNow, Transcript } from './Transcript.tsx'
 import { usePoll } from './usePoll.ts'
 import { clock, durationMs, remarks, startedAt } from './words.ts'
 
@@ -12,15 +14,17 @@ interface Props {
 
 export function Recordings({ recordings, attempt, refresh }: Props) {
   const [player, askPlayer] = usePoll(recorder.player, 500)
+  const [writing, askWriting] = usePoll(speech.state, 500)
 
   const act = (action: () => Promise<unknown>) =>
     void attempt(async () => {
       await action()
-      await askPlayer()
+      await Promise.all([askPlayer(), askWriting()])
     })
 
   return (
     <main>
+      {writing && <SpeechNow state={writing} act={act} />}
       {recordings?.length === 0 && <p className="muted">Nothing recorded yet. Press Record to start.</p>}
       <ul>
         {recordings?.map((recording) => (
@@ -28,6 +32,7 @@ export function Recordings({ recordings, attempt, refresh }: Props) {
             key={recording.id}
             recording={recording}
             positionMs={player?.id === recording.id ? player.positionMs : null}
+            writing={writing}
             act={act}
             refresh={refresh}
           />
@@ -47,11 +52,12 @@ interface ItemProps {
   recording: Recording
   /** Empty when it doesn't play. */
   positionMs: number | null
+  writing: Speech | null
   act: (action: () => Promise<unknown>) => void
   refresh: () => Promise<void>
 }
 
-function Item({ recording, positionMs, act, refresh }: ItemProps) {
+function Item({ recording, positionMs, writing, act, refresh }: ItemProps) {
   const [deleting, setDeleting] = useState(false)
   const title = startedAt(recording)
   const length = durationMs(recording)
@@ -103,6 +109,7 @@ function Item({ recording, positionMs, act, refresh }: ItemProps) {
             <button onClick={() => setDeleting(true)}>Delete</button>
           </div>
         )}
+        {writing && <Transcript id={id} state={writing} act={act} />}
       </article>
     </li>
   )

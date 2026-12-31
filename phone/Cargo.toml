@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["src-tauri", "recorder", "recorder/core"]
+members = ["src-tauri", "recorder", "recorder/core", "speech"]
 
 [workspace.package]
 version = "0.1.0"

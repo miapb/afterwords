@@ -63,11 +63,18 @@ GitHub runs both for every change in this folder, with a built-in beep in place 
 locked, share the recording and run `python3 scripts/check_beeps.py recording.wav`. It tells which beeps are missing or
 moved.
 
+## Icon
+
+`src-tauri/icons-src/` has the PC app's icon in the forms the phones want: a full square for iPhone, and a front, a back and
+a one-color picture for Android. `ios:init` and `android:init` make all sizes from `icons.json`. When
+`ui/src-tauri/icons-src/app.svg` changes, change these too.
+
 ## TestFlight
 
 `.github/workflows/phone-testflight.yml` builds the app and, once the maintainer approves it, signs it and sends it to
 Apple. It runs for `dev` and for branches named `test/phone-...`. The environment `testflight` must allow only those
-branches and require a review. It holds:
+branches and require a review. A new `test/phone-...` branch starts it only when its push holds a new commit that changes
+something in `phone/`. In App Store Connect the app is called "AfterWords: Meeting Notes". The environment holds:
 
 | Secret | What |
 | --- | --- |

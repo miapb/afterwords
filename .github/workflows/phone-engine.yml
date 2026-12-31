@@ -1,0 +1,104 @@
+name: Phone engine
+
+# Shows whether the service in service/ runs on a phone's system: builds the one package that has no phone
+# version, and runs the service's own tests in the iPhone simulator and in an Android emulator (issue 726).
+
+on:
+  pull_request:
+    paths:
+      - phone/engine/**
+      - .github/workflows/phone-engine.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CIBW_BUILD: cp314-*
+  CIBW_TEST_REQUIRES: >-
+    fastapi==0.168.3 pydantic==2.14.4 uvicorn==0.58.0 platformdirs==4.16.0 httpx==0.29.0 numpy tzdata==2026.6
+    pytest
+  CIBW_TEST_SOURCES: enginetests
+  # Not a module of our own: on the iPhone, Python finds only what is installed.
+  CIBW_TEST_COMMAND: python -m pytest -c enginetests/pytest.ini enginetests/tests
+
+jobs:
+  # The phone's own voice detection against the PC's.
+  voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: '3.14'
+    defaults:
+      run:
+        working-directory: service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen --extra openvino
+      - run: uv run --frozen ruff check --config pyproject.toml ../phone/engine
+      - run: uv run --frozen pytest -q -p no:cacheprovider ../phone/engine/speech
+
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      CIBW_PLATFORM: ios
+      CIBW_ARCHS: arm64_iphonesimulator
+      # The app has Python in it, so its functions are found when the app runs.
+      CIBW_ENVIRONMENT_IOS: >-
+        IPHONEOS_DEPLOYMENT_TARGET=17.0 RUSTFLAGS="-C link-arg=-undefined -C link-arg=dynamic_lookup"
+      # Only these programs of the Mac can be reached during the build.
+      CIBW_XBUILD_TOOLS_IOS: cargo rustc rustup maturin
+      IPHONEOS_DEPLOYMENT_TARGET: '17.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add aarch64-apple-ios-sim
+      - run: phone/engine/prepare.sh
+      - name: Build with the Mac's own maturin
+        run: |
+          pipx install maturin==1.17.3
+          cp phone/engine/mac_maturin.py package/
+          perl -pi -e "s/^requires = .*/requires = []/; s/^build-backend = .*/build-backend = 'mac_maturin'\nbackend-path = ['.']/" \
+            package/pyproject.toml
+          head -5 package/pyproject.toml
+      - run: pipx run cibuildwheel==4.4.0 package
+      - name: What the test app had in it
+        if: failure()
+        run: |
+          find "$HOME/Library/Developer/CoreSimulator/Devices" -name iOSTestbed.app -type d -prune -print0 |
+            while IFS= read -r -d '' app; do
+              ls -la "$app" "$app/app" "$app/app/enginetests" || true
+              find "$app/app_packages" -maxdepth 1 | head -50
+            done
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CIBW_PLATFORM: android
+      CIBW_ARCHS: x86_64
+      CIBW_ENVIRONMENT_ANDROID: >-
+        CARGO_BUILD_TARGET=x86_64-linux-android CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$CC"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: rustup target add x86_64-linux-android
+      - run: phone/engine/prepare.sh
+      - run: pipx run cibuildwheel==4.4.0 package

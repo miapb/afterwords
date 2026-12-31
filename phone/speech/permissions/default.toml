@@ -1,0 +1,5 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Everything the interface does with the speech model"
+permissions = ["allow-state", "allow-download", "allow-write"]

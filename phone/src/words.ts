@@ -46,6 +46,9 @@ const ERRORS: Record<string, string> = {
   'no-sound': 'No sound came in, so there is nothing to save. Try again.',
   'cannot-play': 'This recording can’t be played. Share it instead, to try it on the PC.',
   'not-found': 'This recording is gone.',
+  'no-network': 'The download stopped. Check the internet connection, then press Download again. It goes on where it was.',
+  'model-damaged': 'The speech model arrived damaged. Download it again.',
+  model: 'The speech model could not be opened. The phone may have too little free memory. Close other apps, then try again.',
 }
 
 /** The recorder answers with a fixed word when something fails. */

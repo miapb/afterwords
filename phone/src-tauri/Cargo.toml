@@ -20,3 +20,4 @@ tauri-build = { version = "=2.8.1", features = [] }
 [dependencies]
 tauri = { version = "=2.13.1", features = [] }
 tauri-plugin-recorder = { path = "../recorder" }
+tauri-plugin-speech = { path = "../speech" }
