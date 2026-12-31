@@ -2,6 +2,8 @@
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::fmt;
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 pub const RATE: usize = 16_000;
@@ -12,9 +14,12 @@ const LONGEST: usize = 28 * RATE;
 /// Quiet moments shorter than this stay inside a stretch.
 const PAUSE_FRAMES: usize = RATE / FRAME;
 const AROUND: usize = RATE * 2 / 5;
+/// How much is looked at in one go, so that hours of sound never have to fit in memory. A whole number of frames.
+const PIECE: usize = 9_375 * FRAME;
 
 unsafe extern "C" {
     fn phone_quiet();
+    fn phone_stop_when(asked: Option<extern "C" fn() -> bool>);
     fn phone_open(path: *const c_char, gpu: bool, heads: c_int) -> *mut c_void;
     fn phone_run(
         model: *mut c_void,
@@ -41,6 +46,15 @@ pub enum Fault {
     Model,
     Voices,
     Run,
+    File,
+    /// It was asked to stop.
+    Stopped,
+}
+
+impl From<io::Error> for Fault {
+    fn from(_: io::Error) -> Self {
+        Fault::File
+    }
 }
 
 impl fmt::Display for Fault {
@@ -49,8 +63,16 @@ impl fmt::Display for Fault {
             Fault::Model => "model",
             Fault::Voices => "voices",
             Fault::Run => "run",
+            Fault::File => "file-error",
+            Fault::Stopped => "stopped",
         })
     }
+}
+
+/// Every run of a model asks this between its steps, and ends when it says yes.
+pub fn stop_when(asked: extern "C" fn() -> bool) {
+    // SAFETY: a plain function, that stays.
+    unsafe { phone_stop_when(Some(asked)) };
 }
 
 fn c_path(path: &Path) -> Option<CString> {
@@ -122,28 +144,61 @@ impl Drop for Model {
     }
 }
 
-/// Where somebody talks, in samples, in stretches that the model hears in one go.
-pub fn speech(voices: &Path, sound: &[f32], threads: usize) -> Result<Vec<(usize, usize)>, Fault> {
-    let path = c_path(voices).ok_or(Fault::Voices)?;
-    let samples = c_int::try_from(sound.len()).map_err(|_| Fault::Voices)?;
-    // SAFETY: opened, used and freed here; the numbers are copied before that.
-    let chances = unsafe {
-        phone_quiet();
-        let voices = phone_open_voices(path.as_ptr(), threads as c_int);
+struct Voices(*mut c_void);
+
+impl Voices {
+    fn open(path: &Path, threads: usize) -> Result<Self, Fault> {
+        let path = c_path(path).ok_or(Fault::Voices)?;
+        // SAFETY: the path lives through the call, and what comes back is checked and freed once, in `drop`.
+        let voices = unsafe {
+            phone_quiet();
+            phone_open_voices(path.as_ptr(), threads as c_int)
+        };
         if voices.is_null() {
-            return Err(Fault::Voices);
+            Err(Fault::Voices)
+        } else {
+            Ok(Self(voices))
         }
-        let heard = whisper_vad_detect_speech(voices, sound.as_ptr(), samples).then(|| {
-            std::slice::from_raw_parts(
-                whisper_vad_probs(voices),
-                whisper_vad_n_probs(voices) as usize,
-            )
-            .to_vec()
-        });
-        whisper_vad_free(voices);
-        heard.ok_or(Fault::Voices)?
-    };
-    Ok(stretches(&chances, sound.len()))
+    }
+
+    /// The chance that somebody talks, for each frame.
+    fn chances(&mut self, sound: &[f32]) -> Result<Vec<f32>, Fault> {
+        let samples = c_int::try_from(sound.len()).map_err(|_| Fault::Voices)?;
+        // SAFETY: only this thread uses it, and the numbers are copied before its next run.
+        unsafe {
+            if !whisper_vad_detect_speech(self.0, sound.as_ptr(), samples) {
+                return Err(Fault::Voices);
+            }
+            let count = whisper_vad_n_probs(self.0) as usize;
+            Ok(std::slice::from_raw_parts(whisper_vad_probs(self.0), count).to_vec())
+        }
+    }
+}
+
+impl Drop for Voices {
+    fn drop(&mut self) {
+        // SAFETY: made by `phone_open_voices` and not freed before.
+        unsafe { whisper_vad_free(self.0) };
+    }
+}
+
+/// Where somebody talks, in samples, in stretches that the model hears in one go.
+pub fn speech(
+    voices: &Path,
+    sound: &mut Sound,
+    threads: usize,
+    stop: impl Fn() -> bool,
+) -> Result<Vec<(usize, usize)>, Fault> {
+    let mut voices = Voices::open(voices, threads)?;
+    let mut chances = Vec::new();
+    for start in (0..sound.samples).step_by(PIECE) {
+        if stop() {
+            return Err(Fault::Stopped);
+        }
+        let end = (start + PIECE).min(sound.samples);
+        chances.extend(voices.chances(&sound.read(start, end)?)?);
+    }
+    Ok(stretches(&chances, sound.samples))
 }
 
 fn stretches(chances: &[f32], samples: usize) -> Vec<(usize, usize)> {
@@ -179,22 +234,38 @@ fn stretches(chances: &[f32], samples: usize) -> Vec<(usize, usize)> {
     out
 }
 
-/// The samples of a recording: 16-bit, one channel, after a header of 44 bytes.
-pub fn read(path: &Path) -> std::io::Result<Vec<f32>> {
-    let bytes = std::fs::read(path)?;
-    let sound = bytes.get(44..).unwrap_or_default();
-    Ok(sound
-        .as_chunks()
-        .0
-        .iter()
-        .map(|&sample| f32::from(i16::from_le_bytes(sample)) / 32_768.0)
-        .collect())
+/// A recording: 16-bit, one channel, after a header of 44 bytes.
+pub struct Sound {
+    file: File,
+    pub samples: usize,
+}
+
+impl Sound {
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let file = File::open(path)?;
+        let samples = (file.metadata()?.len().saturating_sub(44) / 2) as usize;
+        Ok(Self { file, samples })
+    }
+
+    pub fn read(&mut self, start: usize, end: usize) -> io::Result<Vec<f32>> {
+        let mut bytes = vec![0; (end - start) * 2];
+        self.file.seek(SeekFrom::Start(44 + 2 * start as u64))?;
+        self.file.read_exact(&mut bytes)?;
+        let samples = bytes.as_chunks().0.iter();
+        Ok(samples
+            .map(|&sample| f32::from(i16::from_le_bytes(sample)) / 32_768.0)
+            .collect())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const VOICES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/whisper.cpp/models/for-tests-silero-v6.2.0-ggml.bin"
+    );
     const SECOND: usize = RATE / FRAME;
 
     fn talk(parts: &[(usize, bool)]) -> Vec<f32> {
@@ -227,6 +298,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_long_recording_is_looked_at_in_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("silence.wav");
+        std::fs::write(&path, vec![0; 44 + 2 * (PIECE + RATE)]).unwrap();
+        let mut sound = Sound::open(&path).unwrap();
+        assert_eq!(sound.samples, PIECE + RATE);
+        let voices = Path::new(VOICES);
+        assert_eq!(speech(voices, &mut sound, 4, || false), Ok(vec![]));
+        assert_eq!(speech(voices, &mut sound, 4, || true), Err(Fault::Stopped));
+    }
+
     /// With PHONE_SPEECH_MODEL and PHONE_SPEECH_SOUND: a 16 kHz WAV in which somebody talks.
     #[test]
     fn a_real_model_writes_what_was_said() {
@@ -236,18 +319,22 @@ mod tests {
         ) else {
             return;
         };
-        let sound = read(Path::new(&sound)).unwrap();
-        let voices = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/whisper.cpp/models/for-tests-silero-v6.2.0-ggml.bin"
-        );
-        let found = speech(Path::new(voices), &sound, 4).unwrap();
+        let mut sound = Sound::open(Path::new(&sound)).unwrap();
+        let found = speech(Path::new(VOICES), &mut sound, 4, || false).unwrap();
         assert!(!found.is_empty());
         let mut model = Model::open(Path::new(&model)).unwrap();
         for (start, end) in found {
-            let lines = model.write(&sound[start..end], 4, "auto").unwrap();
+            let lines = model
+                .write(&sound.read(start, end).unwrap(), 4, "auto")
+                .unwrap();
             println!("{lines:?}");
             assert!(!lines.is_empty());
         }
+        extern "C" fn at_once() -> bool {
+            true
+        }
+        stop_when(at_once);
+        let some = sound.read(0, RATE).unwrap();
+        assert_eq!(model.write(&some, 4, "auto"), Err(Fault::Run));
     }
 }

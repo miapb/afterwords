@@ -3,6 +3,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use ureq::Agent;
@@ -11,14 +12,20 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 const URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin";
 const SUM: &str = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2";
 pub const BYTES: u64 = 574_041_195;
+const PART: &str = "part";
 pub const NAME: &str = "ggml-large-v3-turbo-q5_0.bin";
 
 pub fn is_here(folder: &Path) -> bool {
     fs::metadata(folder.join(NAME)).is_ok_and(|file| file.len() == BYTES)
 }
 
+/// A download was begun and is not done.
+pub fn is_begun(folder: &Path) -> bool {
+    folder.join(PART).is_file()
+}
+
 pub fn fetch(folder: &Path, tell: impl Fn(u64)) -> Result<(), String> {
-    let part = folder.join("part");
+    let part = folder.join(PART);
     let have = fs::metadata(&part).map_or(0, |file| file.len());
     if have < BYTES {
         let request = agent().get(URL).header("Range", format!("bytes={have}-"));
@@ -40,7 +47,13 @@ pub fn fetch(folder: &Path, tell: impl Fn(u64)) -> Result<(), String> {
             if read == 0 {
                 break;
             }
-            file.write_all(&block[..read]).map_err(|_| "file-error")?;
+            file.write_all(&block[..read]).map_err(|error| {
+                if error.kind() == io::ErrorKind::StorageFull {
+                    "disk-full"
+                } else {
+                    "file-error"
+                }
+            })?;
             done += read as u64;
             tell(done);
         }
@@ -59,11 +72,18 @@ pub fn fetch(folder: &Path, tell: impl Fn(u64)) -> Result<(), String> {
 fn agent() -> Agent {
     let tls = TlsConfig::builder();
     let tls = if cfg!(target_vendor = "apple") {
-        tls.provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier)
+        tls.provider(TlsProvider::NativeTls)
+            .root_certs(RootCerts::PlatformVerifier)
     } else {
         tls
     };
-    Agent::config_builder().https_only(true).tls_config(tls.build()).build().into()
+    // A connection that went away without a word would hold up the download for ever.
+    let wait = Some(Duration::from_secs(30));
+    let config = Agent::config_builder()
+        .https_only(true)
+        .timeout_connect(wait)
+        .timeout_per_read(wait);
+    config.tls_config(tls.build()).build().into()
 }
 
 fn sum(path: &Path) -> io::Result<String> {

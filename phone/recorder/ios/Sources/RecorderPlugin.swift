@@ -18,6 +18,10 @@ struct PlayArgs: Decodable {
   let fromMs: UInt64
 }
 
+struct AwakeArgs: Decodable {
+  let on: Bool
+}
+
 struct Allowed: Encodable {
   let microphone: Bool
   let notifications: Bool
@@ -37,6 +41,14 @@ class RecorderPlugin: Plugin, UNUserNotificationCenterDelegate {
   override init() {
     super.init()
     UNUserNotificationCenter.current().delegate = self
+    let center = NotificationCenter.default
+    // Without a queue these run at once, before iOS goes on: it ends an app that uses the graphics chip after this.
+    center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in
+      Core.open(false)
+    }
+    center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in
+      Core.open(true)
+    }
   }
 
   @objc public func prepare(_ invoke: Invoke) {
@@ -127,6 +139,13 @@ class RecorderPlugin: Plugin, UNUserNotificationCenterDelegate {
       if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
       invoke.resolve()
     }
+  }
+
+  /// While a transcript is written, which stops when the screen locks.
+  @objc public func stayAwake(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(AwakeArgs.self)
+    DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = args.on }
+    invoke.resolve()
   }
 
   /// Without this, nothing shows while the app is open, and the phone may be on the table with another page open.

@@ -94,12 +94,20 @@ until adb shell uiautomator dump /sdcard/window.xml > /dev/null &&
 done
 echo "It showed the recording after 5 seconds and $((SECONDS - since)) more"
 
+[[ $(own ls -1 recordings) != *.text.json* ]] || fail "it wrote a transcript beside the recording that runs"
+
 echo "End the app in the middle and open it again"
 adb shell am force-stop "$id"
 open_app
 sleep 6
 picture recovered
 adb shell pidof "$id" > /dev/null || fail "the app did not stay open the last time"
+# By itself, and without the speech model, because nobody talks in the beep.
+since=$SECONDS
+until [[ $(own cat "recordings/$(own ls -1 recordings | tr -d '\r' | grep '\.wav$' | sed 's/wav$/text.json/')" 2> /dev/null) == *'"stretches":[]'* ]]; do
+  [ $((SECONDS - since)) -le 30 ] || fail "no transcript was written after the recording"
+  sleep 2
+done
 own cat recorder.txt > "$out/recorder.txt"
 sed 's/^/log: /' "$out/recorder.txt"
 
@@ -112,4 +120,4 @@ flags=$(adb shell dumpsys package "$id" | grep -E "^ *flags=")
 if [[ $flags == *ALLOW_BACKUP* ]]; then
   fail "the recordings are not left out of the backup"
 fi
-echo "::notice::The recording went on with the screen locked and after the app was swiped away, a call paused it, and it was kept"
+echo "::notice::The recording went on with the screen locked and after the app was swiped away, a call paused it, it was kept, and its transcript was written after that"

@@ -1,7 +1,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-const COMMANDS: &[&str] = &["state", "download", "write"];
+const COMMANDS: &[&str] = &["state", "download", "transcript", "again"];
 
 fn main() {
     tauri_plugin::Builder::new(COMMANDS).build();

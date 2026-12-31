@@ -98,6 +98,11 @@ pub fn json_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.json"))
 }
 
+/// What was said: written by `speech/`, and kept here so that it goes away with the recording.
+pub fn text_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.text.json"))
+}
+
 /// The start time and a random part, so that the time is known even when the JSON file is gone.
 pub fn new_id(started_at: u64) -> io::Result<String> {
     let mut random = [0; 4];

@@ -10,6 +10,8 @@ private func corePause(_ at: UInt64)
 private func coreNow() -> UInt64
 @_silgen_name("aw_recorder_log")
 private func coreLog(_ text: UnsafePointer<CChar>)
+@_silgen_name("aw_recorder_open")
+private func coreOpen(_ open: Bool)
 
 enum Core {
   /// The same numbers as `code` in `ffi.rs`.
@@ -33,6 +35,9 @@ enum Core {
 
   /// Nanoseconds on the clock that goes on while the phone sleeps.
   static var now: UInt64 { coreNow() }
+
+  /// The app is on the screen again, or not any more. The last waits until nothing uses the graphics chip.
+  static func open(_ open: Bool) { coreOpen(open) }
 
   /// Never pass sound, names or the name of a recording.
   static func log(_ text: String) { coreLog(text) }

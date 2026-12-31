@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 
 use serde::Serialize;
@@ -61,6 +61,9 @@ pub struct Engine {
     log: Arc<Log>,
     free_bytes: FreeBytes,
     shared: Arc<Mutex<Shared>>,
+    /// Two at once would repair the same file.
+    listing: Mutex<()>,
+    changed: Arc<OnceLock<Box<dyn Fn() + Send + Sync>>>,
 }
 
 impl Engine {
@@ -70,7 +73,7 @@ impl Engine {
 
     fn with_disk(dir: PathBuf, log: Arc<Log>, free_bytes: FreeBytes) -> Result<Self, Error> {
         fs::create_dir_all(&dir)?;
-        Ok(Self { dir, log, free_bytes, shared: Arc::default() })
+        Ok(Self { dir, log, free_bytes, shared: Arc::default(), listing: Mutex::default(), changed: Arc::default() })
     }
 
     pub fn dir(&self) -> &Path {
@@ -83,6 +86,11 @@ impl Engine {
 
     pub fn status(&self) -> Status {
         lock(&self.shared).status.clone()
+    }
+
+    /// Calls `tell` after each start, and after each end, whatever ended it. Only the first `tell` counts.
+    pub fn on_change(&self, tell: impl Fn() + Send + Sync + 'static) {
+        let _ = self.changed.set(Box::new(tell));
     }
 
     pub fn begin(&self) -> Result<String, Error> {
@@ -112,7 +120,14 @@ impl Engine {
         shared.sender = Some(sender);
         shared.result = Some(result);
         self.log.line("started");
-        let (state, log, dir) = (self.shared.clone(), self.log.clone(), self.dir.clone());
+        drop(shared);
+        let (state, log, dir, changed) = (self.shared.clone(), self.log.clone(), self.dir.clone(), self.changed.clone());
+        let tell = move || {
+            if let Some(changed) = changed.get() {
+                changed();
+            }
+        };
+        tell();
         thread::spawn(move || {
             let result = write(take, &dir, &receiver, &state, &log);
             {
@@ -122,6 +137,7 @@ impl Engine {
             }
             // Last, so that whoever waits for it finds the recording in the list.
             let _ = done.send(result);
+            tell();
         });
         Ok(id)
     }
@@ -171,6 +187,7 @@ impl Engine {
 
     /// Every recording, newest first. One that was cut off is repaired on the way.
     pub fn list(&self) -> Result<Vec<Meta>, Error> {
+        let _alone = self.listing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut ids = Vec::new();
         for entry in fs::read_dir(&self.dir)? {
             let name = entry?.file_name();

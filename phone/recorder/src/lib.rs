@@ -7,6 +7,7 @@ mod commands;
 #[cfg(not(target_os = "android"))]
 mod ffi;
 mod native;
+pub mod work;
 
 use std::sync::{Arc, OnceLock};
 

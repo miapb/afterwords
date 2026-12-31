@@ -1,5 +1,7 @@
 package app.afterwords.recorder
 
+import android.content.Context
+
 /** The shared Rust code in `recorder/src/android.rs`, which writes the file. The app has loaded it already. */
 internal object Core {
     /** The same numbers as `code` in `recorder/src/lib.rs`. */
@@ -26,6 +28,23 @@ internal object Core {
     @JvmStatic external fun pause()
     /** Ends the recording and waits until it is saved. */
     @JvmStatic external fun finish()
+    /** Rust can call `startWork` from now on. */
+    @JvmStatic external fun ready()
+    /** 1000 and the percentage while a transcript is written, 2000 while the speech model is fetched, else 0. */
+    @JvmStatic external fun work(): Int
+
+    @Volatile private var context: Context? = null
+
+    fun open(context: Context) {
+        this.context = context
+        ready()
+    }
+
+    /** `recorder/src/android.rs` calls this from a thread of its own when there is work. */
+    @JvmStatic fun startWork() {
+        WorkService.start(context ?: return)
+    }
+
     /** Never pass sound, names or the name of a recording. */
     @JvmStatic external fun log(text: String)
 }
