@@ -39,8 +39,6 @@ running || fail "the app ended by itself while it recorded"
 
 [[ $(ls "$data/Library/Application Support/$id/recordings") != *.text.json* ]] || fail "it wrote a transcript beside the recording that runs"
 
-[[ $(ls "$data/Library/Application Support/$id/recordings") != *.text.json* ]] || fail "it wrote a transcript beside the recording that runs"
-
 echo "End the app in the middle and open it again"
 xcrun simctl terminate "$udid" "$id"
 xcrun simctl launch "$udid" "$id"

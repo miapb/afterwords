@@ -5,7 +5,7 @@ use std::io;
 use std::path::Path;
 use std::time::Instant;
 
-use recorder_core::{text_path, wav_path};
+use recorder_core::{half_text_path, text_path, wav_path};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{Fault, RATE};
@@ -59,9 +59,13 @@ impl Text {
     /// Replaces the file in one go. A recording that was deleted meanwhile must not leave its words behind.
     fn save(&self, dir: &Path, id: &str) -> io::Result<()> {
         let path = text_path(dir, id);
-        let half = path.with_extension("json.new");
-        fs::write(&half, serde_json::to_vec(self)?)?;
-        fs::rename(&half, &path)?;
+        let half = half_text_path(dir, id);
+        let saved =
+            fs::write(&half, serde_json::to_vec(self)?).and_then(|()| fs::rename(&half, &path));
+        if saved.is_err() {
+            let _ = fs::remove_file(&half);
+        }
+        saved?;
         if !wav_path(dir, id).is_file() {
             fs::remove_file(path)?;
             return Err(io::ErrorKind::NotFound.into());
@@ -120,12 +124,15 @@ fn go_on(
         text.recording_s = samples as f64 / RATE as f64;
         text.speech_s = talk as f64 / RATE as f64;
         text.stretches = Some(found);
+        text.tries = 1;
     }
     let stretches = text.stretches.clone().unwrap_or_default();
+    let samples = text.recording_s * RATE as f64;
     loop {
-        let sample = stretches.get(text.next).map_or(0, |stretch| stretch.0);
-        tell(sample as f64 / RATE as f64 / text.recording_s.max(1.0));
-        text.tries = 1;
+        let sample = stretches
+            .get(text.next)
+            .map_or(samples, |stretch| stretch.0 as f64);
+        tell(sample / samples.max(1.0));
         text.took_s += began.elapsed().as_secs_f64();
         text.memory_mb = memory_mb();
         text.save(dir, id)?;
@@ -140,6 +147,8 @@ fn go_on(
             text,
         }));
         text.next += 1;
+        // Only now: a stretch that ends the app must be counted each time.
+        text.tries = 1;
     }
 }
 
@@ -205,14 +214,37 @@ mod tests {
         assert_eq!(said, [(0.5, "line 0"), (1.5, "line 1"), (2.5, "line 2")]);
     }
 
+    /// Says one line, then ends the app.
+    struct Ends;
+
+    impl Hear for Ends {
+        fn find(&mut self) -> Result<(usize, Vec<(usize, usize)>), Fault> {
+            Says {
+                stops_at: 9,
+                looked: 0,
+            }
+            .find()
+        }
+
+        fn write(&mut self, start: usize, end: usize) -> Result<Vec<(f32, String)>, Fault> {
+            assert!(start / RATE < 1, "the app ends here");
+            Says {
+                stops_at: 9,
+                looked: 0,
+            }
+            .write(start, end)
+        }
+    }
+
     #[test]
     fn a_stretch_that_ends_the_app_each_time_is_left_until_the_person_asks() {
         let dir = folder();
-        let _ = run(dir.path(), 1);
-        let mut text = Text::load(dir.path(), ID).unwrap();
-        text.tries = TRIES;
-        text.save(dir.path(), ID).unwrap();
+        for _ in 0..TRIES {
+            let ended = std::panic::catch_unwind(|| write(dir.path(), ID, &mut Ends, || 1, |_| {}));
+            assert!(ended.is_err());
+        }
         assert_eq!(run(dir.path(), 9).0, Err(Fault::Run));
+        assert_eq!(Text::load(dir.path(), ID).unwrap().lines.len(), 1);
 
         Text::again(dir.path(), ID).unwrap();
         assert_eq!(run(dir.path(), 9).0, Ok(()));

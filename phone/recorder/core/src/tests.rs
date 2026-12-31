@@ -371,6 +371,8 @@ fn what_was_said_goes_away_with_the_recording() {
     hear(&mut take, 0, 1000);
     let id = take.finish(End::Stopped).unwrap().id;
     fs::write(crate::text_path(dir.path(), &id), "{}").unwrap();
+    // The app ended while it saved.
+    fs::write(crate::half_text_path(dir.path(), &id), "{").unwrap();
     repair::remove(dir.path(), &id).unwrap();
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }

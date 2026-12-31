@@ -130,24 +130,34 @@ impl Worker {
             return None;
         }
         // Newest first.
-        let all = work::recordings().list().ok()?;
-        let mut now = self.now();
+        let recordings = work::recordings();
+        let all = recordings.list().ok()?;
         let mut ids: Vec<String> = all.into_iter().map(|recording| recording.id).collect();
-        now.written.retain(|id| ids.contains(id));
-        if let Some(first) = now.first.take().filter(|first| ids.contains(first)) {
+        let (written, failed, first) = {
+            let mut now = self.now();
+            let first = now.first.take();
+            (now.written.clone(), now.failed.clone(), first)
+        };
+        if let Some(first) = first.filter(|first| ids.contains(first)) {
             ids.insert(0, first);
         }
-        for id in ids {
-            if now.written.contains(&id) || now.failed.contains_key(&id) {
-                continue;
+        let mut found = Vec::new();
+        // Without the lock, because the interface asks for it all the time.
+        let is_done =
+            |id: &str| Text::load(recordings.dir(), id).is_some_and(|text| text.is_done());
+        let next = ids.into_iter().find(|id| {
+            if written.contains(id) || failed.contains_key(id) {
+                return false;
             }
-            if Text::load(work::recordings().dir(), &id).is_some_and(|text| text.is_done()) {
-                now.written.insert(id);
-                continue;
+            let done = is_done(id);
+            if done {
+                found.push(id.clone());
             }
-            return Some(Job::Write(id));
-        }
-        None
+            !done
+        });
+        // Added, not replaced: the person may just have asked for one of them again.
+        self.now().written.extend(found);
+        next.map(Job::Write)
     }
 
     fn run(&self, app: &AppHandle, job: Job) {
@@ -244,6 +254,10 @@ impl Models<'_> {
                 return Err(Fault::Stopped);
             }
             loaded.0 = Some(Model::open(&self.folder.join(model::NAME))?);
+            // Opening takes a while.
+            if stops() {
+                return Err(Fault::Stopped);
+            }
             self.model = Some(loaded);
         }
         let model = self.model.as_mut().and_then(|loaded| loaded.0.as_mut());

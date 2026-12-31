@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 
-use crate::meta::{End, Meta, json_path, text_path, wav_path};
+use crate::meta::{End, Meta, half_text_path, json_path, text_path, wav_path};
 use crate::wav;
 
 /// Makes a whole file of a recording that was never finished. None when it holds no sound; it is then removed.
@@ -28,7 +28,7 @@ pub fn repair(dir: &Path, id: &str) -> io::Result<Option<Meta>> {
 /// The sound goes first: the other files are never shown without it.
 pub fn remove(dir: &Path, id: &str) -> io::Result<()> {
     fs::remove_file(wav_path(dir, id))?;
-    for path in [text_path(dir, id), json_path(dir, id)] {
+    for path in [half_text_path(dir, id), text_path(dir, id), json_path(dir, id)] {
         match fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}

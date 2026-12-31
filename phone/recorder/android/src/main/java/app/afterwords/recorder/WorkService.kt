@@ -18,17 +18,19 @@ internal class WorkService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var awake: PowerManager.WakeLock? = null
     private var idleLooks = 0
+    private var lastStart = 0
 
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         try {
             ServiceCompat.startForeground(
                 this, Notify.WORK, Notify.work(this, Core.work()), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } catch (error: Exception) {
             Core.log("the phone refused to work in the background: ${error.javaClass.simpleName}")
-            stopSelf()
+            end()
             return START_NOT_STICKY
         }
         if (awake == null) {
@@ -47,13 +49,18 @@ internal class WorkService : Service() {
         val work = Core.work()
         // Waits a moment, because the next recording may follow at once.
         idleLooks = if (work > 0) 0 else idleLooks + 1
-        if (idleLooks > 2) return stopSelf()
+        if (idleLooks > 2) return end()
         if (work > 0) Notify.show(this, Notify.WORK, Notify.work(this, work))
         main.postDelayed(::look, 1_000)
     }
 
     /** After six hours in a day. The work goes on when the app is opened. */
-    override fun onTimeout(startId: Int, fgsType: Int) = stopSelf()
+    override fun onTimeout(startId: Int, fgsType: Int) = end()
+
+    /** Not when it was just asked for again: the phone ends an app whose service doesn't come. */
+    private fun end() {
+        stopSelf(lastStart)
+    }
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)

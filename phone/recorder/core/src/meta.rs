@@ -103,6 +103,11 @@ pub fn text_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.text.json"))
 }
 
+/// The same while it is being saved.
+pub fn half_text_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.text.json.new"))
+}
+
 /// The start time and a random part, so that the time is known even when the JSON file is gone.
 pub fn new_id(started_at: u64) -> io::Result<String> {
     let mut random = [0; 4];
