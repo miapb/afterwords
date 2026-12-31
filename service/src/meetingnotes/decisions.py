@@ -9,7 +9,7 @@ from meetingnotes import meeting_types, store
 from meetingnotes.core import decisions as text
 from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.decisions import Kind
-from meetingnotes.core.language import normalize_language
+from meetingnotes.core.language import names_another_language, normalize_language
 from meetingnotes.core.text_size import text_size
 from meetingnotes.db.connection import rollback
 from meetingnotes.engines.status import went_to
@@ -337,23 +337,43 @@ def _was_read_at(conn: sqlite3.Connection, meeting_id: int, host: str) -> bool:
     return any(sent) or (bool(sent) and not store.has_transcript(conn, meeting_id))
 
 
-def _in_another_language(conn: sqlite3.Connection, meeting: Meeting, version: Version) -> bool:
-    """Whether the summary that the version came from is known to be in another language than this meeting's,
-    or may be."""
-    if version.meeting_id is None:
-        return False
-    theirs = _summary_language(conn, store.get_meeting(conn, version.meeting_id))
-    mine = _summary_language(conn, meeting)
-    return bool(mine and theirs) and mine != theirs
+def _asked_by(conn: sqlite3.Connection, meeting: Meeting) -> list[int | str | None]:
+    """For each summary of the meeting, newest first: None when it is in the meeting's language, or else the
+    meeting type whose instructions ask for another one. The app does not know which language that is. A
+    summary that it can't tell this of is like no other meeting's."""
+    unknown = f"unknown in meeting {meeting.id}"
+    rows = conn.execute(
+        "SELECT s.template_id, t.prompt, EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = s.meeting_id"
+        " AND j.language IS NOT NULL AND j.created_at > s.created_at) AS before_the_change"
+        " FROM summaries s LEFT JOIN templates t ON t.id = s.template_id"
+        " WHERE s.meeting_id = ? AND s.engine != ? ORDER BY s.id DESC",
+        (meeting.id, store.EDITED_ENGINE),
+    ).fetchall()
+    found: list[int | str | None] = []
+    for row in rows:
+        if row["before_the_change"]:
+            # Written when the meeting was taken to be in another language.
+            found.append(unknown)
+            continue
+        asks = None if found else meeting.other_language
+        if asks is None and row["prompt"] is not None:
+            asks = names_another_language(row["prompt"], meeting.language or "")
+        found.append(None if asks is not None and not asks else row["template_id"] or unknown)
+    return found or [None]
 
 
-def _summary_language(conn: sqlite3.Connection, meeting: Meeting) -> str:
-    """The language of its latest summary, "" when it is not known. When the instructions ask for another one
-    than the meeting's, the app does not know which: then it is the same only for the same meeting type."""
-    if not meeting.other_language:
-        return normalize_language(meeting.language or "")
-    asked_by = meeting_types.in_use(conn, [meeting.id])[meeting.id].summary_type_id
-    return f"as type {asked_by} asks" if asked_by else f"as in meeting {meeting.id}"
+def _may_be_in_another_language(conn: sqlite3.Connection, meeting: Meeting, others: Iterable[int]) -> bool:
+    """Whether a decision from the summaries of the other meetings may be in another language than those from
+    this meeting's latest one."""
+    mine, my_language = _asked_by(conn, meeting)[0], normalize_language(meeting.language or "")
+    for other in (store.get_meeting(conn, i) for i in others):
+        language = normalize_language(other.language or "")
+        if my_language and language and my_language != language:
+            return True
+        # It can be from an earlier summary: what is in the log stays when the summary is written again.
+        if any(asked != mine for asked in _asked_by(conn, other)):
+            return True
+    return False
 
 
 def _most_likely(
@@ -387,11 +407,12 @@ def judge(conn: sqlite3.Connection, meeting_id: int, engine: SummaryEngine) -> i
     shown = _most_likely(bodies, may_see)
     shown_ids = {decision_id for decision_id, _, _ in shown}
     # What the engine is not shown is compared here, by words: a line that shares one with it waits. Words
-    # say nothing across languages, so every line waits when the engine may not see a decision in another.
-    # Earlier versions count too: a later one often only says what changed, not about what.
+    # say nothing across languages, so every line waits when the engine may not see a decision that may be in
+    # another. Earlier versions count too: a later one often only says what changed, not about what.
     not_shown = [v for decision_id, _, versions in standing if decision_id not in shown_ids for v in versions]
     surely_new = text.about_none(bodies, [v.text for v in not_shown])
-    if any(v.decision_id not in may_see_ids and _in_another_language(conn, meeting, v) for v in not_shown):
+    unseen = {v.meeting_id for v in not_shown if v.decision_id not in may_see_ids}
+    if _may_be_in_another_language(conn, meeting, unseen - {None}):
         surely_new = set()
     answers: dict[int, tuple[text.Judged, int | None]] = {}
     if lines and shown:
