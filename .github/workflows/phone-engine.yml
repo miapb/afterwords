@@ -1,0 +1,63 @@
+name: Phone engine
+
+# Shows whether the service in service/ runs on a phone's system: builds the one package that has no phone
+# version, and runs the service's own tests in the iPhone simulator and in an Android emulator (issue 726).
+
+on:
+  pull_request:
+    paths:
+      - phone/engine/**
+      - .github/workflows/phone-engine.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CIBW_BUILD: cp314-*
+  CIBW_TEST_REQUIRES: >-
+    fastapi==0.168.3 pydantic==2.14.4 uvicorn==0.58.0 platformdirs==4.16.0 httpx==0.29.0 numpy tzdata==2026.6
+    pytest
+  CIBW_TEST_SOURCES: enginetests
+  CIBW_TEST_COMMAND: python -m enginetests.run_tests
+
+jobs:
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      CIBW_PLATFORM: ios
+      CIBW_ARCHS: arm64_iphonesimulator
+      CIBW_XBUILD_TOOLS_IOS: cargo rustc rustup
+      CIBW_ENVIRONMENT_IOS: CARGO_BUILD_TARGET=aarch64-apple-ios-sim IPHONEOS_DEPLOYMENT_TARGET=17.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add aarch64-apple-ios-sim
+      - run: phone/engine/prepare.sh
+      - run: pipx run cibuildwheel==4.4.0 pydantic_core.tar.gz
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CIBW_PLATFORM: android
+      CIBW_ARCHS: x86_64
+      CIBW_ENVIRONMENT_ANDROID: >-
+        CARGO_BUILD_TARGET=x86_64-linux-android CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$CC"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: rustup target add x86_64-linux-android
+      - run: phone/engine/prepare.sh
+      - run: pipx run cibuildwheel==4.4.0 pydantic_core.tar.gz
