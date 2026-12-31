@@ -269,9 +269,7 @@ impl Models<'_> {
 
 impl Hear for Models<'_> {
     fn find(&mut self) -> Result<(usize, Vec<(usize, usize)>), Fault> {
-        let found = engine::speech(&self.folder.join(VOICES), &mut self.sound, THREADS, || {
-            stops()
-        })?;
+        let found = engine::speech(&self.folder.join(VOICES), &mut self.sound, || stops())?;
         Ok((self.sound.samples, found))
     }
 

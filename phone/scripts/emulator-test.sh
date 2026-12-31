@@ -105,7 +105,11 @@ adb shell pidof "$id" > /dev/null || fail "the app did not stay open the last ti
 # By itself, and without the speech model, because nobody talks in the beep.
 since=$SECONDS
 until [[ $(own cat "recordings/$(own ls -1 recordings | tr -d '\r' | grep '\.wav$' | sed 's/wav$/text.json/')" 2> /dev/null) == *'"stretches":[]'* ]]; do
-  [ $((SECONDS - since)) -le 30 ] || fail "no transcript was written after the recording"
+  if [ $((SECONDS - since)) -gt 30 ]; then
+    own ls -l recordings
+    own cat recorder.txt
+    fail "no transcript was written after the recording"
+  fi
   sleep 2
 done
 own cat recorder.txt > "$out/recorder.txt"

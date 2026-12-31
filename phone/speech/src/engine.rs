@@ -147,12 +147,13 @@ impl Drop for Model {
 struct Voices(*mut c_void);
 
 impl Voices {
-    fn open(path: &Path, threads: usize) -> Result<Self, Fault> {
+    fn open(path: &Path) -> Result<Self, Fault> {
         let path = c_path(path).ok_or(Fault::Voices)?;
         // SAFETY: the path lives through the call, and what comes back is checked and freed once, in `drop`.
         let voices = unsafe {
             phone_quiet();
-            phone_open_voices(path.as_ptr(), threads as c_int)
+            // One thread: the pieces are so small that more only wait for each other, and on a busy phone for minutes.
+            phone_open_voices(path.as_ptr(), 1)
         };
         if voices.is_null() {
             Err(Fault::Voices)
@@ -186,10 +187,9 @@ impl Drop for Voices {
 pub fn speech(
     voices: &Path,
     sound: &mut Sound,
-    threads: usize,
     stop: impl Fn() -> bool,
 ) -> Result<Vec<(usize, usize)>, Fault> {
-    let mut voices = Voices::open(voices, threads)?;
+    let mut voices = Voices::open(voices)?;
     let mut chances = Vec::new();
     for start in (0..sound.samples).step_by(PIECE) {
         if stop() {
@@ -306,8 +306,8 @@ mod tests {
         let mut sound = Sound::open(&path).unwrap();
         assert_eq!(sound.samples, PIECE + RATE);
         let voices = Path::new(VOICES);
-        assert_eq!(speech(voices, &mut sound, 4, || false), Ok(vec![]));
-        assert_eq!(speech(voices, &mut sound, 4, || true), Err(Fault::Stopped));
+        assert_eq!(speech(voices, &mut sound, || false), Ok(vec![]));
+        assert_eq!(speech(voices, &mut sound, || true), Err(Fault::Stopped));
     }
 
     /// With PHONE_SPEECH_MODEL and PHONE_SPEECH_SOUND: a 16 kHz WAV in which somebody talks.
@@ -320,7 +320,7 @@ mod tests {
             return;
         };
         let mut sound = Sound::open(Path::new(&sound)).unwrap();
-        let found = speech(Path::new(VOICES), &mut sound, 4, || false).unwrap();
+        let found = speech(Path::new(VOICES), &mut sound, || false).unwrap();
         assert!(!found.is_empty());
         let mut model = Model::open(Path::new(&model)).unwrap();
         for (start, end) in found {
