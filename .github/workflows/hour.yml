@@ -116,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       # So that the checks of pull requests don't have to wait for a machine.
-      max-parallel: 3
+      max-parallel: 2
       matrix:
         language: ${{ fromJSON(needs.languages.outputs.list) }}
     services:
