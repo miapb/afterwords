@@ -159,7 +159,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null || true
+          # A download of this size sometimes arrives damaged.
+          for _ in 1 2 3; do
+            yes | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null || true
+            [ ! -d "$ANDROID_HOME/${image//;//}" ] || break
+          done
           # Otherwise avdmanager and the emulator look in different folders here.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"

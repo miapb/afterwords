@@ -52,5 +52,10 @@ recordings="$data/Library/Application Support/$id/recordings"
 python3 "$here/check_beeps.py" "$recordings" --end closed --at-least 10 || fail "$(python3 "$here/check_beeps.py" "$recordings" --end closed --at-least 10 2>&1 | tail -1)"
 [[ $(xattr "$recordings") == *com_apple_backup_excludeItem* ]] || fail "the recordings are not left out of the backup"
 # By itself, and without the speech model, because nobody talks in the beep.
-grep -q '"stretches":\[\]' "$recordings"/*.text.json || fail "no transcript was written after the recording"
+# The simulator needs half a minute before it can.
+since=$SECONDS
+until grep -qs '"stretches":\[\]' "$recordings"/*.text.json; do
+  [ $((SECONDS - since)) -le 90 ] || fail "no transcript was written after the recording"
+  sleep 2
+done
 echo "::notice::The recording was kept, every beep is in its place, and it is left out of the backup"
