@@ -66,8 +66,10 @@ def restore_now(deps, item):
 
 
 def snapshot(folder):
-    """Every file under the data folder with its bytes, but for locks and the last result."""
-    skip = {restore.RECORD_NAME}
+    """Every file under the data folder with its bytes, but for locks, the last result and the database's
+    -shm. The SQLite of an iPhone leaves that one behind: it holds no data and is made
+    anew at each opening."""
+    skip = {restore.RECORD_NAME, f"{restore.DB_NAME}-shm"}
     return {
         p.relative_to(folder).as_posix(): p.read_bytes()
         for p in folder.rglob("*")
@@ -394,7 +396,8 @@ def test_a_swap_cut_off_at_any_move_loses_nothing(deps, target, monkeypatch, mov
         nonlocal count
         if count == moves:
             raise PowerCut
-        count += 1
+        # Only an iPhone has this one to move.
+        count += not rel.endswith("-shm")
         real(source, goal, rel)
 
     # Out: database, settings and two audio folders; in: database, settings and one audio folder.
