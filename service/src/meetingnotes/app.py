@@ -73,6 +73,8 @@ class Deps:
     # None when the transcriber was passed in (tests): it is then kept when settings change.
     transcriber_factory: TranscriberFactory | None = None
     diarizer: Diarizer | None = None
+    # The phone app has a recorder of its own; None is this package's.
+    make_recorder: Callable[[Path], Recorder] | None = None
 
     @property
     def db_path(self) -> Path:
@@ -269,7 +271,7 @@ class RecordingSession:
         if not self._lock.acquire(RECORDER_LOCK_WAIT_S):
             raise RecordingBusyError("another recording is running")
         try:
-            mic, system = deps.open_sources()
+            mic, system = deps.open_sources() if deps.make_recorder is None else (None, None)
             meeting = store.create_meeting(
                 conn,
                 title=title or titles.default_title(datetime.now()),
@@ -283,7 +285,10 @@ class RecordingSession:
             )
             audio_dir = deps.audio_dir_for(meeting.id)
             self.meeting = store.update_meeting(conn, meeting.id, audio_dir=str(audio_dir))
-            self.recorder = Recorder(audio_dir, mic, system, poll_interval=deps.recorder_poll_interval)
+            if deps.make_recorder is None:
+                self.recorder = Recorder(audio_dir, mic, system, poll_interval=deps.recorder_poll_interval)
+            else:
+                self.recorder = deps.make_recorder(audio_dir)
             try:
                 self.recorder.start()
             except Exception:
