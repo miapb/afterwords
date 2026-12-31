@@ -1,0 +1,92 @@
+{
+  "start": [
+    ["me", "Good morning, everyone. We have a full hour today and many bakeries to talk about, so let us take them one by one, as we always do."],
+    ["kari", "Good morning. I have the numbers from last month in front of me, and they look better than I feared."],
+    ["eva", "I read all the letters from the customers last night. Most people are happy, but not everybody, and we should listen to them too."],
+    ["ola", "And I drove around for four days last week, so I can say something about the ovens and the people who use them."]
+  ],
+  "break": [
+    ["me", "I think we need fresh coffee before we go on. Let us take a short break and meet here again in two minutes."],
+    ["me", "Is everybody back? Good. Then we go on with the second half of the list."]
+  ],
+  "end": [
+    ["me", "That was the last bakery on the list. Is there anything that we have forgotten?"],
+    ["eva", "Only that the new aprons arrive next week. They are green, and they have a pocket for the pencil this time."],
+    ["ola", "That is the best news of the whole meeting. I have lost at least twenty pencils since the summer."],
+    ["me", "Then we stop here. Thank you all for your time, and we talk again next month."]
+  ],
+  "topics": [
+    [
+      ["me", "The next one is {place}. {name} has been in charge there since the spring. Kari, will you begin with the numbers?"],
+      ["kari", "Yes. The sales went up a little from the month before, mostly because of the warm bread in the afternoon. The coffee is still the thing that people buy first, and the cakes sell well at the end of the week."],
+      ["ola", "I noticed the same when I was there. There was a queue outside the door before they opened, and half of the shelves were empty when I left."],
+      ["me", "That sounds good. What do they spend more money on than they should?"],
+      ["kari", "The flour, as everywhere. The price went up again, and they throw away too much of the dough on quiet days. I asked them to write down each evening what is left."],
+      ["eva", "The customers wrote about that too. One lady asked why we do not give the old bread away. I told her that we would like to, but that somebody has to come and collect it."],
+      ["kari", "{problem}"],
+      ["ola", "{cause}"],
+      ["me", "How long has it been like that? I did not hear anything about it last time."],
+      ["ola", "A few weeks, I believe. They tried to solve it themselves first, and they did not want to disturb us in the middle of the busy season."],
+      ["eva", "That is just like them. But I would rather know too early than too late, and I think that we should say so."],
+      ["me", "I agree with you. {decision}"],
+      ["kari", "That is fine with me. It costs a little now, but we get the money back before the end of the year if the sales stay as they are."],
+      ["{who}", "{task}"],
+      ["me", "While we are at it, how is the garden behind the shop? In the summer you wanted to put some chairs out there."],
+      ["eva", "It is lovely, but it is too cold now. They planted apple trees along the wall, and the children from the school came to help them. In a few years we can make our own cakes from them."],
+      ["ola", "The chairs are in the cellar for the winter. I carried them down myself, and my back still remembers every single one."],
+      ["kari", "The garden cost less than we thought. There is some money left, and I would like to keep it for a small roof, so that people can sit outside when it rains."],
+      ["me", "That is a good plan. Let us look at it when the snow is gone, and not before."],
+      ["me", "Thank you. And what about the people who work there? Are there enough of them on the weekends?"],
+      ["eva", "Just enough. Two of the students go back to school soon, so we have to look for somebody new. {name} already talked to a neighbour who would like to try."],
+      ["ola", "He helped them with the boxes one morning when I was there. He was quick and friendly, and he did not mind getting up early."],
+      ["me", "Good. Then let them try it for a month and see how it goes. I do not need to hear about it again unless something goes wrong."]
+    ],
+    [
+      ["me", "Then we come to {place}. I have not been there for a long time. How does the shop look now, Ola?"],
+      ["ola", "Much better than before. They painted the walls in a light colour, and the big table by the window is always full. {name} is proud of it, and with good reason."],
+      ["eva", "People write about that table all the time. They sit there with their laptops in the morning, and in the afternoon the families come with their children."],
+      ["kari", "It is nice that they sit there, but they do not buy very much. One cup of coffee in three hours does not pay the rent."],
+      ["me", "No, but they come back, and they bring their friends. I would not change anything about that. How were the sales?"],
+      ["kari", "About the same as last year. The bread sells less than it did, and the sandwiches sell more. I would like to see what happens if we put the sandwiches closer to the door."],
+      ["ola", "We can try that. It takes one evening to move the shelves, and if it does not work, we move them back again."],
+      ["eva", "{problem}"],
+      ["kari", "{cause}"],
+      ["me", "I see. Did anybody complain, or did you find out about it yourselves?"],
+      ["eva", "There were three letters about it, all of them polite. I answered them the same day and promised that we would look into it."],
+      ["ola", "I looked at it when I was there, and it is not dangerous. It only gets more expensive the longer we wait."],
+      ["me", "Then we should not wait. {decision}"],
+      ["{who}", "{task}"],
+      ["me", "Before we leave this shop, what happened to the courses in the evening? I remember that you wanted to teach people how to bake."],
+      ["eva", "They started in the autumn, and every place is taken until March. Most of them are beginners, and they laugh a lot. One man burned his bread three times and came back a fourth time."],
+      ["ola", "I helped with the first one. It is hard work to clean up afterwards, so we should ask for a little more money, or let them wash the bowls themselves."],
+      ["kari", "I vote for the bowls. If we raise the price, some of them will stay at home, and they buy flour and coffee from us when they are here."],
+      ["me", "Then they wash the bowls. I am sure that they can laugh while they do that too."],
+      ["me", "Very good. Is there anything else about this shop, or can we move on?"],
+      ["kari", "One small thing. The bill for the electricity was much higher than usual. It may be the old refrigerator in the basement, which never stops humming."],
+      ["ola", "It is older than I am. Let us see what a new one would cost, and then we can talk about it next time."],
+      ["eva", "Please remember that the stairs down there are narrow. The last time we bought something big, it stood in the yard for a week."]
+    ]
+  ],
+  "places": [
+    {"place": "London", "name": "Margaret", "who": "kari", "problem": "The biggest problem there is the delivery, because the lorry is not allowed to stop in the street any more.", "cause": "The city closed the whole street for cars in the morning, so the drivers carry everything from the corner.", "decision": "We decide that London gets its flour in the evening from now on.", "task": "I will call the driver on Monday and tell him about the new hours."},
+    {"place": "Manchester", "name": "Peter", "who": "ola", "problem": "Several people wrote that the soup is cold when they get it.", "cause": "The old stove only has two plates, and one of them is broken.", "decision": "We decide that Manchester gets a new stove before the winter.", "task": "I will order the stove tomorrow and ask when they can bring it."},
+    {"place": "Bristol", "name": "Susan", "who": "eva", "problem": "The baker who made the rye bread has moved to Scotland, and nobody else knows the recipe.", "cause": "He kept the recipe in his head and never wrote it down for the others.", "decision": "We decide that all recipes in Bristol are written down in one book.", "task": "I will write to the old baker this week and ask him for the recipe."},
+    {"place": "Leeds", "name": "Thomas", "who": "kari", "problem": "The rain comes in through the roof over the storage room.", "cause": "The landlord knows about the roof, but he says that we have to pay for half of it.", "decision": "We decide to pay for half of the new roof in Leeds.", "task": "I will send the landlord our answer before Friday."},
+    {"place": "Oxford", "name": "Helen", "who": "ola", "problem": "The queue at lunch is so long that many students give up and leave.", "cause": "There is only one till, and the card reader is very slow.", "decision": "We decide that Oxford opens a second till for the lunch hour.", "task": "I will buy another card reader and install it on Wednesday."},
+    {"place": "Liverpool", "name": "George", "who": "eva", "problem": "A new bakery opened across the street, and their buns are cheaper than ours.", "cause": "They use frozen dough, so they do not need a baker at night.", "decision": "We decide that Liverpool keeps its prices and gives a free bun with every tenth coffee.", "task": "I will design the little cards for the free buns and have them printed."},
+    {"place": "Cambridge", "name": "Alice", "who": "kari", "problem": "The mixer stops in the middle of the dough almost every morning.", "cause": "The motor gets too hot, and the spare parts are not made any more.", "decision": "We decide to rent a mixer for Cambridge until we know what a new one costs.", "task": "I will ask three companies what they want for a new mixer."},
+    {"place": "York", "name": "Robert", "who": "ola", "problem": "The tourists ask for gluten free cakes, and we have nothing to offer them.", "cause": "We cannot bake them in the same room as the other cakes, because the flour is in the air everywhere.", "decision": "We decide that York buys gluten free cakes from the bakery in the next village.", "task": "I will drive to the village on Thursday and taste their cakes."},
+    {"place": "Brighton", "name": "Emma", "who": "eva", "problem": "The seagulls steal the sandwiches from the tables outside, and last week a child was frightened.", "cause": "People feed the birds from the bridge beside us, so they are always there.", "decision": "We decide that Brighton puts up large umbrellas over all the tables.", "task": "I will find umbrellas in our colours and send you a picture."},
+    {"place": "Nottingham", "name": "William", "who": "kari", "problem": "The neighbours complain about the noise when we begin to work at three in the morning.", "cause": "The fan on the wall is old and shakes, and their bedroom is right behind it.", "decision": "We decide that Nottingham gets a quieter fan, and until then they begin at five.", "task": "I will visit the neighbours with a cake and tell them about the fan."},
+    {"place": "Plymouth", "name": "Charlotte", "who": "ola", "problem": "The lights in the window go out several times each day.", "cause": "Salt water from the harbour has got into the cables behind the window.", "decision": "We decide that Plymouth gets new cables, even if the shop has to close for a day.", "task": "I will find an electrician who can come on a Sunday."},
+    {"place": "Norwich", "name": "Henry", "who": "eva", "problem": "Nobody finds the shop, because the sign hangs behind a big tree.", "cause": "The tree belongs to the church, and they do not want to cut it.", "decision": "We decide that Norwich gets a second sign on the corner by the bus stop.", "task": "I will ask the town for permission to put up the sign."},
+    {"place": "Sheffield", "name": "Lucy", "who": "kari", "problem": "The butter was too soft three times this month, and we had to throw it away.", "cause": "The dairy changed its route, so the butter now stands in the sun for an hour.", "decision": "We decide that Sheffield changes to the dairy that we use in the other shops.", "task": "I will end the contract with the old dairy this afternoon."},
+    {"place": "Edinburgh", "name": "Andrew", "who": "ola", "problem": "The festival brings so many people that we are sold out before noon.", "cause": "The oven is too small to bake more than we do already.", "decision": "We decide that Edinburgh borrows the big oven from the school during the festival.", "task": "I will talk to the headmaster about the oven next Tuesday."},
+    {"place": "Cardiff", "name": "Megan", "who": "eva", "problem": "Many people ask for a menu in Welsh, and we only have one in English.", "cause": "The old menu disappeared when the shop was painted.", "decision": "We decide that Cardiff prints all its menus in two languages.", "task": "I will ask my aunt to translate the menu before the weekend."},
+    {"place": "Newcastle", "name": "Oliver", "who": "kari", "problem": "The boiler makes a strange sound, and some days there is no hot water.", "cause": "It has not been cleaned since we took over the shop.", "decision": "We decide that Newcastle has the boiler cleaned twice a year.", "task": "I will make an agreement with a plumber and put the dates in the calendar."},
+    {"place": "Glasgow", "name": "Fiona", "who": "ola", "problem": "The birthday cakes are often late, and last month one of them had the wrong name on it.", "cause": "The orders are written on small pieces of paper, and some of them end up under the counter.", "decision": "We decide that Glasgow writes all orders on the big board in the kitchen.", "task": "I will bring a board with me when I drive up there on Wednesday."},
+    {"place": "Southampton", "name": "Daniel", "who": "eva", "problem": "A cruise ship arrives every second Friday, and then three hundred people want ice cream at once.", "cause": "The freezer is almost empty by then, because the delivery comes on Saturday.", "decision": "We decide that Southampton gets its ice cream on Thursdays instead.", "task": "I will write a list of all the ships and send it to the ice cream factory."},
+    {"place": "Birmingham", "name": "Rachel", "who": "kari", "problem": "Two of the bakers do not speak to each other any more, and everybody notices it.", "cause": "They both wanted the free Saturdays in the summer, and only one of them got them.", "decision": "We decide that the free Saturdays in Birmingham are shared equally from now on.", "task": "I will make a new plan for the Saturdays and talk to both of them."},
+    {"place": "Aberdeen", "name": "Colin", "who": "ola", "problem": "The door sticks in the cold, and old people cannot open it by themselves.", "cause": "The frame is made of wood that gets wet when it snows.", "decision": "We decide that Aberdeen gets a door that opens by itself.", "task": "I will measure the door next week and look for one that fits."}
+  ]
+}

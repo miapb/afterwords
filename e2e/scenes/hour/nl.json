@@ -1,0 +1,92 @@
+{
+  "start": [
+    ["me", "Goedemorgen allemaal. We hebben vandaag een heel uur en veel bakkerijen te bespreken, dus laten we ze een voor een doen, zoals altijd."],
+    ["kari", "Goedemorgen. Ik heb de cijfers van vorige maand voor me, en ze zien er beter uit dan ik had gevreesd."],
+    ["eva", "Ik heb gisteravond alle brieven van de klanten gelezen. De meesten zijn tevreden, maar niet allemaal, en we moeten ook naar hen luisteren."],
+    ["ola", "En ik heb vorige week vier dagen rondgereden, dus ik kan iets zeggen over de ovens en over de mensen die ermee werken."]
+  ],
+  "break": [
+    ["me", "Ik denk dat we verse koffie nodig hebben voordat we verdergaan. Laten we even pauze nemen en over twee minuten hier weer bij elkaar komen."],
+    ["me", "Is iedereen terug? Goed. Dan gaan we verder met de tweede helft van de lijst."]
+  ],
+  "end": [
+    ["me", "Dat was de laatste bakkerij op de lijst. Zijn we nog iets vergeten?"],
+    ["eva", "Alleen dat de nieuwe schorten volgende week komen. Ze zijn groen, en deze keer hebben ze een zak voor het potlood."],
+    ["ola", "Dat is het beste nieuws van de hele vergadering. Ik ben sinds de zomer minstens twintig potloden kwijtgeraakt."],
+    ["me", "Dan stoppen we hier. Bedankt voor jullie tijd, en we spreken elkaar volgende maand weer."]
+  ],
+  "topics": [
+    [
+      ["me", "De volgende is {place}. {name} heeft daar sinds de lente de leiding. Kari, wil jij met de cijfers beginnen?"],
+      ["kari", "Ja. De verkoop is iets gestegen vergeleken met de maand ervoor, vooral door het warme brood in de middag. Koffie kopen de mensen nog steeds het eerst, en de taarten verkopen goed aan het einde van de week."],
+      ["ola", "Dat viel mij ook op toen ik er was. Er stond al een rij voor de deur voordat ze opengingen, en de helft van de planken was leeg toen ik wegging."],
+      ["me", "Dat klinkt goed. Waaraan geven ze meer geld uit dan zou moeten?"],
+      ["kari", "Aan het meel, zoals overal. De prijs is weer gestegen, en op rustige dagen gooien ze te veel deeg weg. Ik heb ze gevraagd om elke avond op te schrijven wat er over is."],
+      ["eva", "Daar schreven de klanten ook over. Een mevrouw vroeg waarom we het oude brood niet weggeven. Ik heb gezegd dat we dat graag willen, maar dat iemand het moet komen ophalen."],
+      ["kari", "{problem}"],
+      ["ola", "{cause}"],
+      ["me", "Hoe lang is dat al zo? Ik heb er de vorige keer niets over gehoord."],
+      ["ola", "Een paar weken, geloof ik. Ze probeerden het eerst zelf op te lossen, en ze wilden ons niet storen midden in de drukke tijd."],
+      ["eva", "Dat is echt iets voor hen. Maar ik weet het liever te vroeg dan te laat, en ik vind dat we dat moeten zeggen."],
+      ["me", "Dat ben ik met je eens. {decision}"],
+      ["kari", "Dat vind ik prima. Het kost nu een beetje, maar we krijgen het geld voor het einde van het jaar terug als de verkoop zo blijft."],
+      ["{who}", "{task}"],
+      ["me", "Nu we toch bezig zijn, hoe gaat het met de tuin achter de winkel? In de zomer wilden jullie daar een paar stoelen neerzetten."],
+      ["eva", "Hij is prachtig, maar het is nu te koud. Ze hebben appelbomen langs de muur geplant, en de kinderen van de school kwamen helpen. Over een paar jaar bakken we onze eigen appeltaart."],
+      ["ola", "De stoelen staan in de winter in de kelder. Ik heb ze zelf naar beneden gedragen, en mijn rug herinnert zich nog elke stoel."],
+      ["kari", "De tuin heeft minder gekost dan we dachten. Er is nog wat geld over, en dat wil ik graag bewaren voor een klein dak, zodat mensen buiten kunnen zitten als het regent."],
+      ["me", "Dat is een goed plan. Laten we ernaar kijken als de sneeuw weg is, en niet eerder."],
+      ["me", "Dank je. En hoe zit het met de mensen die er werken? Zijn het er genoeg in het weekend?"],
+      ["eva", "Net genoeg. Twee van de studenten gaan binnenkort weer naar school, dus we moeten iemand anders zoeken. {name} heeft al met een buurman gesproken die het graag wil proberen."],
+      ["ola", "Hij hielp ze op een ochtend met de dozen toen ik er was. Hij was snel en vriendelijk, en hij vond het niet erg om vroeg op te staan."],
+      ["me", "Goed. Laat hem het dan een maand proberen, en dan zien we hoe het gaat. Ik hoef er niets meer over te horen als alles goed gaat."]
+    ],
+    [
+      ["me", "Dan komen we bij {place}. Ik ben er al lang niet meer geweest. Hoe ziet de winkel er nu uit, Ola?"],
+      ["ola", "Veel beter dan vroeger. Ze hebben de muren in een lichte kleur geverfd, en de grote tafel bij het raam zit altijd vol. {name} is er trots op, en terecht."],
+      ["eva", "Mensen schrijven de hele tijd over die tafel. In de ochtend zitten ze daar met hun computer, en in de middag komen de gezinnen met hun kinderen."],
+      ["kari", "Het is leuk dat ze er zitten, maar ze kopen niet zo veel. Van een kop koffie in drie uur kunnen we de huur niet betalen."],
+      ["me", "Nee, maar ze komen terug, en ze nemen hun vrienden mee. Daar zou ik niets aan veranderen. Hoe was de verkoop?"],
+      ["kari", "Ongeveer hetzelfde als vorig jaar. Het brood verkoopt minder dan eerst, en de broodjes verkopen beter. Ik zou graag willen zien wat er gebeurt als we de broodjes dichter bij de deur zetten."],
+      ["ola", "Dat kunnen we proberen. Het kost een avond om de planken te verplaatsen, en als het niet werkt, zetten we ze weer terug."],
+      ["eva", "{problem}"],
+      ["kari", "{cause}"],
+      ["me", "Ik begrijp het. Heeft iemand geklaagd, of hebben jullie het zelf ontdekt?"],
+      ["eva", "Er kwamen drie brieven over, allemaal heel beleefd. Ik heb dezelfde dag geantwoord en beloofd dat we ernaar zouden kijken."],
+      ["ola", "Ik heb ernaar gekeken toen ik er was, en het is niet gevaarlijk. Het wordt alleen duurder als we langer wachten."],
+      ["me", "Dan moeten we niet wachten. {decision}"],
+      ["{who}", "{task}"],
+      ["me", "Voordat we deze winkel verlaten, wat is er met de cursussen in de avond gebeurd? Ik weet nog dat jullie mensen wilden leren bakken."],
+      ["eva", "Ze zijn in de herfst begonnen, en tot maart zijn alle plaatsen bezet. De meesten zijn beginners, en ze lachen veel. Een man heeft zijn brood drie keer laten verbranden en kwam een vierde keer terug."],
+      ["ola", "Ik heb bij de eerste geholpen. Het is hard werken om daarna op te ruimen, dus we moeten iets meer geld vragen, of ze de kommen zelf laten afwassen."],
+      ["kari", "Ik stem voor de kommen. Als we de prijs verhogen, blijven sommigen thuis, en ze kopen meel en koffie bij ons als ze hier zijn."],
+      ["me", "Dan wassen ze de kommen af. Ik weet zeker dat ze daarbij ook kunnen lachen."],
+      ["me", "Heel goed. Is er nog iets over deze winkel, of kunnen we verder?"],
+      ["kari", "Een klein ding. De rekening voor de stroom was veel hoger dan normaal. Misschien komt het door de oude koelkast in de kelder, die nooit ophoudt met zoemen."],
+      ["ola", "Die is ouder dan ik. Laten we kijken wat een nieuwe zou kosten, dan kunnen we er de volgende keer over praten."],
+      ["eva", "Denk eraan dat de trap daar beneden smal is. De laatste keer dat we iets groots kochten, stond het een week op de binnenplaats."]
+    ]
+  ],
+  "places": [
+    {"place": "Amsterdam", "name": "Margriet", "who": "kari", "problem": "Het grootste probleem daar is de levering, omdat de vrachtwagen niet meer in de straat mag stoppen.", "cause": "De gemeente heeft de hele straat in de ochtend afgesloten voor auto's, dus de chauffeurs dragen alles vanaf de hoek.", "decision": "We besluiten dat Amsterdam het meel vanaf nu in de avond krijgt.", "task": "Ik bel maandag de chauffeur en vertel hem over de nieuwe tijden."},
+    {"place": "Rotterdam", "name": "Pieter", "who": "ola", "problem": "Verschillende mensen schreven dat de soep koud is als ze die krijgen.", "cause": "Het oude fornuis heeft maar twee platen, en een daarvan is kapot.", "decision": "We besluiten dat Rotterdam voor de winter een nieuw fornuis krijgt.", "task": "Ik bestel morgen het fornuis en vraag wanneer ze het kunnen brengen."},
+    {"place": "Utrecht", "name": "Suzanne", "who": "eva", "problem": "De bakker die het roggebrood maakte, is naar Duitsland verhuisd, en niemand anders kent het recept.", "cause": "Hij had het recept in zijn hoofd en heeft het nooit voor de anderen opgeschreven.", "decision": "We besluiten dat alle recepten in Utrecht in een boek worden opgeschreven.", "task": "Ik schrijf deze week de oude bakker en vraag hem om het recept."},
+    {"place": "Eindhoven", "name": "Thomas", "who": "kari", "problem": "Het regent door het dak boven de opslag naar binnen.", "cause": "De huisbaas weet van het dak, maar hij zegt dat wij de helft moeten betalen.", "decision": "We besluiten om de helft van het nieuwe dak in Eindhoven te betalen.", "task": "Ik stuur de huisbaas voor vrijdag ons antwoord."},
+    {"place": "Leiden", "name": "Helena", "who": "ola", "problem": "De rij tijdens de lunch is zo lang dat veel studenten het opgeven en weggaan.", "cause": "Er is maar een kassa, en de kaartlezer is erg traag.", "decision": "We besluiten dat Leiden tijdens de lunch een tweede kassa opent.", "task": "Ik koop nog een kaartlezer en sluit die woensdag aan."},
+    {"place": "Groningen", "name": "Joris", "who": "eva", "problem": "Er is aan de overkant een nieuwe bakkerij geopend, en hun broodjes zijn goedkoper dan die van ons.", "cause": "Ze gebruiken bevroren deeg, dus ze hebben 's nachts geen bakker nodig.", "decision": "We besluiten dat Groningen de prijzen houdt en bij elke tiende koffie een broodje weggeeft.", "task": "Ik ontwerp de kleine kaartjes voor de broodjes en laat ze drukken."},
+    {"place": "Maastricht", "name": "Alice", "who": "kari", "problem": "De mixer stopt bijna elke ochtend midden in het deeg.", "cause": "De motor wordt te heet, en de onderdelen worden niet meer gemaakt.", "decision": "We besluiten om voor Maastricht een mixer te huren tot we weten wat een nieuwe kost.", "task": "Ik vraag drie bedrijven wat ze voor een nieuwe mixer willen hebben."},
+    {"place": "Delft", "name": "Robert", "who": "ola", "problem": "De toeristen vragen om taart zonder gluten, en we hebben ze niets te bieden.", "cause": "We kunnen die niet in dezelfde ruimte bakken als de andere taarten, omdat er overal meel in de lucht zit.", "decision": "We besluiten dat Delft taart zonder gluten koopt bij de bakkerij in het volgende dorp.", "task": "Ik rijd donderdag naar het dorp en proef hun taarten."},
+    {"place": "Vlissingen", "name": "Emma", "who": "eva", "problem": "De meeuwen stelen de broodjes van de tafels buiten, en vorige week is een kind geschrokken.", "cause": "Mensen voeren de vogels vanaf de brug naast ons, dus ze zijn er altijd.", "decision": "We besluiten dat Vlissingen grote parasols boven alle tafels zet.", "task": "Ik zoek parasols in onze kleuren en stuur jullie een foto."},
+    {"place": "Nijmegen", "name": "Willem", "who": "kari", "problem": "De buren klagen over het lawaai als we om drie uur 's nachts beginnen te werken.", "cause": "De ventilator aan de muur is oud en trilt, en hun slaapkamer ligt er vlak achter.", "decision": "We besluiten dat Nijmegen een stillere ventilator krijgt, en tot die tijd beginnen ze om vijf uur.", "task": "Ik ga met een taart naar de buren en vertel ze over de ventilator."},
+    {"place": "Den Helder", "name": "Charlotte", "who": "ola", "problem": "De lampen in de etalage gaan elke dag een paar keer uit.", "cause": "Er is zout water uit de haven in de kabels achter het raam gekomen.", "decision": "We besluiten dat Den Helder nieuwe kabels krijgt, ook als de winkel een dag dicht moet.", "task": "Ik zoek een elektricien die op een zondag kan komen."},
+    {"place": "Zwolle", "name": "Hendrik", "who": "eva", "problem": "Niemand vindt de winkel, omdat het bord achter een grote boom hangt.", "cause": "De boom is van de kerk, en ze willen hem niet kappen.", "decision": "We besluiten dat Zwolle een tweede bord krijgt op de hoek bij de bushalte.", "task": "Ik vraag de gemeente om toestemming om het bord neer te zetten."},
+    {"place": "Arnhem", "name": "Lucie", "who": "kari", "problem": "De boter was deze maand drie keer te zacht, en we moesten hem weggooien.", "cause": "De zuivelfabriek heeft de route veranderd, dus de boter staat nu een uur in de zon.", "decision": "We besluiten dat Arnhem overstapt naar de zuivelfabriek die we in de andere winkels hebben.", "task": "Ik zeg vanmiddag het contract met de oude zuivelfabriek op."},
+    {"place": "Breda", "name": "Andries", "who": "ola", "problem": "Het festival trekt zoveel mensen dat we voor twaalf uur uitverkocht zijn.", "cause": "De oven is te klein om meer te bakken dan we nu al doen.", "decision": "We besluiten dat Breda tijdens het festival de grote oven van de school leent.", "task": "Ik praat volgende week dinsdag met de directeur van de school over de oven."},
+    {"place": "Leeuwarden", "name": "Femke", "who": "eva", "problem": "Veel mensen vragen om een menukaart in het Fries, en we hebben er alleen een in het Nederlands.", "cause": "De oude kaart is verdwenen toen de winkel werd geverfd.", "decision": "We besluiten dat Leeuwarden alle menukaarten in twee talen drukt.", "task": "Ik vraag mijn tante om de kaart voor het weekend te vertalen."},
+    {"place": "Haarlem", "name": "Olivier", "who": "kari", "problem": "De ketel maakt een vreemd geluid, en op sommige dagen is er geen warm water.", "cause": "Hij is niet meer schoongemaakt sinds we de winkel hebben overgenomen.", "decision": "We besluiten dat Haarlem de ketel twee keer per jaar laat schoonmaken.", "task": "Ik maak een afspraak met een loodgieter en zet de data in de agenda."},
+    {"place": "Tilburg", "name": "Fleur", "who": "ola", "problem": "De verjaardagstaarten zijn vaak te laat, en vorige maand stond er op een taart de verkeerde naam.", "cause": "De bestellingen staan op kleine papiertjes, en sommige daarvan komen onder de toonbank terecht.", "decision": "We besluiten dat Tilburg alle bestellingen op het grote bord in de keuken schrijft.", "task": "Ik neem een bord mee als ik er woensdag naartoe rijd."},
+    {"place": "Harlingen", "name": "Daniel", "who": "eva", "problem": "Om de week komt er op vrijdag een groot schip, en dan willen driehonderd mensen tegelijk ijs.", "cause": "De vriezer is dan bijna leeg, omdat de levering op zaterdag komt.", "decision": "We besluiten dat Harlingen het ijs voortaan op donderdag krijgt.", "task": "Ik maak een lijst van alle schepen en stuur die naar de ijsfabriek."},
+    {"place": "Deventer", "name": "Rachel", "who": "kari", "problem": "Twee van de bakkers praten niet meer met elkaar, en iedereen merkt het.", "cause": "Ze wilden allebei de vrije zaterdagen in de zomer, en maar een van hen kreeg ze.", "decision": "We besluiten dat de vrije zaterdagen in Deventer vanaf nu eerlijk worden verdeeld.", "task": "Ik maak een nieuw rooster voor de zaterdagen en praat met allebei."},
+    {"place": "Assen", "name": "Koen", "who": "ola", "problem": "De deur klemt als het koud is, en oude mensen krijgen hem niet alleen open.", "cause": "Het kozijn is van hout dat nat wordt als het sneeuwt.", "decision": "We besluiten dat Assen een deur krijgt die vanzelf opengaat.", "task": "Ik meet volgende week de deur op en zoek er een die past."}
+  ]
+}
