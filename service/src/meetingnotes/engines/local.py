@@ -27,7 +27,9 @@ log = logging.getLogger(__name__)
 DISPLAY_NAME = "On this PC"
 MODEL_NAME = "Gemma 4 26B"
 MODEL_FILE = ModelFile(
-    url="https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/"
+    # A fixed revision: this address gives the file that is checked here, also when its maker changes it.
+    url="https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/"
+    "c099eb48e663fd284577b04978a94ffccb261841/"
     "gemma-4-26B-A4B-it-UD-IQ2_M.gguf",
     size=10_014_755_296,
     sha256="3fe245f4436ab44c103291222e81c514e53ca382871b555df24fea11e36b3c3a",

@@ -2,10 +2,12 @@
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -584,6 +586,63 @@ def test_the_program_is_started_for_this_pc_only(tmp_path, monkeypatch, python_a
     writer.complete("s", "u")
     assert (writer._server.key, writer._server.base_url) != (server.key, server.base_url)
     writer.close()
+
+
+def test_the_program_runs_in_its_own_folder(tmp_path, monkeypatch):
+    own, elsewhere = tmp_path / "own", tmp_path / "elsewhere"
+    own.mkdir()
+    elsewhere.mkdir()
+    ran_in = []
+
+    def run(command, **options):
+        ran_in.append((command[0], options.get("cwd")))
+        return subprocess.CompletedProcess([], 0, stdout=b"")
+
+    class Started:
+        def __init__(self, command, **options):
+            ran_in.append((command[-1], options.get("cwd")))
+
+    class NoJob:
+        def add(self, proc):
+            pass
+
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr(local_server.subprocess, "run", run)
+    monkeypatch.setattr(local_server.subprocess, "Popen", Started)
+    monkeypatch.setattr(local_server, "_Job", NoJob)
+    program = own / "llama-server"
+    local_server.sees_graphics(program)
+    local_server.start_with_us([str(program)], {})
+    assert ran_in == [(str(program), own)] * 2
+
+
+def test_a_program_and_a_model_named_from_here_are_found_from_its_folder(tmp_path, monkeypatch):
+    started = []
+    done = subprocess.CompletedProcess([], 0, stdout=b"")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(local_server.subprocess, "run", lambda command, **o: started.append(command) or done)
+    monkeypatch.setattr(
+        local_server, "start_with_us", lambda command, env: started.append(command) or (None, None)
+    )
+    local_server.sees_graphics(Path("own/p"))
+    LocalServer(Path("own/p"), Path("m.gguf"), context_tokens=4096, graphics=False)
+    assert [command[0] for command in started] == [str(tmp_path / "own" / "p")] * 2
+    assert started[1][started[1].index("-m") + 1] == str(tmp_path / "m.gguf")
+
+
+def test_the_program_really_starts_in_its_own_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    told = tmp_path / "told"
+    code = "import os, sys; open(sys.argv[1], 'w').write(os.getcwd())"
+    proc, job = local_server.start_with_us([sys.executable, "-c", code, str(told)], dict(os.environ))
+    assert proc.wait(30) == 0
+    if job is not None:
+        job.close()
+    assert os.path.samefile(told.read_text(), os.path.dirname(sys.executable))
+
+
+def test_the_model_comes_from_a_fixed_revision():
+    assert re.search(r"/resolve/[0-9a-f]{40}/", local.MODEL_FILE.url)
 
 
 def test_a_program_that_ends_at_once_is_reported(tmp_path, monkeypatch):

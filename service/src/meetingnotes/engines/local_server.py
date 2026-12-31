@@ -57,6 +57,7 @@ class LocalServer:
         self.graphics = graphics
         self._port = port
         self._started = time.monotonic()
+        program, model = program.absolute(), model.absolute()
         command = [str(program), *_arguments(model, port, context_tokens, graphics)]
         self._proc, self._job = start_with_us(command, {**_environment(), ENV_KEY: self.key})
         log.info("summary model starting on the %s", "graphics chip" if graphics else "processor")
@@ -104,13 +105,19 @@ def _environment() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not _NOT_PASSED_ON.match(k)}
 
 
+def _own_folder(program: str | Path) -> Path:
+    """The program runs in its own folder."""
+    return Path(program).absolute().parent
+
+
 def sees_graphics(program: Path) -> bool:
     """Whether the program finds a graphics chip that it can use. Without one it would use the processor
     and not say so."""
     options: dict = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     try:
         found = subprocess.run(
-            [str(program), "--list-devices"],
+            [str(program.absolute()), "--list-devices"],
+            cwd=_own_folder(program),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -129,6 +136,7 @@ def start_with_us(command: list[str], environment: dict[str, str]) -> tuple[subp
     """Starts a program that ends when this process does, also when this one is killed. On Linux it ends
     with the thread that calls this. What it writes is not kept: it could hold text of the meeting."""
     quiet = {
+        "cwd": _own_folder(command[0]),
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
