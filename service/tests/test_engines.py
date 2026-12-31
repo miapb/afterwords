@@ -94,9 +94,9 @@ def test_ollama_posts_system_and_user_messages_with_num_ctx():
             {"role": "system", "content": "Template"},
             {"role": "user", "content": "Transcript"},
         ],
-        "stream": False,
+        "stream": True,
         "think": False,
-        "options": {"num_ctx": 16384},
+        "options": {"num_ctx": 16384, "num_predict": 16384},
     }
 
 
@@ -184,8 +184,29 @@ def test_ollama_timeout_is_a_clear_error():
     def handler(request):
         raise httpx.ReadTimeout("slow", request=request)
 
-    with pytest.raises(EngineError, match="did not answer within 30 s"):
+    with pytest.raises(EngineError, match="sent nothing for 30 s. Restart Ollama"):
         ollama(handler, timeout_s=30).complete("s", "u")
+
+
+def test_ollama_can_write_every_sign():
+    text = "one\x85two\u2028three"
+    line = json.dumps({"message": {"content": text}, "done": True}, ensure_ascii=False).encode()
+    assert ollama(lambda r: httpx.Response(200, content=line)).complete("s", "u") == text
+
+
+def test_half_an_answer_of_ollama_is_no_answer():
+    lines = b'{"message": {"content": "We decided"}, "done": false}\n'
+    with pytest.raises(EngineError, match="stopped in the middle"):
+        ollama(lambda r: httpx.Response(200, content=lines)).complete("s", "u")
+    failed = lines + b'{"error": "out of memory"}\n'
+    with pytest.raises(EngineError, match="Ollama error: out of memory"):
+        ollama(lambda r: httpx.Response(200, content=failed)).complete("s", "u")
+
+
+def test_an_ollama_model_that_repeats_itself_is_stopped():
+    seen = []
+    ollama(lambda r: seen.append(json.loads(r.content)) or ok_reply(), num_ctx=8192).complete("s", "u")
+    assert seen[0]["options"]["num_predict"] == 8192
 
 
 def test_ollama_server_error_includes_its_message():
@@ -200,7 +221,7 @@ def test_ollama_server_error_includes_its_message():
         httpx.Response(200, text="not json"),
         httpx.Response(200, json=["a list"]),
         httpx.Response(200, json={"done": True}),
-        httpx.Response(200, json={"message": {"role": "assistant", "content": "   "}}),
+        httpx.Response(200, json={"message": {"role": "assistant", "content": "   "}, "done": True}),
         httpx.Response(200, json={"error": "failed to generate"}),
     ],
 )

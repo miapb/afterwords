@@ -1,8 +1,9 @@
 """Local summaries through Ollama's HTTP chat API. Only loopback URLs are accepted."""
 import ipaddress
+import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from math import ceil
 from urllib.parse import urlsplit
 
@@ -29,6 +30,10 @@ TEMPLATE_TOKENS = 512
 # scripts that take more tokens count for more: core/text_size.
 CHARS_PER_TOKEN = 3
 MIN_NUM_CTX = 4096
+# The first word comes only when the model has read everything. Measured with qwen3:14b on four processor
+# cores: 7 tokens a second. A slower PC gets the time it needs too.
+SLOWEST_READING = 2  # tokens a second
+LONGEST_READING_S = 7200.0
 
 
 def input_chars(num_ctx: int, max_output_tokens: int | None = None) -> int:
@@ -124,32 +129,49 @@ class OllamaEngine:
         elif room is not None:
             # Without a limit Ollama drops the start of the text when the context is full, and writes on.
             options["num_predict"] = tokens_left(self.num_ctx, size)
+        else:
+            # A model that repeats itself would never end: Ollama has no limit of its own.
+            options["num_predict"] = self.num_ctx
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "stream": False,
+            # Word by word, so that a slow model is waited for as long as it writes.
+            "stream": True,
             # A thinking model would spend the answer's tokens on reasoning and return no text.
             "think": False,
             "options": options,
         }
         self._cloud_check.refuse(self._client, self.base_url, self.model)
         started = time.monotonic()
-        response = self._post(body)
-        report_usage(self.on_usage, lambda: self._usage(response))
-        text = self._parse(response)
+        reading_s = min(size / CHARS_PER_TOKEN / SLOWEST_READING, LONGEST_READING_S)
+        answer = self._post(body, max(self._timeout.read, reading_s))
+        report_usage(self.on_usage, lambda: self._usage(answer))
+        text = self._parse(answer)
         elapsed = time.monotonic() - started
         chars_in = len(system) + len(user)
         log.info("ollama call done: %d chars in, %d chars out, %.1f s", chars_in, len(text), elapsed)
         return text
 
-    def _post(self, body: dict) -> httpx.Response:
+    def _post(self, body: dict, reading_s: float) -> dict:
+        """The answer put together: its last line, with the text of all of them. It gives up when nothing has
+        come for reading_s, and from the first word on for the engine's own limit."""
         url = f"{self.base_url}/api/chat"
+        waited_s = reading_s
+        timeout = httpx.Timeout(reading_s, connect=5.0)
         try:
-            response = self._client.post(url, json=body, timeout=self._timeout)
-        except httpx.ConnectError as exc:
+            with self._client.stream("POST", url, json=body, timeout=timeout) as response:
+                if response.status_code == 200:
+                    # Ollama sends this with the first word. httpx has no other way to change the limit.
+                    waited_s = response.request.extensions["timeout"]["read"] = self._timeout.read
+                    return _joined(_lines(response))
+                response.read()
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             raise EngineError(f"Ollama is not running at {self.base_url}. Start it and try again.") from exc
         except httpx.TimeoutException as exc:
-            raise EngineError(f"Ollama did not answer within {self._timeout.read:.0f} s") from exc
+            raise EngineError(
+                f"Ollama sent nothing for {_duration(waited_s)}. Restart Ollama and try again, or choose a"
+                " smaller model or another engine."
+            ) from exc
         except httpx.HTTPError as exc:
             raise EngineError(f"Ollama request failed: {type(exc).__name__}") from exc
         if response.status_code == 404:
@@ -158,17 +180,10 @@ class OllamaEngine:
             )
         if response.status_code == 400 and "think" in body and "think" in _error_text(response).lower():
             # An older Ollama, or a model that refuses the setting.
-            return self._post({key: value for key, value in body.items() if key != "think"})
-        if response.status_code != 200:
-            raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
-        return response
+            return self._post({key: value for key, value in body.items() if key != "think"}, reading_s)
+        raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
 
-    def _usage(self, response: httpx.Response) -> CallUsage:
-        try:
-            data = response.json()
-        except ValueError:
-            data = None
-        data = data if isinstance(data, dict) else {}
+    def _usage(self, data: dict) -> CallUsage:
         # Ollama passes a model with a "cloud" tag on to its own paid service.
         cloud = self.model.lower().endswith((":cloud", "-cloud"))
         return CallUsage(
@@ -180,9 +195,32 @@ class OllamaEngine:
         )
 
     @staticmethod
-    def _parse(response: httpx.Response) -> str:
+    def _parse(data: dict) -> str:
+        content = data["message"]["content"]
+        if not content.strip():
+            raise EngineError("Ollama returned an empty answer")
+        if data.get("done_reason") == "length":
+            raise AnswerCutOff("Ollama")
+        return content.strip()
+
+
+def _lines(response: httpx.Response) -> Iterator[bytes]:
+    """Its own iter_lines also splits at signs that can stand inside a text."""
+    rest = b""
+    for chunk in response.iter_bytes():
+        *whole, rest = (rest + chunk).split(b"\n")
+        yield from whole
+    yield rest
+
+
+def _joined(lines: Iterable[bytes]) -> dict:
+    """The last line of an answer that came word by word, with the whole text in it."""
+    words: list[str] = []
+    for line in lines:
+        if not line.strip():
+            continue
         try:
-            data = response.json()
+            data = json.loads(line)
         except ValueError as exc:
             raise EngineError("Ollama sent a response that is not JSON") from exc
         if not isinstance(data, dict):
@@ -191,11 +229,16 @@ class OllamaEngine:
             raise EngineError(f"Ollama error: {str(data['error'])[:300]}")
         message = data.get("message")
         content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, str) or not content.strip():
-            raise EngineError("Ollama returned an empty answer")
-        if data.get("done_reason") == "length":
-            raise AnswerCutOff("Ollama")
-        return content.strip()
+        if isinstance(content, str):
+            words.append(content)
+        if data.get("done"):
+            return {**data, "message": {"content": "".join(words)}}
+    # Half a summary must not pass for a whole one.
+    raise EngineError("Ollama stopped in the middle of its answer. Try again.")
+
+
+def _duration(seconds: float) -> str:
+    return f"{seconds:.0f} s" if seconds < 120 else f"{seconds / 60:.0f} minutes"
 
 
 def _error_text(response: httpx.Response) -> str:
