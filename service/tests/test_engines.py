@@ -234,6 +234,25 @@ def test_ollama_bad_or_empty_responses_raise(response):
 
 
 @pytest.mark.parametrize(
+    ("answer", "kept"),
+    [
+        ("We are to write notes.\n 1. Topics\n</think>\n\n## Summary\n- A", "## Summary\n- A"),
+        ("<think>\nLet me see.</think>\n- A", "- A"),
+        ("- Kari showed the </think> tag to us.\n- B", "- Kari showed the </think> tag to us.\n- B"),
+        ("- A", "- A"),
+    ],
+)
+def test_the_thoughts_of_a_model_are_not_in_its_answer(answer, kept):
+    """qwen3:4b in Ollama writes them although it is asked not to, with only the tag at their end."""
+    assert ollama(lambda r: ok_reply(answer)).complete("s", "u") == kept
+
+
+def test_an_answer_of_thoughts_alone_is_empty():
+    with pytest.raises(EngineError, match="empty answer"):
+        ollama(lambda r: ok_reply("We are to write notes.\n</think>\n")).complete("s", "u")
+
+
+@pytest.mark.parametrize(
     "url",
     [
         "http://127.0.0.1:11434",

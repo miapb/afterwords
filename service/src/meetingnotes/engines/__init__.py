@@ -1,5 +1,6 @@
 """Summary engines. Each provider is one small module; add a new one to get_engine."""
 import logging
+import re
 from collections.abc import Callable
 
 from meetingnotes.config import Settings
@@ -17,9 +18,13 @@ __all__ = [
     "KeyRefused",
     "get_engine",
     "report_usage",
+    "without_thoughts",
 ]
 
 log = logging.getLogger(__name__)
+# Some models think in writing, also when they are asked not to, and some write only the end tag. It ends its
+# line, so that a tag that is mentioned in a sentence is left alone.
+_THOUGHTS = re.compile(r"\A.*?</think>[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 
 
 class EngineError(RuntimeError):
@@ -63,6 +68,11 @@ def report_usage(tell: Callable[[CallUsage], None] | None, read: Callable[[], Ca
         tell(read())
     except Exception as exc:
         log.warning("engine usage not counted: %s", type(exc).__name__)
+
+
+def without_thoughts(answer: str) -> str:
+    """The answer alone, when a model wrote its thoughts before it."""
+    return _THOUGHTS.sub("", answer).strip()
 
 
 def get_engine(name: str, settings: Settings) -> SummaryEngine:
