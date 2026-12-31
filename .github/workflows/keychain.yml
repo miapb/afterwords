@@ -1,0 +1,37 @@
+name: Keychain trial
+on: { push: { branches: [test/739-keychain] } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - run: |
+          cat > main.swift <<'S'
+          import Foundation
+          import Security
+          let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "x", kSecAttrAccount as String: "y"]
+          var add = q; add[kSecValueData as String] = "invented".data(using: .utf8)!
+          print("RESULT add \(SecItemAdd(add as CFDictionary, nil)) delete \(SecItemDelete(q as CFDictionary))")
+          fflush(stdout)
+          exit(0)
+          S
+          cat > ents.plist <<'S'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>application-identifier</key><string>app.afterwords.trial</string></dict></plist>
+          S
+          derq query -f xml -i ents.plist -o ents.der --raw
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith("iPhone")][-1])')
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          make() {
+            name=$1; shift
+            mkdir -p "$name.app"
+            xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator main.swift -o "$name.app/main" "$@"
+            /usr/libexec/PlistBuddy -c "Add CFBundleIdentifier string app.afterwords.trial" -c "Add CFBundleExecutable string main" -c "Add CFBundlePackageType string APPL" -c "Add CFBundleVersion string 1" -c "Add CFBundleShortVersionString string 1" "$name.app/Info.plist" > /dev/null
+          }
+          try() { xcrun simctl install "$udid" "$1.app"; echo "== $1"; xcrun simctl launch --console "$udid" app.afterwords.trial 2>&1 | tail -3 & p=$!; sleep 12; kill $p 2>/dev/null || true; xcrun simctl uninstall "$udid" app.afterwords.trial; }
+          X="-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker ents.plist"
+          D="-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker ents.der"
+          make plain; make xml $X; make both $X $D; make signed; codesign -s - -f --entitlements ents.plist signed.app; make adhoc; codesign -s - -f adhoc.app
+          for n in plain xml both signed adhoc; do try $n; done
