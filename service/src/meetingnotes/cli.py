@@ -38,6 +38,7 @@ from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import compare, export
 from meetingnotes.core.merge import format_timestamp, format_transcript
 from meetingnotes.db import safety
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines.keys import KEY_ENGINES
 from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
@@ -166,9 +167,24 @@ def _maintain(deps: Deps, *, recover: bool) -> None:
         app.delete_due_audio(deps, conn)
         app.delete_orphan_audio(deps, conn)
         audio_import.delete_leftovers(deps.data_dir)
-        restore.set_aside_unknown_audio(deps.data_dir, lambda: store.meeting_ids(conn))
+        try:
+            restore.set_aside_unknown_audio(deps.data_dir, lambda: _settled_meeting_ids(conn))
+        except sqlite3.OperationalError as exc:
+            if not safety.is_busy(exc):
+                raise
+            log.info("audio without a meeting not looked at: the database is busy")  # the next start does
     finally:
         conn.close()
+
+
+def _settled_meeting_ids(conn: sqlite3.Connection) -> set[int]:
+    """The meetings, once an import that is being saved is done: it puts the audio in its folder before
+    others can see the meeting, and this also runs while the service is in use (each worker's start)."""
+    conn.execute("BEGIN IMMEDIATE")  # waits for the import
+    try:
+        return store.meeting_ids(conn)
+    finally:
+        rollback(conn)
 
 
 def _utf8_console() -> None:
