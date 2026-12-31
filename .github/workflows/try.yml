@@ -6,7 +6,7 @@ name: Try the hour
 # hand for a branch from Actions > Test an hour > Run workflow.
 on:
   push:
-    branches: [test/one-hour-709]
+    branches: [test/one-hour-710]
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - id: list
         run: echo "list=$(jq -cn --arg all "$LANGUAGES" '$all | split(" ")')" >> "$GITHUB_OUTPUT"
         env:
-          LANGUAGES: no
+          LANGUAGES: no en
 
   installer:
     if: false
@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        language: ["no"]
+        language: ["no", "en"]
     services:
       ollama:
         image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
