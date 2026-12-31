@@ -426,7 +426,7 @@ def test_notes_on_the_parts_are_asked_to_fit_together():
 def test_notes_are_asked_to_be_shorter_than_a_short_part():
     """A small model wrote 3,238 characters about the last 1,012 of a meeting, and there was no summary."""
     engine = engine_with(max_input_chars=16_896)
-    summarize_text(engine, TEMPLATE, format_transcript(segments(565, words=15)))
+    summarize_text(engine, TEMPLATE, format_transcript(segments(550, words=15)))
     *parts, _ = zip([text_size(user) for _, user in engine.calls], lengths(engine), strict=True)
     size, (count, _) = parts[-1]
     assert size < parts[0][0] / 2 and count < parts[0][1][0] and count * 7 <= size / 2
@@ -463,9 +463,9 @@ def test_notes_that_are_shortened_keep_every_part():
 
 def test_a_part_whose_notes_do_not_fit_is_done_in_halves():
     transcript = format_transcript(segments(60))
-    engine = Forgetful(800, max_input_chars=2200, reply="notes")
+    engine = Forgetful(500, max_input_chars=2200, reply="notes")
     assert summarize_text(engine, TEMPLATE, transcript) == "notes"
-    done = [user for system, user in engine.calls if "partial notes" in system and len(user) <= 800]
+    done = [user for system, user in engine.calls if "partial notes" in system and len(user) <= 500]
     assert all(sum(f"line{i} " in user for user in done) == 1 for i in range(60))
     # Only the halves' notes reach the summary, as the notes of one part.
     final = engine.calls[-1][1]
