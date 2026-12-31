@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - run: rustup target add aarch64-apple-ios-sim
       - run: phone/engine/prepare.sh
-      - run: pipx run cibuildwheel==4.4.0 pydantic_core.tar.gz
+      - run: pipx run cibuildwheel==4.4.0 package
 
   android:
     runs-on: ubuntu-latest
@@ -60,4 +60,4 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - run: rustup target add x86_64-linux-android
       - run: phone/engine/prepare.sh
-      - run: pipx run cibuildwheel==4.4.0 pydantic_core.tar.gz
+      - run: pipx run cibuildwheel==4.4.0 package
