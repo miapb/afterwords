@@ -22,7 +22,8 @@ env:
     fastapi==0.168.3 pydantic==2.14.4 uvicorn==0.58.0 platformdirs==4.16.0 httpx==0.29.0 numpy tzdata==2026.6
     pytest
   CIBW_TEST_SOURCES: enginetests
-  CIBW_TEST_COMMAND: python -m enginetests.run_tests
+  # Not a module of our own: on the iPhone, Python finds only what is installed.
+  CIBW_TEST_COMMAND: python -m pytest -c enginetests/pytest.ini enginetests/tests
 
 jobs:
   iphone:
@@ -51,6 +52,14 @@ jobs:
             package/pyproject.toml
           head -5 package/pyproject.toml
       - run: pipx run cibuildwheel==4.4.0 package
+      - name: What the test app had in it
+        if: failure()
+        run: |
+          find "$HOME/Library/Developer/CoreSimulator/Devices" -name iOSTestbed.app -type d -prune -print0 |
+            while IFS= read -r -d '' app; do
+              ls -la "$app" "$app/app" "$app/app/enginetests" || true
+              find "$app/app_packages" -maxdepth 1 | head -50
+            done
 
   android:
     runs-on: ubuntu-latest

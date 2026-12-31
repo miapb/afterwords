@@ -18,5 +18,5 @@ curl --fail --silent --show-error --location --output pydantic_core.tar.gz "$url
 echo "$hash  pydantic_core.tar.gz" | shasum -a 256 --check
 mkdir -p package enginetests
 tar -xzf pydantic_core.tar.gz -C package --strip-components 1
-cp -R "$here/shim" "$here/run_tests.py" "$service/src" "$service/tests" "$service/scripts" "$service/openapi.json" \
+cp -R "$here/shim" "$here/conftest.py" "$here/pytest.ini" "$service/src" "$service/tests" "$service/scripts" "$service/openapi.json" \
   enginetests/
