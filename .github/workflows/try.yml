@@ -6,7 +6,7 @@ name: Try the hour
 # hand for a branch from Actions > Test an hour > Run workflow.
 on:
   push:
-    branches: [test/one-hour-710-again]
+    branches: [test/one-hour-each-answer]
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - id: list
         run: echo "list=$(jq -cn --arg all "$LANGUAGES" '$all | split(" ")')" >> "$GITHUB_OUTPUT"
         env:
-          LANGUAGES: no en
+          LANGUAGES: "no"
 
   installer:
     if: false

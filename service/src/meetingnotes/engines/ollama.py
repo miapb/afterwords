@@ -234,6 +234,7 @@ class OllamaEngine:
     def _parse(data: dict) -> str:
         content = data["message"]["content"]
         log.info("ollama answer: done_reason %s, %s read, %s written, %.0f s", data.get("done_reason"), data.get("prompt_eval_count"), data.get("eval_count"), (data.get("total_duration") or 0) / 1e9)
+        log.info("ANSWER %s", json.dumps(content, ensure_ascii=False))
         # First: a model that thinks can use all the room for that, and write nothing.
         if data.get("done_reason") == "length":
             raise AnswerCutOff("Ollama")

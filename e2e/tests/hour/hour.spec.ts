@@ -30,6 +30,6 @@ n = min(len(a), len(b)); sf.write(r"${file}", np.clip(a[:n, 0] + b[:n, 0], -1, 1
   } finally {
     clearInterval(log)
     console.log((await written(app, id)).length, 'lines')
-    console.log(app.log.split('\n').filter((line) => /ollama|worker process|pipeline|jobqueue|summar|ERROR|WARNING/i.test(line) && !line.includes('uvicorn.access')).join('\n').slice(-20_000))
+    console.log(app.log.split('\n').filter((line) => /ollama|worker process|pipeline|jobqueue|summar|ANSWER|ERROR|WARNING/i.test(line) && !line.includes('uvicorn.access')).join('\n').slice(-200_000))
   }
 })
