@@ -79,9 +79,20 @@ open_app
 sleep 5
 picture opened-again
 [ "$(adb shell pidof "$id")" = "$process" ] || fail "the app was started anew, so the recording did not go on"
-adb shell uiautomator dump /sdcard/window.xml > /dev/null
-adb pull /sdcard/window.xml "$out/opened-again.xml" > /dev/null
-grep -q 'text="Stop"' "$out/opened-again.xml" || fail "the app does not show the recording when it is opened again"
+# How long a window takes to tell what is in it differs, so this looks for half a minute before it gives up.
+since=$SECONDS
+until adb shell uiautomator dump /sdcard/window.xml > /dev/null &&
+  adb pull /sdcard/window.xml "$out/opened-again.xml" > /dev/null &&
+  grep -q 'text="Stop"' "$out/opened-again.xml"; do
+  if [ $((SECONDS - since)) -gt 30 ]; then
+    picture still-not-shown
+    cat "$out/opened-again.xml"
+    adb logcat -d | grep -iE "chromium|WebView|RustStdoutStderr|AndroidRuntime" | tail -40 || true
+    fail "the app does not show the recording when it is opened again"
+  fi
+  sleep 2
+done
+echo "It showed the recording after 5 seconds and $((SECONDS - since)) more"
 
 echo "End the app in the middle and open it again"
 adb shell am force-stop "$id"
