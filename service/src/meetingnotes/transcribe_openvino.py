@@ -120,8 +120,8 @@ LONGEST_WORD_S = 0.7
 OTHER_STARTS_S = ((0, 0), (3, 0), (0, 6), (12, 0))
 # The words beside it can be heard as part of it.
 NEAR_S = 3.0
-# So many words of a line can stand before the talk that was left out, and were said after it.
-FIRST_WORDS = 3
+# So many words at one end of a line can have a time on the other side of what the model left out.
+FEW_WORDS = 3
 # Each check has the model hear lines that stand together once or twice more, or what comes after a stuck line
 # up to MAX_TRIES times, and Stop can wait for all of them. After so many in one window the lines stay as they
 # are, but for a line nobody can have said.
@@ -699,11 +699,12 @@ class OpenVinoTranscriber:
             return lines
         looked_until = window[0]
         for _ in range(MAX_CHECKS):
-            silent = (part for part in wordless(lines, window) if part[0] >= looked_until)
+            close = [with_words_together(line) for line in lines]
+            silent = (part for part in wordless(close, window) if part[0] >= looked_until)
             part = next((part for part in silent if self._talk_in(audio, part) >= LOST_TALK_S), None)
             if part is None:
                 break
-            found = self._heard_twice(lines, audio, window, part, kwargs, at_position)
+            found = self._heard_twice(close, audio, window, part, kwargs, at_position)
             if found:
                 self._warn_once("lost", "openvino left out what was said, that part written again")
                 lines = put_in(lines, found, part)
@@ -1124,20 +1125,31 @@ def when_said(word: SpokenWord) -> Region:
     return max(word[1], word[2] - LONGEST_WORD_S), word[2]
 
 
-def wordless(lines: list[RawSegment], window: Region) -> list[Region]:
-    """Where no word is written for LOST_TALK_S or more. A line without word times counts as full.
+def with_words_together(line: RawSegment) -> RawSegment:
+    """The model can count talk that it left out as part of the line after it or before it. The first or last
+    words of that line then stand on the other side of the talk. Here they are next to the others."""
+    times = [when_said(word) for word in line.words]
+    for at, ((_, end), (start, _)) in enumerate(pairwise(times), 1):
+        if start - end < LOST_TALK_S:
+            continue
+        first, last = line.words[:at], line.words[at:]
+        if len(first) <= min(FEW_WORDS, len(last)):
+            words = [*((text, start, start) for text, _, _ in first), *last]
+            return with_words_together(line._replace(start=start, words=words))
+        if len(last) <= FEW_WORDS:
+            return line._replace(end=end, words=[*first, *((text, end, end) for text, _, _ in last)])
+    return line
 
-    The model can count the talk that it left out as part of the next line, whose first words then stand
-    before it. They were said after it."""
-    parts: list[Region] = []
+
+def wordless(lines: list[RawSegment], window: Region) -> list[Region]:
+    """Where no word is written for LOST_TALK_S or more. A line without word times counts as full."""
+    parts = []
     until = window[0]
     for line in lines:
-        before = until
         times = [when_said(word) for word in line.words if words_in(word[0])] if line.words else [line[:2]]
-        for at, (start, end) in enumerate(times):
+        for start, end in times:
             if start - until >= LOST_TALK_S:
-                begin = before if at <= FIRST_WORDS else until
-                parts = [*(part for part in parts if part[1] <= begin), (begin, start)]
+                parts.append((until, start))
             until = max(until, end)
     return [*parts, (until, window[1])] if window[1] - until >= LOST_TALK_S else parts
 
@@ -1173,13 +1185,15 @@ def put_in(lines: list[RawSegment], found: list[RawSegment], part: Region) -> li
     for line in lines:
         if line.end <= part[0]:
             before.append(line)
-        elif line.start >= part[1] or not line.words:
-            after.append(line)
-        else:
-            first = [word for word in line.words if word[2] <= part[0]]
-            rest = [(text, max(at, part[1]), max(end, part[1])) for text, at, end in line.words[len(first) :]]
-            before += [with_words(line, first)._replace(start=line.start, end=part[0])] if first else []
-            after += [with_words(line, rest)._replace(end=max(line.end, part[1]))] if rest else []
+            continue
+        if line.start < part[1]:
+            line = with_words_together(line)
+        first = [word for word in line.words if word[2] <= part[0]]
+        rest = line.words[len(first) :]
+        if first:
+            before.append(with_words(line, first)._replace(start=line.start, end=part[0]))
+        if rest or not line.words:
+            after.append(with_words(line, rest)._replace(end=line.end) if first else line)
     return [line for line in [*before, *found, *after] if words_in(line.text)]
 
 

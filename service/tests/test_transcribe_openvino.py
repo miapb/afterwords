@@ -1432,6 +1432,12 @@ def test_the_first_words_of_a_line_after_the_lost_talk_stay_with_it(wav):
     assert written == [(10.0, "Yes."), (11.5, LEFT_OUT), (22.0, "It is enough for me.")]
 
 
+def test_the_last_words_of_a_line_before_the_lost_talk_stay_with_it(wav):
+    first = [(0.0, "Thank you very much Mister President.@14.0")]
+    _, written = heard_in_turn(wav, first, [(1.0, LEFT_OUT)], [(4.0, LEFT_OUT)], regions=[(10.0, 25.0)])
+    assert written == [(10.0, "Thank you very much Mister President."), (14.0, LEFT_OUT)]
+
+
 def test_a_line_around_the_lost_talk_is_cut_there(wav):
     first = [(0.0, "That was the first thing today and@12.0 now the last one.")]
     _, written = heard_in_turn(wav, first, [(1.0, LEFT_OUT)], [(4.0, LEFT_OUT)], regions=[(10.0, 25.0)])
