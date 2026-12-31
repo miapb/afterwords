@@ -332,6 +332,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies the app made by itself; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
+| `section-names` | Writes the headings that action items and decisions are read under as JSON, for the interface; starts nothing and needs no data folder. | `meetingnotes section-names --out section-names.json` |
 
 `record` and `import` take `--label-speakers` or `--no-label-speakers` to override
 `label_speakers_default` for that meeting.
@@ -855,6 +856,9 @@ as `No action items were assigned during the meeting` means it too, but only wit
 without a test` and `No new tasks`, and so does a single one (`No decision yet`). Decisions go by
 the same, but `No measures to take` can be one, and is no action item. Beside other items, such a
 sentence keeps the section shown.
+
+The page of meeting types warns when its instructions have none of these names. It takes them from
+`section-names.json`, which `meetingnotes section-names` writes; a test fails while it is out of date.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
