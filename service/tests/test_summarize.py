@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 import pytest
@@ -16,6 +17,7 @@ from meetingnotes.core.summarize import (
     summarize,
     summarize_text,
 )
+from meetingnotes.core.text_size import text_size
 from meetingnotes.models import Segment
 from meetingnotes.ports import CutOff
 
@@ -405,11 +407,65 @@ class Forgetful(FakeEngine):
         return answer
 
 
+def lengths(engine):
+    """What each request for notes on a part said about their length, or None."""
+    asked = [re.search(r"Write at most (\d+) (words|characters)", system) for system, _ in engine.calls]
+    return [found and (int(found[1]), found[2]) for found in asked]
+
+
+def test_notes_on_the_parts_are_asked_to_fit_together():
+    """A model on this PC wrote twice what fits, and what the shortening left out was a third of a meeting."""
+    engine = engine_with(max_input_chars=16_896)
+    summarize_text(engine, DEFAULT_SUMMARY_TEMPLATE, format_transcript(segments(600, words=15)))
+    *parts, final = lengths(engine)
+    assert final is None and len(parts) > 3
+    assert {unit for _, unit in parts} == {"words"}
+    assert sum(count for count, _ in parts) * 7 <= 16_896 - text_size(DEFAULT_SUMMARY_TEMPLATE)
+
+
+def test_notes_are_asked_to_be_shorter_than_a_short_part():
+    """A small model wrote 3,238 characters about the last 1,012 of a meeting, and there was no summary."""
+    engine = engine_with(max_input_chars=16_896)
+    summarize_text(engine, TEMPLATE, format_transcript(segments(550, words=15)))
+    *parts, _ = zip([text_size(user) for _, user in engine.calls], lengths(engine), strict=True)
+    size, (count, _) = parts[-1]
+    assert size < parts[0][0] / 2 and count < parts[0][1][0] and count * 7 <= size / 2
+
+
+def test_the_length_is_said_in_characters_for_text_without_spaces():
+    engine = engine_with(max_input_chars=16_896)
+    summarize_text(engine, TEMPLATE, "[00:00:00] me: " + "会議の内容です" * 3000)
+    (count, unit), *_ = lengths(engine)
+    assert unit == "characters" and count >= 150
+
+
+def test_nothing_is_said_about_the_length_when_there_is_much_room():
+    engine = engine_with(max_input_chars=450_000)
+    summarize_text(engine, TEMPLATE, format_transcript(segments(4000, words=30)))
+    assert is_partial(engine.calls[0]) and set(lengths(engine)) == {None}
+
+
+def test_notes_that_are_shortened_keep_every_part():
+    """They were asked for as notes on a transcript, and whole parts of a meeting were gone."""
+    rounds = []
+
+    class Wordy(FakeEngine):
+        def complete(self, system, user, **limits):
+            rounds.append(system)
+            return super().complete(system, user, **limits) * (150 if "partial notes" in system else 1)
+
+    summarize_text(Wordy(max_input_chars=3000, reply="word "), TEMPLATE, format_transcript(segments(160)))
+    first, later = rounds[0], next(system for system in rounds if "shortening notes" in system)
+    assert "of a meeting transcript" in first and "transcript" not in later
+    assert "Keep all of them, in the same order." in later
+    assert rounds.index(later) > 1 and rounds[-1] == TEMPLATE
+
+
 def test_a_part_whose_notes_do_not_fit_is_done_in_halves():
     transcript = format_transcript(segments(60))
-    engine = Forgetful(1100, max_input_chars=2200, reply="notes")
+    engine = Forgetful(500, max_input_chars=2200, reply="notes")
     assert summarize_text(engine, TEMPLATE, transcript) == "notes"
-    done = [user for system, user in engine.calls if "partial notes" in system and len(user) <= 1100]
+    done = [user for system, user in engine.calls if "partial notes" in system and len(user) <= 500]
     assert all(sum(f"line{i} " in user for user in done) == 1 for i in range(60))
     # Only the halves' notes reach the summary, as the notes of one part.
     final = engine.calls[-1][1]
