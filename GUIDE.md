@@ -231,6 +231,9 @@ If the recording is already deleted, AfterWords looks for it in your backups, an
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
 than the backup stays as it is. It is deleted again after 24 hours, or sooner if you chose so.
 
+When the PC slept for a minute or more during a recording, for example because the lid was closed, that part was not
+recorded. The meeting's page says from when to when, and the transcript shows where the part is missing.
+
 When a part of a meeting seems to be in another language, its page says so under the title. The whole meeting
 is still written in one language, so read that part with care. A shorter part can be missed, above all in
 a long meeting, and languages that are close to each other, such as Norwegian and Swedish, count as one here.

@@ -27,6 +27,12 @@ describe('paragraphs', () => {
     ])
   })
 
+  it('starts anew where a part is missing, also when the next line begins a little too early', () => {
+    const lines = [line(1, 0, 1800, 'Me'), line(2, 1900, 3600, 'Me'), line(3, 3500, 5000, 'Me')]
+    expect(paragraphs(lines, [3600]).map((p) => p.lines.map((l) => l.id))).toEqual([[1, 2], [3]])
+    expect(paragraphs(lines, [0, 9000])).toHaveLength(1)
+  })
+
   it('starts a new piece at the end of a sentence once one has gone on for 10 seconds', () => {
     const result = paragraphs([
       line(1, 0, 4000, 'Me', 'The oven comes on Thursday.'),

@@ -154,6 +154,7 @@ a.text:hover .task {
 
 .meta {
   font-size: var(--fs-label);
+  overflow-wrap: anywhere;
 }
 
 /* The word and a dot, so it is not only a colour. */

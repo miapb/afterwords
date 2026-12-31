@@ -43,6 +43,7 @@ from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
 from meetingnotes.recorder import RecorderStatus
 from meetingnotes.transcribe import TranscriberUnavailableError
+from meetingnotes.worker_process import EXIT_GOES_ON
 
 log = logging.getLogger(__name__)
 
@@ -100,6 +101,8 @@ def main(
     if args.command == "openapi":
         # Needs no data folder or settings, so it runs on a build machine too.
         return cmd_openapi(args, out)
+    if args.command == "section-names":
+        return cmd_section_names(args, out)
     try:
         if args.command in DB_COMMANDS:
             # Before anything opens the database or reads the settings: both may be about to change.
@@ -410,6 +413,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("openapi", help="write the API's OpenAPI schema as JSON (no server is started)")
     p.add_argument("--out", type=Path, metavar="FILE", help="default: stdout")
     p.set_defaults(func=cmd_openapi)
+
+    p = sub.add_parser(
+        "section-names", help="write the headings that action items and decisions are read under as JSON"
+    )
+    p.add_argument("--out", type=Path, metavar="FILE", help="default: stdout")
+    p.set_defaults(func=cmd_section_names)
     return parser
 
 
@@ -988,6 +997,7 @@ def _run_supervised(io: Io) -> int:
     stop = threading.Event()
     guard = threading.Lock()
     running = True
+    goes_on = False
 
     def watch_stdin() -> None:
         try:
@@ -1003,13 +1013,13 @@ def _run_supervised(io: Io) -> int:
 
     try:
         threading.Thread(target=watch_stdin, name="stdin", daemon=True).start()
-        app.run_worker(io.deps, stop)
+        goes_on = app.run_worker(io.deps, stop, starts_again=True)
         with guard:
             running = False
     except KeyboardInterrupt:
         with guard:
             running = False
-    return 0
+    return EXIT_GOES_ON if goes_on else 0
 
 
 def cmd_speech_model(args: argparse.Namespace, io: Io) -> int:
@@ -1587,7 +1597,16 @@ def cmd_retention(args: argparse.Namespace, io: Io) -> int:
 def cmd_openapi(args: argparse.Namespace, out: IO[str]) -> int:
     from meetingnotes.api import openapi_json
 
-    text = openapi_json()
+    return _write_generated(openapi_json(), "schema", args, out)
+
+
+def cmd_section_names(args: argparse.Namespace, out: IO[str]) -> int:
+    from meetingnotes.core.summary_words import section_names_json
+
+    return _write_generated(section_names_json(), "section names", args, out)
+
+
+def _write_generated(text: str, what: str, args: argparse.Namespace, out: IO[str]) -> int:
     if args.out is None:
         out.write(text)
         out.flush()
@@ -1596,7 +1615,7 @@ def cmd_openapi(args: argparse.Namespace, out: IO[str]) -> int:
         # Bytes, so the file has LF line ends on Windows too.
         args.out.write_bytes(text.encode("utf-8"))
     except OSError as exc:
-        sys.stderr.write(f"Error: could not write the schema: {type(exc).__name__}\n")
+        sys.stderr.write(f"Error: could not write the {what}: {type(exc).__name__}\n")
         return 1
     return 0
 

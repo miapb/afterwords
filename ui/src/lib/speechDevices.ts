@@ -4,13 +4,11 @@ const KINDS: Record<SpeechDevices['devices'][number]['kind'], string> = {
   cpu: 'processor',
   integrated: 'built-in graphics',
   discrete: 'graphics card',
-  npu: 'NPU, slow first load',
   other: 'other',
 }
 const FALLBACK = [
   { value: 'GPU', label: 'GPU (integrated graphics)' },
   { value: 'CPU', label: 'CPU' },
-  { value: 'NPU', label: 'NPU (slow first load)' },
 ]
 
 /** What the PC has, with the best one marked; the saved device stays listed when the PC lacks it. */

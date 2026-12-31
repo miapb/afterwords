@@ -123,7 +123,7 @@ rm -f "$stdlib"/lib-dynload/_tkinter.*.so
 # Berkeley DB, under the Sleepycat licence, which would ask for this app's source on its terms.
 rm -f "$stdlib"/lib-dynload/_dbm.*.so
 rm -rf "$site"/pip "$site"/pip-*.dist-info
-# Test folders of pure helper packages only; openvino and sherpa-onnx are left whole.
+# Test folders of pure helper packages only; leave_out.py takes care of openvino and sherpa-onnx.
 for package in "$site"/*/; do
   case "$(basename "$package")" in
     openvino* | sherpa_onnx*) ;;
@@ -133,6 +133,8 @@ done
 find "$runtime" -type d -name __pycache__ -prune -exec rm -rf {} +
 # Holds the wheel's path on the build PC, user name included.
 rm -f "$site"/meetingnotes-*.dist-info/direct_url.json
+
+"$python" -I -B "$here/leave_out.py" "$runtime"
 
 step "llama.cpp $llama_version"
 download "$llama_url" "$llama_sha256" "$downloads/$llama_archive"

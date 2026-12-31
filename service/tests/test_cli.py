@@ -21,6 +21,7 @@ from meetingnotes import app, cli, store
 from meetingnotes.app import AudioUnavailableError
 from meetingnotes.config import ENV_DATA_DIR
 from meetingnotes.recorder import room
+from meetingnotes.worker_process import EXIT_GOES_ON
 
 
 class FakeStdin:
@@ -544,6 +545,10 @@ def test_supervised_worker_runs_jobs_until_stdin_closes(deps):
         finally:
             watcher.close()
 
+    # The summary is for Ollama on this PC: a new process writes it, without the speech model's memory.
+    code, _ = run(deps, "worker", "--supervised", stdin=StdinUntil(job_done))
+    assert code == EXIT_GOES_ON
+    assert not job_done()
     code, _ = run(deps, "worker", "--supervised", stdin=StdinUntil(job_done))
     assert code == 0
     assert job_done()

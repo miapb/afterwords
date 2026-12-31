@@ -391,6 +391,7 @@
 .connected {
   margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .guide {
