@@ -1,7 +1,9 @@
 """The Linux sources: their choices with a stand-in sound server, and a real recording where one runs."""
+import ctypes
 import os
 import subprocess
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -101,6 +103,31 @@ def test_without_a_microphone_the_computer_sound_is_never_taken_for_one():
     with pytest.raises(DeviceLost):
         MicSource(connect=lambda: connection).open()
     assert connection.closed and not connection.streams
+
+
+def test_a_list_that_the_server_could_not_give_is_a_failure_and_not_an_empty_one():
+    connection = object.__new__(pulse.Connection)
+    connection._context = connection._on_source = None
+    connection._lib = SimpleNamespace(pa_context_get_source_info_list=lambda *_: None)
+    connection.wait = lambda _done: None
+    info = ctypes.pointer(pulse._SourceInfo(name=b"usb.1", description=b"USB Microphone"))
+
+    def answers(*ends):
+        left = iter(ends)
+
+        def start(_operation):
+            connection._source_info(None, info, 0, None)
+            connection._source_info(None, None, next(left), None)
+        connection._start = start
+
+    answers(-1, -1)
+    with pytest.raises(DeviceLost, match="which devices"):
+        connection.sources()
+    # A recording that asks now and then takes it for no answer yet.
+    assert connection.latest_sources is None
+    answers(-1, 1)
+    assert [s.name for s in connection.sources()] == ["usb.1"], "it is asked once more"
+    assert connection.latest_sources == connection._sources
 
 
 def test_a_changed_default_reopens_only_a_source_that_follows_it():
