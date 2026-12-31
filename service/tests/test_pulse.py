@@ -112,20 +112,22 @@ def test_a_list_that_the_server_could_not_give_is_a_failure_and_not_an_empty_one
     connection.wait = lambda _done: None
     info = ctypes.pointer(pulse._SourceInfo(name=b"usb.1", description=b"USB Microphone"))
 
-    def answers(end):
+    def answers(*ends):
+        left = iter(ends)
+
         def start(_operation):
             connection._source_info(None, info, 0, None)
-            connection._source_info(None, None, end, None)
+            connection._source_info(None, None, next(left), None)
         connection._start = start
 
-    answers(-1)
+    answers(-1, -1)
     with pytest.raises(DeviceLost, match="which devices"):
         connection.sources()
     # A recording that asks now and then takes it for no answer yet.
     assert connection.latest_sources is None
-    answers(1)
-    assert [s.name for s in connection.sources()] == ["usb.1"]
-    assert connection.latest_sources == connection.sources()
+    answers(-1, 1)
+    assert [s.name for s in connection.sources()] == ["usb.1"], "it is asked once more"
+    assert connection.latest_sources == connection._sources
 
 
 def test_a_changed_default_reopens_only_a_source_that_follows_it():

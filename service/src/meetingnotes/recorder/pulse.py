@@ -217,11 +217,13 @@ class Connection:
         return self._sources if self._listed and not self._list_failed else None
 
     def sources(self) -> list[Source]:
-        self.ask_sources()
-        self.wait(lambda: self._listed)
-        if self._list_failed:
-            raise DeviceLost("the sound server did not say which devices there are")
-        return self._sources
+        # Asked once more when it could not answer: the page that shows the list doesn't ask again by itself.
+        for _ in range(2):
+            self.ask_sources()
+            self.wait(lambda: self._listed)
+            if not self._list_failed:
+                return self._sources
+        raise DeviceLost("the sound server did not say which devices there are")
 
     def record(self, source: str) -> "Stream":
         return Stream(self, self._lib, self._context, source)
