@@ -1,0 +1,38 @@
+name: An hour summarized
+on:
+  push:
+    branches: [test/729-words]
+permissions:
+  contents: read
+jobs:
+  hour:
+    name: ${{ matrix.variant }} ${{ matrix.language }} ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        variant: [A, B, BC, ABS]
+        language: ["no", en]
+        seed: [1, 2]
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+        ports: ["11434:11434"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
+      - run: uv sync --frozen
+        working-directory: service
+      - run: |
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d "{\"model\": \"$MODEL\", \"stream\": false}"
+          curl -sS --fail-with-body http://127.0.0.1:11434/api/create -d "{\"model\": \"with-a-seed\", \"from\": \"$MODEL\", \"parameters\": {\"seed\": ${{ matrix.seed }}}, \"stream\": false}"
+        env:
+          MODEL: hf.co/unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ2_M
+      - run: uv run --project service --no-sync --with numpy --with soundfile python hour729.py ${{ matrix.language }} with-a-seed ${{ matrix.variant }}
