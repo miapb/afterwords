@@ -42,6 +42,8 @@ recorded() {
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$id" android.permission.RECORD_AUDIO
 adb shell pm grant "$id" android.permission.POST_NOTIFICATIONS || true
+# "Pixel Launcher isn't responding" on a slow machine would cover the app. For the app itself this looks in the log.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 
 echo "Record"
@@ -120,6 +122,8 @@ for file in $(own ls -1 recordings | tr -d '\r'); do
 done
 result=$(python3 "$here/check_beeps.py" "$out/recordings" --end closed --pauses 1 --at-least 20 2>&1) || fail "$result"
 echo "::notice::$result"
+log=$(adb logcat -d)
+[[ $log != *"ANR in $id"* ]] || fail "the app did not respond for a while"
 flags=$(adb shell dumpsys package "$id" | grep -E "^ *flags=")
 if [[ $flags == *ALLOW_BACKUP* ]]; then
   fail "the recordings are not left out of the backup"
