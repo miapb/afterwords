@@ -28,9 +28,12 @@ const LIMITS = {
   /** The most milliseconds until the page draws itself again, and to open the transcript afterwards. */
   frame: 500,
   opens: 3000,
-  /** The most memory in MB, also after Stop, and how much more the last part may use than the second. */
-  memory: { service: 300, worker: 4000, window: 1200 },
-  grows: 1000,
+  /**
+   * The most memory in MB, also after Stop, and how much more the last part may use than the second. Without a graphics
+   * chip OpenVINO keeps memory for each new length of text, about 3 GB in this hour, most of which it never touches.
+   */
+  memory: { service: 300, worker: 8000, window: 1200 },
+  grows: { service: 100, worker: 4000, window: 500 },
   /**
    * The most seconds after Stop, without the summary: how long that takes is up to the model that writes it. A slow
    * computer has no live text and writes the whole hour then.
@@ -185,7 +188,7 @@ test('an hour', async ({ app, sound }) => {
     if (!slow) expect.soft(looks.at(-1)!.state, 'the live text at the end').toBe('on')
     for (const part of PARTS) {
       expect.soft(most(memory.used.map((use) => use[part])), `the most memory of the ${part}`).toBeLessThan(LIMITS.memory[part])
-      expect.soft(parts.at(-1)![part] - parts[Math.min(1, parts.length - 1)]![part], `how much more memory the ${part} used in the end`).toBeLessThan(LIMITS.grows)
+      expect.soft(parts.at(-1)![part] - parts[Math.min(1, parts.length - 1)]![part], `how much more memory the ${part} used in the end`).toBeLessThan(LIMITS.grows[part])
     }
     expect.soft(ready - seconds('summarize'), 'seconds after Stop until the transcript was ready').toBeLessThan((slow ? LIMITS.readyWhenSlow : LIMITS.ready) * Math.max(1, length / 3600))
     expect.soft(opens, 'milliseconds until the transcript opened').toBeLessThan(LIMITS.opens)
