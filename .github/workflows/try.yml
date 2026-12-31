@@ -6,7 +6,7 @@ name: Try the hour
 # hand for a branch from Actions > Test an hour > Run workflow.
 on:
   push:
-    branches: [test/one-hour-710]
+    branches: [test/one-hour-smaller-model]
 
 permissions:
   contents: read
@@ -35,44 +35,18 @@ jobs:
     if: false
     uses: ./.github/workflows/installer.yml
 
-  speak:
-    needs: languages
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        language: ${{ fromJSON(needs.languages.outputs.list) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
-      - run: uv run --no-project --with piper-tts==1.9.2 --with soundfile --with numpy e2e/scenes/hour.py "$SPOKEN" voices hour
-        env:
-          SPOKEN: ${{ matrix.language }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: hour-${{ matrix.language }}
-          path: hour
-          compression-level: 0
-          retention-days: 1
-
   linux:
     name: linux (${{ matrix.language }})
-    needs: [languages, speak]
+    needs: languages
     runs-on: ubuntu-latest
     # The hour itself, and up to three for a summary on a computer without a graphics card.
     timeout-minutes: 330
     strategy:
       fail-fast: false
+      # So that the checks of pull requests don't have to wait for a machine.
       max-parallel: 3
       matrix:
-        language: ["no", "en"]
+        language: ${{ fromJSON(needs.languages.outputs.list) }}
     services:
       ollama:
         image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
@@ -115,16 +89,13 @@ jobs:
       # With a fixed seed, so that two runs differ as little as they can.
       - name: Download the model that writes the summary
         run: |
-          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d '{"model": "qwen3:14b", "stream": false}'
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d '{"model": "qwen3:8b", "stream": false}'
           curl -sS --fail-with-body http://127.0.0.1:11434/api/create \
-            -d '{"model": "with-a-seed", "from": "qwen3:14b", "parameters": {"seed": 1}, "stream": false}'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: hour-${{ matrix.language }}
-          path: e2e/out/hour
+            -d '{"model": "with-a-seed", "from": "qwen3:8b", "parameters": {"seed": 1}, "stream": false}'
       - run: npm run test:hour
         working-directory: e2e
         env:
+          HOUR_LANGUAGE: ${{ matrix.language }}
           SUMMARY_MODEL: with-a-seed
       - name: How long the model read and wrote
         if: ${{ !cancelled() }}
@@ -146,11 +117,12 @@ jobs:
   windows:
     if: false
     name: windows (${{ matrix.language }})
-    needs: [languages, speak, installer]
+    needs: [languages, installer]
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     strategy:
       fail-fast: false
+      # So that the checks of pull requests don't have to wait for a machine.
       max-parallel: 3
       matrix:
         language: ${{ fromJSON(needs.languages.outputs.list) }}
@@ -182,12 +154,10 @@ jobs:
             ~/.cache/huggingface/hub
             e2e/out/models
           key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: hour-${{ matrix.language }}
-          path: e2e/out/hour
       - run: npm run test:hour
         working-directory: e2e
+        env:
+          HOUR_LANGUAGE: ${{ matrix.language }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
