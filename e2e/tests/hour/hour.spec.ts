@@ -31,8 +31,12 @@ const LIMITS = {
   /** The most memory in MB, also after Stop, and how much more the last part may use than the second. */
   memory: { service: 300, worker: 4000, window: 1200 },
   grows: 1000,
-  /** The most seconds after Stop, without the summary: how long that takes is up to the model that writes it. */
+  /**
+   * The most seconds after Stop, without the summary: how long that takes is up to the model that writes it. A slow
+   * computer has no live text and writes the whole hour then.
+   */
   ready: 1200,
+  readyWhenSlow: 5400,
   /** How many of the shops in each third of the meeting the summary has to name. */
   shops: 0.5,
 }
@@ -183,7 +187,7 @@ test('an hour', async ({ app, sound }) => {
       expect.soft(most(memory.used.map((use) => use[part])), `the most memory of the ${part}`).toBeLessThan(LIMITS.memory[part])
       expect.soft(parts.at(-1)![part] - parts[Math.min(1, parts.length - 1)]![part], `how much more memory the ${part} used in the end`).toBeLessThan(LIMITS.grows)
     }
-    expect.soft(ready - seconds('summarize'), 'seconds after Stop until the transcript was ready').toBeLessThan(LIMITS.ready * Math.max(1, length / 3600))
+    expect.soft(ready - seconds('summarize'), 'seconds after Stop until the transcript was ready').toBeLessThan((slow ? LIMITS.readyWhenSlow : LIMITS.ready) * Math.max(1, length / 3600))
     expect.soft(opens, 'milliseconds until the transcript opened').toBeLessThan(LIMITS.opens)
     // A model has to say something about the start, the middle and the end. The stand-in shows what it was given.
     const told = (MODEL ? text : app.summaries.asked.map(({ messages }) => messages.at(-1)!.content).join('\n')).toLowerCase()
