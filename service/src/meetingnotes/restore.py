@@ -224,7 +224,8 @@ def set_aside_unknown_audio(data_dir: Path, known_ids: Callable[[], set[int]]) -
     """Move the audio of meetings the database does not know out of the way, before a new meeting gets
     the same id and records over it. That happens after a restore by hand, or when a lost database was
     replaced by a new one. Returns the folders moved; they are kept as long as other set-aside data."""
-    # The folders first: a meeting is in the database before its folder is made.
+    # The folders first: a recording is in the database before its folder is made. An import is not, so
+    # known_ids waits for one that is being saved.
     # Audio marked as deleted is not kept: it goes as soon as it can be removed.
     found = [
         i for i in _audio_ids(data_dir)
