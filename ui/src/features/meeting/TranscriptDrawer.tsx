@@ -1,15 +1,18 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useMeeting, useTranscript } from '../../api/queries'
-import type { Job, Meeting, StateSnapshot } from '../../api/types'
+import type { Job, Meeting, Sleep, StateSnapshot } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
+import { sleptHere } from '../../lib/sleeps'
 import { meetingState } from '../../lib/status'
-import { liveNote, paragraphs, withNewest, type Line } from '../../lib/transcript'
+import { isAfter, liveNote, paragraphs, withNewest, type Line } from '../../lib/transcript'
 import styles from './TranscriptDrawer.module.css'
 import { TRANSCRIPT_TOGGLE_ID } from './transcriptToggle'
+
+const NO_SLEEPS: readonly Sleep[] = []
 
 interface Props {
   meetingId: number
@@ -79,6 +82,7 @@ export function TranscriptDrawer({
     >
       <Content
         meeting={meeting}
+        sleeps={detail.data?.sleeps ?? NO_SLEEPS}
         recording={recording}
         focusLine={focusLine}
         searchPhrases={searchPhrases}
@@ -92,18 +96,21 @@ export function TranscriptDrawer({
 
 function Content({
   meeting,
+  sleeps,
   recording,
   focusLine,
   searchPhrases,
   liveJob,
   snapshot,
   onClose,
-}: Omit<Props, 'meetingId' | 'overlay' | 'leaving'> & { meeting: Meeting; recording: boolean }) {
+}: Omit<Props, 'meetingId' | 'overlay' | 'leaving'> & { meeting: Meeting; sleeps: readonly Sleep[]; recording: boolean }) {
   const transcript = useTranscript(meeting.id, true)
   const state = meetingState(meeting, liveJob)
   const job = liveJob ?? meeting.job
   // Lines from while recording are there before the transcribe step has done the rest.
   const unfinished = job?.kind === 'process' && job.step === 'transcribe' && job.state !== 'done'
+  // One after the last line has its place once the rest is written.
+  const placed = unfinished ? sleeps.filter((s) => transcript.data?.segments.some((line) => isAfter(line, s.at_ms))) : sleeps
   const rewriting = job?.step === 'transcribe' && (state.kind === 'queued' || state.kind === 'processing') ? state.again : null
 
   return (
@@ -120,6 +127,7 @@ function Content({
           <LiveLines
             snapshot={snapshot}
             segments={transcript.data?.segments ?? []}
+            sleeps={sleeps}
             language={meeting.language}
             revision={transcript.data?.revision ?? 0}
             searchPhrases={searchPhrases}
@@ -140,7 +148,7 @@ function Content({
           <>
             {unfinished && <p className={styles.note}>The rest of the recording is still to be transcribed.</p>}
             {rewriting && <p className={styles.note}>This transcript stays until the one in {rewriting} is ready.</p>}
-            <Lines segments={transcript.data.segments} language={meeting.language} focusLine={focusLine} searchPhrases={searchPhrases} />
+            <Lines segments={transcript.data.segments} sleeps={placed} language={meeting.language} focusLine={focusLine} searchPhrases={searchPhrases} />
           </>
         )}
       </div>
@@ -152,10 +160,11 @@ function Content({
 function LiveLines({
   snapshot,
   segments,
+  sleeps,
   language,
   revision,
   searchPhrases,
-}: Pick<Props, 'snapshot' | 'searchPhrases'> & { segments: readonly Line[]; language: string | null; revision: number }) {
+}: Pick<Props, 'snapshot' | 'searchPhrases'> & { segments: readonly Line[]; sleeps: readonly Sleep[]; language: string | null; revision: number }) {
   // A new line comes with the snapshot that no longer has its words as the newest, but is fetched after
   // it. Until it is here the words stay, or they would be gone for a moment.
   const [newest, setNewest] = useState(snapshot?.recording.live_newest)
@@ -181,7 +190,7 @@ function LiveLines({
   return (
     <>
       <p className={styles.note}>{liveNote(snapshot?.recording)}</p>
-      {lines.length > 0 && <Lines segments={lines} language={language} focusLine={null} searchPhrases={searchPhrases} />}
+      {lines.length > 0 && <Lines segments={lines} sleeps={sleeps} language={language} focusLine={null} searchPhrases={searchPhrases} />}
       <div ref={end} />
     </>
   )
@@ -189,18 +198,42 @@ function LiveLines({
 
 function Lines({
   segments,
+  sleeps,
   language,
   focusLine,
   searchPhrases,
 }: {
   segments: readonly Line[]
+  sleeps: readonly Sleep[]
   language: string | null
   focusLine: number | null
   searchPhrases: readonly Phrase[]
 }) {
   const focusRef = useRef<HTMLSpanElement>(null)
   const hasFocus = segments.some((s) => s.id === focusLine)
-  const groups = useMemo(() => paragraphs(segments), [segments])
+  const groups = useMemo(
+    () =>
+      paragraphs(
+        segments,
+        sleeps.map((s) => s.at_ms),
+      ),
+    [segments, sleeps],
+  )
+  const gapsBefore = useMemo(() => {
+    const places = new Map<number, Sleep[]>()
+    for (const sleep of sleeps) {
+      const next = groups.findIndex(({ lines: [first] }) => first != null && isAfter(first, sleep.at_ms))
+      const place = next < 0 ? groups.length : next
+      places.set(place, [...(places.get(place) ?? []), sleep])
+    }
+    return places
+  }, [groups, sleeps])
+  const gaps = (place: number) =>
+    gapsBefore.get(place)?.map((sleep) => (
+      <li key={sleep.started_at} className={styles.gap}>
+        {sleptHere(sleep)}
+      </li>
+    ))
 
   // Again for each new line: a comparison's chips open lines of the same meeting one after another.
   useEffect(() => {
@@ -210,45 +243,48 @@ function Lines({
   return (
     <ol className={styles.lines}>
       {groups.map((group, i) => {
-        const sameSpeaker = groups[i - 1]?.speaker === group.speaker
+        const sameSpeaker = groups[i - 1]?.speaker === group.speaker && !gapsBefore.has(i)
         const focused = group.lines.some((l) => l.id === focusLine)
         return (
-          <li
-            key={group.lines[0]?.id}
-            className={cx(styles.line, focused && styles.focused)}
-            aria-current={focused ? 'true' : undefined}
-          >
-            <div className={styles.lineHead}>
-              {sameSpeaker ? (
-                <span className="visually-hidden">{group.speaker ?? 'Unknown'}</span>
-              ) : (
-                <span className={styles.speaker}>{group.speaker ?? 'Unknown'}</span>
-              )}
-              <span className={cx(styles.time, 'num')}>{formatTimestamp(group.start_ms)}</span>
-            </div>
-            <div lang={language ?? undefined} className={styles.text}>
-              {group.lines.map((line, j) => (
-                <Fragment key={line.id}>
-                  {j > 0 && ' '}
-                  <span
-                    ref={line.id === focusLine ? focusRef : undefined}
-                    data-segment={line.id}
-                    className={
-                      line.newest ? styles.newest : line.id === focusLine && group.lines.length > 1 ? styles.cited : undefined
-                    }
-                  >
-                    {searchPhrases.length > 0
-                      ? markWords(line.text, searchPhrases).map((part, k) =>
-                          part.match ? <mark key={k}>{part.text}</mark> : <span key={k}>{part.text}</span>,
-                        )
-                      : line.text}
-                  </span>
-                </Fragment>
-              ))}
-            </div>
-          </li>
+          <Fragment key={group.lines[0]?.id}>
+            {gaps(i)}
+            <li
+              className={cx(styles.line, focused && styles.focused)}
+              aria-current={focused ? 'true' : undefined}
+            >
+              <div className={styles.lineHead}>
+                {sameSpeaker ? (
+                  <span className="visually-hidden">{group.speaker ?? 'Unknown'}</span>
+                ) : (
+                  <span className={styles.speaker}>{group.speaker ?? 'Unknown'}</span>
+                )}
+                <span className={cx(styles.time, 'num')}>{formatTimestamp(group.start_ms)}</span>
+              </div>
+              <div lang={language ?? undefined} className={styles.text}>
+                {group.lines.map((line, j) => (
+                  <Fragment key={line.id}>
+                    {j > 0 && ' '}
+                    <span
+                      ref={line.id === focusLine ? focusRef : undefined}
+                      data-segment={line.id}
+                      className={
+                        line.newest ? styles.newest : line.id === focusLine && group.lines.length > 1 ? styles.cited : undefined
+                      }
+                    >
+                      {searchPhrases.length > 0
+                        ? markWords(line.text, searchPhrases).map((part, k) =>
+                            part.match ? <mark key={k}>{part.text}</mark> : <span key={k}>{part.text}</span>,
+                          )
+                        : line.text}
+                    </span>
+                  </Fragment>
+                ))}
+              </div>
+            </li>
+          </Fragment>
         )
       })}
+      {gaps(groups.length)}
     </ol>
   )
 }

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from meetingnotes import runtime
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.text_size import text_size
 from meetingnotes.engines import AnswerCutOff, EngineConfigError, EngineError, EngineWaits, TextTooLong
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.local_server import LocalServer, ServerFailed, sees_graphics
@@ -37,6 +38,10 @@ ENV_PROGRAM = "MEETINGNOTES_LLAMA_SERVER"
 ENV_MODEL = "MEETINGNOTES_SUMMARY_MODEL"
 PROGRAM_FOLDER = "llama"
 LOCK_NAME = "summary-model.lock"
+# In the model's folder while the person wants it: with it, the next start of the app goes on downloading.
+WANTED = "wanted"
+# What the mark says when that download has failed: it is tried again at the next start of the app.
+HELD_UP = b"held up"
 CONTEXT_TOKENS = 8192
 # One answer can take many minutes on a PC without a graphics chip that helps.
 TIMEOUT_S = 3600.0
@@ -48,6 +53,8 @@ ENDING_S = 2.0
 
 NO_PROGRAM = "This version of AfterWords cannot run a summary model on this PC."
 NO_MODEL = "The model is not downloaded yet."
+NO_MODEL_FOR_JOB = f"{NO_MODEL} Download it in Settings > Engines, or choose another engine."
+DOWNLOADING = "The model is being downloaded."
 BUSY = "The model on this PC is writing already. Try again when it is done."
 RECORDING = "The model on this PC waits until the recording has stopped."
 TOO_LONG = "This meeting is too long for the model on this PC. Choose another engine for it."
@@ -83,11 +90,24 @@ def model_path(data_dir: Path) -> Path | None:
         return None
 
 
+def is_on_its_way(data_dir: Path) -> bool:
+    """The model is being downloaded: what needs it waits, also while there is no connection. After a download
+    that failed nothing waits, so that the person is told and can choose another engine."""
+    if program_path() is None or model_path(data_dir) is not None:
+        return False
+    try:
+        return (models_folder(data_dir) / WANTED).read_bytes() != HELD_UP
+    except OSError:
+        return False
+
+
 def not_ready(data_dir: Path) -> str | None:
     """Why the engine cannot run now, or None."""
     if program_path() is None:
         return NO_PROGRAM
-    return NO_MODEL if model_path(data_dir) is None else None
+    if model_path(data_dir) is not None:
+        return None
+    return DOWNLOADING if is_on_its_way(data_dir) else NO_MODEL
 
 
 class LocalEngine:
@@ -128,10 +148,10 @@ class LocalEngine:
     def complete(
         self, system: str, user: str, *, max_output_tokens: int | None = None, room: int | None = None
     ) -> str:
-        size = len(system) + len(user)
+        size = text_size(system, user)
         limit = self.input_limit(room if max_output_tokens is None else max_output_tokens)
         if size > limit:
-            raise EngineError(f"Input is {size} chars, over this engine's limit of {limit}")
+            raise EngineError(f"Input counts as {size} chars, over this engine's limit of {limit}")
         try:
             while True:
                 try:
@@ -174,8 +194,10 @@ class LocalEngine:
                 return self._server
             raise ServerFailed("the program ended between two answers")
         program, model = program_path(), model_path(self._data_dir)
+        if model is None and is_on_its_way(self._data_dir):
+            raise EngineWaits(DOWNLOADING)
         if program is None or model is None:
-            raise EngineConfigError(NO_PROGRAM if program is None else NO_MODEL)
+            raise EngineConfigError(NO_PROGRAM if program is None else NO_MODEL_FOR_JOB)
         deadline = time.monotonic() + self.lock_wait_s
         while not self._lock.acquire():
             if time.monotonic() >= deadline:

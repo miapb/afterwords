@@ -24,6 +24,7 @@ from meetingnotes.transcribe_openvino import (
     MODEL_FILES,
     OpenVinoTranscriber,
     _default_pipeline_factory,
+    compiled_folder_name,
     detection_samples,
     is_repo_id,
     language_code,
@@ -425,12 +426,69 @@ def test_pipeline_is_loaded_once_and_reused(wav):
 def test_model_and_device_come_from_settings_and_the_cache_dir_is_used(wav, tmp_path):
     factory = Factory()
     cache = tmp_path / "cache"
-    transcriber = make(factory, cache_dir=cache, openvino_model="local/model", openvino_device="NPU")
+    transcriber = make(factory, cache_dir=cache, openvino_model="local/model", openvino_device="GPU.1")
     transcriber.transcribe(wav(), "mic", language="en")
 
-    assert factory.calls == [("resolved/local/model", "NPU", {"CACHE_DIR": str(cache)})]
-    assert cache.is_dir()
-    assert transcriber.device == "NPU"
+    folder = cache / compiled_folder_name()
+    given = {"CACHE_DIR": str(folder), "CACHE_MODE": "OPTIMIZE_SIZE"}
+    assert factory.calls == [("resolved/local/model", "GPU.1", given)]
+    assert folder.is_dir()
+    assert transcriber.device == "GPU.1"
+
+
+def old_and_new_compiled(tmp_path):
+    """The folder as an earlier version left it, with something in it that OpenVINO did not write."""
+    cache = tmp_path / "openvino-cache"
+    earlier = cache / "openvino-2020.1"
+    earlier.mkdir(parents=True)
+    old = [cache / "1.blob", cache / "2.cl_cache", cache / "3.onednn.cl_cache", earlier / "4.blob"]
+    kept = [cache / "mine.txt", tmp_path / "meetingnotes.db", tmp_path / "5.blob"]
+    for path in [*old, *kept]:
+        path.write_bytes(b"x")
+    return cache, old, kept
+
+
+def test_what_an_earlier_version_compiled_goes_once_the_model_is_loaded(wav, tmp_path):
+    cache, old, kept = old_and_new_compiled(tmp_path)
+    seen = []
+
+    class Compiling(Factory):
+        def __call__(self, path, device, properties):
+            seen.append(all(p.exists() for p in old))
+            (Path(properties["CACHE_DIR"]) / "1.blob").write_bytes(b"new")
+            return super().__call__(path, device, properties)
+
+    make(Compiling(), cache_dir=cache).transcribe(wav(), "mic", language="en")
+
+    assert seen == [True]
+    assert not any(p.exists() for p in old) and not (cache / "openvino-2020.1").exists()
+    assert all(p.exists() for p in kept)
+    assert (cache / compiled_folder_name() / "1.blob").read_bytes() == b"new"
+
+
+def test_what_an_earlier_version_compiled_stays_when_no_model_loads(wav, tmp_path):
+    cache, old, _ = old_and_new_compiled(tmp_path)
+    with pytest.raises(RuntimeError):
+        make(Factory(fail_on={"GPU", "CPU"}), cache_dir=cache).transcribe(wav(), "mic", language="en")
+    assert all(p.exists() for p in old)
+
+
+def test_an_old_compiled_model_in_use_does_not_stop_the_transcript(wav, tmp_path, monkeypatch):
+    cache, old, _ = old_and_new_compiled(tmp_path)
+    unlink = Path.unlink
+
+    def refuse(self, *args, **kwargs):
+        if self == old[0]:
+            raise PermissionError("in use")
+        unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    make(Factory(), cache_dir=cache).transcribe(wav(), "mic", language="en")
+    assert [p.exists() for p in old] == [True, False, False, False]
+
+    monkeypatch.undo()
+    make(Factory(), cache_dir=cache).transcribe(wav(), "mic", language="en")
+    assert not old[0].exists()
 
 
 @pytest.mark.parametrize("device", ["GPU", "CPU"])
@@ -1996,7 +2054,8 @@ def test_the_finished_transcript_has_the_same_language_with_and_without_live_tex
     transcriber = make(Factory(heard), [(0.0, 20.0), (30.0, 50.0), (60.0, 80.0)])
     pipeline.transcribe(make_ctx(conn, transcriber=transcriber), meeting.id, lambda progress: None)
     assert store.get_meeting(conn, meeting.id).language == "sv"
-    assert len(heard.detect_calls) == 7
+    # And each stretch once more, for a second language.
+    assert len(heard.detect_calls) == 7 + 3
 
 
 def test_live_language_needs_the_speech_asked_for():
@@ -2094,3 +2153,87 @@ def test_after_the_word_to_use_the_processor_no_other_device_is_tried(wav):
     for _ in range(2):
         transcriber.transcribe(wav(), "mic", language="en")
     assert [device for _, device, _ in factory.calls] == ["GPU", "CPU"]
+
+
+def second(wav, regions=((0.0, 480.0),), written="en", tracks=1, other=(), known=()):
+    """What is found when the other languages are spoken from and until these seconds."""
+    pipeline = FakePipeline()
+    starts = []
+
+    def vote(audio, seconds):
+        assert len(audio) <= 30 * RATE
+        at = round(float(audio[0]) * 1000, 2)
+        starts.append(round(at))
+        return [(next((code for code, start, end in other if start <= at < end), written), seconds)]
+
+    found_in = make(Factory(pipeline), regions)
+    found_in._vote = vote
+    paths = [wav(480, name=f"{i}.wav") for i in range(tracks)]
+    for path in paths:
+        # Each sample tells when it is.
+        sf.write(path, np.arange(480 * RATE, dtype=np.float32) / RATE / 1000, RATE, subtype="FLOAT")
+    asked = []
+    result = found_in.second_language(paths, written, lambda: asked.append(1), known)
+    # A stop is noticed before each slow pass.
+    assert len(asked) == len(starts)
+    return result, starts
+
+
+def test_a_second_language_is_found_also_when_nobody_pauses(wav):
+    # One stretch of each quarter, then the one after the first in another language.
+    assert second(wav, other=[("no", 240, 480)]) == ("no", [0, 120, 240, 360, 270])
+
+
+def test_an_ordinary_meeting_takes_four_stretches(wav):
+    assert second(wav) == (None, [0, 120, 240, 360])
+
+
+def test_a_minute_in_another_language_is_enough_where_it_is_heard(wav):
+    assert second(wav, other=[("no", 330, 390)]) == ("no", [0, 120, 240, 360, 390, 330])
+
+
+def test_one_stretch_in_another_language_can_be_a_guess(wav):
+    assert second(wav, other=[("no", 120, 150)]) == (None, [0, 120, 240, 360, 150, 90])
+    assert second(wav, other=[("no", 0, 30), ("fr", 120, 150), ("de", 360, 390)])[0] is None
+    # Twice the same, but with the first language on both sides. Never more than six.
+    assert second(wav, other=[("no", 0, 30), ("no", 240, 270)]) == (None, [0, 120, 240, 360, 30, 270])
+
+
+def test_three_stretches_far_apart_are_no_guess(wav):
+    three = [("no", 0, 30), ("no", 120, 150), ("no", 360, 390)]
+    assert second(wav, other=three) == ("no", [0, 120, 240, 360])
+
+
+def test_neighbours_of_the_language_are_not_a_second_one(wav):
+    assert second(wav, written="no", other=[("is", 0, 200), ("sv", 200, 480)])[0] is None
+    assert second(wav, written="hr", other=[("sr", 0, 480)])[0] is None
+    # Together they say that it is one of them.
+    assert second(wav, other=[("no", 240, 270), ("sv", 270, 300)])[0] == "no"
+
+
+def test_a_neighbour_of_the_persons_own_language_is_taken_for_it(wav):
+    swedish = [("sv", 240, 270), ("sv", 270, 300)]
+    assert second(wav, other=swedish)[0] == "sv"
+    assert second(wav, other=swedish, known=["en", "no"])[0] == "no"
+    assert second(wav, other=swedish, known=["no", "sv"])[0] == "sv"
+
+
+def test_both_tracks_have_a_say_in_the_second_language(wav):
+    assert second(wav, tracks=2, other=[("no", 240, 480)]) == ("no", [0, 240, 0, 240, 270])
+
+
+def test_short_words_do_not_make_a_second_language(wav):
+    regions = [(i * 10.0, i * 10.0 + 4) for i in range(8)]
+    assert second(wav, regions, other=[("no", 50, 480)])[0] is None
+    assert second(wav, [(0.0, 4.0)], other=[("no", 0, 480)]) == (None, [])
+    assert second(wav, []) == (None, [])
+    # One long window is heard in two halves.
+    assert second(wav, [(0.0, 20.0)], other=[("no", 0, 480)]) == ("no", [0, 10])
+
+
+def test_a_silent_track_leaves_the_look_to_the_other_one(wav):
+    pipeline = FakePipeline(languages=["en"])
+    transcriber = make(Factory(pipeline), [(0.0, 480.0)])
+    paths = [wav(silent=True, name="mic.wav"), wav(480, name="system.wav")]
+    assert transcriber.second_language(paths, "en", lambda: None) is None
+    assert len(pipeline.detect_calls) == 4

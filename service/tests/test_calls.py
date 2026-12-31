@@ -619,6 +619,34 @@ def test_a_yes_just_after_a_mute_counts_too(desk):
     assert desk.stop_question == (1, CHROME)
 
 
+def test_a_yes_from_somebody_who_stays_muted_leads_to_the_question_to_stop(desk):
+    desk.microphone, desk.speakers = {CHROME}, {CHROME}
+    desk.passes(60)
+    desk.microphone = set()
+    desk.passes(30)
+    assert desk.question == (1, CHROME)
+    desk.recording = Recording(1)
+    desk.watcher.recording_started(1)
+    desk.passes(AWAY_S + 60)
+    assert desk.stop_question is None
+    desk.speakers = set()
+    desk.passes(SILENT_S + 3)
+    assert desk.stop_question == (1, CHROME)
+    # The yes was for that recording only.
+    desk.recording = None
+    desk.watcher.step()
+    desk.recording = Recording(2)
+    desk.passes(300)
+    assert desk.stop_question is None
+
+
+def test_a_yes_to_a_call_that_is_over_changes_nothing(desk):
+    desk.recording = Recording(1)
+    desk.watcher.recording_started(7)
+    desk.passes(300)
+    assert desk.stop_question is None
+
+
 def test_a_voice_search_during_a_recording_does_not_answer_for_the_next_call(desk):
     desk.recording = Recording(1)
     desk.microphone = {CHROME}
@@ -710,6 +738,9 @@ class FakeCalls:
     def to_stop(self):
         return self.over
 
+    def recording_started(self, call_id):
+        self.recorded = call_id
+
     def keep_recording(self, call_id):
         kept, self.over = self.over, None
         return kept if kept and kept.id == call_id else None
@@ -745,7 +776,7 @@ def test_the_question_is_answered_with_no_or_never(tmp_path):
         def question():
             return client.get("/events/state").json()["call_question"]
 
-        assert question() == {"kind": "record", "call_id": 4, "program": "Zoom"}
+        assert question() == {"kind": "record", "call_id": 4, "program": "Zoom", "calendar_meeting": None}
         assert client.post("/calls/4/answer", json={"answer": "not_now"}).status_code == 204
         assert question() is None
         assert client.post("/calls/4/answer", json={"answer": "not_now"}).status_code == 404
@@ -757,12 +788,23 @@ def test_the_question_is_answered_with_no_or_never(tmp_path):
         assert client.post("/calls/4/answer", json={"answer": "yes"}).status_code == 422
 
 
+def test_a_recording_started_from_the_question_says_which_call_it_is_of(tmp_path):
+    found = FakeCalls()
+    found.recorded = None
+    with client_for(make_deps(tmp_path), calls=found) as client:
+        assert client.post("/recording/start").status_code == 200
+        assert client.post("/recording/stop").status_code == 200
+        assert found.recorded is None
+        assert client.post("/recording/start", json={"call_id": 4}).status_code == 200
+        assert found.recorded == 4
+
+
 def test_the_question_to_stop_is_answered_with_keep_recording(tmp_path):
     found = FakeCalls()
     found.over = Call(4, "Zoom", "2026-03-02T09:00:00+00:00")
     with client_for(make_deps(tmp_path), calls=found) as client:
         question = client.get("/events/state").json()["call_question"]
-        assert question == {"kind": "stop", "call_id": 4, "program": "Zoom"}
+        assert question == {"kind": "stop", "call_id": 4, "program": "Zoom", "calendar_meeting": None}
         assert client.post("/calls/4/answer", json={"answer": "keep_recording"}).status_code == 204
         assert client.get("/events/state").json()["call_question"] is None
         assert client.post("/calls/4/answer", json={"answer": "keep_recording"}).status_code == 404

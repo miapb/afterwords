@@ -11,12 +11,14 @@ import gc
 import logging
 import math
 import shutil
+import sys
 import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -49,6 +51,13 @@ SIGNAL_PEAK = 1e-4
 NO_SIGNAL_S: dict[Track, float] = {"mic": 5.0, "system": 15.0}
 # Computer audio counts as a call once it has carried this much sound: a notification is far less.
 CALL_SOUND_S = 60.0
+
+def pc_clock() -> float:
+    """Seconds that also count while the PC sleeps, as the ordinary clock does on Windows only."""
+    if sys.platform == "linux":
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.monotonic()
+
 
 # The clock counts while the PC sleeps. A gap this long between two polls is sleep, not sound, and is
 # cut as a pause is: padding it would write hours of silence at once.
@@ -94,6 +103,14 @@ class RecorderStatus:
     system_active: bool
     # Why the audio is not being saved right now; None when it is.
     save_problem: SaveProblem | None = None
+
+
+@dataclass(frozen=True)
+class Slept:
+    # The place in the recording.
+    at_ms: int
+    began: datetime
+    slept_ms: int
 
 
 @dataclass(frozen=True)
@@ -391,7 +408,7 @@ class Recorder:
         out_dir: Path,
         mic: AudioSource,
         system: AudioSource,
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = pc_clock,
         *,
         poll_interval: float | None = 0.05,
     ):
@@ -403,6 +420,7 @@ class Recorder:
         self._banked_s = 0.0
         self._since: float | None = None
         self._polled_at = 0.0
+        self._sleeps: tuple[Slept, ...] = ()
         self._lock = threading.RLock()
         self._halt = threading.Event()
         self._thread: threading.Thread | None = None
@@ -494,6 +512,10 @@ class Recorder:
                 save_problem=self._save_problem if live else None,
             )
 
+    def sleeps(self) -> tuple[Slept, ...]:
+        """When the PC slept, oldest first. Not while the recording was paused."""
+        return self._sleeps
+
     def levels(self) -> RecorderLevels | None:
         """The meters, or None when not recording. Takes no lock: it must never hold up the poll."""
         state = self._state
@@ -511,7 +533,8 @@ class Recorder:
         if self._state != "recording" or not system.active or system.sounded_s < CALL_SOUND_S:
             return None
         # Time while the device was lost is not quiet either.
-        return max(0.0, self._clock() - max(system.meter[2], system.opened_at))
+        # Up to the last poll: before the first one after a sleep, the clock is hours ahead.
+        return max(0.0, self._polled_at - max(system.meter[2], system.opened_at))
 
     def _source_level(self, track: _Track, now: float, paused: bool) -> SourceLevel:
         if paused:
@@ -599,10 +622,18 @@ class Recorder:
         return target - mic.lag if track is not mic and mic.active else target
 
     def _skip_sleep(self, now: float) -> None:
-        gap = now - self._polled_at
-        self._polled_at = now
+        before, gap = self._polled_at, now - self._polled_at
         if gap < ASLEEP_S or self._since is None:
+            self._polled_at = now
             return
+        for track in self._tracks:
+            # Nor was it quiet all that time. Set before the time of the poll: call_quiet_s() takes no lock.
+            level, at, heard = track.meter
+            track.meter = (level, at + gap, heard + gap)
+            track.opened_at += gap
+        self._polled_at = now
+        began = datetime.now(UTC) - timedelta(seconds=gap)
+        self._sleeps += (Slept(round(self._elapsed_s(before) * 1000), began, round(gap * 1000)),)
         self._since += gap
         for track in self._tracks:
             # What comes now is from after the sleep.

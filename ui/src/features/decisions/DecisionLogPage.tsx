@@ -240,7 +240,7 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
           </>
         }
       >
-        <p>The decision leaves the log with its whole history. The meetings and their summaries stay. This cannot be undone.</p>
+        <p>Its whole history goes too, and cannot be brought back.</p>
       </Dialog>
       <span className="visually-hidden" role="status">
         {said}

@@ -4,11 +4,20 @@ from datetime import timedelta
 
 import pytest
 
-from fakes import FakeDiarizer, FakeEngine, FakeTranscriber, make_ctx, make_deps, queue_meeting, write_wav
+from fakes import (
+    FakeDiarizer,
+    FakeEngine,
+    FakeTranscriber,
+    FakeTwoLanguageTranscriber,
+    make_ctx,
+    make_deps,
+    queue_meeting,
+    write_wav,
+)
 from meetingnotes import jobqueue, pipeline, store
 from meetingnotes.engines import EngineError
 from meetingnotes.jobqueue import JobRunner
-from meetingnotes.models import Segment
+from meetingnotes.models import Segment, Sleep
 from meetingnotes.ports import LiveTranscriber, SpeakerTurn
 from test_api import client_for, client_with_worker, wait_for_status
 
@@ -387,3 +396,18 @@ def test_api_refuses_in_plain_words(deps):
         assert client.post("/meetings/99/transcribe-again", json={"language": "no"}).status_code == 404
         assert client.get("/meetings/99/transcript-languages").status_code == 404
         assert client.post(f"/meetings/{typed.id}/transcribe-again", json={}).status_code == 422
+
+
+def test_the_other_language_is_noted_after_transcribing_again(conn, tmp_path):
+    ctx, meeting = swedish_meeting(conn, tmp_path)
+    store.update_meeting(conn, meeting.id, second_language="en")
+    # That the PC slept is of the recording, not of its words.
+    slept = Sleep(after_ms=120_000, slept_ms=60_000, at_ms=120_000)
+    store.add_sleep(conn, meeting.id, slept)
+    ctx.transcriber = FakeTwoLanguageTranscriber("sv")
+    jobqueue.transcribe_again(conn, meeting.id, "en")
+    runner(ctx).run_next()
+    after = store.get_meeting(conn, meeting.id)
+    assert (after.language, after.second_language) == ("en", "sv")
+    assert store.sleeps(conn, meeting.id) == [slept]
+    assert ctx.transcriber.second_calls == [(["mic.wav", "system.wav"], "en", 0)]

@@ -39,6 +39,7 @@ import type {
   Tag,
   Template,
   SpeechModelStatus,
+  SummaryModelStatus,
   UsageTotals,
 } from '../api/types'
 import { daysProblem } from '../lib/retention'
@@ -55,10 +56,15 @@ import {
   engineStatuses,
   isLoopback,
   measuredStep,
+  mockCalendar,
   MOCK_DATA_DIR,
   MOCK_EXPORT_DIR,
+  NO_CALENDAR,
   SPEECH_DOWNLOAD_MS,
   SPEECH_MODEL_BYTES,
+  SUMMARY_DOWNLOAD_MS,
+  SUMMARY_MODEL_BYTES,
+  TOO_LITTLE_MEMORY,
   type MockActionItem,
   type MockDb,
   STANDUP_TYPE_ID,
@@ -119,7 +125,7 @@ const PICTURE_STARTS = [
   ['UklGR', 'image/webp'],
 ] as const
 
-const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude_api', 'claude_api', 'openai']
+const ENGINE_NAMES: readonly EngineName[] = ['ollama', 'claude_api', 'openai', 'local']
 const engineName = (value: unknown) => ENGINE_NAMES.find((n) => n === value)
 
 /** The service's address rules, with its wording. */
@@ -262,6 +268,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     duration_ms: m.duration_ms,
     language: m.language,
     text_language: textLanguage(m),
+    second_language: m.second_language ?? null,
     space: m.space,
     status: m.status,
     recorded: m.recorded,
@@ -364,6 +371,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
 
   const newestFirst = () => [...db.meetings].sort((a, b) => b.started_at.localeCompare(a.started_at))
   /** The user's name in the latest meeting where they have one. */
+  const invited = (m: MockMeeting) => {
+    const voices = m.speakers.filter((s) => !s.is_me && !s.added && s.label !== 'others')
+    if (voices.length > 0 && voices.every((s) => s.display_name)) m.invited = []
+    return (m.invited ?? []).filter((name) => !m.speakers.some((s) => s.display_name === name))
+  }
   const ownName = () => newestFirst().flatMap((m) => m.speakers.filter((s) => s.is_me && s.display_name))[0]?.display_name ?? null
 
   const knownPeople = (): KnownPerson[] => {
@@ -451,6 +463,27 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       downloading,
       progress: downloading ? progress : null,
       error: db.speechModelPresent || downloading ? null : db.speechDownloadError,
+    }
+  }
+  const summaryModel = (): SummaryModelStatus => {
+    const local = db.engines.local
+    if (local.started != null) {
+      const done = local.done + ((Date.now() - local.started) / SUMMARY_DOWNLOAD_MS) * SUMMARY_MODEL_BYTES
+      if (done >= SUMMARY_MODEL_BYTES) Object.assign(local, { present: true, started: null, done: 0 })
+      else return summaryModelStatus(Math.round(done))
+    }
+    return summaryModelStatus(local.done)
+  }
+  const summaryModelStatus = (done: number): SummaryModelStatus => {
+    const { present, started, problem, error, tooSmall } = db.engines.local
+    return {
+      present,
+      size_bytes: SUMMARY_MODEL_BYTES,
+      done_bytes: present ? 0 : done,
+      phase: started != null ? 'downloading' : null,
+      free_bytes: 322_000_000_000,
+      problem: tooSmall ? TOO_LITTLE_MEMORY : problem,
+      error,
     }
   }
   const engineModel = (name: EngineName) => engineOf(name).model || (name === 'claude_api' ? 'claude-sonnet' : name)
@@ -594,7 +627,11 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     const meeting = find(job.meeting_id)
     if (!meeting) return
     // Until there is a new summary, the one that stands is not in the new language.
-    if (language !== meeting.language) meeting.other_language = true
+    if (language !== meeting.language) {
+      meeting.other_language = true
+      // With two languages in the recording, the other one is the one it was written in.
+      if (meeting.second_language) meeting.second_language = meeting.language
+    }
     Object.assign(meeting, { language, status: 'done' })
     if (job.from_backup) {
       const until = new Date(Date.now() + db.settings.audio_retention_hours * HOUR_MS)
@@ -1443,6 +1480,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         total_seconds: 0,
         speakers: m.speakers,
         mentioned_labels: mentionedLabels(m),
+        invited: invited(m),
+        sleeps: m.sleeps ?? [],
         other_notes: m.otherNotes,
         comparison: ((c) => (c ? comparisonOut(c) : null))(latestComparison(m.id)),
         ...whereSent(m.id),
@@ -2748,6 +2787,26 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(speechModel())
     }),
 
+    http.get(url('/summary-model'), () => json(summaryModel())),
+
+    http.post(url('/summary-model/download'), () => {
+      const { problem } = summaryModel()
+      if (problem) return json({ detail: problem }, 409)
+      if (!db.engines.local.present) db.engines.local.started ??= Date.now()
+      return json(summaryModel())
+    }),
+
+    http.post(url('/summary-model/stop'), () => {
+      const { done_bytes } = summaryModel()
+      Object.assign(db.engines.local, { started: null, done: done_bytes })
+      return json(summaryModel())
+    }),
+
+    http.delete(url('/summary-model'), () => {
+      Object.assign(db.engines.local, { present: false, started: null, done: 0, error: null })
+      return json(summaryModel())
+    }),
+
     http.post(url('/engines/:name/test'), async ({ params }) => {
       const name = engineName(params.name)
       if (!name) return problem(422, 'unknown engine')
@@ -2766,7 +2825,8 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const name = engineName(body.default_engine)
       if (!name) return problem(422, 'unknown engine')
       const status = engineOf(name)
-      if (!status.usable) return problem(409, `${status.display_name ?? name} is not ready: ${status.reason ?? ''}`)
+      const coming = name === 'local' && summaryModel().phase != null
+      if (!status.usable && !coming) return problem(409, `${status.display_name ?? name} is not ready: ${status.reason ?? ''}`)
       db.settings = { ...db.settings, default_engine: name }
       db.engines.setupDone = true
       return json(setupStatus())
@@ -2835,8 +2895,13 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const asked = db.callQuestion
       if (asked?.call_id !== Number(params.id)) return problem(404, 'that call is over')
       const { answer } = (await request.json()) as CallAnswer
-      if (answer === 'never') db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
+      if (answer === 'never' && asked.program) db.settings = { ...db.settings, calls_left_alone: [...db.settings.calls_left_alone, asked.program] }
       db.callQuestion = null
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.post(url('/calendar/meetings/:id/not-now'), ({ params }) => {
+      if (db.callQuestion?.calendar_meeting?.id === params.id) db.callQuestion = null
       return new HttpResponse(null, { status: 204 })
     }),
 
@@ -2850,12 +2915,14 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         label_speakers?: boolean | null
         type_id?: number | null
         series_id?: number | null
+        calendar_meeting_id?: string | null
       } | null
+      const planned = db.calendar?.meetings.find((m) => m.id === body?.calendar_meeting_id)?.title
       const id = db.nextId++
       const now = new Date()
       db.meetings.push({
         id,
-        title: body?.title?.trim() ? body.title.trim() : `Meeting ${now.toLocaleDateString('en-GB')} ${now.toTimeString().slice(0, 5)}`,
+        title: body?.title?.trim() ? body.title.trim() : (planned ?? `Meeting ${now.toLocaleDateString('en-GB')} ${now.toTimeString().slice(0, 5)}`),
         started_at: iso(now),
         ended_at: null,
         duration_ms: null,
@@ -3059,6 +3126,30 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const folder = body.target === 'file' ? exportFolder() : db.settings.logseq_graph_dir
       const spaces = db.spaces.filter((s) => written.has(s.key)).map((s) => ({ space: s.key, name: s.name, count: written.get(s.key) ?? 0 }))
       return json({ target: body.target, folder, matched: found.length, created, replaced, skipped, failed: 0, spaces })
+    }),
+
+    http.get(url('/calendar'), () => json(db.calendar ?? NO_CALENDAR)),
+
+    http.put(url('/calendar/link'), async ({ request }) => {
+      const { link } = (await request.json()) as { link: string }
+      if (!/^(https|webcal):\/\//.test(link)) return problem(409, 'That is not a calendar link. It starts with https:// or webcal://.')
+      db.calendar = mockCalendar(new Date())
+      return json(db.calendar)
+    }),
+
+    http.put(url('/calendar/outlook'), () => {
+      db.calendar = { ...mockCalendar(new Date()), host: null, outlook: true, outlook_here: true }
+      return json(db.calendar)
+    }),
+
+    http.delete(url('/calendar/link'), () => {
+      db.calendar = db.calendar?.outlook_here ? { ...NO_CALENDAR, outlook_here: true } : null
+      return json(db.calendar ?? NO_CALENDAR)
+    }),
+
+    http.post(url('/calendar/read'), () => {
+      if (db.calendar) db.calendar = { ...db.calendar, problem: null, read_at: iso(new Date()) }
+      return json(db.calendar ?? NO_CALENDAR)
     }),
 
     http.get(url('/logseq'), () => json(logseqStatus())),

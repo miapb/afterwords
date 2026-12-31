@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type Ref } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { usePictureActions } from '../../api/queries'
 import { cx } from '../../lib/cx'
@@ -52,6 +52,7 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
   const headingId = useId()
   const editor = useKeptCaret(meetingId)
   const pictures = usePictureActions(meetingId)
+  const focusText = useCallback(() => editor.current?.focus({ preventScroll: true }), [editor])
 
   // Leaving the meeting saves at once; the draft keeps saving in the background.
   useEffect(() => () => void drafts.flush(meetingId), [drafts, meetingId])
@@ -77,7 +78,7 @@ export function NotesSection({ meetingId, saved, recording, ref }: Props) {
           for (const file of files) pictures.add.mutate(file)
         }}
       />
-      <NotePictures meetingId={meetingId} actions={pictures} />
+      <NotePictures meetingId={meetingId} actions={pictures} focusText={focusText} />
       {status === 'failed' && (
         <p className={styles.failure}>
           {errorText(draft?.error)} Your text is kept here and saving is tried again every few seconds.

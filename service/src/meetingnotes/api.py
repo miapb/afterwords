@@ -14,7 +14,7 @@ import threading
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict, dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import IO, Annotated, Any, Protocol, TypeVar, cast
@@ -43,6 +43,7 @@ from meetingnotes import (
     logseq_api,
     meeting_types,
     models,
+    outlook,
     restore,
     restore_api,
     retention,
@@ -57,12 +58,14 @@ from meetingnotes import (
 )
 from meetingnotes.app import AudioUnavailableError, Deps, RecordingBusyError, RecordingSession
 from meetingnotes.app import delete_meeting as app_delete_meeting
+from meetingnotes.calendar_link import CalendarError, CalendarLink, CalendarStoreError
 from meetingnotes.calls import Call, CallWatcher, Recording
 from meetingnotes.config import Settings
 from meetingnotes.core import action_items, pictures
 from meetingnotes.core import compare as compare_text
 from meetingnotes.core import export as export_text
 from meetingnotes.core import search as search_text
+from meetingnotes.core.ics import CalendarMeeting
 from meetingnotes.core.language import transcribed_languages
 from meetingnotes.core.merge import format_transcript, with_track_labels
 from meetingnotes.core.prices import PRICES_CHECKED
@@ -70,14 +73,16 @@ from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.standup import Update
 from meetingnotes.db import safety
 from meetingnotes.db.connection import rollback
-from meetingnotes.engines import catalog
+from meetingnotes.engines import catalog, local
 from meetingnotes.engines import keys as engine_keys
 from meetingnotes.engines import status as engine_status
-from meetingnotes.pipeline import has_sound, iso
+from meetingnotes.meeting_question import MeetingQuestion
+from meetingnotes.pipeline import ENGINE_STEPS, has_sound, iso, job_engine
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
 from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
+from meetingnotes.summary_model import CannotDownload, InUse, SummaryModel
 from meetingnotes.worker_process import WorkerProcess
 
 log = logging.getLogger(__name__)
@@ -227,6 +232,7 @@ class _State:
     silence_stop: tuple[int, int] | None = None
     worker: Worker | None = None
     speech_download: SpeechDownload | None = None
+    summary_model: SummaryModel | None = None
     calls: Calls | None = None
     backup: "_Backup | None" = None
     backup_starting: threading.Lock = dataclasses.field(default_factory=threading.Lock)
@@ -404,6 +410,12 @@ def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
 
 def _action_item(item: models.ActionItem) -> m.ActionItem:
     return m.ActionItem.model_validate(asdict(item))
+
+
+def _sleep(meeting: m.Meeting, sleep: models.Sleep) -> m.Sleep:
+    began = meeting.started_at + timedelta(milliseconds=sleep.after_ms)
+    ended = began + timedelta(milliseconds=sleep.slept_ms)
+    return m.Sleep(started_at=began, ended_at=ended, at_ms=sleep.at_ms)
 
 
 def _other_note(note: models.OtherNote) -> m.OtherNote:
@@ -597,6 +609,12 @@ def create_recovery_app(
     return app
 
 
+def _calendar_meeting(meeting: CalendarMeeting) -> m.CalendarMeeting:
+    return m.CalendarMeeting(
+        id=meeting.id, title=meeting.title, start=iso(meeting.start), end=iso(meeting.end)
+    )
+
+
 def _not_recording() -> m.RecordingStatus:
     return m.RecordingStatus(
         active=False, meeting_id=None, state="idle", elapsed_ms=0,
@@ -615,11 +633,14 @@ def create_app(
     backup_schedule: bool | None = None,
     daily_copies: bool | None = None,
     speech_download: SpeechDownload | None = None,
+    summary_model: SummaryModel | None = None,
     calls: Calls | None = None,
+    calendar: CalendarLink | None = None,
 ) -> FastAPI:
     """run_jobs starts the job worker as a child process; tests pass their own worker or run_jobs=False.
-    The daily retention run, the scheduled backups, the daily database copies and the look for calls follow
-    run_jobs unless retention_schedule, backup_schedule, daily_copies and calls say otherwise."""
+    The daily retention run, the scheduled backups, the daily database copies, the look for calls and the
+    reading of the calendar follow run_jobs unless retention_schedule, backup_schedule, daily_copies, calls
+    and calendar say otherwise."""
     if retention_schedule is None:
         retention_schedule = run_jobs
     if backup_schedule is None:
@@ -627,6 +648,13 @@ def create_app(
     if daily_copies is None:
         daily_copies = run_jobs
     state = _State()
+    reads_calendar = run_jobs or calendar is not None
+    calendar = calendar or CalendarLink(
+        connected=lambda: deps.settings.calendar_connected,
+        remember=lambda connected: save_settings({"calendar_connected": connected}),
+        outlook=outlook.on_this_pc(),
+    )
+    at_meetings = MeetingQuestion(calendar, enabled=lambda: deps.settings.ask_at_meetings)
 
     def ahead_download() -> DownloadState:
         return state.speech_download.state() if state.speech_download else DownloadState()
@@ -642,6 +670,22 @@ def create_app(
             progress=download.progress,
             error=download.error,
         )
+
+    def fetch_speech_model(first: bool) -> bool:
+        """The speech model comes before the summary model: a first meeting needs it first."""
+        download = state.speech_download
+        if download is None or deps.transcriber.model_presence().present:
+            return False
+        if first:
+            try:
+                download.start()
+            except OSError as exc:
+                log.warning("the speech model download did not start: %s", type(exc).__name__)
+                return False
+        return download.state().running
+
+    def summary_model_status() -> m.SummaryModelStatus:
+        return m.SummaryModelStatus.model_validate(asdict(state.summary_model.state()))
 
     def found_damaged() -> None:
         state.damaged = True
@@ -699,6 +743,10 @@ def create_app(
             if session is None:
                 silent = None
                 continue
+            try:
+                session.save_sleeps()
+            except sqlite3.Error as exc:
+                log.debug("when the PC slept is not saved yet: %s", type(exc).__name__)
             # A stop that could not be written, as on a full disk, is tried again until it is.
             again = session.stop_failed
             if not again:
@@ -755,6 +803,10 @@ def create_app(
             state.worker = worker or WorkerProcess(deps.data_dir, drop_env=(TOKEN_ENV,))
             state.worker.start()
         state.speech_download = speech_download or SpeechModelDownload(deps.data_dir, drop_env=(TOKEN_ENV,))
+        state.summary_model = summary_model or SummaryModel(
+            deps.data_dir, fetch_speech_model=fetch_speech_model
+        )
+        state.summary_model.go_on()
         if calls is not None or run_jobs:
             state.calls = calls or CallWatcher(
                 enabled=lambda: deps.settings.notice_calls,
@@ -762,6 +814,8 @@ def create_app(
                 recording=being_recorded,
             )
             state.calls.start()
+        if reads_calendar:
+            calendar.start()
         call_end = asyncio.create_task(_end_recordings())
         try:
             yield
@@ -777,6 +831,7 @@ def create_app(
             # After the recording, which must not wait for a sound server that does not answer.
             if state.calls is not None:
                 state.calls.stop()
+            calendar.stop()
             state.stop_backfill.set()
             state.stop_retention.set()
             state.stop_tidy.set()
@@ -794,6 +849,7 @@ def create_app(
             if state.daily_copies is not None:
                 state.daily_copies.join(BACKUP_STOP_TIMEOUT_S)
             restores.close()
+            state.summary_model.close()
             state.speech_download.stop()
             if state.worker is not None:
                 state.worker.stop()
@@ -915,16 +971,30 @@ def create_app(
         )
 
     def call_question() -> m.CallQuestion | None:
-        if state.calls is None:
-            return None
-        over = state.calls.to_stop()
+        over = state.calls.to_stop() if state.calls is not None else None
         if over is not None:
             return m.CallQuestion(kind="stop", call_id=over.id, program=over.program)
-        call = state.calls.to_record()
         # Somebody who has not set up the app yet is not asked to record.
-        if call is None or not (deps.settings.setup_done or store.has_meetings(conn())):
+        if not (deps.settings.setup_done or store.has_meetings(conn())):
             return None
-        return m.CallQuestion(kind="record", call_id=call.id, program=call.program)
+        call = state.calls.to_record() if state.calls is not None else None
+        if call is not None and at_meetings.refused_current():
+            # They said no to the whole meeting, before its call began.
+            state.calls.answer(call.id)
+            call = None
+        if call is None:
+            on_call = state.calls is not None and state.calls.current() is not None
+            begun = None if on_call or state.session is not None else at_meetings.to_record()
+            return None if begun is None else m.CallQuestion(
+                kind="meeting", call_id=None, program=None, calendar_meeting=_calendar_meeting(begun)
+            )  # fmt: skip
+        planned = calendar.current()
+        return m.CallQuestion(
+            kind="record",
+            call_id=call.id,
+            program=call.program,
+            calendar_meeting=_calendar_meeting(planned) if planned is not None else None,
+        )
 
     def worker_alive() -> bool:
         return state.worker is not None and state.worker.is_alive()
@@ -948,6 +1018,8 @@ def create_app(
             any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
         )
 
+        summary_model_coming = local.is_on_its_way(deps.data_dir)
+
         def activity(job: models.Job) -> str | None:
             if speaker_download and _labelling(job):
                 return "downloading_speaker_model"
@@ -956,6 +1028,9 @@ def create_app(
             if _transcribing(job) and job.progress == 0:
                 # Loading the model, finding speech and the language: nothing to count yet.
                 return "preparing_transcription"
+            if job.state == "queued" and job.step in ENGINE_STEPS and summary_model_coming:
+                engine = job_engine(job, store.get_meeting(conn(), job.meeting_id))
+                return "waiting_for_model" if engine == "local" else None
             return None
 
         def shown(job: models.Job) -> models.Job:
@@ -1029,6 +1104,8 @@ def create_app(
             mentioned_labels=[
                 m.MentionedLabel.model_validate(asdict(x)) for x in store.mentioned_labels(conn(), meeting_id)
             ],
+            invited=store.invited(conn(), meeting_id),
+            sleeps=[_sleep(meeting, s) for s in store.sleeps(conn(), meeting_id)],
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
             sent_to=[
@@ -1784,8 +1861,7 @@ def create_app(
         """Meetings whose transcript, latest summary or note has every word, or whose title, series and
         tags have them all together, newest first, with the same filters as listMeetings."""
         phrases = search_text.parse_query(body.q)
-        match = search_text.match_expression(phrases)
-        if match is None:
+        if not phrases:
             return m.SearchResults(terms=[], meetings=[], total=0, next_offset=None)
         # Sync, with a connection of its own: with many meetings it takes long enough to hold up others.
         try:
@@ -1795,7 +1871,7 @@ def create_app(
                 names_of = store.names_to_search(db)
                 page = store.search(
                     db,
-                    match,
+                    phrases,
                     named=[i for i, names in names_of.items() if search_text.names_match(names, phrases)],
                     space=body.space,
                     tag_id=body.tag_id,
@@ -2157,6 +2233,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         return m.Speaker.model_validate(asdict(speaker))
 
     @app.post(
@@ -2179,6 +2256,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a voice is the user's now", meeting_id)
         return _speakers(conn(), meeting_id)
 
@@ -2244,6 +2322,7 @@ def create_app(
             raise HTTPException(404, f"meeting {meeting_id} has no such speaker") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        store.forget_invited_when_named(conn(), meeting_id)
         log.info("meeting %d: a speaker removed from %d lines", meeting_id, changed)
         return _speakers(conn(), meeting_id)
 
@@ -2918,10 +2997,13 @@ def create_app(
         "/setup", operation_id="completeSetup", tags=["settings"], responses={409: _PROBLEM, 503: _PROBLEM}
     )
     def complete_setup(body: m.SetupDone) -> m.SetupStatus:
-        """Choose the default engine and mark the first-run setup done. The engine must be ready (409).
+        """Choose the default engine and mark the first-run setup done. The engine must be ready (409); the
+        one on this PC may still download its model.
         A speech device still at its default is set to the one that suits this PC."""
         status = engine_status.engine_status(deps.settings, body.default_engine)
-        if not status.usable:
+        # With the model on its way the first meetings wait for it.
+        coming = body.default_engine == "local" and local.is_on_its_way(deps.data_dir)
+        if not status.usable and not coming:
             raise HTTPException(409, f"{status.display_name} is not ready: {status.reason}")
         old_default = deps.settings.default_engine
         changes: dict[str, Any] = {"default_engine": body.default_engine, "setup_done": True}
@@ -2954,6 +3036,52 @@ def create_app(
                 log.warning("the speech model download did not start: %s", type(exc).__name__)
                 raise HTTPException(503, "The download could not be started.") from None
         return speech_model_status()
+
+    @app.get("/summary-model", operation_id="getSummaryModel", tags=["settings"])
+    def get_summary_model() -> m.SummaryModelStatus:
+        """Whether the model that AfterWords runs itself is on this PC, and how far its download is. Cheap to
+        poll."""
+        return summary_model_status()
+
+    @app.post(
+        "/summary-model/download",
+        operation_id="downloadSummaryModel",
+        tags=["settings"],
+        status_code=202,
+        responses={409: _PROBLEM},
+    )
+    def download_summary_model() -> m.SummaryModelStatus:
+        """Download the model from Hugging Face, from where an earlier download stopped. It goes on after a
+        lost connection and at the next start of the app. The speech model is downloaded first when it is
+        missing. 409 when it can't run on this PC or there is too little disk space."""
+        try:
+            state.summary_model.start()
+        except CannotDownload as exc:
+            raise HTTPException(409, str(exc)) from None
+        return summary_model_status()
+
+    @app.post("/summary-model/stop", operation_id="stopSummaryModelDownload", tags=["settings"])
+    def stop_summary_model() -> m.SummaryModelStatus:
+        """Stop the download. What is here stays, and the next download goes on from there."""
+        state.summary_model.stop()
+        return summary_model_status()
+
+    @app.delete(
+        "/summary-model",
+        operation_id="removeSummaryModel",
+        tags=["settings"],
+        responses={409: _PROBLEM, 503: _PROBLEM},
+    )
+    def remove_summary_model() -> m.SummaryModelStatus:
+        """Delete the model, or what is here of a download, and free the disk space. 409 while it writes."""
+        try:
+            state.summary_model.remove()
+        except InUse as exc:
+            raise HTTPException(409, str(exc)) from None
+        except OSError as exc:
+            log.warning("the summary model was not removed: %s", type(exc).__name__)
+            raise HTTPException(503, "The model could not be removed. Try again in a moment.") from None
+        return summary_model_status()
 
     @app.get("/speech/devices", operation_id="getSpeechDevices", tags=["settings"])
     def get_speech_devices() -> m.SpeechDevices:
@@ -3519,7 +3647,80 @@ def create_app(
         if body.answer == "never":
             names = config.each_once([*deps.settings.calls_left_alone, call.program])
             save_settings({"calls_left_alone": names[-config.CALLS_LEFT_ALONE_MAX :]})
+        if body.answer != "keep_recording":
+            at_meetings.call_refused()
         return Response(status_code=204)
+
+    # Calendar
+
+    def calendar_out() -> m.Calendar:
+        status = calendar.status()
+        return m.Calendar(
+            connected=status.connected,
+            host=status.host,
+            outlook=status.outlook,
+            outlook_here=calendar.outlook_here(),
+            names_left_out=status.names_left_out,
+            problem=status.problem,
+            read_at=iso(status.read_at) if status.read_at else None,
+            meetings=[_calendar_meeting(x) for x in calendar.upcoming()],
+        )
+
+    @app.get("/calendar", operation_id="getCalendar", tags=["calendar"])
+    def get_calendar() -> m.Calendar:
+        """The connection to the person's calendar and the next meetings, as last read."""
+        return calendar_out()
+
+    @app.put("/calendar/link", operation_id="connectCalendar", tags=["calendar"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
+    def connect_calendar(body: m.CalendarLink) -> m.Calendar:
+        """Reads the calendar once, then stores its private link in the credential store. The link is never
+        returned. 409 when there is no calendar to read behind it."""
+        return connected(lambda: calendar.connect(body.link))
+
+    @app.put("/calendar/outlook", operation_id="connectOutlook", tags=["calendar"], responses={
+        409: _PROBLEM, 503: _PROBLEM,
+    })
+    def connect_outlook() -> m.Calendar:
+        """Reads the calendar of the classic Outlook that is open on this PC, and again from then on. 409 when
+        there is none, or it is closed. It is disconnected like a link."""
+        return connected(calendar.connect_outlook)
+
+    def connected(connect: Callable[[], None]) -> m.Calendar:
+        try:
+            connect()
+        except CalendarStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        except CalendarError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return calendar_out()
+
+    @app.delete(
+        "/calendar/link", operation_id="disconnectCalendar", tags=["calendar"], responses={503: _PROBLEM}
+    )
+    def disconnect_calendar() -> m.Calendar:
+        """Forgets the link and the meetings. 503 when the link stays in the credential store; the calendar
+        is then not read any more either."""
+        try:
+            calendar.disconnect()
+        except CalendarError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return calendar_out()
+
+    @app.post("/calendar/meetings/{meeting_id}/not-now", operation_id="leaveMeeting", tags=["calendar"],
+              status_code=204)
+    async def leave_meeting(meeting_id: str) -> Response:
+        """Answers the question about a meeting with no. It holds for the whole meeting, also for a call that
+        starts in it. To say yes, start the recording."""
+        at_meetings.refuse(meeting_id)
+        return Response(status_code=204)
+
+    @app.post("/calendar/read", operation_id="readCalendar", tags=["calendar"])
+    def read_calendar() -> m.Calendar:
+        """Reads the calendar now, not at its next turn."""
+        calendar.read()
+        return calendar_out()
 
     # Recording
 
@@ -3547,11 +3748,14 @@ def create_app(
         check_type(conn(), body.type_id)
         if body.series_id is not None:
             series_or_404(body.series_id)
+        title = body.title
+        if title is None and body.calendar_meeting_id is not None:
+            title = calendar.title(body.calendar_meeting_id)
         try:
             state.session = RecordingSession(
                 deps,
                 conn(),
-                title=body.title,
+                title=title,
                 space=body.space,
                 engine=body.engine,
                 label_speakers=body.label_speakers,
@@ -3568,6 +3772,16 @@ def create_app(
             raise
         # A deleted meeting's id can come back, so a later stop by hand must not match it.
         state.silence_stop = None
+        at_meetings.recording_started(body.calendar_meeting_id)
+        if body.call_id is not None and state.calls is not None:
+            state.calls.recording_started(body.call_id)
+        if body.calendar_meeting_id is not None:
+            try:
+                invited = calendar.invited(body.calendar_meeting_id)
+                store.set_invited(conn(), state.session.meeting_id, invited)
+            except sqlite3.Error as exc:
+                # The recording runs, and the names can be typed.
+                log.warning("invited names not saved: %s", type(exc).__name__)
         return recording_status()
 
     @app.post("/recording/pause", operation_id="pauseRecording", tags=["recording"], responses=CONFLICT)

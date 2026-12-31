@@ -1,12 +1,15 @@
 """Local transcription with an OpenVINO Whisper model. Only speech found by voice detection reaches it."""
+import contextlib
 import inspect
 import logging
 import os
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from importlib import metadata
 from itertools import groupby, pairwise, zip_longest
+from math import ceil
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -14,7 +17,15 @@ import numpy as np
 
 from meetingnotes.config import ENV_PLAIN_CPU, Settings
 from meetingnotes.core.invented import is_invented_credit
-from meetingnotes.core.language import AGREEING_VOTES, Vote, agree, normalize_language, settle
+from meetingnotes.core.language import (
+    AGREEING_VOTES,
+    Vote,
+    agree,
+    is_other_language,
+    normalize_language,
+    second_language,
+    settle,
+)
 from meetingnotes.core.loops import (
     FASTEST_TALK,
     MOST_SAID,
@@ -55,6 +66,8 @@ from meetingnotes.transcribe import (
 log = logging.getLogger(__name__)
 
 FALLBACK_DEVICE = "CPU"
+# What OpenVINO writes in the folder for compiled models: the models, and programs for the graphics.
+COMPILED_FILES = (".blob", ".cl_cache")
 # How much of a recording is looked through for speech before the model's first download.
 EARLY_SPEECH_S = 120.0
 # Language is detected from up to this many windows of speech per track. Each costs a full pass of the
@@ -68,6 +81,10 @@ NO_DOUBT_VOTES = 3
 SHORTEST_HALF_S = 3.0
 # Two short greetings are not enough to agree on.
 AGREEING_SPEECH_S = 15.0
+# A second language in the meeting is looked for in this many parts of it, all tracks together.
+OTHER_LANGUAGE_PARTS = 4
+# With what is heard to be sure, which only takes place when there is a sign of one.
+OTHER_LANGUAGE_AT_MOST = 6
 # Pauses shorter than this stay inside a region, so a region ends only at a real pause.
 MIN_SILENCE_MS = 2000
 SPEECH_PAD_MS = 400
@@ -165,6 +182,7 @@ class OpenVinoTranscriber:
     ) -> None:
         self._settings = settings
         self._cache_dir = cache_dir
+        self._cleared = False
         self._pipeline_factory = pipeline_factory or _default_pipeline_factory
         self._speech_regions = speech_regions or silero_regions
         self._resolve_model = resolve_model or resolve_model_path
@@ -216,6 +234,52 @@ class OpenVinoTranscriber:
         language = settle(self._hear(in_turn(heard), known), known) or self._settings.default_language
         log.info("meeting language %s from %d tracks", language, len(paths))
         return language
+
+    def second_language(
+        self, paths: list[Path], language: str, still_wanted: Callable[[], None], known: Sequence[str] = ()
+    ) -> str | None:
+        """The language that a part of the meeting seems to be in, when it is written in another one."""
+        self._start_call()
+        # One track at a time in memory: an hour of one is 230 MB.
+        found: list[tuple[Path, list[Region]]] = []
+        for path in paths:
+            audio = load_track(path)
+            if is_silent(audio):
+                continue
+            key = file_key(path)
+            if key not in self._found:
+                self._found[key] = self._windows(audio)
+            found.append((path, language_stretches(self._found[key])))
+        votes: list[dict[int, Vote]] = [{} for _ in found]
+        picked = [longest_of_parts(stretches, OTHER_LANGUAGE_PARTS // len(found)) for _, stretches in found]
+        passes = 0
+
+        def hear(track: int, wanted: Iterable[int]) -> str | None:
+            nonlocal passes
+            path, stretches = found[track]
+            audio = None
+            for n in wanted:
+                if n in votes[track] or not 0 <= n < len(stretches) or passes == OTHER_LANGUAGE_AT_MOST:
+                    continue
+                still_wanted()
+                audio = load_track(path) if audio is None else audio
+                start, end = stretches[n]
+                passes += 1
+                for vote in self._vote(stretch_audio(audio, (start, end)), end - start):
+                    votes[track][n] = vote
+                if other := second_language(votes, language, known):
+                    return other
+            return None
+
+        def beside(track: int, step: int) -> list[int]:
+            heard = {n: votes[track][n][0] for n in picked[track] if n in votes[track]}
+            return [n + step for n, code in heard.items() if is_other_language(code, language)]
+
+        # First all of the meeting, then what is beside a stretch in another language.
+        rounds = (lambda t: picked[t], lambda t: beside(t, 1), lambda t: beside(t, -1))
+        other = next((o for of in rounds for t in range(len(found)) if (o := hear(t, of(t)))), None)
+        log.info("second language %s, from %d stretches", other, passes)
+        return other
 
     def transcribe(
         self,
@@ -741,14 +805,22 @@ class OpenVinoTranscriber:
 
     def _load(self, path: str, device: str) -> Any:
         properties = {}
+        folder = None
         if self._cache_dir is not None:
             # Compiled-model cache: later GPU loads take about 1 s instead of 4 s.
-            self._cache_dir.mkdir(parents=True, exist_ok=True)
-            properties["CACHE_DIR"] = str(self._cache_dir)
+            folder = self._cache_dir / compiled_folder_name()
+            folder.mkdir(parents=True, exist_ok=True)
+            properties["CACHE_DIR"] = str(folder)
+            # Without the weights, which are in the model already: much less than all of it again.
+            properties["CACHE_MODE"] = "OPTIMIZE_SIZE"
         if device.upper() == FALLBACK_DEVICE and os.environ.get(ENV_PLAIN_CPU):
             # Slower on some processors, so only after a crash: without the newest instructions (BF16, FP16).
             properties["INFERENCE_PRECISION_HINT"] = "f32"
-        return self._pipeline_factory(path, device, properties)
+        pipe = self._pipeline_factory(path, device, properties)
+        if folder is not None and not self._cleared:
+            self._cleared = True
+            remove_old_compiled(folder)
+        return pipe
 
     def _compile(self, path: str) -> tuple[Any, str]:
         device = FALLBACK_DEVICE if self._processor_only else self._settings.openvino_device.strip()
@@ -768,6 +840,43 @@ class OpenVinoTranscriber:
                 FALLBACK_DEVICE,
             )
         return self._load(path, FALLBACK_DEVICE), FALLBACK_DEVICE
+
+
+def compiled_folder_name() -> str:
+    """A folder for each version of OpenVINO, which never uses what another one compiled and leaves it there.
+    A model compiled with its weights has the same file name as one without, so those can't share a folder."""
+    try:
+        version = metadata.version("openvino")
+    except metadata.PackageNotFoundError:
+        version = "unknown"
+    return f"openvino-{version}"
+
+
+def remove_old_compiled(current: Path) -> None:
+    """Deletes what earlier versions of the app compiled, beside the current folder. Best effort: a file
+    that is in use stays until the next start."""
+    try:
+        beside = [p for p in current.parent.iterdir() if p != current and not p.is_symlink()]
+        folders = [p for p in beside if p.name.startswith("openvino-") and p.is_dir()]
+        old = [p for p in beside if p.is_file()] + [p for f in folders for p in f.iterdir() if p.is_file()]
+    except OSError as exc:
+        log.warning("old compiled speech models not looked for (%s)", type(exc).__name__)
+        return
+    freed = failed = 0
+    for path in old:
+        if path.suffix not in COMPILED_FILES:
+            continue
+        try:
+            size = path.stat().st_size
+            path.unlink()
+            freed += size
+        except OSError:
+            failed += 1
+    for folder in folders:
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+    if freed or failed:
+        log.info("old compiled speech models removed: %d MB, %d files still in use", freed // 10**6, failed)
 
 
 class PassCounter:
@@ -832,6 +941,31 @@ def detection_samples(audio: np.ndarray, windows: list[Region]) -> list[tuple[np
     ends = [round(i * len(windows) / parts) for i in range(parts + 1)] if parts else []
     chosen = [max(windows[a:b], key=lambda w: w[1] - w[0]) for a, b in pairwise(ends)]
     return [(window_audio(audio, w)[:most], min(w[1] - w[0], MAX_WINDOW_S)) for w in chosen]
+
+
+def language_stretches(windows: list[Region]) -> list[Region]:
+    """The speech in stretches that are long enough to tell a language from. A window can be as long as the
+    meeting when nobody pauses, and one window alone is cut in two, so that there are two to agree."""
+    least = 2 if len(windows) == 1 else 1
+    found = []
+    for start, end in windows:
+        count = max(least, ceil((end - start) / MAX_WINDOW_S))
+        size = (end - start) / count
+        if size >= SHORTEST_HALF_S:
+            found += [(start + i * size, start + (i + 1) * size) for i in range(count)]
+    return found
+
+
+def longest_of_parts(stretches: list[Region], parts: int) -> list[int]:
+    """The number of the longest stretch in each part of the track."""
+    parts = min(parts, len(stretches))
+    ends = [round(i * len(stretches) / parts) for i in range(parts + 1)] if parts else []
+    return [max(range(a, b), key=lambda n: stretches[n][1] - stretches[n][0]) for a, b in pairwise(ends)]
+
+
+def stretch_audio(audio: np.ndarray, stretch: Region) -> np.ndarray:
+    # Longer audio never finishes, see detection_samples.
+    return window_audio(audio, stretch)[: round(MAX_WINDOW_S * SAMPLE_RATE)]
 
 
 def in_turn(heard: list[list[tuple[np.ndarray, float]]]) -> list[tuple[np.ndarray, float]]:

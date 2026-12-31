@@ -45,7 +45,8 @@ with the package and run by OpenVINO on the CPU) finds the speech first and only
 so silent stretches give no invented text. It listens twice: to the sound as it is, and with the bass that a
 phone leaves out made again (`core/speech_bass.py`), without which it misses much of a voice on a phone. The
 speech model never hears that copy. The first load compiles the model for the device; the compiled
-model is cached in `openvino-cache` in the data folder, which makes later starts faster. Progress moves per
+model is cached in `openvino-cache` in the data folder, in a folder for each version of OpenVINO and without the
+model's weights, which makes later starts faster. What earlier versions compiled is deleted after a load. Progress moves per
 stretch of speech, and inside one longer than 30 seconds per pass of the model (counted as about 25 seconds
 of audio each), so a long talk without pauses still counts up. The model also tells when each word was said,
 which speaker labels and live text use, and the start of a line that the model puts too long before its first
@@ -331,6 +332,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies the app made by itself; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
+| `section-names` | Writes the headings that action items and decisions are read under as JSON, for the interface; starts nothing and needs no data folder. | `meetingnotes section-names --out section-names.json` |
 
 `record` and `import` take `--label-speakers` or `--no-label-speakers` to override
 `label_speakers_default` for that meeting.
@@ -388,7 +390,7 @@ The running service does not serve the schema.
 | Speakers | `GET /speakers` (whether labelling can run and why not, and `download_bytes` still to fetch; this PC only, no network) |
 | Tags | `GET`, `POST /tags`; `PATCH`, `DELETE /tags/{id}`; `PUT`, `DELETE /meetings/{id}/tags/{tag_id}` |
 | Spaces | `GET /spaces` (each with its `key`, `name`, own `export_dir`, the `folder` its exports go to, `is_default` and how many meetings it holds), `POST /spaces` (`name`, up to 40 characters; 201; 409 when the name is taken, in any letter case, or there are 20 spaces), `PATCH /spaces/{key}` (`name`, `export_dir`; an empty folder goes back to a folder named after the space; 409 when the name is taken), `DELETE /spaces/{key}?move_to=` (204; its meetings move to `move_to` first, which also becomes the default when the removed space was; 409 when `move_to` is the same space or does not exist). A space's key never changes, and is what `space` means everywhere else. A `space` that does not exist is refused with 409 and a sentence |
-| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
+| Settings | `GET`, `PATCH /settings` (409 with a sentence when delete days are not more than archive days); `GET /settings/devices`; `GET /retention` (the saved rules and the last run), `GET /retention/preview?archive_days=&delete_days=` (how many meetings those rules would archive and delete now; a rule left out is off; changes nothing), `POST /retention/run` (`allow_deletes`, the number of meetings the person confirmed; runs the saved rules once in the background, 202; 409 when both rules are off or a run is going on; see Old meetings); `GET /engines`, `PATCH /engines/{name}`, `PUT`, `DELETE /engines/{name}/key` (write-only), `POST /engines/{name}/test`; `GET`, `DELETE /summary-model`, `POST /summary-model/download`, `POST /summary-model/stop` (see The model on this PC); `GET`, `POST /setup`; `GET`, `PUT /words`; `GET /templates`, `POST /templates` (`name`, `prompt`; a meeting type of the person's own; 201; 409 when the name is taken), `GET`, `PATCH /templates/{id}` (`prompt`, `name`; 409 for the name of a built-in one), `DELETE /templates/{id}` (204; 409 for a built-in one), `POST /templates/{id}/reset` |
 | Export | `GET /meetings/{id}/export?format=markdown\|llm&parts=summary&parts=notes` (text and character count), `POST /meetings/{id}/export/file`, `POST /meetings/{id}/export/word`, `POST /meetings/{id}/export/obsidian`, `POST /meetings/{id}/export/logseq` (body: `parts`), `POST /meetings/{id}/export/logseq-db` (body: `parts`; a Logseq database graph, see below; 409 also when another graph is open in Logseq), `POST /export/batch` (`target` `file` or `logseq`, `space` a space's key or `all`, `tag_id`, `from`, `to`, `parts`; a tag or a date is needed; the result counts meetings per space), `GET /export/folders` (the folders in use and whether the Logseq folder looks like a graph). 409 when a folder is not usable or the meeting is still recording or being processed, 503 when a write fails. See Export |
 | Backup | `GET /backup` (the chosen folder and `folder_problem`, a running backup with `bytes_done`, `bytes_total` and `progress`, the last finished one, the last failure when it came after that, the copies the app made by itself, and `damaged`: the database was found damaged while the service ran), `PUT /backup/folder` (`folder`, a full path; a network share is allowed; empty forgets it; 422 for a relative path, 409 for the data folder, a Windows system folder, the export and Logseq folders or the Obsidian vault), `POST /backup` (202; runs in the background, poll `GET /backup`; 409 with a sentence when no usable folder is chosen, there is not enough space, the database cannot be read, or a backup runs already). While a backup runs, `GET /backup` does not look at the folder and `folder_problem` is null. See Backup and restore |
 | Restore | `GET /restore` (what can be restored, newest first, from `folder` or the chosen backup folder; a running restore with its `phase` and `progress`; the last one with its `undo_id`; the last failure), `POST /restore` (`id`, `folder`; 202; prepares it in the background: poll `GET /restore` until `phase` is `ready`, then start the service again; 409 with a sentence during a recording, a backup or another restore, or without enough space), `DELETE /restore` (stops it, also when it is ready), `POST /restore/empty` (only in recovery: start without meetings). See Backup and restore |
@@ -448,6 +450,13 @@ not search syntax. Case does not matter (`Ørsta` finds `ørsta`), but letters w
 folded: `øya` does not find `oya`, `å` is not `a` (nor `é` `e`). Only the first 200 characters and
 12 words count.
 
+Thai, Lao, Burmese, Khmer, Japanese and Chinese are written without spaces between words, and the index
+takes a whole sentence for one word. A word in one of these scripts is therefore looked for in the text
+itself and found wherever it stands. That reads every text, so it takes longer: about 0.2 seconds with
+300 meetings of 1,000 lines. A word in Latin letters or a number (`zoom` in `来週のZoom会議`) is looked for
+that way in every summary and note, but only in the transcripts of meetings held in these languages, or
+whose language is not known. It still has to start where a Latin word starts: `oom` finds nothing there.
+
 Results are grouped by meeting, newest first, with up to 5 hits each (my note, notes from others,
 combined draft, summary, then transcript lines in time order) and the number of all hits. Each hit has a short snippet as parts marked
 `match: true` or false, a transcript hit has the segment id, start time and speaker, a hit in someone else's notes the
@@ -484,9 +493,13 @@ recorders are never a call.
 - `record`: a call goes on, nothing records, and nobody has answered yet (`not_now`, or `never`, which also puts the
   program on the list `calls_left_alone`). A call that was recorded for a part counts as answered.
 - `stop`: every call in this recording has ended. A call is in the recording when it is not in doubt
-  and its program used the microphone while it ran. It counts as ended when the program has let go of the microphone and played nothing for 15
-  seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
+  and its program used the microphone while it ran, or when the recording was started from the question about it
+  (`call_id` in `POST /recording/start`). It counts as ended when the program has let go of the microphone and
+  played nothing for 15 seconds, or when the microphone has been free and the computer quiet for a minute. When the program takes the
   microphone again, the question goes away. After `keep_recording` it is not asked about the calls that are over.
+- `meeting`: with `ask_at_meetings`, a meeting in the calendar has started less than 5 minutes ago, no call goes on and
+  nothing records. `call_id` and `program` are null. `POST /calendar/meetings/{id}/not-now` takes the no, which also
+  holds for a call in that meeting. It is kept in memory only.
 
 No microphone is opened, nothing is saved, and the name of a program is never logged. On Linux the name of a stream is
 never read: Firefox puts the title of the page in it. When looking fails twice in a row, `call` is null, and it is tried
@@ -702,14 +715,21 @@ the latest, nothing is chosen, the draft already uses these choices, or the meet
 
 ## The model on this PC
 
-The engine `local` runs a summary model without Ollama. It is not ready for people yet: no installer has the
-program (#588), nothing downloads the model (#586), and `GET /engines` leaves the engine out until the program is there.
+The engine `local` runs a summary model without Ollama. It is not ready for people yet: no screen offers
+it (#589). The installers bring the program; without it, `GET /engines` leaves the engine out.
 
 - **Program:** `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), in the folder `llama` beside
   the app's Python. It listens on 127.0.0.1 only, on a free port and with a new random key each time. It gets no
   keys from this process's environment, and may not use the network.
 - **Model:** Gemma 4 26B, one file of 10 GB. The program reads it from the disk as it needs it. A file of another
   size counts as missing.
+- **Download:** only when asked (`POST /summary-model/download`), from Hugging Face to `models/summary` in the data
+  folder. It goes on where it was after `POST /summary-model/stop`, a lost connection or a restart of the app, and
+  the file gets its name only after its SHA-256 is checked. Refused with less than 24 GB of memory or without room for
+  the rest and 2 GB more. The speech model is downloaded first when it is missing. `GET /summary-model` says how far
+  it is, `DELETE /summary-model` removes it.
+- **Instructions:** those of the meeting type, with a few sentences replaced for this model alone (`for_this_pc` in
+  `core/prompts.py`). What a person has changed in a type stays.
 - **Graphics:** used when the program lists a graphics chip (Vulkan). When that fails, the processor does the work
   until the service starts again.
 - **Memory:** the program starts with a job's first question and is stopped when the job ends. One model at a time,
@@ -733,7 +753,12 @@ when the thread is read. When the material does not answer the question, the ans
 
 When the transcript does not fit the engine's input limit, the lines that match the question's words
 (the transcript search, with two lines around each) are sent instead, the summary always, and the
-answer is marked `partial`. Earlier questions are dropped before that happens.
+answer is marked `partial`. In scripts without spaces between words, such as Japanese, Chinese and Thai,
+lines that share pairs of characters with the question count as matches too. The search takes twelve
+words of the question. When it has more, the lines with the question's rarest words in this meeting
+take turns with the lines of the search and those of the pairs, so the small words of a long question
+don't stand in the way of what it is about, in any language. Earlier questions are dropped before that
+happens.
 
 One question at a time per meeting, and not while another job of the meeting is queued or running or
 before processing is done; a meeting with neither a transcript nor a note cannot be asked about. While
@@ -832,6 +857,9 @@ without a test` and `No new tasks`, and so does a single one (`No decision yet`)
 the same, but `No measures to take` can be one, and is no action item. Beside other items, such a
 sentence keeps the section shown.
 
+The page of meeting types warns when its instructions have none of these names. It takes them from
+`section-names.json`, which `meetingnotes section-names` writes; a test fails while it is out of date.
+
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
 `-` and which some models write in `2026‑12‑18`, are read as `-`, and the item has that one. `not
@@ -878,21 +906,24 @@ When a summary is redone, its items are matched to the stored ones (`core/same_i
 those from the very same line under the same label, and then those with the same task text (case,
 marks of punctuation and spacing aside). Among several of these the ones that have the most in
 common go together: the owner or the label, which count most, the day, the rest of the line, and the
-place among them when there are as many as before. "Kari" and "Kari Berg" can be the same, and an
-owner that the app is not sure of counts too; what neither of them says does not. When several are
-as likely, their order decides if there are as many items as tasks. Otherwise an item that is done
-or edited is matched to none of them, since a tick on the wrong task is worse than one too few. Nor
-does it go to a task of someone else when several items had its words, unless that task stands in
-its place. "Testing - de Vries - Monday" and "Testing - not stated" are compared as the task
-"Testing", since a name that the app does not know can also be a part of the task; two different
-ones after the same word stay two tasks. "Send the report" and "Send a report" are the same when the
-person and the day are too, and that person has it only once among those that are left. One that is
-no longer in the summary comes back when its task does, but among others with that task only if the
-owner or the label is the same too. A matched item keeps its tick and takes the new task, owner and
-deadline. An item that is gone is removed when it was open and kept with `in_summary: false` when it
-was done. Items added by hand, and items whose task, owner or deadline was edited, are never changed
-or removed by a redo; an edited one still matches its old task, so it is not added twice. Moving a
-meeting to another start time reads the relative deadlines again.
+place among them when there are as many as before. "Kari" can be the same as "Kari Berg" or "Kari
+and Ola", unless both were there and still are. An owner that the app is not sure of counts too;
+what neither of them says does not. When several are as likely, their order decides if there are as
+many items as tasks. Otherwise an item that is done or edited is matched to none of them, since a
+tick on the wrong task is worse than one too few. Nor does it go to a task of someone else when
+several items had its words, unless that task stands in its place, or when that person has an item
+of their own that is left. "Testing - de Vries - Monday" and "Testing - not stated" are compared as
+the task "Testing", since a name that the app does not know can also be a part of the task; two
+different ones after the same word stay two tasks. Under a label that is someone the app knows,
+"Testing - de Vries" is that person's, but a line that is the same stays the same task when only the
+label is new or gone and that person has no other. "Send the report" and "Send a report" are the
+same when the person and the day are too, and that person has it only once among those that are
+left. One that is no longer in the summary comes back when its task does, but among others with that
+task only if the owner or the label is the same too. A matched item keeps its tick and takes the new
+task, owner and deadline. An item that is gone is removed when it was open and kept with
+`in_summary: false` when it was done. Items added by hand, and items whose task, owner or deadline
+was edited, are never changed or removed by a redo; an edited one still matches its old task, so it
+is not added twice. Moving a meeting to another start time reads the relative deadlines again.
 
 Items are filled in when a summary is stored. Meetings summarized before this existed, or whose
 filling-in failed, are filled in by a background thread the service starts, one short transaction
@@ -1079,12 +1110,13 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `stop_after_silence_min` | `0` | Stops a recording when the computer audio has been silent this many minutes, once it has carried a minute of sound (a call). `0` is off, otherwise 5 to 120: the others in a call are often quiet for a minute or two. The desktop app's notification says when a recording was stopped this way. A recording that never had computer audio, a paused one and one whose output device is lost are not stopped |
 | `remind_to_tell_others` | `true` | One line on the page of a running recording that asks to tell the others about it |
 | `notice_calls` | `true` | Look every 0.4 seconds at which program uses the microphone, to notice a call (see Calls). `false` looks at nothing |
+| `ask_at_meetings` | `false` | Ask to record when a meeting in the connected calendar starts and no call is noticed (see Calls) |
 | `calls_left_alone` | empty | Programs that are never taken for a call, by the names the app shows, such as `Zoom` |
 | `default_language` | `en` | Meeting language when there is no speech to detect it from |
 | `live_transcript` | `true` | Transcribe a recording while it runs, as far as this PC keeps up (see Transcription) |
 | `openvino_model` | `OpenVINO/whisper-large-v3-turbo-int8-ov` | Hugging Face repo id (`owner/name`) or a local folder with an OpenVINO Whisper model |
 | `openvino_model_revision` | a fixed commit | Commit of the Hugging Face model; empty takes the latest. Change it together with `openvino_model` |
-| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics), `CPU` or `NPU` (the AI chip; its first load takes minutes). When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them; the NPU is never picked) |
+| `openvino_device` | `GPU` | OpenVINO device: `GPU` (integrated graphics) or `CPU`. `NPU` was a choice up to 0.5 and is now read as `GPU`. When the first-run setup is finished and this is still the default, it is set to the device that suits the PC: a graphics card OpenVINO can use, else the processor's built-in graphics, else `CPU` (`GET /speech/devices` lists them) |
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |

@@ -1,4 +1,4 @@
-// The pictures on the download page (../site), from the mock mode's invented sample data:
+// The pictures on the download page (../site) and in README.md, from the mock mode's invented sample data:
 // node scripts/site-images.mjs [name-filter]
 // Writes ../site/images/<name>-light.webp and <name>-dark.webp, twice the pixels. Needs Playwright the
 // same way as docs-images.mjs does, and takes the same PW_CHANNEL and SCREENSHOT_PORT.
@@ -22,7 +22,7 @@ const hideMenu = (page) => page.getByRole('button', { name: 'Hide the side menu'
 async function seedDecisions(page) {
   await page.evaluate(async () => {
     const send = async (method, path, body) => {
-      const response = await fetch(`http://127.0.0.1:8765${path}`, {
+      const response = await fetch(`http://127.0.0.1:8766${path}`, {
         method,
         headers: { authorization: 'Bearer mock-token-not-secret', 'content-type': 'application/json' },
         body: JSON.stringify(body),

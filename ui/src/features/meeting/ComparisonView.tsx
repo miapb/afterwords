@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { Fragment, useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { errorText } from '../../api/errors'
 import { useComparisonChoices } from '../../api/queries'
 import type { Comparison, Disagreement, Job, MeetingDetail, NoteSource } from '../../api/types'
@@ -31,6 +31,7 @@ interface Props {
 export function ComparisonView({ detail, liveJob, version, onOpenLine, headingRef }: Props) {
   const { shown, older, olderQuery } = version
   const headingId = useId()
+  const focusHeading = useCallback(() => document.getElementById(headingId)?.focus({ preventScroll: true }), [headingId])
   const run = compareRun(detail.meeting, liveJob)
   const working = run.kind === 'queued' || run.kind === 'running'
   return (
@@ -39,7 +40,7 @@ export function ComparisonView({ detail, liveJob, version, onOpenLine, headingRe
         Differences
       </h2>
       {older && <p className={styles.muted}>{OLDER_VERSION_HINT}</p>}
-      <CompareRunStatus detail={detail} liveJob={liveJob} />
+      <CompareRunStatus detail={detail} liveJob={liveJob} focusNext={focusHeading} />
       {older && olderQuery.isPending && <Loading label="Loading the version" />}
       {older && olderQuery.isError && <ErrorState error={olderQuery.error} />}
       {shown && (

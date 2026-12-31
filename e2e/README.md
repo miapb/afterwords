@@ -153,7 +153,7 @@ runs every Monday, before a release, and for your branch with **Run workflow**. 
 | --- | --- |
 | `clicks` | All of `tests/click-through/`, with the real folder and file dialogs |
 | `calls`, `loudspeakers`, `phone`, `interrupted` | `tests/recordings/`, on a virtual sound card and microphone. Only the unplugged headset is left out: the machine has one microphone. The summaries come from the stand-in |
-| `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved, during a backup, while recording and when a recording can't be finished, an almost full disk, the size of the window's content (Ctrl with +, - and 0), Record while the app looks for microphones, a recording with the network of the machine switched off, and the question about a call in a browser |
+| `desktop` (`tests/installed/`) | Quit in the tray menu, also with text that is not saved, during a backup, while recording and when a recording can't be finished, an almost full disk, the size of the window's content (Ctrl with +, - and 0), Record while the app looks for microphones, a recording with the network of the machine switched off, the question about a call in a browser, and a summary with the program and a small model on this PC |
 | `update` (`tests/update/`) | The last release updates itself to your branch from inside the app, keeps its meetings and shows what is new. A meeting that was deleted before is in none of its files then, other than its own copies of the database. After it, your branch refuses an update that is not signed with the right key |
 | `test versions` (`tests/update/`) | Your branch is offered a test version only after **Get test versions** is chosen, and then updates itself to it and keeps its meetings |
 

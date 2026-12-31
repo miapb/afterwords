@@ -57,6 +57,18 @@ class Transcriber(Protocol):
     ) -> TrackTranscript: ...
 
 
+@runtime_checkable
+class TwoLanguageTranscriber(Protocol):
+    """A transcriber that can tell whether a part of a meeting is in another language than its text."""
+
+    def second_language(
+        self, paths: list[Path], language: str, still_wanted: Callable[[], None], known: Sequence[str] = ()
+    ) -> str | None:
+        """known: as for detect_meeting_language.
+        still_wanted: raises when the person stopped the job; asked before each slow part."""
+        ...
+
+
 @dataclass(frozen=True)
 class LivePiece:
     """The first finished stretch of a track that is still being recorded. Times count from the start of
@@ -166,6 +178,7 @@ class SummaryEngine(Protocol):
     is_local: bool
     # Where a service outside this PC gets the text; an engine on this PC need not have it.
     host: str
+    # As core/text_size counts: a character of Latin or Cyrillic script is one, of another script three.
     max_input_chars: int
     # Told what each answer used, also one that is then refused as cut off or empty: it is paid for too.
     on_usage: Callable[[CallUsage], None] | None

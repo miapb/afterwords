@@ -1,6 +1,6 @@
 import type { App } from '../../rig/app.ts'
 import { BrowserCall } from '../../rig/browser-call.ts'
-import { InstalledApp, windowInFront } from '../../rig/installed-app.ts'
+import { InstalledApp, keptOffSharedScreens, windowInFront } from '../../rig/installed-app.ts'
 import { expect, test } from '../recordings/record.ts'
 
 /** About a second until it counts as a call, and 15 seconds of silence until it is over. */
@@ -37,6 +37,8 @@ test('a call is asked about when it starts and when it is over, in a small windo
     await expect(page.getByText('Microsoft Edge is using the microphone.')).toBeAttached()
     // Not document.hasFocus(): Playwright makes every page say yes.
     expect(windowInFront()).not.toBe('Start recording with AfterWords?')
+    // It can have the title of a meeting.
+    expect(keptOffSharedScreens('Start recording with AfterWords?')).toBe(true)
     // The window is as high as the question: nothing is cut off, and nothing empty is left below it.
     await expect.poll(() => page.evaluate(() => Math.abs(window.innerHeight - document.querySelector('[role=alertdialog]')!.parentElement!.offsetHeight))).toBeLessThan(2)
 
