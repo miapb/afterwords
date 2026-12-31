@@ -589,3 +589,21 @@
     display: none;
   }
 }
+
+/* On a phone. */
+:global(:root[data-phone]) .bar {
+  min-height: 52px;
+  padding: 4px 20px 0;
+}
+
+:global(:root[data-phone]) .scroll {
+  padding: 12px 20px 40px;
+}
+
+:global(:root[data-phone]) .meetingLink {
+  height: var(--target);
+}
+
+:global(:root[data-phone]) .fields {
+  gap: 0;
+}

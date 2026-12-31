@@ -233,3 +233,25 @@
     max-width: 120px;
   }
 }
+
+/* On a phone the way back has the left, and the buttons are icons with room for a thumb. */
+:global(:root[data-phone]) .bar {
+  gap: 4px;
+  padding: 4px 8px 0 20px;
+}
+
+:global(:root[data-phone]) .right {
+  gap: 0;
+  margin-right: 0;
+}
+
+:global(:root[data-phone]) .transcript {
+  width: 40px;
+  height: 40px;
+  min-width: var(--target);
+  margin: 0;
+}
+
+:global(:root[data-phone]) .cloud {
+  padding: 0 4px;
+}

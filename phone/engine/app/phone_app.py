@@ -13,6 +13,7 @@ import secrets as random
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import unquote
 
@@ -211,6 +212,8 @@ class Service:
         deps = service.build_deps(data_dir, settings, transcriber=transcriber(settings, data_dir))
         deps.diarizer = None
         deps.make_recorder = self._recorder
+        # Which microphone is in use is the phone's own choice.
+        deps.list_devices = lambda: SimpleNamespace(mic=(), system=())
         conn = deps.connect()
         try:
             phone_recorder.move_home(deps, conn)

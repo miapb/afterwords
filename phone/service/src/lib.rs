@@ -96,6 +96,8 @@ fn run(app: &AppHandle, data: &Path, models: &Path) {
     if result.is_err() {
         return;
     }
+    #[cfg(feature = "selftest")]
+    record();
     loop {
         if work::is_open() {
             DOWNLOAD.go_on(app, models);
@@ -124,6 +126,24 @@ fn selftest(data: &Path) {
     match web::ask("GET", "https://github.com/robots.txt", &[], Vec::new(), wait) {
         Ok(answer) => log.line(&format!("a request over the internet: {}", answer.status)),
         Err(fault) => log.line(&format!("a request over the internet: {fault:?}")),
+    }
+}
+
+/// Starts to record without anyone pressing a button.
+#[cfg(feature = "selftest")]
+fn record() {
+    // Android can't start an app with a variable, so there it records when it has no meeting yet.
+    let wanted = if cfg!(target_os = "android") {
+        python::request("GET", "/meetings", Vec::new(), &[]).is_ok_and(|answer| answer.body == b"[]")
+    } else {
+        std::env::var("AW_SELFTEST").as_deref() == Ok("record")
+    };
+    if wanted {
+        // Until the first page is there, as for a person.
+        thread::sleep(std::time::Duration::from_secs(2));
+        let answer = python::request("POST", "/recording/start", Vec::new(), &[]);
+        let said = answer.map_or_else(|error| error.to_string(), |answer| answer.status.to_string());
+        work::recordings().log().line(&format!("the test starts to record: {said}"));
     }
 }
 

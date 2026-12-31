@@ -1,9 +1,13 @@
+import { isTauri } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
 import { isLevels, parseEvents } from '../lib/levels'
+import { isPhone } from '../lib/system'
+import { recorderStatus } from '../phone/recorder'
 import { getConnection } from './connection'
 import type { RecordingLevels } from './types'
 
 const RECONNECT_MS = 1000
+const PHONE_POLL_MS = 100
 
 /**
  * The recorder's level meters from the service's event stream, while `active`. At most one reading
@@ -15,7 +19,8 @@ export function useRecordingLevels(active: boolean, minIntervalMs: number): Reco
     if (!active) return
     const controller = new AbortController()
     let shownAt = -Infinity
-    void streamLevels(controller.signal, (reading) => {
+    const follow = isPhone() && isTauri() ? pollPhone : streamLevels
+    void follow(controller.signal, (reading) => {
       const now = performance.now()
       // Some slack, so readings that arrive a little early are not dropped every other time.
       if (now - shownAt < minIntervalMs * 0.8) return
@@ -43,6 +48,18 @@ async function streamLevels(signal: AbortSignal, onReading: (levels: RecordingLe
       // Aborted, or the service is away: the state poll says so, not the meters.
     }
     await wait(RECONNECT_MS, signal)
+  }
+}
+
+/** The phone's recorder is asked, as it is a part of the app. It has one source, the microphone. */
+async function pollPhone(signal: AbortSignal, onReading: (levels: RecordingLevels) => void) {
+  while (!signal.aborted) {
+    const status = await recorderStatus().catch(() => null)
+    if (status) {
+      const mic = { level: status.level, signal: !status.mic_silent }
+      onReading({ mic, system: { level: 0, signal: true } })
+    }
+    await wait(PHONE_POLL_MS, signal)
   }
 }
 

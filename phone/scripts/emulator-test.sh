@@ -48,7 +48,17 @@ adb logcat -c
 
 echo "Record"
 open_app
-sleep 9
+# The service starts the recording, and the first start takes longest.
+since=$SECONDS
+until own cat recorder.txt 2> /dev/null | grep -c "the test starts to record: 200" > /dev/null; do
+  if [ $((SECONDS - since)) -gt 120 ]; then
+    own cat recorder.txt | sed 's/^/log: /' || true
+    picture not-started
+    fail "the recording did not start"
+  fi
+  sleep 1
+done
+sleep 6
 picture paused
 sleep 3
 picture recording

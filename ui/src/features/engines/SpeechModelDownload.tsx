@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon'
 import { ProgressBar } from '../../components/ProgressBar'
 import { speakerDownloadMb } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
+import { isPhone } from '../../lib/system'
 import { downloadedText } from '../../lib/status'
 import styles from './FirstRun.module.css'
 
@@ -58,7 +59,7 @@ export function SpeechModelDownload({ setup }: { setup: SetupStatus }) {
           )}
         </>
       )}
-      {speakerMb && (
+      {speakerMb && !isPhone() && (
         <p className={styles.speechText}>
           To show who says what, a speaker model (about {speakerMb} MB, from Hugging Face) is downloaded with your first meeting. The audio stays on
           this PC.

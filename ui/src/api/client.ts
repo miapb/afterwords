@@ -1,4 +1,7 @@
+import { isTauri } from '@tauri-apps/api/core'
 import createClient, { type Client } from 'openapi-fetch'
+import { isPhone } from '../lib/system'
+import { phoneFetch } from '../phone/request'
 import { getConnection } from './connection'
 import { ApiError, fieldProblems, problemText } from './errors'
 import type { paths } from './schema'
@@ -51,7 +54,8 @@ export function timedFetch(ms: number) {
       }, ms)
     })
     // Looked up per request, so a fetch replaced later (test mocks, a shell plugin) is used.
-    return Promise.race([globalThis.fetch(request, { signal: controller.signal }), timeout]).finally(() => {
+    const answer = isPhone() && isTauri() ? phoneFetch(request) : globalThis.fetch(request, { signal: controller.signal })
+    return Promise.race([answer, timeout]).finally(() => {
       clearTimeout(timer)
       request.signal.removeEventListener('abort', abort)
     })

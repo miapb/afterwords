@@ -31,7 +31,17 @@ running() {
 
 echo "Record"
 SIMCTL_CHILD_AW_SELFTEST=record xcrun simctl launch "$udid" "$id"
-sleep 20
+log="$(xcrun simctl get_app_container "$udid" "$id" data)/Library/Application Support/$id/recorder.txt"
+# The service starts the recording, and the first start takes longest.
+since=$SECONDS
+until grep -q "the test starts to record: 200" "$log" 2> /dev/null; do
+  if [ $((SECONDS - since)) -gt 90 ]; then
+    sed 's/^/log: /' "$log" || true
+    fail "the recording did not start"
+  fi
+  sleep 1
+done
+sleep 15
 xcrun simctl io "$udid" screenshot "$out/recording.png"
 data=$(xcrun simctl get_app_container "$udid" "$id" data)
 cp "$data/Library/Application Support/$id/recorder.txt" "$out/" || fail "the app wrote no log, so it did not start"

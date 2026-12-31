@@ -210,3 +210,19 @@
     outline: 2px solid Highlight;
   }
 }
+
+/* On a phone it is a page over the meeting, down to the bar at the bottom. */
+:global(:root[data-phone]) .drawer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+:global(:root[data-phone]) .close {
+  display: inline-flex;
+}

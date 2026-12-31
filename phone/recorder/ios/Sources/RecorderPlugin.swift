@@ -18,6 +18,10 @@ struct PlayArgs: Decodable {
   let fromMs: UInt64
 }
 
+struct PageArgs: Decodable {
+  let url: String
+}
+
 struct AwakeArgs: Decodable {
   let on: Bool
 }
@@ -138,6 +142,16 @@ class RecorderPlugin: Plugin, UNUserNotificationCenterDelegate {
     DispatchQueue.main.async {
       if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
       invoke.resolve()
+    }
+  }
+
+  @objc public func openPage(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PageArgs.self)
+    DispatchQueue.main.async {
+      guard let url = URL(string: args.url) else { return invoke.reject("no address", code: "no-browser") }
+      UIApplication.shared.open(url) { opened in
+        if opened { invoke.resolve() } else { invoke.reject("the browser did not open", code: "no-browser") }
+      }
     }
   }
 

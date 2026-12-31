@@ -4,6 +4,7 @@ mod appimage;
 mod config;
 mod dialog;
 mod job;
+mod known_pages;
 mod lifecycle;
 mod pages;
 mod question;

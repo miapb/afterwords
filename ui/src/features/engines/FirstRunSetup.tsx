@@ -11,11 +11,13 @@ import { SidebarButton } from '../sidebar/Sidebar'
 import { EngineLines, EngineSetup } from './EngineSetup'
 import { SpeechModelDownload } from './SpeechModelDownload'
 import styles from './FirstRun.module.css'
-import { keyStore } from '../../lib/system'
+import { isPhone, keyStore } from '../../lib/system'
 
 const NEEDS: Record<EngineName, string> = {
   claude_api: 'Needs your own Claude API key.',
-  openai: 'OpenAI, OpenRouter, Groq, Mistral or a program on this PC. Most need a key.',
+  openai: isPhone()
+    ? 'OpenAI, OpenRouter, Groq, Mistral or another service. Most need a key.'
+    : 'OpenAI, OpenRouter, Groq, Mistral or a program on this PC. Most need a key.',
   ollama: 'Free, and needs no key. Needs a separate install and a fairly powerful PC.',
   local: 'Free, and needs no key. One download of 10 GB.',
 }
@@ -147,7 +149,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             )}
           </div>
           <p className={styles.keys}>
-            Keys are kept in {keyStore()} on this PC. Nothing is shared with anyone else who uses the app.
+            Keys are kept in {keyStore()}{!isPhone() && ' on this PC'}. Nothing is shared with anyone else who uses the app.
           </p>
         </div>
       </div>

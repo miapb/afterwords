@@ -29,3 +29,12 @@
     margin-top: 6px;
   }
 }
+
+:global(:root[data-phone]) .rows {
+  gap: 0;
+  margin-top: 4px;
+}
+
+:global(:root[data-phone]) .row {
+  min-height: 40px;
+}

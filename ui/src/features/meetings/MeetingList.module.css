@@ -119,3 +119,19 @@
 .emptyText {
   margin: 0 0 8px;
 }
+
+/* On a phone the whole page scrolls, the tags under the meetings. */
+:global(:root[data-phone]) .list {
+  flex: none;
+  min-height: 0;
+  margin: 0;
+}
+
+:global(:root[data-phone]) .scroll {
+  overflow: visible;
+  padding: 0;
+}
+
+:global(:root[data-phone]) .scroll > * {
+  width: auto;
+}

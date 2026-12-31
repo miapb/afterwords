@@ -1,23 +1,7 @@
 //! Opens the pages where a person gets a key for a summary engine, and those of this project, in their own
 //! browser. The page asks for one by address, so only https addresses on these hosts are opened.
 
-use tauri::Url;
-
-/// The hosts of the links in ui/src/lib/services.ts.
-const HOSTS: [&str; 9] = [
-    "admin.mistral.ai",
-    "claude.ai",
-    "console.groq.com",
-    "console.mistral.ai",
-    "lmstudio.ai",
-    "ollama.com",
-    "openrouter.ai",
-    "platform.claude.com",
-    "platform.openai.com",
-];
-
-/// This project on GitHub, for the guide of a test version.
-const PROJECT: &str = "/miapb/afterwords/";
+use crate::known_pages::known;
 
 pub fn open(page: &str) -> Result<(), String> {
     let Some(url) = known(page) else {
@@ -30,14 +14,6 @@ pub fn open(page: &str) -> Result<(), String> {
         log::warn!("the browser did not open");
         Err("The browser did not open.".to_string())
     }
-}
-
-fn known(page: &str) -> Option<Url> {
-    let url = Url::parse(page).ok()?;
-    let plain = url.username().is_empty() && url.password().is_none() && url.port().is_none();
-    let host = url.host_str()?;
-    let listed = HOSTS.contains(&host) || (host == "github.com" && url.path().starts_with(PROJECT));
-    (url.scheme() == "https" && plain && listed).then_some(url)
 }
 
 #[cfg(windows)]

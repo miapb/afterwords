@@ -40,6 +40,7 @@ import {
 import { isProcessed, whyNotDeleted, type MeetingState } from '../../lib/status'
 import { languageName } from '../../lib/format'
 import { copyRecordingNotice, NOTICE_COPIED } from '../../lib/recordingNotice'
+import { isPhone } from '../../lib/system'
 import { markOthersTold } from '../../lib/toldOthers'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
@@ -432,13 +433,10 @@ function MoreMenu({
       hint: nothingToCopy ? 'Nothing to copy yet' : undefined,
       onSelect: () => setOpen('copy'),
     },
-    {
-      key: 'export',
-      label: 'Export',
-      disabled: unfinished != null,
-      hint: unfinished ?? undefined,
-      onSelect: () => setOpen('export'),
-    },
+    // Files go to a folder, which a phone does not have.
+    ...(isPhone()
+      ? []
+      : [{ key: 'export', label: 'Export', disabled: unfinished != null, hint: unfinished ?? undefined, onSelect: () => setOpen('export' as const) }]),
   ]
   if (meeting.recorded) {
     items.push({

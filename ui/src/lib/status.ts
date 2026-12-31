@@ -1,3 +1,4 @@
+import { isPhone } from './system'
 import type { EngineName, Job, Meeting, RecordingStatus } from '../api/types'
 import { formatPercent, languageName } from './format'
 
@@ -303,6 +304,7 @@ export function recordedTracks(status: Pick<RecordingStatus, 'mic_active' | 'sys
 } {
   const { mic_active: mic, system_active: system } = status
   if (status.save_problem) return { text: 'The recording is not being saved', missing: true }
+  if (isPhone()) return mic ? { text: 'Microphone', missing: false } : { text: 'The microphone is not being recorded', missing: true }
   if (mic && system) return { text: 'Microphone and computer audio', missing: false }
   if (mic) return { text: 'Microphone only: computer audio is not being recorded', missing: true }
   if (system) return { text: 'Computer audio only: the microphone is not being recorded', missing: true }

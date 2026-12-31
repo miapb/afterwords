@@ -27,6 +27,7 @@ import controls from '../../styles/controls.module.css'
 import { ExportForm } from '../meeting/ExportForm'
 import { PrintSheet } from '../meeting/PrintSheet'
 import { SidebarButton } from '../sidebar/Sidebar'
+import { isPhone } from '../../lib/system'
 import styles from './Decisions.module.css'
 import { DecisionForm, TextEditor } from './DecisionsBlock'
 
@@ -156,7 +157,7 @@ function SeriesLog({ shown, all, onSeries, view, onView }: SeriesLogProps) {
               </button>
             ))}
           </div>
-          <ExportLog seriesId={shown.id} />
+          {!isPhone() && <ExportLog seriesId={shown.id} />}
           <Button ref={addButton} variant="primary" disabled={adding} onClick={() => setAdding(true)}>
             <Icon name="plus" size={14} /> Add decision
           </Button>

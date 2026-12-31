@@ -19,7 +19,10 @@ def run(name: str, tmp_path: Path) -> None:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(map(str, folders)), "TZ": "UTC"}
     done = subprocess.run(
         [sys.executable, str(HERE / "try_phone_app.py"), name, str(tmp_path)],
-        env=env, capture_output=True, text=True, timeout=120,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
     )
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-5000:]
 
@@ -27,8 +30,15 @@ def run(name: str, tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "name",
     [
-        "whole_way", "cut_off_and_goes_on", "older_recordings", "moved_app", "ends_by_itself", "no_model",
-        "failures", "left_during_the_summary", "nobody_talks",
+        "whole_way",
+        "cut_off_and_goes_on",
+        "older_recordings",
+        "moved_app",
+        "ends_by_itself",
+        "no_model",
+        "failures",
+        "left_during_the_summary",
+        "nobody_talks",
     ],
 )
 def test_phone_app(name: str, tmp_path: Path) -> None:

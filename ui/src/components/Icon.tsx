@@ -56,6 +56,16 @@ const PATHS = {
       <path d="M14 3.5v5h5M8.5 13h7M8.5 16.5h4.5" />
     </>
   ),
+  home: <path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />,
+  list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  tasks: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="m8 12 3 3 5-6" />
+    </>
+  ),
+  flag: <path d="M6 3v18M6 5h11l-2.5 4L17 13H6" />,
+  previous: <path d="m15 5-7 7 7 7" />,
   edit: <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3zM14.5 7.5l3 3" />,
   trash: <path d="M4 7h16M9 7V4.5h6V7m-8.5 0 .8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5L17.5 7M10 11v5.5m4-5.5v5.5" />,
   open: <path d="M14 5h5v5M19 5l-8 8M10 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14" />,

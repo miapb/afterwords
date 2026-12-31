@@ -20,6 +20,7 @@ import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
 import { ownDisplayName, readyText, whereText } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
+import { isPhone } from '../../lib/system'
 import { CLAUDE_GUIDE, findService, ollamaGuide, SERVICES, type Service } from '../../lib/services'
 import { KeyField } from './KeyField'
 import { LocalSetup } from './LocalSetup'
@@ -357,7 +358,7 @@ function ServiceSetup({ status, onChecking }: {
   const addressField = (
     <EngineInput
       label="Address"
-      hint="Any address that answers like OpenAI; the service calls it the base URL. Plain http only on this PC."
+      hint={`Any address that answers like OpenAI; the service calls it the base URL. ${isPhone() ? 'It starts with https://.' : 'Plain http only on this PC.'}`}
       saved={status.base_url ?? ''}
       typed={address}
       placeholder="https://"
@@ -382,7 +383,7 @@ function ServiceSetup({ status, onChecking }: {
       {status.name === 'openai' && (
         <div className={styles.key}>
           <div className={styles.presets} role="group" aria-label="Service">
-            {SERVICES.map((s) => (
+            {SERVICES.filter((s) => !isPhone() || s.name !== 'LM Studio').map((s) => (
               <Button
                 key={s.name}
                 size="sm"

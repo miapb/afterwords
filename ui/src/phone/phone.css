@@ -1,0 +1,36 @@
+/* What a phone needs on every page. `data-phone` is set by main.tsx in the phone's build only. */
+:root[data-phone] {
+  --fs-title: 30px;
+  --target: 44px;
+  --sidebar-width: 100%;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-phone] body {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+
+:root[data-phone] :is(button, a) {
+  -webkit-touch-callout: none;
+}
+
+:root[data-phone] button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* An iPhone zooms the page in on a field with smaller text, and does not zoom out again. */
+:root[data-phone] :is(input:not([type='checkbox'], [type='radio']), textarea, select) {
+  font-size: 16px;
+}
+
+/* Room for a thumb. What is drawn smaller (pills, small icons) keeps its look in its own stylesheet. */
+:root[data-phone] :is(button, select, summary, input:not([type='checkbox'], [type='radio']), [role='tab'], [role='menuitem']) {
+  min-height: var(--target);
+}
+
+:root[data-phone] button:has(> svg:only-child) {
+  min-width: var(--target);
+}

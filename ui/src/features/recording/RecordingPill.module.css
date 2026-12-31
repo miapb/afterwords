@@ -294,3 +294,7 @@
 :global(:root[data-resizing]) .dock {
   transition: none;
 }
+
+:global(:root[data-phone]) .dock {
+  bottom: 12px;
+}

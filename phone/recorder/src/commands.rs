@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, command};
 
 use crate::engine;
+use crate::known_pages::known;
 use crate::native::Native;
 
 type Answer<T> = Result<T, String>;
@@ -155,6 +156,18 @@ pub fn player(native: State<'_, Native>) -> Answer<Player> {
 #[command(async)]
 pub fn open_settings(native: State<'_, Native>) -> Answer<()> {
     native.call("openSettings", ())
+}
+
+#[derive(Serialize)]
+struct Page {
+    url: String,
+}
+
+/// Opens a page of a known service in the person's browser, such as where they get a key.
+#[command(async)]
+pub fn open_page(native: State<'_, Native>, url: String) -> Answer<()> {
+    let page = known(&url).ok_or("not-known")?;
+    native.call("openPage", Page { url: page.into() })
 }
 
 /// The same file as `<folder>/<part>/<name>`, without copying it where the phone allows that. What was shared before is

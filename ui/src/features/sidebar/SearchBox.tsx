@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import type { Tag } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { cx } from '../../lib/cx'
+import { isPhone } from '../../lib/system'
 import { MAX_QUERY_CHARS, SEARCH_DEBOUNCE_MS } from '../../lib/search'
 import { focusFirstResult, SEARCH_INPUT_ID } from './searchFocus'
 import styles from './SearchBox.module.css'
@@ -178,7 +179,7 @@ export function SearchBox({ query, onSearch, tags, activeTagId, filter, onPickTa
           }}
           onKeyDown={onKeyDown}
         />
-        {!draft && (
+        {!draft && !isPhone() && (
           <kbd className={styles.keys} aria-hidden="true">
             Ctrl K
           </kbd>

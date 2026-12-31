@@ -2,6 +2,7 @@ package app.afterwords.recorder
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -30,6 +31,11 @@ internal class StartArgs {
 @InvokeArg
 internal class ShareArgs {
     lateinit var path: String
+}
+
+@InvokeArg
+internal class PageArgs {
+    lateinit var url: String
 }
 
 @InvokeArg
@@ -135,6 +141,16 @@ class RecorderPlugin(activity: Activity) : Plugin(activity) {
     fun openSettings(invoke: Invoke) {
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         invoke.resolve()
+    }
+
+    @Command
+    fun openPage(invoke: Invoke) {
+        try {
+            open(Intent(Intent.ACTION_VIEW, Uri.parse(invoke.parseArgs(PageArgs::class.java).url)))
+            invoke.resolve()
+        } catch (_: ActivityNotFoundException) {
+            invoke.reject("no browser", "no-browser")
+        }
     }
 
     /** The phone refuses the service when the app is not open, so that is asked again here. */

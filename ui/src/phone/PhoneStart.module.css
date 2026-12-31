@@ -1,0 +1,165 @@
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: calc(env(safe-area-inset-top) + 8px) 24px calc(env(safe-area-inset-bottom) + 16px);
+  overflow-y: auto;
+  font-size: 17px;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.mark {
+  width: 32px;
+  height: 32px;
+}
+
+.title {
+  margin: 30px 0 16px;
+  font-size: clamp(32px, 11.4vw, 46px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.small {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+}
+
+.big {
+  flex: none;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 8px;
+  border-radius: var(--radius-menu);
+  font-size: 17px;
+}
+
+/* Sound that turns into lines, as on the download page. */
+.talk {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px 0;
+  font-size: min(17px, 4.6vw);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  text-align: start;
+}
+
+.talk p + p {
+  margin-top: 14px;
+}
+
+.talk b {
+  color: var(--accent-text);
+}
+
+.bars {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 17px;
+  height: 166px;
+}
+
+.bars i {
+  width: 20px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  animation: talk 1.5s ease-in-out infinite alternate;
+}
+
+.bars i:nth-child(2) {
+  height: 111px;
+  animation-delay: -0.5s;
+}
+
+.bars i:nth-child(3) {
+  height: 166px;
+  animation-delay: -1s;
+}
+
+.bars i:nth-child(4) {
+  height: 93px;
+  animation-delay: -0.8s;
+}
+
+@keyframes talk {
+  from {
+    transform: scaleY(0.72);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bars i {
+    animation: none;
+  }
+}
+
+.steps {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 36px;
+  margin: 0;
+  padding: 44px 0 24px;
+  list-style: none;
+  text-align: start;
+}
+
+.steps li {
+  display: flex;
+  gap: 18px;
+}
+
+.steps li > div {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+.steps h2 {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.number {
+  width: 32px;
+  color: var(--accent-text);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+
+.notice {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  background: var(--warm-tint);
+  color: var(--warm-text);
+}
