@@ -356,8 +356,7 @@ def nobody_talks(native: Native) -> None:
     begin(native)
     phone_app.speech_probabilities = lambda audio, _path: [0.0] * -(-len(audio) // 512)
     meeting = record()
-    wait(lambda: ask("GET", f"/meetings/{meeting}")["meeting"]["status"] not in ("recording", "queued", "processing"))
-    print(ask("GET", f"/meetings/{meeting}"))
+    wait(lambda: done(meeting))
     assert Pipeline.runs == 0 and not native.asked
 
 
