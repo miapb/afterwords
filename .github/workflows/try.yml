@@ -1,7 +1,7 @@
 name: An hour summarized
 on:
   push:
-    branches: [test/729-hour]
+    branches: [test/729-small]
 permissions:
   contents: read
 jobs:
@@ -13,12 +13,9 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        model: ["hf.co/unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ2_M", "qwen3:14b"]
+        model: ["qwen3:4b"]
         language: ["no", en]
-        seed: [3, 4, 5]
-        exclude:
-          - {model: "qwen3:14b", seed: 4}
-          - {model: "qwen3:14b", seed: 5}
+        seed: [3]
     services:
       ollama:
         image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
