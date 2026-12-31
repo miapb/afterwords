@@ -6,7 +6,7 @@ from meetingnotes.core.merge import format_transcript
 from meetingnotes.core.summary_words import CODES
 from meetingnotes.core.text_size import OTHER_SCRIPT, cut, text_size
 from meetingnotes.models import ME_LABEL, Segment
-from meetingnotes.ports import SummaryEngine
+from meetingnotes.ports import CutOff, SummaryEngine
 
 PARTIAL_SYSTEM = """\
 You are writing partial notes for part {i} of {n} of a meeting transcript.
@@ -74,6 +74,13 @@ def build_user_message(transcript: str, notes: str, about: str = "") -> str:
     return message
 
 
+# How much of the room of a model on this PC a part of a long transcript takes. The rest goes to its notes.
+# With what a model thinks before it writes, those of a part took 900 to more than 2,600 tokens in Norwegian
+# and up to 3,800 in English, and Norwegian words take more tokens than the engine counts. A part that is cut
+# off costs its time twice.
+PART_OF_ROOM = 0.75
+
+
 def split_transcript(transcript: str, room: int) -> list[str]:
     """Parts of whole lines that take no more than room each, as text_size counts. A part holds at least one
     character, however little room there is."""
@@ -129,16 +136,27 @@ def _partial_message(transcript: str, about: str, language: str | None) -> str:
 def _summarize_parts(engine: SummaryEngine, text: str, about: str, language: str | None) -> str:
     # Worst-case part numbers, so the budget holds whatever n turns out to be.
     overhead = text_size(_partial_system(999_999, 999_999), _partial_message("", about, language))
-    budget = engine.max_input_chars - overhead
+    room = engine.max_input_chars - overhead
+    budget = int(room * PART_OF_ROOM) if engine.is_local else room
     if budget < OTHER_SCRIPT:
         raise SummarizeError("engine.max_input_chars is too small for split summarizing")
     chunks = split_transcript(text, budget)
+
+    def notes(i: int, chunk: str) -> str:
+        system = _partial_system(i, len(chunks))
+        return engine.complete(system=system, user=_partial_message(chunk, about, language)).strip()
+
     partials = []
     for i, chunk in enumerate(chunks, start=1):
-        reply = engine.complete(
-            system=_partial_system(i, len(chunks)), user=_partial_message(chunk, about, language)
-        )
-        partials.append(f"Part {i} of {len(chunks)}:\n{reply.strip()}")
+        try:
+            written = notes(i, chunk)
+        except CutOff:
+            # Notes that end halfway miss what came last. Half the text needs half the notes, with more room.
+            halves = split_transcript(chunk, text_size(chunk) // 2 + 1)
+            if len(halves) == 1 or not engine.is_local:  # A service is paid for each try.
+                raise
+            written = "\n".join(notes(i, half) for half in halves)
+        partials.append(f"Part {i} of {len(chunks)}:\n{written}")
     return "\n\n".join(partials)
 
 
@@ -163,13 +181,26 @@ def summarize_text(
     if not _fits(engine, template, message("")):
         raise SummarizeError("template and notes alone exceed engine.max_input_chars")
 
-    material = transcript
-    while not _fits(engine, template, message(material)):
+    def shorter(material: str) -> str:
         reduced = _summarize_parts(engine, material, about, language)
         if text_size(reduced) >= text_size(material):
             raise SummarizeError("split summarizing did not shorten the text")
-        material = reduced
-    return engine.complete(system=template, user=message(material)).strip()
+        return reduced
+
+    material = transcript
+    while not _fits(engine, template, message(material)):
+        material = shorter(material)
+    try:
+        return engine.complete(system=template, user=message(material)).strip()
+    except CutOff as cut_off:
+        # The text left too little room for the notes. Once: a model that repeats itself is cut off each time.
+        if not engine.is_local:
+            raise
+        try:
+            material = shorter(material)
+        except SummarizeError:
+            raise cut_off from None
+        return engine.complete(system=template, user=message(material)).strip()
 
 
 def summarize(
