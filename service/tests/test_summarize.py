@@ -414,7 +414,7 @@ def lengths(engine):
 
 
 def test_notes_on_the_parts_are_asked_to_fit_together():
-    """A model on this PC wrote twice what fits, and what the shortening left out was a third of a meeting."""
+    """A model on this PC wrote more than fits, and shortening it lost the middle of a meeting."""
     engine = engine_with(max_input_chars=16_896)
     summarize_text(engine, DEFAULT_SUMMARY_TEMPLATE, format_transcript(segments(600, words=15)))
     *parts, final = lengths(engine)
@@ -434,7 +434,7 @@ def test_notes_are_asked_to_be_shorter_than_a_short_part():
 
 def test_the_length_is_said_in_characters_for_text_without_spaces():
     engine = engine_with(max_input_chars=16_896)
-    summarize_text(engine, TEMPLATE, "[00:00:00] me: " + "会議の内容です" * 3000)
+    summarize_text(engine, TEMPLATE, "[00:00:00] others: はい、そうです。\n" * 1200)
     (count, unit), *_ = lengths(engine)
     assert unit == "characters" and count >= 150
 
@@ -502,7 +502,7 @@ def test_a_part_leaves_more_room_for_its_notes():
     engine = engine_with(2000)
     summarize_text(engine, TEMPLATE, format_transcript(segments(60)))
     parts = [system + user for system, user in engine.calls if "partial notes" in system]
-    assert len(parts) > 2 and all(len(part) <= 1750 for part in parts)
+    assert len(parts) > 2 and all(len(part) <= 1550 for part in parts)
     # A service keeps the parts it had: more of them would cost more.
     engine = engine_with(2000)
     engine.is_local = False
