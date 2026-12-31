@@ -594,6 +594,19 @@ def test_one_change_to_the_list_is_enough(conn, change):
     assert summary.count("## Action items") == 1 and "not stated" not in summary
 
 
+def test_not_stated_stays_out_when_the_list_was_changed_and_what_was_typed_stays(conn):
+    # With two parts only, the whole line is the task.
+    meeting_id, items = add_items_meeting(
+        conn, "## Action items\n- Order paint - not stated\n- Call Ola - not stated"
+    )
+    order, call = items["Order paint - not stated"], items["Call Ola - not stated"]
+    store.update_action_item(conn, meeting_id, order.id, done=True)
+    store.update_action_item(conn, meeting_id, call.id, task="Ask: price - not stated")
+    assert exporter.load(conn, meeting_id).summary == (
+        "## Action items\n\n- [x] Order paint\n- [ ] Ask: price - not stated"
+    )
+
+
 def test_every_item_deleted_leaves_no_action_items_in_the_export(conn):
     meeting_id, items = add_items_meeting(conn)
     for item in items.values():

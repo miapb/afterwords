@@ -311,21 +311,50 @@ def without_not_stated(summary_markdown: str, day: date, people: frozenset[str] 
     # As the lines are numbered: only at LF and CRLF.
     parts = re.split(r"(\r?\n)", summary_markdown)
     for number in {item.line for item in found.items}:
-        parts[number * 2] = _without_not_stated(parts[number * 2])
+        parts[number * 2] = line_without_not_stated(parts[number * 2])
     return "".join(parts)
 
 
-def _without_not_stated(line: str) -> str:
-    missing = _not_stated(VERSION)
-
-    def is_said(part: str) -> bool:
-        return _simple(_DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))) not in missing
-
+def line_without_not_stated(line: str) -> str:
+    """One line, or the task that was read from one, without "not stated" where the owner and the deadline
+    stand: in the last two parts between dashes, in brackets at the end, or in the cells of a table."""
     if _TABLE_ROW.match(line):
-        return "|".join(cell if is_said(cell) else " " for cell in line.split("|"))
+        return "|".join(" " if _says_not_stated(cell) else cell for cell in line.split("|"))
+    left = _without_last_parts(_without_in_brackets(line))
+    # Never half of a pair of marks, as when "**" stands in front of a part that goes.
+    marks, marks_left = (len(re.findall(r"\*+", text)) for text in (line, left))
+    return left if marks % 2 == marks_left % 2 else line
+
+
+def _says_not_stated(part: str) -> bool:
+    return _simple(_DUE_LABEL.sub("", _OWNER_LABEL.sub("", part.strip()))) in _not_stated(VERSION)
+
+
+def _without_in_brackets(line: str) -> str:
+    """ "Send it - Kari" for "Send it - Kari (deadline: not stated)"."""
+    before, bracket, after = line.rpartition("(")
+    inside, closing, end = after.partition(")")
+    if not bracket or not closing or end.strip(" .*_"):
+        return line
+    first, *rest = re.split(rf"({_BRACKET_SEPARATOR.pattern})", inside)
+    parts = [("", first), *zip(rest[::2], rest[1::2], strict=True)]
+    said = [(sign, part) for sign, part in parts if not _says_not_stated(part)]
+    if len(said) == len(parts):
+        return line
+    text = "".join(part if i == 0 else sign + part for i, (sign, part) in enumerate(said))
+    return f"{before}({text}){end}" if said else before.rstrip() + end
+
+
+def _without_last_parts(line: str) -> str:
     task, *rest = re.split(rf"({_SEPARATOR.pattern})", line)
-    pairs = zip(rest[::2], rest[1::2], strict=True)
-    return task + "".join(dash + part for dash, part in pairs if is_said(part))
+    pairs = list(zip(rest[::2], rest[1::2], strict=True))
+    for place in range(max(0, len(pairs) - 2), len(pairs)):
+        dash, part = pairs[place]
+        if _says_not_stated(part):
+            # "**Send it - Kari - not stated**": the marks that end what began before this part stay.
+            marks = re.search(r"[*_]*$", part.rstrip(" ."))[0]
+            pairs[place] = ("", "" if part.lstrip().startswith(marks) else marks)
+    return task + "".join(dash + part for dash, part in pairs)
 
 
 def _task_sections(
