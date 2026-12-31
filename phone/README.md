@@ -63,6 +63,12 @@ GitHub runs both for every change in this folder, with a built-in beep in place 
 locked, share the recording and run `python3 scripts/check_beeps.py recording.wav`. It tells which beeps are missing or
 moved.
 
+## Icon
+
+`src-tauri/icons-src/` has the PC app's icon in the forms the phones want: a full square for iPhone, and a front, a back and
+a one-color picture for Android. `ios:init` and `android:init` make all sizes from `icons.json`. When
+`ui/src-tauri/icons-src/app.svg` changes, change these too.
+
 ## TestFlight
 
 `.github/workflows/phone-testflight.yml` builds the app and, once the maintainer approves it, signs it and sends it to

@@ -19,6 +19,11 @@ is :MinimumOSVersion 17.0
 is :UIBackgroundModes:0 audio
 is :ITSAppUsesNonExemptEncryption false
 is :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName TaoSceneDelegate
+is :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName AppIcon
+[[ -f $app/Assets.car ]] || {
+  echo "::error::The app has no icon"
+  exit 1
+}
 /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$info" > /dev/null || {
   echo "::error::The text that asks for the microphone is missing"
   exit 1
