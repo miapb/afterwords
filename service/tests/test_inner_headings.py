@@ -166,3 +166,45 @@ def test_the_same_line_under_two_people_gets_both_of_them(tmp_path, monkeypatch)
     assert store.backfill_action_items(conn) == 1
     assert {(i.owner, i.done) for i in items(conn, meeting_id)} == {("Kari", True), ("Ola", False)}
     conn.close()
+
+
+@pytest.mark.parametrize("lines, found", [
+    # The points of one group are further in than those of the one before it.
+    ("### Kari\n- Book the room\n### Ola\n  - Call Berg\n  - Send it",
+     [("Book the room", "Kari"), ("Call Berg", "Ola"), ("Send it", "Ola")]),
+    ("**Kari**\n* Book the room\n**Ola**\n    * Call Berg\n        * He is back on Monday\n    * Send it",
+     [("Book the room", "Kari"), ("Call Berg", "Ola"), ("Send it", "Ola")]),
+    # The other way round, a point under a task is no task.
+    ("### Kari\n  - Book the room\n### Ola\n- Call Berg\n  - He is back on Monday",
+     [("Book the room", "Kari"), ("Call Berg", "Ola")]),
+    ("  **Kari**\n  - Book the room\n  **Ola**\n- Call Berg\n  - He is back on Monday",
+     [("Book the room", "Kari"), ("Call Berg", "Ola")]),
+    # A bold line under a task is about that task.
+    ("- Book the room\n  **Details**\n  - For ten people\n  - With a screen", [("Book the room", None)]),
+])
+def test_each_group_has_an_indent_of_its_own(lines, found):
+    assert tasks(f"## Action items\n{lines}") == found
+
+
+INDENTED = (
+    "## Action items\n### Kari\n  - Book the room\n### Ola\n- Call Berg\n  - He is back on Monday\n"
+    "  - He has the key\n### Budget\n    - Read the draft\n    - Order chairs"
+)
+
+
+@pytest.mark.parametrize("version", [3, 5])
+def test_an_older_meeting_keeps_its_items_and_gets_those_that_are_further_in(tmp_path, monkeypatch, version):
+    then = [item.task for item in extract(INDENTED, DAY, KNOWN, version).items]
+    assert then == ["Book the room", "Call Berg", "He is back on Monday", "He has the key"]
+    # "Call Berg" was deleted. What was no task of its own is one of the person's now, ticked or not.
+    left = ("Book the room", "Kari", None, 1), ("He is back on Monday", "Ola", None, 1), (
+        "He has the key", "Ola", None, 0
+    )
+    conn, meeting_id = older_meeting(tmp_path, monkeypatch, INDENTED, *left)
+    conn.execute("UPDATE action_item_runs SET words = ?", (version,))
+    conn.execute("UPDATE action_items SET read_from = owner || char(10) || task")
+    assert store.backfill_action_items(conn) == 1
+    now = {*left, ("Read the draft", "Budget", None, 0), ("Order chairs", "Budget", None, 0)}
+    assert {(i.task, i.owner, i.due_text, i.done) for i in items(conn, meeting_id)} == now
+    assert store.backfill_action_items(conn) == 0
+    conn.close()

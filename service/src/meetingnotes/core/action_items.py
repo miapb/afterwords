@@ -142,6 +142,8 @@ def _not_stated(version: int) -> frozenset[str]:
 _INNER_HEADINGS = 4
 # The first version that finds the action items under a heading that is no known name for them.
 _ANY_HEADING = 5
+# The first version from which each group can have an indent of its own.
+_INDENT_OF_GROUP = 6
 _TO_DO = re.compile(pattern("to_do_pattern"))
 _BESIDE_ACTION = frozenset(every("beside_action"))
 # Words in the name of a section.
@@ -364,7 +366,7 @@ def _are_as_asked(lines: list[SummaryLine], people: frozenset[str], version: int
                 )
             continue
         bullet = BULLET.match(raw)
-        depth = len(raw) - len(raw.lstrip())
+        depth = _depth(raw)
         if bullet and indent is None:
             indent = depth
         is_nested = bullet and depth > indent + 1
@@ -474,6 +476,10 @@ def _is_about_the_group(line: SummaryLine, level: int, has_text: bool) -> bool:
     return line.level > level and not (has_text and line.level == PSEUDO_LEVEL)
 
 
+def _depth(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
 def _section_items(
     lines: list[SummaryLine], day: date, people: frozenset[str], version: int
 ) -> list[ExtractedItem]:
@@ -525,6 +531,9 @@ def _section_items(
                 label = None
             else:
                 label = _label_text(raw)
+                # "**Details**" as far in as the points under a task is about that task, and not a group.
+                if version >= _INDENT_OF_GROUP and not (indent is not None and _depth(raw) > indent + 1):
+                    indent = None
             level = line.level
             group_start = part_start
             has_text = False
@@ -546,7 +555,7 @@ def _section_items(
             continue
         bullet = BULLET.match(raw)
         if bullet:
-            depth = len(raw) - len(raw.lstrip())
+            depth = _depth(raw)
             if indent is None:
                 indent = depth
             if depth > indent + 1:
