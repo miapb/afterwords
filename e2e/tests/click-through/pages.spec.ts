@@ -37,6 +37,16 @@ function squeezed(page: Page) {
   })
 }
 
+/** Parts that have to be scrolled sideways, such as a list with a name that is wider than it. */
+function sideways(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('body *:not(input, textarea)')]
+      .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1)
+      .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+      .map((el) => `${el.className}: ${String(el.scrollWidth)} in ${String(el.clientWidth)}`),
+  )
+}
+
 async function check(page: Page, name: string) {
   await settled(page)
   await expect.soft(page.getByRole('main').getByRole('alert'), name).toHaveCount(0)
@@ -44,6 +54,7 @@ async function check(page: Page, name: string) {
   const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
   expect.soft(found, name).toEqual([])
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} is too wide`).toBeLessThanOrEqual(0)
+  expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([])
   expect.soft(await squeezed(page), `${name} has text without room`).toEqual([])
 }
 
@@ -84,4 +95,55 @@ for (const colorScheme of ['light', 'dark'] as const) {
       })
     })
   }
+}
+
+for (const width of [1280, 720]) {
+  test(`long names fit, ${String(width)} wide`, async ({ app }) => {
+    const { page } = app
+    await page.setViewportSize({ width, height: 900 })
+    const word = `Customer_call_${'recorded_on_the_phone_'.repeat(6)}end`
+    const items = await app.api<{ id: number; meeting_id: number; task: string }[]>('GET', '/action-items')
+    const meeting = items.find((item) => item.task === 'Order flour')?.meeting_id ?? 0
+    await app.api('PATCH', `/meetings/${String(meeting)}`, { title: word })
+    await app.api('PUT', `/meetings/${String(meeting)}/speakers/Speaker 2`, { display_name: word.slice(0, 100) })
+
+    await app.go('/')
+    const mine = page.getByRole('region', { name: 'Your action items' })
+    await expect(mine.getByText(word)).toBeVisible()
+    await settled(page)
+    expect(await sideways(page)).toEqual([])
+    // Nothing reaches out of the box, over what stands beside it.
+    const box = await mine.boundingBox()
+    const texts = await mine.getByText(word).evaluateAll((all) => all.map((el) => el.getBoundingClientRect().right))
+    expect(Math.max(...texts)).toBeLessThanOrEqual((box?.x ?? 0) + (box?.width ?? 0))
+
+    await app.go(`/meetings/${String(meeting)}`)
+    await page.getByRole('button', { name: /^Tags: / }).click()
+    await expect(page.getByRole('dialog', { name: 'Tags for this meeting' }).getByText('A tag with quite a long name')).toBeVisible()
+    expect(await sideways(page)).toEqual([])
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /^Participants: / }).click()
+    await expect(page.getByRole('dialog', { name: 'Participants' }).getByRole('listitem').first()).toBeVisible()
+    expect(await sideways(page)).toEqual([])
+    await page.keyboard.press('Escape')
+    const transcript = page.getByRole('complementary', { name: 'Transcript' })
+    if (!(await transcript.isVisible())) await page.getByRole('button', { name: 'Transcript', exact: true }).click()
+    await expect(transcript.getByText(word.slice(0, 100)).first()).toBeVisible()
+    await settled(page)
+    expect(await sideways(page)).toEqual([])
+
+    const series = await app.newSeries(word.slice(0, 80), 'Standup')
+    await app.go(`/meetings/${String(meeting)}`)
+    await page.getByRole('button', { name: /^Series: / }).click()
+    await expect(page.getByRole('menuitemradio', { name: word.slice(0, 80) })).toBeVisible()
+    expect(await sideways(page)).toEqual([])
+    await app.api('PUT', `/meetings/${String(meeting)}/series`, { series_id: series.id })
+    await app.api('POST', `/meetings/${String(meeting)}/decisions`, { kind: 'agreed', text: 'Buy the oven in Voss' })
+    for (const place of ['/decisions', '/standups']) {
+      await app.go(place)
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText('Customer_call')
+      await settled(page)
+      expect(await sideways(page), place).toEqual([])
+    }
+  })
 }
