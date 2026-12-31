@@ -112,7 +112,7 @@ after Stop, the time to open the transcript, and whether the summary service get
 and the end.
 
 A second test gives the words of the same hour to `qwen3:14b` in Ollama and looks for the shops in its summary. That
-takes a computer without a graphics card about four hours, so nothing is recorded there.
+takes a computer without a graphics card two hours or more, so nothing is recorded there.
 
 Both take hours, so they are in no pull request and not in Release check. **Actions > Test an hour** runs them every
 Saturday night and with **Run workflow**, in every language, the recording on Linux and in the installed Windows app. On
