@@ -1,4 +1,5 @@
 """The connection to a calendar: the link stays secret, and nothing waits for it."""
+import gzip
 import logging
 import threading
 from datetime import UTC, datetime, timedelta
@@ -136,6 +137,37 @@ def test_a_calendar_that_cannot_be_read_is_not_connected_and_says_why(
     assert str(caught.value) == problem
     assert not desk.connected and not fake_keyring
     assert SECRET not in caplog.text
+
+
+def packed(times, encoding):
+    body = b"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"
+    for _ in range(times):
+        body = gzip.compress(body)
+    # As a stream: httpx unpacks it while it is read, as it does from the network.
+    return lambda request: httpx.Response(200, stream=httpx.ByteStream(body), headers=encoding)
+
+
+@pytest.mark.parametrize(
+    "encoding",
+    [
+        [("Content-Encoding", "gzip, gzip")],
+        [("Content-Encoding", "gzip")] * 2,
+        [("Content-Encoding", "GZIP, identity, deflate")],
+    ],
+)
+def test_an_answer_packed_more_than_once_is_refused(desk, encoding, fake_keyring):
+    desk.answer = packed(2, encoding)
+    with pytest.raises(CalendarError) as caught:
+        desk.calendar.connect(LINK)
+    assert str(caught.value) == calendar_link.NOT_A_CALENDAR
+    assert not desk.connected and not fake_keyring
+
+
+@pytest.mark.parametrize("times, encoding", [(1, "gzip"), (1, "GZIP"), (0, "identity"), (0, "utf-8")])
+def test_a_calendar_that_is_packed_once_or_not_at_all_is_read(desk, times, encoding):
+    desk.answer = packed(times, [("Content-Encoding", encoding)])
+    desk.calendar.connect(LINK)
+    assert desk.connected
 
 
 def test_a_moved_calendar_is_followed(desk):

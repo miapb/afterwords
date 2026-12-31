@@ -160,6 +160,10 @@ def _owner(link: str) -> str:
     return owner if "@" in owner else ""
 
 
+# Those that httpx unpacks. It passes over any other name, which some calendars send.
+_PACKINGS = ("gzip", "deflate", "br", "zstd")
+
+
 def _client(transport: httpx.BaseTransport | None) -> httpx.Client:
     # As for the model files: made to work on company networks, with TLS verification on.
     return httpx.Client(
@@ -430,6 +434,11 @@ class CalendarLink:
                     log.info("calendar not read: HTTP %d", response.status_code)
                     gone = response.status_code in (400, 401, 403, 404, 410)
                     raise CalendarError(NOT_FOUND if gone else NO_ANSWER)
+                # Calendars pack their answer once, or not at all.
+                names = response.headers.get_list("content-encoding", split_commas=True)
+                if sum(n.strip().lower() in _PACKINGS for n in names) > 1:
+                    log.info("calendar not read: packed more than once")
+                    raise CalendarError(NOT_A_CALENDAR)
                 body = io.BytesIO()
                 for chunk in response.iter_bytes():
                     if self._stop.is_set():
