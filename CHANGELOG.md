@@ -51,6 +51,7 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   the middle of a call.
 - **Call detection:** AfterWords now also asks whether to stop when you were muted for the whole call.
 - **Ask:** a long question about a long meeting finds the right part more often.
+- **Import:** a file imported while AfterWords is starting keeps its sound.
 - **Action items:** half-translated words such as "ikke stated" no longer show as owner or deadline, also in older
   meetings. Ticks stay with the right person more often after **Redo summary**.
 - **Decisions:** a decision in the log keeps the person's name when its meeting is deleted, and one in another language
