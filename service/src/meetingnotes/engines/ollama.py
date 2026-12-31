@@ -142,7 +142,7 @@ class OllamaEngine:
         if max_output_tokens is not None:
             options["num_predict"] = max_output_tokens
         elif room is not None:
-            # Without a limit Ollama drops the start of the text when the context is full, and writes on.
+            # For an Ollama from before "shift", which drops the start of the text when the context is full.
             options["num_predict"] = tokens_left(self.num_ctx, size)
         else:
             # A model that repeats itself would never end: Ollama has no limit of its own.
@@ -154,6 +154,9 @@ class OllamaEngine:
             "stream": True,
             # A thinking model would spend the answer's tokens on reasoning and return no text.
             "think": False,
+            # Text and answer share num_ctx. When that is full, Ollama drops half of the text without a word
+            # and the model writes on. With this the answer ends as cut off.
+            "shift": False,
             "options": options,
         }
         self._cloud_check.refuse(self._client, self.base_url, self.model)
@@ -230,10 +233,11 @@ class OllamaEngine:
     @staticmethod
     def _parse(data: dict) -> str:
         content = data["message"]["content"]
-        if not content.strip():
-            raise EngineError("Ollama returned an empty answer")
+        # First: a model that thinks can use all the room for that, and write nothing.
         if data.get("done_reason") == "length":
             raise AnswerCutOff("Ollama")
+        if not content.strip():
+            raise EngineError("Ollama returned an empty answer")
         return content.strip()
 
 

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from meetingnotes.config import Settings
 from meetingnotes.core.prices import CallUsage
 from meetingnotes.models import ENGINE_NAMES
-from meetingnotes.ports import SummaryEngine
+from meetingnotes.ports import CutOff, SummaryEngine
 
 __all__ = [
     "ENGINE_NAMES",
@@ -44,7 +44,7 @@ class KeyRefused(EngineError):
     good key that may not list the models."""
 
 
-class AnswerCutOff(EngineError):
+class AnswerCutOff(EngineError, CutOff):
     """The model stopped at its answer length limit."""
 
     def __init__(self, engine: str) -> None:
