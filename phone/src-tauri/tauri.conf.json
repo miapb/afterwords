@@ -37,7 +37,7 @@
     },
     "android": {
       "minSdkVersion": 29,
-      "versionCode": 1001
+      "versionCode": 1002
     }
   }
 }

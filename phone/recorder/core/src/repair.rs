@@ -28,6 +28,11 @@ pub fn repair(dir: &Path, id: &str) -> io::Result<Option<Meta>> {
 /// The sound goes first: the other files are never shown without it.
 pub fn remove(dir: &Path, id: &str) -> io::Result<()> {
     fs::remove_file(wav_path(dir, id))?;
+    forget(dir, id)
+}
+
+/// Removes what lies beside a recording.
+pub fn forget(dir: &Path, id: &str) -> io::Result<()> {
     for path in [half_text_path(dir, id), text_path(dir, id), json_path(dir, id)] {
         match fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),

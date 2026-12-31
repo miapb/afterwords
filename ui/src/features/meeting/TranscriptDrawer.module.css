@@ -145,6 +145,23 @@
   background: var(--highlight);
 }
 
+/* Where a part of the meeting is missing. */
+.gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.gap::before,
+.gap::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--hair);
+}
+
 .lineHead {
   display: flex;
   align-items: baseline;
@@ -153,8 +170,10 @@
 }
 
 .speaker {
+  min-width: 0;
   font-size: var(--fs-label);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* The piece a search hit or a citation points at, inside its paragraph. */

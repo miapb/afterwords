@@ -1,0 +1,3 @@
+# Which Python the app is built with. scripts/get-python.sh writes it for the phone that is asked for.
+[env]
+PYO3_CONFIG_FILE = { value = "python/pyo3.txt", relative = true }

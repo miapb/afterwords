@@ -46,6 +46,11 @@ jobs:
         with:
           workspaces: phone
       - run: scripts/get-whisper.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet uv==0.12.7
+      - run: scripts/get-python.sh host
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace
 
@@ -71,8 +76,13 @@ jobs:
           workspaces: phone
       - run: npm ci
       # The file, the clock and the repair on Apple's own system.
-      - run: cargo test --locked -p recorder-core
       - run: scripts/get-whisper.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet uv==0.12.7
+      - run: scripts/get-python.sh ios-simulator
+      - run: cargo test --locked -p recorder-core
       - run: npm run ios:init
       - name: Build for the simulator, with a beep in place of the microphone
         run: npx tauri ios build --ci --debug --no-sign --target aarch64-sim --features selftest
@@ -110,6 +120,11 @@ jobs:
           workspaces: phone
       - run: npm ci
       - run: scripts/get-whisper.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet uv==0.12.7
+      - run: scripts/get-python.sh ios
       - run: npm run ios:init
       - name: Build, unsigned
         run: npx tauri ios build --ci --no-sign --archive-only --target aarch64
@@ -149,6 +164,11 @@ jobs:
       - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
       - run: scripts/get-whisper.sh
       - run: npm run android:init
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet uv==0.12.7
+      - run: scripts/get-python.sh android-emulator
       - name: Build for the emulator, with a beep in place of the microphone
         run: npx tauri android build --ci --debug --apk --target x86_64 --features selftest
       - name: Start the emulator
@@ -224,6 +244,11 @@ jobs:
       - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
       - run: scripts/get-whisper.sh
       - run: npm run android:init
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet uv==0.12.7
+      - run: scripts/get-python.sh android
       - name: Build, unsigned
         run: npx tauri android build --ci --apk --target aarch64
       - name: Check what the app asks for

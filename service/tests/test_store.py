@@ -6,7 +6,13 @@ from importlib import resources
 import pytest
 
 from meetingnotes import store
-from meetingnotes.core.prompts import DEFAULT_SUMMARY_TEMPLATE, EARLIER_SUMMARY_DEFAULTS
+from meetingnotes.core.prompts import (
+    DEFAULT_SUMMARY_TEMPLATE,
+    DEFAULT_TEMPLATES,
+    EARLIER_SUMMARY_DEFAULTS,
+    GENERAL_TYPE,
+    MEETING_TYPES,
+)
 from meetingnotes.db.connection import _split, connect, known_version, migrate
 from meetingnotes.models import Segment
 
@@ -558,7 +564,7 @@ def test_migration_16_moves_the_sign_in_engine_to_the_own_key_engine(tmp_path):
 
 def test_an_unedited_default_summary_of_an_earlier_version_gives_way_to_the_new_one(conn, monkeypatch):
     old = "The default of an earlier version."
-    monkeypatch.setattr(store, "EARLIER_SUMMARY_DEFAULTS", {hashlib.sha256(old.encode()).hexdigest()})
+    monkeypatch.setitem(EARLIER_SUMMARY_DEFAULTS, GENERAL_TYPE, {hashlib.sha256(old.encode()).hexdigest()})
     template_id, _ = store.get_template(conn, "summary")
 
     store.set_template_prompt(conn, template_id, old)
@@ -568,8 +574,30 @@ def test_an_unedited_default_summary_of_an_earlier_version_gives_way_to_the_new_
     assert store.get_template(conn, "summary") == (template_id, old + " Mine.")
 
 
-def test_the_current_default_summary_is_not_listed_as_an_earlier_one():
-    assert hashlib.sha256(DEFAULT_SUMMARY_TEMPLATE.encode()).hexdigest() not in EARLIER_SUMMARY_DEFAULTS
+@pytest.mark.parametrize("name, prompt", [(name, prompt) for name, _, prompt in MEETING_TYPES])
+def test_every_meeting_type_that_nobody_edited_gets_the_new_instructions(conn, monkeypatch, name, prompt):
+    old = "The default of an earlier version."
+    monkeypatch.setitem(EARLIER_SUMMARY_DEFAULTS, name, {hashlib.sha256(old.encode()).hexdigest()})
+    store.seed_templates(conn)
+
+    def after(stored):
+        conn.execute("UPDATE templates SET prompt = ? WHERE name = ?", (stored, name))
+        store.seed_templates(conn)
+        return {t.name: t.prompt for t in store.list_templates(conn)}
+
+    unedited = after(old)
+    assert unedited[name] == prompt and unedited == {t[0]: t[2] for t in DEFAULT_TEMPLATES}
+    assert after(old + " Mine.")[name] == old + " Mine."
+
+    # The old text of another type is the person's own choice for this one.
+    monkeypatch.setitem(EARLIER_SUMMARY_DEFAULTS, name, set())
+    monkeypatch.setitem(EARLIER_SUMMARY_DEFAULTS, "Other", {hashlib.sha256(old.encode()).hexdigest()})
+    assert after(old)[name] == old
+
+
+def test_the_current_defaults_are_not_listed_as_earlier_ones():
+    for name, _, prompt in MEETING_TYPES:
+        assert hashlib.sha256(prompt.encode()).hexdigest() not in EARLIER_SUMMARY_DEFAULTS[name]
 
 
 def test_audio_that_a_job_still_has_to_read_is_not_due(conn):

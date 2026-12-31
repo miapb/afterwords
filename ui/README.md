@@ -42,9 +42,10 @@ The token is read in `src/api/connection.ts` only, kept in memory, and dropped f
 npm run dev:mock
 ```
 
-Runs the app on invented sample data through a mock service worker (MSW), with no service needed.
-Changes are kept until the page reloads. Mock mode is for the dev server only: `vite build --mode mock`
-stops with an error, so the mocks can never ship. Other data sets: `?scenario=recording` (a recording in
+Runs the app on invented sample data through a mock service worker (MSW), with no service needed. The mock service has
+port 8766 and a development service 8765, so nothing goes to one that is running. Changes are kept until the page
+reloads. Mock mode is for the dev server only: `vite build --mode mock` stops with an error, so the mocks can never
+ship. Other data sets: `?scenario=recording` (a recording in
 progress), `?scenario=nosignal` (a recording whose microphone gives no sound), `?scenario=lowdisk` (a recording started on an almost full disk), `?scenario=empty` (no meetings, setup done), `?scenario=firstrun` (a new install: the first-run
 setup), `?scenario=localgeneral` (the general engine pointed at a server on this PC), `?scenario=nomic`
 (no microphone found), and for Settings > Backup `?scenario=nobackup` (no folder chosen, never backed up),
@@ -62,15 +63,15 @@ reads only ISO dates from a typed deadline.
 
 | Script | What it does |
 | --- | --- |
-| `npm test` | Vitest: the pure modules in `src/lib` and the app against the mocked API (jsdom, time zone fixed to Europe/Oslo) |
+| `npm test` | Vitest: the pure modules in `src/lib` and the app against the mocked API (jsdom, time zone fixed to Europe/Oslo). No `fetch` leaves a test, and one that the mocked API has no answer for fails it (`src/test/setup.ts`) |
 | `npm run lint` | ESLint with typescript-eslint (strict, type-checked) and the React hooks rules |
 | `npm run typecheck` | `tsc -b`, then `api:check` |
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run api:types` | Regenerates `src/api/schema.d.ts` from `../service/openapi.json` |
 | `npm run api:check` | Fails when `src/api/schema.d.ts` is older than `../service/openapi.json` |
 | `npm run screenshots` | Mock-mode screenshots of the main states at 1440x900, narrow widths 1280, 1100, 1000, 760 and 720, and the side panes at their limits, light and dark, into `screenshots/` (not committed) |
-| `npm run docs:images` | The pictures in `README.md` and `GUIDE.md`, from the mock data at 1280x800 (twice the pixels), light, into `../docs/images/`, and light and dark for the guide on the download page into `../site/images/guide/` |
-| `npm run site:images` | The pictures on the download page (`../site`), from the mock data, light and dark, into `../site/images/`. Needs Playwright in the same way |
+| `npm run docs:images` | The pictures in `GUIDE.md`, from the mock data at 1280x800 (twice the pixels), light, into `../docs/images/`, and light and dark for the guide on the download page into `../site/images/guide/` |
+| `npm run site:images` | The pictures on the download page (`../site`) and in `README.md`, from the mock data, light and dark, into `../site/images/`. Needs Playwright in the same way |
 | `npm run site:guide` | The guide on the download page, `../site/guide.html`, from `../GUIDE.md` and `../site/index.html`. Run it after changing one of them; CI checks that it is up to date |
 
 After the API changes: run `uv run meetingnotes openapi --out openapi.json` in `../service`, then

@@ -146,7 +146,9 @@ export function SummarySection({ detail, state, searchPhrases, ref }: Props) {
         <p className={styles.waiting}>
           {state.kind === 'done' || state.kind === 'comparing'
             ? 'This meeting has no summary.'
-            : 'The summary appears here when processing is done.'}
+            : state.kind === 'queued' && state.model
+              ? 'The summary is written by itself when the model is downloaded. Settings, Engines shows how far it is.'
+              : 'The summary appears here when processing is done.'}
         </p>
       </section>
     )

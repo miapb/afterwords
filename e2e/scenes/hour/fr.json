@@ -1,0 +1,92 @@
+{
+  "start": [
+    ["me", "Bonjour à tous. Nous avons une heure entière aujourd'hui et beaucoup de boulangeries à voir, alors prenons-les une par une, comme d'habitude."],
+    ["kari", "Bonjour. J'ai les chiffres du mois dernier devant moi, et ils sont meilleurs que ce que je craignais."],
+    ["eva", "J'ai lu toutes les lettres des clients hier soir. La plupart sont contents, mais pas tous, et nous devrions les écouter aussi."],
+    ["ola", "Et moi, j'ai fait la tournée pendant quatre jours la semaine dernière, alors je peux parler des fours et des gens qui s'en servent."]
+  ],
+  "break": [
+    ["me", "Je crois qu'il nous faut du café frais avant de continuer. Faisons une petite pause et retrouvons-nous ici dans deux minutes."],
+    ["me", "Tout le monde est revenu ? Bien. Alors nous continuons avec la deuxième moitié de la liste."]
+  ],
+  "end": [
+    ["me", "C'était la dernière boulangerie de la liste. Est-ce que nous avons oublié quelque chose ?"],
+    ["eva", "Seulement que les nouveaux tabliers arrivent la semaine prochaine. Ils sont verts, et cette fois ils ont une poche pour le crayon."],
+    ["ola", "C'est la meilleure nouvelle de toute la réunion. J'ai perdu au moins vingt crayons depuis cet été."],
+    ["me", "Alors nous nous arrêtons là. Merci à tous pour votre temps, et nous nous reparlons le mois prochain."]
+  ],
+  "topics": [
+    [
+      ["me", "La suivante, c'est {place}. {name} dirige le magasin depuis le printemps. Kari, tu commences avec les chiffres ?"],
+      ["kari", "Oui. Les ventes ont un peu augmenté par rapport au mois d'avant, surtout grâce au pain chaud de l'après-midi. Le café reste ce que les gens achètent en premier, et les gâteaux se vendent bien en fin de semaine."],
+      ["ola", "J'ai remarqué la même chose quand j'y étais. Il y avait la queue devant la porte avant l'ouverture, et la moitié des étagères étaient vides quand je suis parti."],
+      ["me", "Voilà de bonnes nouvelles. Pour quoi dépensent-ils plus d'argent qu'ils ne devraient ?"],
+      ["kari", "Pour la farine, comme partout. Le prix a encore augmenté, et ils jettent trop de pâte les jours calmes. Je leur ai demandé de noter chaque soir ce qu'il reste."],
+      ["eva", "Les clients en parlent aussi dans leurs lettres. Une dame a demandé pourquoi nous ne donnons pas le vieux pain. Je lui ai dit que nous voulons bien, mais que quelqu'un doit venir le chercher."],
+      ["kari", "{problem}"],
+      ["ola", "{cause}"],
+      ["me", "Depuis combien de temps est-ce comme ça ? Je n'en ai pas entendu parler la dernière fois."],
+      ["ola", "Quelques semaines, je crois. Ils ont d'abord essayé de régler ça eux-mêmes, et ils ne voulaient pas nous déranger en pleine saison."],
+      ["eva", "C'est bien leur genre. Mais je préfère le savoir trop tôt que trop tard, et je pense que nous devrions le leur dire."],
+      ["me", "Je suis d'accord avec toi. {decision}"],
+      ["kari", "Cela me convient. Cela coûte un peu maintenant, mais nous récupérons l'argent avant la fin de l'année si les ventes restent comme elles sont."],
+      ["{who}", "{task}"],
+      ["me", "Pendant que nous y sommes, comment va le jardin derrière le magasin ? Cet été, vous vouliez y mettre quelques chaises."],
+      ["eva", "Il est magnifique, mais il fait trop froid maintenant. Ils ont planté des pommiers le long du mur, et les enfants de l'école sont venus les aider. Dans quelques années, nous ferons nos propres tartes aux pommes."],
+      ["ola", "Les chaises sont à la cave pour l'hiver. Je les ai descendues moi-même, et mon dos se souvient encore de chacune d'elles."],
+      ["kari", "Le jardin a coûté moins cher que prévu. Il reste un peu d'argent, et j'aimerais le garder pour un petit toit, pour que les gens puissent s'asseoir dehors quand il pleut."],
+      ["me", "C'est un bon projet. Nous verrons cela quand la neige aura fondu, et pas avant."],
+      ["me", "Merci. Et les gens qui travaillent là-bas ? Est-ce qu'ils sont assez nombreux le week-end ?"],
+      ["eva", "Tout juste. Deux des étudiants retournent bientôt en cours, alors nous devons chercher quelqu'un d'autre. {name} a déjà parlé avec un voisin qui aimerait bien essayer."],
+      ["ola", "Il les a aidés avec les cartons un matin quand j'y étais. Il était rapide et gentil, et se lever tôt ne le dérangeait pas."],
+      ["me", "Bien. Alors qu'il essaie pendant un mois, et nous verrons comment cela se passe. Je n'ai pas besoin d'en entendre parler si tout va bien."]
+    ],
+    [
+      ["me", "Nous arrivons maintenant à {place}. Je n'y suis pas allée depuis longtemps. À quoi ressemble le magasin maintenant, Ola ?"],
+      ["ola", "C'est beaucoup mieux qu'avant. Ils ont peint les murs dans une couleur claire, et la grande table près de la fenêtre est toujours pleine. {name} en est très content, et avec raison."],
+      ["eva", "Les gens parlent tout le temps de cette table dans leurs lettres. Le matin, ils y travaillent avec leur ordinateur, et l'après-midi, les familles viennent avec leurs enfants."],
+      ["kari", "C'est bien qu'ils soient là, mais ils n'achètent pas grand-chose. Une tasse de café en trois heures, cela ne paie pas le loyer."],
+      ["me", "Non, mais ils reviennent, et ils amènent leurs amis. Je ne changerais rien à cela. Comment étaient les ventes ?"],
+      ["kari", "À peu près comme l'année dernière. Le pain se vend moins bien qu'avant, et les sandwichs se vendent mieux. J'aimerais voir ce qui se passe si nous mettons les sandwichs plus près de la porte."],
+      ["ola", "Nous pouvons essayer. Il faut une soirée pour déplacer les étagères, et si cela ne marche pas, nous les remettons à leur place."],
+      ["eva", "{problem}"],
+      ["kari", "{cause}"],
+      ["me", "Je vois. Est-ce que quelqu'un s'est plaint, ou est-ce que vous l'avez découvert vous-mêmes ?"],
+      ["eva", "Il y a eu trois lettres à ce sujet, toutes très polies. J'ai répondu le jour même et j'ai promis que nous allions nous en occuper."],
+      ["ola", "J'ai regardé quand j'y étais, et ce n'est pas dangereux. Cela devient seulement plus cher si nous attendons."],
+      ["me", "Alors il ne faut pas attendre. {decision}"],
+      ["{who}", "{task}"],
+      ["me", "Avant de quitter ce magasin, que sont devenus les cours du soir ? Je me souviens que vous vouliez apprendre aux gens à faire du pain."],
+      ["eva", "Ils ont commencé à l'automne, et toutes les places sont prises jusqu'en mars. La plupart sont des débutants, et ils rient beaucoup. Un homme a brûlé son pain trois fois et il est revenu une quatrième fois."],
+      ["ola", "J'ai aidé pour le premier cours. C'est beaucoup de travail de tout nettoyer après, alors nous devrions demander un peu plus d'argent, ou les laisser laver les bols eux-mêmes."],
+      ["kari", "Je vote pour les bols. Si nous augmentons le prix, certains resteront chez eux, et ils nous achètent de la farine et du café quand ils sont là."],
+      ["me", "Alors ils laveront les bols. Je suis sûre qu'ils peuvent rire en faisant cela aussi."],
+      ["me", "Très bien. Y a-t-il autre chose sur ce magasin, ou pouvons-nous continuer ?"],
+      ["kari", "Une petite chose. La facture d'électricité était beaucoup plus élevée que d'habitude. C'est peut-être le vieux réfrigérateur de la cave, qui n'arrête jamais de ronfler."],
+      ["ola", "Il est plus vieux que moi. Regardons combien coûterait un nouveau, et nous en parlerons la prochaine fois."],
+      ["eva", "N'oubliez pas que l'escalier de la cave est étroit. La dernière fois que nous avons acheté quelque chose de grand, c'est resté une semaine dans la cour."]
+    ]
+  ],
+  "places": [
+    {"place": "Paris", "name": "Marguerite", "who": "kari", "problem": "Le plus gros problème là-bas, c'est la livraison, parce que le camion n'a plus le droit de s'arrêter dans la rue.", "cause": "La ville a fermé toute la rue aux voitures le matin, alors les chauffeurs portent tout depuis le coin.", "decision": "Nous décidons que Paris reçoit sa farine le soir à partir de maintenant.", "task": "J'appellerai le chauffeur lundi pour lui donner les nouveaux horaires."},
+    {"place": "Marseille", "name": "Pierre", "who": "ola", "problem": "Plusieurs personnes ont écrit que la soupe est froide quand elles la reçoivent.", "cause": "La vieille cuisinière n'a que deux plaques, et l'une d'elles est cassée.", "decision": "Nous décidons que Marseille reçoit une nouvelle cuisinière avant l'hiver.", "task": "Je commanderai la cuisinière demain et je demanderai quand ils peuvent la livrer."},
+    {"place": "Lyon", "name": "Suzanne", "who": "eva", "problem": "Le boulanger qui faisait le pain de seigle est parti en Belgique, et personne d'autre ne connaît la recette.", "cause": "Il gardait la recette dans sa tête et ne l'a jamais écrite pour les autres.", "decision": "Nous décidons que toutes les recettes de Lyon sont écrites dans un livre.", "task": "J'écrirai cette semaine à l'ancien boulanger pour lui demander la recette."},
+    {"place": "Toulouse", "name": "Thomas", "who": "kari", "problem": "La pluie entre par le toit au-dessus de la réserve.", "cause": "Le propriétaire est au courant pour le toit, mais il dit que nous devons en payer la moitié.", "decision": "Nous décidons de payer la moitié du nouveau toit à Toulouse.", "task": "J'enverrai notre réponse au propriétaire avant vendredi."},
+    {"place": "Grenoble", "name": "Hélène", "who": "ola", "problem": "La queue à midi est si longue que beaucoup d'étudiants abandonnent et s'en vont.", "cause": "Il n'y a qu'une seule caisse, et le lecteur de cartes est très lent.", "decision": "Nous décidons que Grenoble ouvre une deuxième caisse à midi.", "task": "J'achèterai un autre lecteur de cartes et je l'installerai mercredi."},
+    {"place": "Bordeaux", "name": "Georges", "who": "eva", "problem": "Une nouvelle boulangerie a ouvert en face, et leurs brioches sont moins chères que les nôtres.", "cause": "Ils utilisent de la pâte surgelée, alors ils n'ont pas besoin de boulanger la nuit.", "decision": "Nous décidons que Bordeaux garde ses prix et offre une brioche tous les dix cafés.", "task": "Je dessinerai les petites cartes pour les brioches et je les ferai imprimer."},
+    {"place": "Dijon", "name": "Alice", "who": "kari", "problem": "Le pétrin s'arrête au milieu de la pâte presque tous les matins.", "cause": "Le moteur chauffe trop, et les pièces de rechange ne sont plus fabriquées.", "decision": "Nous décidons de louer une machine pour Dijon jusqu'à ce que nous sachions ce que coûte une nouvelle.", "task": "Je demanderai à trois entreprises leur prix pour une nouvelle machine."},
+    {"place": "Avignon", "name": "Robert", "who": "ola", "problem": "Les touristes demandent des gâteaux sans gluten, et nous n'avons rien à leur proposer.", "cause": "Nous ne pouvons pas les faire dans la même pièce que les autres gâteaux, parce qu'il y a de la farine partout dans l'air.", "decision": "Nous décidons qu'Avignon achète des gâteaux sans gluten à la boulangerie du village voisin.", "task": "J'irai jeudi au village pour goûter leurs gâteaux."},
+    {"place": "Nice", "name": "Emma", "who": "eva", "problem": "Les mouettes volent les sandwichs sur les tables dehors, et la semaine dernière un enfant a eu peur.", "cause": "Les gens nourrissent les oiseaux depuis le pont à côté de chez nous, alors ils sont toujours là.", "decision": "Nous décidons que Nice installe de grands parasols au-dessus de toutes les tables.", "task": "Je chercherai des parasols dans nos couleurs et je vous enverrai une photo."},
+    {"place": "Lille", "name": "Guillaume", "who": "kari", "problem": "Les voisins se plaignent du bruit quand nous commençons à travailler à trois heures du matin.", "cause": "Le ventilateur sur le mur est vieux et il tremble, et leur chambre est juste derrière.", "decision": "Nous décidons que Lille reçoit un ventilateur plus silencieux, et en attendant ils commencent à cinq heures.", "task": "J'irai voir les voisins avec un gâteau pour leur parler du ventilateur."},
+    {"place": "Brest", "name": "Charlotte", "who": "ola", "problem": "Les lumières de la vitrine s'éteignent plusieurs fois par jour.", "cause": "L'eau salée du port est entrée dans les câbles derrière la vitrine.", "decision": "Nous décidons que Brest reçoit de nouveaux câbles, même si le magasin doit fermer une journée.", "task": "Je trouverai un électricien qui peut venir un dimanche."},
+    {"place": "Rouen", "name": "Henri", "who": "eva", "problem": "Personne ne trouve le magasin, parce que l'enseigne est cachée derrière un grand arbre.", "cause": "L'arbre appartient à l'église, et ils ne veulent pas le couper.", "decision": "Nous décidons que Rouen reçoit une deuxième enseigne au coin, près de l'arrêt de bus.", "task": "Je demanderai à la ville la permission d'installer l'enseigne."},
+    {"place": "Nantes", "name": "Lucie", "who": "kari", "problem": "Le beurre était trop mou trois fois ce mois-ci, et nous avons dû le jeter.", "cause": "La laiterie a changé de trajet, alors le beurre reste maintenant une heure au soleil.", "decision": "Nous décidons que Nantes passe à la laiterie que nous avons dans les autres magasins.", "task": "Je mettrai fin au contrat avec l'ancienne laiterie cet après-midi."},
+    {"place": "Strasbourg", "name": "André", "who": "ola", "problem": "Le festival amène tellement de monde que nous n'avons plus rien à vendre avant midi.", "cause": "Le four est trop petit pour faire plus de pain que maintenant.", "decision": "Nous décidons que Strasbourg emprunte le grand four de l'école pendant le festival.", "task": "Je parlerai du four avec le directeur de l'école mardi prochain."},
+    {"place": "Quimper", "name": "Morgane", "who": "eva", "problem": "Beaucoup de gens demandent un menu en breton, et nous n'en avons qu'un en français.", "cause": "L'ancien menu a disparu quand le magasin a été repeint.", "decision": "Nous décidons que Quimper imprime tous ses menus en deux langues.", "task": "Je demanderai à ma tante de traduire le menu avant le week-end."},
+    {"place": "Reims", "name": "Olivier", "who": "kari", "problem": "La chaudière fait un bruit étrange, et certains jours il n'y a pas d'eau chaude.", "cause": "Elle n'a pas été nettoyée depuis que nous avons repris le magasin.", "decision": "Nous décidons que Reims fait nettoyer la chaudière deux fois par an.", "task": "Je trouverai un accord avec un plombier et je mettrai les dates dans le calendrier."},
+    {"place": "Limoges", "name": "Fabienne", "who": "ola", "problem": "Les gâteaux d'anniversaire sont souvent en retard, et le mois dernier il y avait le mauvais nom sur l'un d'eux.", "cause": "Les commandes sont écrites sur de petits papiers, et certains finissent sous le comptoir.", "decision": "Nous décidons que Limoges écrit toutes les commandes sur le grand tableau de la cuisine.", "task": "J'apporterai un tableau quand j'irai là-bas mercredi."},
+    {"place": "Calais", "name": "Daniel", "who": "eva", "problem": "Un grand bateau arrive un vendredi sur deux, et alors trois cents personnes veulent une glace en même temps.", "cause": "Le congélateur est presque vide à ce moment-là, parce que la livraison arrive le samedi.", "decision": "Nous décidons que Calais reçoit ses glaces le jeudi à la place.", "task": "Je ferai une liste de tous les bateaux et je l'enverrai à la fabrique de glaces."},
+    {"place": "Orléans", "name": "Rachel", "who": "kari", "problem": "Deux des boulangers ne se parlent plus, et tout le monde le remarque.", "cause": "Ils voulaient tous les deux les samedis libres cet été, et un seul les a eus.", "decision": "Nous décidons que les samedis libres à Orléans sont partagés de façon égale à partir de maintenant.", "task": "Je ferai un nouveau planning pour les samedis et je parlerai avec tous les deux."},
+    {"place": "Besançon", "name": "Colin", "who": "ola", "problem": "La porte se bloque quand il fait froid, et les personnes âgées ne peuvent pas l'ouvrir toutes seules.", "cause": "Le cadre est en bois, et il prend l'eau quand il neige.", "decision": "Nous décidons que Besançon reçoit une porte qui s'ouvre toute seule.", "task": "Je mesurerai la porte la semaine prochaine et j'en chercherai une qui convient."}
+  ]
+}

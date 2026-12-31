@@ -32,3 +32,6 @@ packaging/out/
 
 # Fetched by phone/scripts/get-whisper.sh.
 phone/speech/whisper.cpp/
+
+# Fetched by phone/scripts/get-python.sh.
+phone/python/

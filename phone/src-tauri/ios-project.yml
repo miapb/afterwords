@@ -1,4 +1,4 @@
-# Tauri's own project.yml (tauri-cli 2.13.1, Apache-2.0 or MIT) with one addition, marked "AfterWords".
+# Tauri's own project.yml (tauri-cli 2.13.1, Apache-2.0 or MIT) with additions, marked "AfterWords".
 # Compare it with Tauri's when tauri-cli is updated.
 name: {{app.name}}
 options:
@@ -92,6 +92,10 @@ targets:
         LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+        # AfterWords: the keychain answers only an app that says who it is. A real iPhone reads that from the signature;
+        # a build for the simulator without one has it in the program, as Xcode does it when it signs.
+        OTHER_LDFLAGS: $(inherited) $(WHO_WITHOUT_SIGNATURE_$(CODE_SIGNING_ALLOWED))
+        WHO_WITHOUT_SIGNATURE_NO[sdk=iphonesimulator*]: -sectcreate __TEXT __entitlements $(PROJECT_DIR)/../../simulator.entitlements -sectcreate __TEXT __ents_der $(PROJECT_DIR)/simulator.der
       groups: [app]
     dependencies:
       - framework: {{ lib-output-file-name }}
@@ -109,6 +113,8 @@ targets:
       - sdk: UIKit.framework{{#if this.ios-frameworks}}{{~#each ios-frameworks}}
       - sdk: {{this}}.framework{{/each}}{{/if}}
       - sdk: WebKit.framework
+      # AfterWords: Python, which scripts/get-python.sh fetches.
+      - framework: ../../../python/Python.xcframework
     preBuildScripts:
       {{~#each ios-pre-build-scripts}}{{#if this.path}}
       - path {{this.path}}{{/if}}{{#if this.script}}
@@ -157,8 +163,23 @@ targets:
         discoveredDependencyFile: {{this.discovered-dependency-file}}{{/if}}
       {{~/each~}}
     {{~/if~}}
-    {{~#if ios-post-build-scripts}}
+
     postBuildScripts:
+      # AfterWords: Python's own files, the service and its packages. An iPhone loads a library only as a framework, so
+      # Python's script makes one of each. Without a signature here, the app gets its own when it is signed.
+      - name: Put the service in the app
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          set -e
+          export CODESIGNING_FOLDER_PATH="${CODESIGNING_FOLDER_PATH:-$TARGET_BUILD_DIR/$FULL_PRODUCT_NAME}"
+          export EXPANDED_CODE_SIGN_IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+          python=../../../python
+          mkdir -p "$CODESIGNING_FOLDER_PATH/python"
+          rsync -a --delete "$PROJECT_DIR/$python/app" "$CODESIGNING_FOLDER_PATH/python/"
+          source "$PROJECT_DIR/$python/Python.xcframework/build/utils.sh"
+          install_python "$python/Python.xcframework" python/app
+    {{~#if ios-post-build-scripts}}
       {{~#each ios-post-build-scripts}}{{#if this.path}}
       - path {{this.path}}{{/if}}{{#if this.script}}
       - script: {{this.script}}{{/if}}{{#if this.name}}

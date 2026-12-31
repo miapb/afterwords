@@ -40,7 +40,7 @@ jobs:
           # Since the last night that went well, so a fault stays red until it is mended.
           last="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/recordings.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
           echo "The last good run was of ${last:-nothing}"
-          if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- service ui e2e .github/workflows/recordings.yml; then
+          if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- service ui e2e .github/workflows/recordings.yml .github/uv.txt; then
             echo changed=true >> "$GITHUB_OUTPUT"
           fi
 
@@ -88,7 +88,7 @@ jobs:
         image: ${{ matrix.model && 'ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d' || '' }}
         ports: ["11434:11434"]
     env:
-      UV_PYTHON: "3.13"
+      UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: pip install --quiet uv==0.12.7
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
       - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
         working-directory: service
       - run: npm ci && npm run build

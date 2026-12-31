@@ -1351,10 +1351,10 @@ describe('the steps and the models of a service', () => {
 })
 
 describe('first-run setup', () => {
-  it('lists the engines that need no other install first, and Ollama last as a separate install', async () => {
+  it('lists the model on this PC first, and Ollama last as a separate install', async () => {
     renderApp('firstrun', '#/')
     const choices = await screen.findAllByRole('radio')
-    const names = ['Claude (API key)', 'OpenAI or another service', 'Ollama on this PC']
+    const names = ['On this PC', 'Claude (API key)', 'OpenAI or another service', 'Ollama on this PC']
     expect(choices).toHaveLength(names.length)
     names.forEach((name, i) => expect(choices[i]).toHaveAccessibleName(name))
     expect(choices.at(-1)).toHaveAccessibleDescription(/Needs a separate install/)

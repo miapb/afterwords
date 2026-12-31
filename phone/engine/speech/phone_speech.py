@@ -29,9 +29,17 @@ class SpeechError(RuntimeError):
     pass
 
 
+_addresses: dict[str, int] = {}
+
+
+def use_calls(addresses: dict[str, int]) -> None:
+    """In the app the model is a part of the app itself, which says where its functions are."""
+    _addresses.update(addresses)
+
+
 @functools.cache
 def library() -> Any:
-    lib = ctypes.CDLL(os.environ["PHONE_SPEECH_LIBRARY"])
+    lib = SimpleNamespace() if _addresses else ctypes.CDLL(os.environ["PHONE_SPEECH_LIBRARY"])
     calls: dict[str, tuple[Any, list[Any]]] = {
         "phone_quiet": (None, []),
         "phone_open": (c_void_p, [c_char_p, c_bool, c_int]),
@@ -52,6 +60,9 @@ def library() -> Any:
         "whisper_full_get_token_text": (c_char_p, [c_void_p, c_int, c_int]),
     }
     for name, (answer, takes) in calls.items():
+        if _addresses:
+            setattr(lib, name, ctypes.CFUNCTYPE(answer, *takes)(_addresses[name]))
+            continue
         call = getattr(lib, name)
         call.restype, call.argtypes = answer, takes
     lib.phone_quiet()

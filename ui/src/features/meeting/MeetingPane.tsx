@@ -1,7 +1,7 @@
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
 import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
-import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordingStatus } from '../../api/types'
+import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordAs, RecordingStatus } from '../../api/types'
 import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
 import { ErrorState, Loading } from '../../components/States'
@@ -14,8 +14,10 @@ import { openChoices, otherNoteId } from '../../lib/compare'
 import { formatLength, languageName } from '../../lib/format'
 import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
+import { sleptText } from '../../lib/sleeps'
 import { speechModelBytes } from '../../lib/speechModel'
 import { failureText, isAnswering, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
+import { useFocusAfter } from '../../lib/useFocusAfter'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
 import { DecisionsBlock } from '../decisions/DecisionsBlock'
 import { StandupBlock } from '../standups/StandupBlock'
@@ -67,8 +69,8 @@ interface Props {
   /** The setup screen just closed, so the first home page takes focus once. */
   setupFocus: boolean
   onSetupFocused: () => void
-  /** Starts a recording from the first home page; null while one cannot start. */
-  onRecord: (() => void) | null
+  /** Starts a recording from the home page; null while one cannot start. */
+  onRecord: ((how?: RecordAs) => void) | null
   onImport: () => void
   /** A short message for the empty page, such as why the meeting closed. */
   notice: string | null
@@ -114,9 +116,9 @@ export function MeetingPane(props: Props) {
                 setupNote={props.setupNote}
                 takeFocus={props.setupFocus}
                 onFocused={props.onSetupFocused}
-                onRecord={props.onRecord} onImport={props.onImport} />
+                onRecord={props.onRecord && (() => props.onRecord?.())} onImport={props.onImport} />
             ) : (
-              <HomePage query={props.listQuery} recording={props.recording} />
+              <HomePage query={props.listQuery} recording={props.recording} onRecord={props.onRecord} />
             )}
           </div>
         </div>
@@ -206,6 +208,8 @@ function MeetingView({
   const answering = isAnswering(queue, meeting.id)
   const waitsForOther = queue?.some((j) => j.meeting_id !== meeting.id && j.state === 'running') ?? false
   const language = meeting.language ? languageName(meeting.language) : null
+  const second = meeting.second_language ? languageName(meeting.second_language) : null
+  const sleeps = detail.sleeps ?? []
   const busy = state.kind === 'recording' || state.kind === 'processing' || state.kind === 'queued'
   const [picked, setPicked] = useState<Part>(() => (focus && HIT_PARTS[focus.tab]) ?? (meeting.recorded ? 'summary' : 'actions'))
   // Hard to guess what it is for before there are notes from others, so its tab waits for them. Once opened
@@ -362,13 +366,19 @@ function MeetingView({
             {meeting.archived && <span>Archived</span>}
             {meeting.keep && <span title="Never archived or deleted by the rules for old meetings">Protected</span>}
           </div>
+          {language && second && isProcessed(state) && (
+            <p className={styles.partNote}>
+              Part of this meeting seems to be in {second}. All of it is written in {language}, so that part can have mistakes.
+            </p>
+          )}
+          {sleeps.length > 0 && <p className={styles.partNote}>{sleptText(sleeps, isProcessed(state))}</p>}
           <MeetingDetails detail={detail} state={state} />
           {settings?.remind_to_tell_others && (liveRecording?.state === 'recording' || liveRecording?.state === 'paused') && (
             <TellOthers
               meetingId={meeting.id}
               onCopied={() => setFlash({ text: NOTICE_COPIED })}
               onError={setActionError}
-              focusAfter={() => document.getElementById(MEETING_STATE_ID)?.focus()}
+              focusAfter={focusState}
             />
           )}
           {state.kind === 'processing' && (
@@ -475,6 +485,7 @@ function StatusMeta({ state, recorder, left, waitsForOther }: StatusProps) {
         </span>
       )
     case 'queued': {
+      if (state.model) return <span>The summary waits for the model, which is being downloaded</span>
       const what = state.redo
         ? 'Summary redo queued'
         : state.again
@@ -513,12 +524,16 @@ function Tracks({ status }: { status: RecordingStatus }) {
   )
 }
 
+/** The line under the title says what the button that was pressed has started. */
+const focusState = () => document.getElementById(MEETING_STATE_ID)?.focus({ preventScroll: true })
+
 /** Transcribing can take longer than the meeting on a PC without fitting graphics, so it can be put off. */
 function StopTranscription({ meetingId, waiting, again }: { meetingId: number; waiting: boolean; again: boolean }) {
   const stop = useStopTranscription(meetingId)
+  const place = useFocusAfter(focusState)
   return (
-    <div className={styles.stop}>
-      <Button size="sm" onClick={() => stop.mutate()} disabled={stop.isPending}>
+    <div ref={place} className={styles.stop}>
+      <Button size="sm" onClick={() => stop.mutate()} busy={stop.isPending}>
         {stop.isPending ? 'Stopping…' : waiting ? (again ? 'Do not transcribe again' : 'Do not transcribe now') : 'Stop transcribing'}
       </Button>
       {stop.error && <p className={styles.problem}>{errorText(stop.error)}</p>}
@@ -529,11 +544,12 @@ function StopTranscription({ meetingId, waiting, again }: { meetingId: number; w
 function StoppedLine({ meetingId }: { meetingId: number }) {
   const retry = useRetryMeeting(meetingId)
   const openSettings = use(OpenSettingsContext)
+  const place = useFocusAfter(focusState)
   return (
-    <section className={styles.failure} aria-label="Status">
+    <section ref={place} className={styles.failure} aria-label="Status">
       <p>Transcription stopped. The recording is kept, so you can transcribe it later, from the beginning.</p>
       <div className={styles.failureActions}>
-        <Button size="sm" variant="accent" onClick={() => retry.mutate()} disabled={retry.isPending}>
+        <Button size="sm" variant="accent" onClick={() => retry.mutate()} busy={retry.isPending}>
           {retry.isPending ? 'Starting…' : 'Transcribe now'}
         </Button>
         <Button size="sm" onClick={() => openSettings('transcription')}>
@@ -547,32 +563,49 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
 
 /** A red box under the title: what failed, why, and a retry. The transcript and notes stay usable. */
 function FailureLine({ detail, state }: { detail: MeetingDetail; state: Extract<MeetingState, { kind: 'failed' }> }) {
+  const place = useFocusAfter(focusState)
   return (
-    <section className={cx(styles.failure, styles.failed)} aria-label="Status">
+    <section ref={place} className={cx(styles.failure, styles.failed)} aria-label="Status">
       <p>{failureText(state, detail.meeting)}</p>
       {state.redo ? (
         <RedoAgain detail={detail} failedEngine={state.engine} />
       ) : (
-        <Retry meetingId={detail.meeting.id} engine={state.engine} failedDestination={detail.meeting.job?.destination} />
+        <Retry detail={detail} engine={state.engine} canChange={state.summary} />
       )}
     </section>
   )
 }
 
-/** A retry sends to where the engine points now, so a moved address is named on the button. */
-function Retry({ meetingId, engine, failedDestination }: { meetingId: number; engine: EngineName; failedDestination: string | null | undefined }) {
-  const retry = useRetryMeeting(meetingId)
+/** A retry sends to where the engine points now, so a moved address is named on the button. `canChange`: only the
+ * summary is missing, and the engine may be the reason. */
+function Retry({ detail, engine, canChange }: { detail: MeetingDetail; engine: EngineName; canChange: boolean }) {
+  const { id, job } = detail.meeting
+  const update = useUpdateMeeting(id)
+  const retry = useRetryMeeting(id)
   const engines = useEngines()
-  const status = findEngine(engines.data, engine)
-  const moved = movedDestination(failedDestination, status)
+  const [picked, setPicked] = useState<EngineName | null>(null)
+  const changed = picked != null && picked !== engine
+  const moved = changed ? null : movedDestination(job?.destination, findEngine(engines.data, engine))
+  const busy = update.isPending || retry.isPending
+  const error = update.error ?? retry.error
+  const pick = (name: EngineName) => {
+    // What went wrong with the one before says nothing about this one.
+    update.reset()
+    setPicked(name)
+  }
+  const run = () => {
+    if (changed) update.mutate({ engine: picked }, { onSuccess: () => retry.mutate() })
+    else retry.mutate()
+  }
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" onClick={() => retry.mutate()} disabled={retry.isPending}>
-          {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
+        <Button size="sm" onClick={run} busy={busy}>
+          {busy ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
         </Button>
+        {canChange && <EngineMenu value={picked ?? engine} onChange={pick} label="Engine for the new try" />}
       </div>
-      {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
+      {error && <p className={styles.problem}>{errorText(error)}</p>}
     </>
   )
 }
@@ -585,7 +618,7 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
   return (
     <>
       <div className={styles.failureActions}>
-        <Button size="sm" onClick={() => redo.mutate({ engine })} disabled={redo.isPending}>
+        <Button size="sm" onClick={() => redo.mutate({ engine })} busy={redo.isPending}>
           {redo.isPending ? 'Queuing…' : 'Try again'}
         </Button>
         <EngineMenu value={engine} onChange={setPicked} label="Engine for the new try" />

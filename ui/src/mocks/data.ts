@@ -1,9 +1,11 @@
 // Invented sample data for the mock mode and the tests. Times are relative to "now" so the list
 // always has a Today and a Yesterday.
 import type {
+  Sleep,
   ActionItem,
   AudioDevices,
   BackupFailure,
+  Calendar,
   CallQuestion,
   Comparison,
   Decision,
@@ -38,6 +40,10 @@ export type Scenario =
   | 'recording'
   | 'call'
   | 'call-over'
+  | 'call-calendar'
+  | 'room-meeting'
+  | 'calendar'
+  | 'outlook'
   | 'nosignal'
   | 'lowdisk'
   | 'empty'
@@ -91,6 +97,10 @@ export interface MockMeeting {
   language: string | null
   /** Its summary was asked for in another language. */
   other_language?: boolean
+  /** A part of the recording seems to be in it. */
+  second_language?: string | null
+  /** When the PC slept during the recording. */
+  sleeps?: Sleep[]
   space: Space
   status: 'recording' | 'queued' | 'processing' | 'done' | 'failed'
   /** False for a meeting made without a recording, for notes only. */
@@ -111,6 +121,8 @@ export interface MockMeeting {
   otherNotes: OtherNote[]
   pictures?: { id: number; mime: string; data_base64: string; size_bytes: number; created_at: string }[]
   speakers: Speaker[]
+  /** Names from the invitation in the calendar. */
+  invited?: string[]
   /** Labels made one with someone else, and the label of that one. */
   aliases?: Record<string, string>
   segments: Segment[]
@@ -174,6 +186,8 @@ export interface MockDb {
   devices: AudioDevices
   /** Whether a call was noticed that nobody was asked about yet. */
   callQuestion: CallQuestion | null
+  /** The connected calendar; null without one. */
+  calendar: Calendar | null
   recording: {
     meetingId: number
     /** `stopped` with a saveProblem: Stop was pressed on a full disk. */
@@ -212,7 +226,7 @@ export interface MockDb {
   /** The chosen Logseq database graph, and the graph open in Logseq. */
   logseqDb: { chosen: string; open: string; token: boolean; running: boolean }
   /** What the hardware check finds; empty when the PC's devices cannot be listed. */
-  speechDevices: { id: string; name: string; kind: 'cpu' | 'integrated' | 'discrete' | 'npu' | 'other' }[]
+  speechDevices: { id: string; name: string; kind: 'cpu' | 'integrated' | 'discrete' | 'other' }[]
   /** For trying a failed comparison: the reason the next compare job fails with. */
   compareFailure: string | null
   /** For trying a choice that is not saved: the service's answer to every choice change. */
@@ -227,6 +241,34 @@ export interface MockDb {
   backup: MockBackup
   restore: MockRestore
   actionItems: MockActionItem[]
+}
+
+export const NO_CALENDAR: Calendar = { connected: false, host: null, outlook: false, outlook_here: false, names_left_out: false, problem: null, read_at: null, meetings: [] }
+
+/** Read at `now`: one meeting that is on and some later ones. */
+export function mockCalendar(now: Date): Calendar {
+  const at = (days: number, hours: number, minutes = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hours, minutes)
+  const meeting = (id: string, title: string, start: Date, minutes: number) => ({
+    id,
+    title,
+    start: start.toISOString(),
+    end: new Date(start.getTime() + minutes * 60_000).toISOString(),
+  })
+  return {
+    connected: true,
+    host: 'calendar.google.com',
+    outlook: false,
+    outlook_here: false,
+    names_left_out: false,
+    problem: null,
+    read_at: now.toISOString(),
+    meetings: [
+      meeting('kickoff', 'Project kick-off with the harbour team', new Date(now.getTime() - 60_000), 60),
+      meeting('sync', 'Weekly sync', at(1, 9), 30),
+      meeting('budget', 'Budget review', at(1, 14, 30), 60),
+      meeting('design', 'Design review of the new booking page', at(2, 10), 45),
+    ],
+  }
 }
 
 export interface MockRestore {
@@ -868,6 +910,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stop_after_silence_min: 0,
   remind_to_tell_others: true,
   notice_calls: true,
+  ask_at_meetings: false,
   calls_left_alone: [],
   archive_after_days: null,
   delete_after_days: null,
@@ -917,6 +960,8 @@ export interface MockEngines {
   ollamaContextTokens: number
   claudeApi: { model: string; keySet: boolean; keyFromEnv?: boolean; declinedModel?: string }
   openai: { baseUrl: string; name: string; model: string; contextTokens: number; keySet: boolean; serverUp: boolean }
+  /** The model that AfterWords runs itself. `started`: when a running download began, with `done` bytes here then. */
+  local: { present: boolean; done: number; started: number | null; problem: string | null; error: string | null; tooSmall: boolean }
   /** For trying Test: a fixed outcome per engine, instead of one that follows whether it is ready. */
   tests: Partial<Record<EngineName, { ok: boolean; reason: string | null; elapsedMs: number }>>
   /** Why the model list fails, per engine; without it the list follows the service. */
@@ -926,6 +971,11 @@ export interface MockEngines {
   /** How long a mock test takes to answer. */
   testDelayMs: number
 }
+
+export const SUMMARY_MODEL_BYTES = 10_014_755_296
+/** How long the whole download takes in the mock. */
+export const SUMMARY_DOWNLOAD_MS = 60_000
+export const TOO_LITTLE_MEMORY = 'The model needs a PC with 24 GB of memory. This one has 16 GB.'
 
 const KEY_CHECKED_LATER = 'Test checks the key and your credit.'
 const KEY_REFUSED = 'The key was refused. Check it and save a new one, or press Test if this one should work.'
@@ -944,6 +994,7 @@ export function createEngines(scenario: Scenario): MockEngines {
       keySet: true,
       serverUp: true,
     },
+    local: { present: false, done: 0, started: null, problem: null, error: null, tooSmall: false },
     tests: {},
     noModels: {},
     keyRefused: {},
@@ -1028,6 +1079,23 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
     ...fields,
   })
 
+  const onThisPc = engines.local
+  const localModel: EngineStatus = {
+    ...status(
+      'local',
+      'free',
+      { display_name: 'On this PC', is_local: true, model: 'Gemma 4 26B' },
+      onThisPc.present
+        ? null
+        : onThisPc.tooSmall
+          ? TOO_LITTLE_MEMORY
+          : onThisPc.started != null
+            ? 'The model is being downloaded.'
+            : 'The model is not downloaded yet.',
+    ),
+    included: !onThisPc.tooSmall,
+  }
+
   const ollamaModel = settings.ollama_model.trim()
   const ollama = status(
     'ollama',
@@ -1098,7 +1166,7 @@ export function engineStatuses(settings: Settings, engines: MockEngines): Engine
               : null,
     local ? null : KEY_CHECKED_LATER,
   )
-  return [ollama, claudeApi, openai]
+  return [ollama, claudeApi, openai, localModel]
 }
 
 /** Where an engine sends text now, as the service fixes it on a job. */
@@ -1273,7 +1341,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
         ? { ...DEVICES, available: false, reason: 'No microphone was found.', mic: [], system: [] }
         : { ...DEVICES },
     recording: null,
-    callQuestion: scenario.startsWith('call') ? { kind: scenario === 'call' ? 'record' : 'stop', call_id: 1, program: 'Microsoft Teams' } : null,
+    callQuestion: scenario === 'room-meeting' ? { kind: 'meeting', call_id: null, program: null, calendar_meeting: mockCalendar(now).meetings[0] } : scenario.startsWith('call') ? { kind: scenario === 'call-over' ? 'stop' : 'record', call_id: 1, program: 'Microsoft Teams', calendar_meeting: scenario === 'call-calendar' ? mockCalendar(now).meetings[0] : null } : null,
+    calendar: scenario === 'calendar' || scenario === 'call-calendar' || scenario === 'room-meeting' ? mockCalendar(now) : scenario === 'outlook' ? { ...NO_CALENDAR, outlook_here: true } : null,
     nextId: 100,
     exported: new Map(),
     exportedParts: null,
@@ -1288,7 +1357,6 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     speechDevices: [
       { id: 'CPU', name: 'Example Core 7', kind: 'cpu' },
       { id: 'GPU', name: 'Example Graphics (iGPU)', kind: 'integrated' },
-      { id: 'NPU', name: 'Example AI Boost', kind: 'npu' },
     ],
     compareFailure: null,
     choicesFailure: null,
@@ -1389,6 +1457,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     segments: SYNC_SEGMENTS,
     has_audio: true,
   })
+  if (scenario === 'calendar') sync.invited = ['Freja Lind', 'Ines Duarte', 'Tomasz Zieliński']
   job(sync.id, {})
   summary(sync.id, SUMMARY_SYNC, 'claude_api', at(0, 10, 4, now))
 

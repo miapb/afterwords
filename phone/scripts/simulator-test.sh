@@ -37,25 +37,34 @@ data=$(xcrun simctl get_app_container "$udid" "$id" data)
 cp "$data/Library/Application Support/$id/recorder.txt" "$out/" || fail "the app wrote no log, so it did not start"
 running || fail "the app ended by itself while it recorded"
 
-[[ $(ls "$data/Library/Application Support/$id/recordings") != *.text.json* ]] || fail "it wrote a transcript beside the recording that runs"
-
 echo "End the app in the middle and open it again"
 xcrun simctl terminate "$udid" "$id"
 xcrun simctl launch "$udid" "$id"
-sleep 8
+sleep 12
 xcrun simctl io "$udid" screenshot "$out/recovered.png"
 running || fail "the app did not stay open the second time"
+
+# By itself, and without the speech model, because nobody talks in the beep.
+service="$data/Library/Application Support/$id/service"
+since=$SECONDS
+until meeting=$(python3 "$here/check_meeting.py" "$service" "${service%service}recordings"); do
+  cp "$data/Library/Application Support/$id/recorder.txt" "$out/"
+  if [ $((SECONDS - since)) -gt 120 ]; then
+    sed 's/^/log: /' "$out/recorder.txt"
+    fail "the recording did not become a meeting: $meeting"
+  fi
+  sleep 2
+done
+sleep 5
+xcrun simctl io "$udid" screenshot "$out/meeting.png"
 cp "$data/Library/Application Support/$id/recorder.txt" "$out/"
 sed 's/^/log: /' "$out/recorder.txt"
+for line in "the key was kept and removed" "a request over the internet: 200"; do
+  grep -q "$line" "$out/recorder.txt" || fail "missing in the log: $line"
+done
 
 recordings="$data/Library/Application Support/$id/recordings"
 python3 "$here/check_beeps.py" "$recordings" --end closed --at-least 10 || fail "$(python3 "$here/check_beeps.py" "$recordings" --end closed --at-least 10 2>&1 | tail -1)"
 [[ $(xattr "$recordings") == *com_apple_backup_excludeItem* ]] || fail "the recordings are not left out of the backup"
-# By itself, and without the speech model, because nobody talks in the beep.
-# The simulator needs half a minute before it can.
-since=$SECONDS
-until grep -qs '"stretches":\[\]' "$recordings"/*.text.json; do
-  [ $((SECONDS - since)) -le 90 ] || fail "no transcript was written after the recording"
-  sleep 2
-done
+echo "::notice::$meeting"
 echo "::notice::The recording was kept, every beep is in its place, and it is left out of the backup"

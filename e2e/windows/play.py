@@ -22,22 +22,25 @@ def device_named(audio: pyaudio.PyAudio, name: str) -> dict:
     return found[0]
 
 
-def frames(path: str, rate: int, channels: int) -> np.ndarray:
+def frames(path: str, rate: int) -> np.ndarray:
     sound, own_rate = sf.read(path, dtype="float32")
+    if own_rate == rate:
+        return sound
     at = np.arange(0, len(sound), own_rate / rate)
-    return np.repeat(np.interp(at, np.arange(len(sound)), sound).astype(np.float32)[:, None], channels, 1)
+    return np.interp(at, np.arange(len(sound)), sound).astype(np.float32)
 
 
 class Player:
     def __init__(self, audio: pyaudio.PyAudio, name: str, path: str, started: threading.Event) -> None:
         device = device_named(audio, name)
         rate, channels = int(device["defaultSampleRate"]), device["maxOutputChannels"]
-        self._sound, self._at, self._started = frames(path, rate, channels), 0, started
+        self._sound, self._channels, self._at, self._started = frames(path, rate), channels, 0, started
         self.stream = audio.open(format=pyaudio.paFloat32, channels=channels, rate=rate, output=True, start=False,
                                  output_device_index=device["index"], stream_callback=self._give)  # fmt: skip
 
     def _give(self, _data, count, _time, _status):
-        block = self._sound[self._at : self._at + count]
+        # Only this moment in every channel: an hour in all of them does not fit in the computer's memory.
+        block = np.repeat(self._sound[self._at : self._at + count], self._channels)
         self._at += count
         self._started.set()
         return block.tobytes(), pyaudio.paContinue if self._at < len(self._sound) else pyaudio.paComplete

@@ -12,7 +12,7 @@ name = "afterwords_phone_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-selftest = ["tauri-plugin-recorder/selftest", "tauri-plugin-speech/selftest"]
+selftest = ["tauri-plugin-recorder/selftest", "tauri-plugin-service/selftest"]
 
 [build-dependencies]
 tauri-build = { version = "=2.8.1", features = [] }
@@ -20,4 +20,4 @@ tauri-build = { version = "=2.8.1", features = [] }
 [dependencies]
 tauri = { version = "=2.13.1", features = [] }
 tauri-plugin-recorder = { path = "../recorder" }
-tauri-plugin-speech = { path = "../speech" }
+tauri-plugin-service = { path = "../service" }

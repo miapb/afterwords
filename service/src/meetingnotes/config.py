@@ -60,6 +60,10 @@ class Settings:
     notice_calls: bool = True
     # Programs that are never taken for a call, by the names the app shows.
     calls_left_alone: list[str] = field(default_factory=list)
+    # A calendar is connected; its link is in the credential store (calendar_link.py).
+    calendar_connected: bool = False
+    # Ask to record when a meeting in the calendar starts without a call (meeting_question.py).
+    ask_at_meetings: bool = False
     # Archive or delete meetings older than this many days; None is off (the default). Delete must
     # be more days than archive when both are set.
     archive_after_days: int | None = None
@@ -292,6 +296,17 @@ def _base_url(value: Any) -> Any:
         return _INVALID
 
 
+def is_npu(device: str) -> bool:
+    return device.strip().upper().split(".")[0] == "NPU"
+
+
+def _speech_device(value: Any) -> Any:
+    """The NPU was a choice up to 0.5. Who chose it gets the graphics, or the processor where that fails."""
+    if not isinstance(value, str):
+        return _INVALID
+    return Settings.openvino_device if is_npu(value) else value.strip()
+
+
 _CHECKS: dict[str, Callable[[Any], Any]] = {
     "default_space": _space_key,
     "default_engine": _choice(ENGINE_NAMES),
@@ -314,6 +329,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "logseq_content": _choice(LOGSEQ_CONTENTS),
     "backup_dir": _any_folder,
     "backup_every_days": _one_of(BACKUP_EVERY_DAYS),
+    "openvino_device": _speech_device,
 }
 
 

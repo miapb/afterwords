@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { errorText } from '../../api/errors'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { errorText, reasonText } from '../../api/errors'
 import { useCompareInfo, useCompareNotes, useEngines, useRetryMeeting } from '../../api/queries'
 import type { Job, MeetingDetail } from '../../api/types'
 import { Button } from '../../components/Button'
@@ -8,10 +8,11 @@ import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { ProgressBar } from '../../components/ProgressBar'
 import { acceptHost, hostKey, storedHosts } from '../../lib/cloudHosts'
-import { CHANGED_TOO_MUCH, changedTooMuch, cloudText, editedSinceStarted, reasonText } from '../../lib/compare'
+import { CHANGED_TOO_MUCH, changedTooMuch, cloudText, editedSinceStarted } from '../../lib/compare'
 import { cx } from '../../lib/cx'
 import { engineName, findEngine, movedDestination, retryLabel, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { compareRun, workingText } from '../../lib/status'
+import { useFocusAfter } from '../../lib/useFocusAfter'
 import { combinedKey, saveTypedText, useCombinedDraft, useCombinedDrafts } from './combinedDraftsContext'
 import styles from './Compare.module.css'
 import bar from './MeetingTopBar.module.css'
@@ -39,6 +40,7 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const focusCompare = useCallback(() => trigger.current?.focus(), [])
 
   const engine = findEngine(useEngines().data, info.data?.engine ?? meeting.engine)
   // Until the service has said, a run is taken to leave this PC, so it asks first.
@@ -157,7 +159,7 @@ export function CompareControls({ detail, liveJob, addButton }: Props) {
               {unavailable}
             </p>
           )}
-          <CompareRunStatus detail={detail} liveJob={liveJob} starting={compare.isPending} />
+          <CompareRunStatus detail={detail} liveJob={liveJob} starting={compare.isPending} focusNext={focusCompare} />
           {problem && (
             <p className={styles.error} role="alert">
               {problem}
@@ -174,15 +176,18 @@ interface RunProps {
   liveJob: Job | undefined
   /** A new run is being started, so the last failure is no longer the news. */
   starting?: boolean
+  /** Where the keyboard goes on when Retry is gone; stays the same between renders. */
+  focusNext: () => void
 }
 
 /** Queued, running with its progress, or failed with Retry; nothing when no run is under way. */
-export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps) {
+export function CompareRunStatus({ detail, liveJob, starting = false, focusNext }: RunProps) {
   const { meeting, comparison } = detail
   const run = compareRun(meeting, liveJob)
   const retry = useRetryMeeting(meeting.id)
   const notes = useNoteDrafts()
   const combined = useCombinedDrafts()
+  const place = useFocusAfter(focusNext)
   const [problem, setProblem] = useState<string | null>(null)
   const failedJob = meeting.job?.kind === 'compare' ? meeting.job : null
   const engines = useEngines()
@@ -221,7 +226,7 @@ export function CompareRunStatus({ detail, liveJob, starting = false }: RunProps
         <div aria-live="polite">{statusText && <p>{statusText}</p>}</div>
         {run.kind === 'running' && run.percent && <span className="num">{run.percent}</span>}
         {failed != null && !editedSinceStarted(failed) && (
-          <Button size="sm" variant="accent" disabled={retry.isPending} onClick={() => void retryRun()}>
+          <Button ref={place} size="sm" variant="accent" busy={retry.isPending} onClick={() => void retryRun()}>
             {retry.isPending ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
           </Button>
         )}

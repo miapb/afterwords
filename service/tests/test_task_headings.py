@@ -1,11 +1,10 @@
 """Action items under other names for them, such as "Tâches à accomplir", and a name with a note after it."""
 
-import time
 from datetime import date
 
 import pytest
 
-from fakes import make_deps
+from fakes import assert_keeps_pace, make_deps
 from meetingnotes import store
 from meetingnotes.core import action_items
 from meetingnotes.core.action_items import extract, is_none_line
@@ -231,13 +230,16 @@ def test_a_deadline_in_brackets_is_still_one():
     assert read("Bake the cake - Kari (by 18 December)") == ("Bake the cake", "Kari", "by 18 December")
 
 
-def test_a_long_line_of_notes_is_read_at_once():
-    started = time.perf_counter()
-    for part in (" - Kari (with", " - Kari (with Ola)", "Kari (", " - "):
-        read("Bake" + part * 5_000)
-    for names in ("Ab, " * 5_000 + "Ab (with Ola)", "Kari (with " + "Ola and " * 5_000 + "Per)"):
-        read(f"Bake - {names} - Friday")
-    assert time.perf_counter() - started < 3
+@pytest.mark.parametrize("line", [
+    lambda n: "Bake" + " - Kari (with" * n,
+    lambda n: "Bake" + " - Kari (with Ola)" * n,
+    lambda n: "Bake" + "Kari (" * n,
+    lambda n: "Bake" + " - " * n,
+    lambda n: "Bake - " + "Ab, " * n + "Ab (with Ola) - Friday",
+    lambda n: "Bake - Kari (with " + "Ola and " * n + "Per) - Friday",
+], ids=range(6))
+def test_a_long_line_of_notes_is_read_at_once(line):
+    assert_keeps_pace(lambda n: read(line(n)), 5_000)
 
 
 # Meetings that an earlier version read

@@ -38,11 +38,13 @@ from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import compare, export
 from meetingnotes.core.merge import format_timestamp, format_transcript
 from meetingnotes.db import safety
+from meetingnotes.db.connection import rollback
 from meetingnotes.engines.keys import KEY_ENGINES
 from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
 from meetingnotes.recorder import RecorderStatus
 from meetingnotes.transcribe import TranscriberUnavailableError
+from meetingnotes.worker_process import EXIT_GOES_ON
 
 log = logging.getLogger(__name__)
 
@@ -100,6 +102,8 @@ def main(
     if args.command == "openapi":
         # Needs no data folder or settings, so it runs on a build machine too.
         return cmd_openapi(args, out)
+    if args.command == "section-names":
+        return cmd_section_names(args, out)
     try:
         if args.command in DB_COMMANDS:
             # Before anything opens the database or reads the settings: both may be about to change.
@@ -163,9 +167,24 @@ def _maintain(deps: Deps, *, recover: bool) -> None:
         app.delete_due_audio(deps, conn)
         app.delete_orphan_audio(deps, conn)
         audio_import.delete_leftovers(deps.data_dir)
-        restore.set_aside_unknown_audio(deps.data_dir, lambda: store.meeting_ids(conn))
+        try:
+            restore.set_aside_unknown_audio(deps.data_dir, lambda: _settled_meeting_ids(conn))
+        except sqlite3.OperationalError as exc:
+            if not safety.is_busy(exc):
+                raise
+            log.info("audio without a meeting not looked at: the database is busy")  # the next start does
     finally:
         conn.close()
+
+
+def _settled_meeting_ids(conn: sqlite3.Connection) -> set[int]:
+    """The meetings, once an import that is being saved is done: it puts the audio in its folder before
+    others can see the meeting, and this also runs while the service is in use (each worker's start)."""
+    conn.execute("BEGIN IMMEDIATE")  # waits for the import
+    try:
+        return store.meeting_ids(conn)
+    finally:
+        rollback(conn)
 
 
 def _utf8_console() -> None:
@@ -410,6 +429,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("openapi", help="write the API's OpenAPI schema as JSON (no server is started)")
     p.add_argument("--out", type=Path, metavar="FILE", help="default: stdout")
     p.set_defaults(func=cmd_openapi)
+
+    p = sub.add_parser(
+        "section-names", help="write the headings that action items and decisions are read under as JSON"
+    )
+    p.add_argument("--out", type=Path, metavar="FILE", help="default: stdout")
+    p.set_defaults(func=cmd_section_names)
     return parser
 
 
@@ -645,6 +670,10 @@ def process_now(io: Io, conn, meeting_id: int, job_id: int, done_hint: str | Non
         io.fail(f"processing stopped: {type(errors[0]).__name__}")
         return 1
     job = store.get_job(conn, job_id)
+    if job.state == "queued":
+        io.say(f"The summary waits until the recording has stopped. Then run `meetingnotes worker` to finish"
+               f" meeting {meeting_id}.")
+        return 0
     if job.state != "done":
         io.fail(f"processing failed at step {job.step}: {job.error}")
         io.say(f"Fix the cause, then run `meetingnotes retry {meeting_id}`.")
@@ -984,6 +1013,7 @@ def _run_supervised(io: Io) -> int:
     stop = threading.Event()
     guard = threading.Lock()
     running = True
+    goes_on = False
 
     def watch_stdin() -> None:
         try:
@@ -999,13 +1029,13 @@ def _run_supervised(io: Io) -> int:
 
     try:
         threading.Thread(target=watch_stdin, name="stdin", daemon=True).start()
-        app.run_worker(io.deps, stop)
+        goes_on = app.run_worker(io.deps, stop, starts_again=True)
         with guard:
             running = False
     except KeyboardInterrupt:
         with guard:
             running = False
-    return 0
+    return EXIT_GOES_ON if goes_on else 0
 
 
 def cmd_speech_model(args: argparse.Namespace, io: Io) -> int:
@@ -1259,7 +1289,7 @@ def cmd_engines_test(args: argparse.Namespace, io: Io) -> int:
 
     sent_to = engine_status.destination(io.deps.settings, args.name)[0]
     io.say(f"Sending a short test prompt (no meeting text) to {sent_to}...")
-    result = engine_status.run_test(io.deps.settings, args.name)
+    result = engine_status.run_test(io.deps.settings, args.name, hold=io.deps.is_recording)
     if not result.ok:
         io.fail(result.reason or "the test failed")
         return 1
@@ -1583,7 +1613,16 @@ def cmd_retention(args: argparse.Namespace, io: Io) -> int:
 def cmd_openapi(args: argparse.Namespace, out: IO[str]) -> int:
     from meetingnotes.api import openapi_json
 
-    text = openapi_json()
+    return _write_generated(openapi_json(), "schema", args, out)
+
+
+def cmd_section_names(args: argparse.Namespace, out: IO[str]) -> int:
+    from meetingnotes.core.summary_words import section_names_json
+
+    return _write_generated(section_names_json(), "section names", args, out)
+
+
+def _write_generated(text: str, what: str, args: argparse.Namespace, out: IO[str]) -> int:
     if args.out is None:
         out.write(text)
         out.flush()
@@ -1592,7 +1631,7 @@ def cmd_openapi(args: argparse.Namespace, out: IO[str]) -> int:
         # Bytes, so the file has LF line ends on Windows too.
         args.out.write_bytes(text.encode("utf-8"))
     except OSError as exc:
-        sys.stderr.write(f"Error: could not write the schema: {type(exc).__name__}\n")
+        sys.stderr.write(f"Error: could not write the {what}: {type(exc).__name__}\n")
         return 1
     return 0
 

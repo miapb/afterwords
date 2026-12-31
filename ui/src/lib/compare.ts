@@ -12,16 +12,6 @@ export const isOwnName = (author: string) => /^(me|you|myself)$/i.test(author.tr
 /** The element id of an added note on the meeting page, for search hits that point at it. */
 export const otherNoteId = (noteId: number) => `other-note-${noteId}`
 
-/** The service's reasons name the meeting by id, as the command line does; here it is "the meeting". */
-export function reasonText(reason: string): string {
-  const text = reason
-    .trim()
-    .replace(/^meeting \d+:\s*/i, '')
-    .replace(/^meeting \d+\s+/i, 'The meeting ')
-  const first = text.charAt(0).toUpperCase() + text.slice(1)
-  return /[.!?]$/.test(first) ? first : `${first}.`
-}
-
 /** The service's fixed reason when the draft was edited after a run started; retrying cannot help then. */
 export const EDITED_SINCE_STARTED = 'The combined notes were edited after this run was started. Start a new comparison.'
 

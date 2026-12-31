@@ -96,8 +96,6 @@ until adb shell uiautomator dump /sdcard/window.xml > /dev/null &&
 done
 echo "It showed the recording after 5 seconds and $((SECONDS - since)) more"
 
-[[ $(own ls -1 recordings) != *.text.json* ]] || fail "it wrote a transcript beside the recording that runs"
-
 echo "End the app in the middle and open it again"
 adb shell am force-stop "$id"
 open_app
@@ -105,21 +103,33 @@ sleep 6
 picture recovered
 adb shell pidof "$id" > /dev/null || fail "the app did not stay open the last time"
 # By itself, and without the speech model, because nobody talks in the beep.
+fetch() {
+  rm -rf "$out/service" "$out/recordings"
+  mkdir -p "$out/service/audio/1" "$out/recordings"
+  own cat recorder.txt > "$out/recorder.txt" || true
+  local file
+  for file in meetingnotes.db meetingnotes.db-wal audio/1/mic.wav; do
+    own cat "service/$file" > "$out/service/$file" || true
+  done
+  for file in $(own ls -1 recordings | tr -d '\r'); do
+    own cat "recordings/$file" > "$out/recordings/$file"
+  done
+}
 since=$SECONDS
-until [[ $(own cat "recordings/$(own ls -1 recordings | tr -d '\r' | grep '\.wav$' | sed 's/wav$/text.json/')" 2> /dev/null) == *'"stretches":[]'* ]]; do
-  if [ $((SECONDS - since)) -gt 30 ]; then
-    own ls -l recordings
-    own cat recorder.txt
-    fail "no transcript was written after the recording"
+until fetch && meeting=$(python3 "$here/check_meeting.py" "$out/service" "$out/recordings"); do
+  if [ $((SECONDS - since)) -gt 180 ]; then
+    sed 's/^/log: /' "$out/recorder.txt"
+    fail "the recording did not become a meeting: ${meeting:-}"
   fi
   sleep 2
 done
-own cat recorder.txt > "$out/recorder.txt"
+echo "::notice::$meeting"
+picture meeting
 sed 's/^/log: /' "$out/recorder.txt"
-
-for file in $(own ls -1 recordings | tr -d '\r'); do
-  own cat "recordings/$file" > "$out/recordings/$file"
+for line in "the key was kept and removed" "a request over the internet: 200"; do
+  grep -q "$line" "$out/recorder.txt" || fail "missing in the log: $line"
 done
+
 result=$(python3 "$here/check_beeps.py" "$out/recordings" --end closed --pauses 1 --at-least 20 2>&1) || fail "$result"
 echo "::notice::$result"
 log=$(adb logcat -d)

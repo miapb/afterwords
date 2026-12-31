@@ -10,14 +10,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from meetingnotes import priority, runtime, store
+from meetingnotes import decisions, priority, runtime, store
 from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import titles
-from meetingnotes.db.connection import connect
+from meetingnotes.db.connection import connect, rollback
 from meetingnotes.db.safety import is_disk_full
 from meetingnotes.jobqueue import JobRunner, fixed_destination
 from meetingnotes.locks import FileLock
-from meetingnotes.models import Job, Meeting
+from meetingnotes.models import Job, Meeting, Sleep
 from meetingnotes.paths import keep_private
 from meetingnotes.pipeline import PipelineContext, cleanup, delete_audio
 from meetingnotes.ports import Diarizer, SummaryEngine, Transcriber
@@ -73,6 +73,8 @@ class Deps:
     # None when the transcriber was passed in (tests): it is then kept when settings change.
     transcriber_factory: TranscriberFactory | None = None
     diarizer: Diarizer | None = None
+    # The phone app has a recorder of its own; None is this package's.
+    make_recorder: Callable[[Path], Recorder] | None = None
 
     @property
     def db_path(self) -> Path:
@@ -81,6 +83,14 @@ class Deps:
     def connect(self) -> sqlite3.Connection:
         # One per thread: the store's explicit BEGIN would otherwise mix two threads' transactions.
         return connect(self.db_path)
+
+    def is_recording(self) -> bool:
+        """Whether something is being recorded, asked from any thread."""
+        conn = self.connect()
+        try:
+            return store.any_meeting_recording(conn)
+        finally:
+            conn.close()
 
     def audio_dir_for(self, meeting_id: int) -> Path:
         return self.data_dir / "audio" / str(meeting_id)
@@ -93,12 +103,16 @@ class Deps:
             engine_for=self.engine_for,
             diarizer=self.diarizer,
             data_dir=self.data_dir,
+            is_recording=lambda: store.any_meeting_recording(conn),
         )
 
-    def job_runner(self, conn: sqlite3.Connection) -> JobRunner:
+    def job_runner(self, conn: sqlite3.Connection, *, starts_again: bool = False) -> JobRunner:
         ctx = self.pipeline_context(conn)
         return JobRunner(
-            ctx, set_low_priority=self.set_low_priority, before_job=lambda: self.reload_settings(ctx)
+            ctx,
+            set_low_priority=self.set_low_priority,
+            before_job=lambda: self.reload_settings(ctx),
+            starts_again=starts_again,
         )
 
     def reload_settings(self, ctx: PipelineContext | None = None) -> bool:
@@ -257,7 +271,7 @@ class RecordingSession:
         if not self._lock.acquire(RECORDER_LOCK_WAIT_S):
             raise RecordingBusyError("another recording is running")
         try:
-            mic, system = deps.open_sources()
+            mic, system = deps.open_sources() if deps.make_recorder is None else (None, None)
             meeting = store.create_meeting(
                 conn,
                 title=title or titles.default_title(datetime.now()),
@@ -271,7 +285,10 @@ class RecordingSession:
             )
             audio_dir = deps.audio_dir_for(meeting.id)
             self.meeting = store.update_meeting(conn, meeting.id, audio_dir=str(audio_dir))
-            self.recorder = Recorder(audio_dir, mic, system, poll_interval=deps.recorder_poll_interval)
+            if deps.make_recorder is None:
+                self.recorder = Recorder(audio_dir, mic, system, poll_interval=deps.recorder_poll_interval)
+            else:
+                self.recorder = deps.make_recorder(audio_dir)
             try:
                 self.recorder.start()
             except Exception:
@@ -282,6 +299,7 @@ class RecordingSession:
             raise
         self._result: RecordingResult | None = None
         self._ended_at = ""
+        self._sleeps_saved = 0
         self._stop_problem: SaveProblem | None = None
         log.info("meeting %d recording", meeting.id)
         # Looked at once the recorder runs, so it can neither hold up nor stop the start.
@@ -298,6 +316,14 @@ class RecordingSession:
 
     def resume(self) -> None:
         self.recorder.resume()
+
+    def save_sleeps(self) -> None:
+        """What the recorder has noticed since the last time. If this raises, it can be called again."""
+        started = datetime.fromisoformat(self.meeting.started_at)
+        for slept in self.recorder.sleeps()[self._sleeps_saved :]:
+            after_ms = max(0, round((slept.began - started).total_seconds() * 1000))
+            store.add_sleep(self.conn, self.meeting_id, Sleep(after_ms, slept.slept_ms, slept.at_ms))
+            self._sleeps_saved += 1
 
     @property
     def stop_failed(self) -> bool:
@@ -320,6 +346,7 @@ class RecordingSession:
             self._result = self.recorder.stop()
             self._ended_at = store.now_iso()
         try:
+            self.save_sleeps()
             meeting, job = self._queue(self._result)
         except Exception as exc:
             self._stop_problem = "disk_full" if is_disk_full(exc) else "other"
@@ -359,7 +386,16 @@ def delete_meeting(
     the row did not go (see store.delete_meeting); the audio is then left as it is."""
     # Row first: a failed database write must not leave a meeting without its audio. Files that
     # cannot go now are removed at the next start (delete_orphan_audio).
-    if not store.delete_meeting(conn, meeting.id, only_if_open=only_if_open):
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # The names go with the meeting; its decisions stay in their log.
+        decisions.keep_names(conn, meeting.id)
+        gone = store.delete_meeting(conn, meeting.id, only_if_open=only_if_open)
+        conn.execute("COMMIT" if gone else "ROLLBACK")
+    except BaseException:
+        rollback(conn)
+        raise
+    if not gone:
         return False
     try:
         delete_audio(meeting.audio_dir or str(deps.audio_dir_for(meeting.id)))
@@ -404,16 +440,19 @@ def delete_orphan_audio(deps: Deps, conn: sqlite3.Connection) -> int:
     return cleaned
 
 
-def run_worker(deps: Deps, stop: threading.Event, *, idle_seconds: float = 5.0) -> None:
-    """Run jobs until stop is set, on its own connection. Waits while another process holds the lock."""
+def run_worker(
+    deps: Deps, stop: threading.Event, *, idle_seconds: float = 5.0, starts_again: bool = False
+) -> bool:
+    """Run jobs until stop is set, on its own connection. Waits while another process holds the lock. True
+    when it ended because a new process is to go on, which only happens with starts_again."""
     lock = deps.worker_lock()
     while not lock.acquire():
         if stop.wait(idle_seconds):
-            return
+            return False
     conn = deps.connect()
     try:
         log.info("worker started")
-        deps.job_runner(conn).run_forever(stop, idle_seconds)
+        return deps.job_runner(conn, starts_again=starts_again).run_forever(stop, idle_seconds)
     finally:
         conn.close()
         lock.release()

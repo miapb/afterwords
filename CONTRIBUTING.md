@@ -40,7 +40,8 @@ most interface changes.
 
 ## Checks
 
-Run what CI runs for the part you changed, before you mark the pull request ready for review:
+Run what CI runs for the part you changed, before you mark the pull request ready for review. CI leaves out the
+checks of parts that your files can't change (`packaging/changed-parts.mjs`), and runs them all after the merge.
 
 ```
 # ui/
@@ -66,7 +67,8 @@ npm test
 ```
 
 Add or change tests with the code. If you change the service's API, update `service/openapi.json`
-and run `npm run api:types` in `ui/`.
+and run `npm run api:types` in `ui/`. If you change the headings in `core/summary_words.py`, update
+`service/section-names.json`; the test that fails says how.
 
 AI agents read `CLAUDE.md` first, and `.claude/agents/` holds the instructions for the reviewer and the tester.
 Both build on this file.

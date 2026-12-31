@@ -21,6 +21,7 @@ from meetingnotes.core.action_items import meeting_date
 from meetingnotes.core.language import names_another_language, normalize_language
 from meetingnotes.core.merge import merge_tracks
 from meetingnotes.core.prices import CallUsage
+from meetingnotes.core.prompts import for_this_pc
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.speakers import (
     assign_speakers,
@@ -39,6 +40,7 @@ from meetingnotes.core.summarize import describe_meeting
 from meetingnotes.core.summarize import summarize as summarize_segments
 from meetingnotes.core.summary_lines import plain_hyphens
 from meetingnotes.core.word_times import without_words_heard_twice
+from meetingnotes.engines import EngineWaits
 from meetingnotes.models import (
     ASK_STEP,
     COMPARE_STEP,
@@ -52,12 +54,14 @@ from meetingnotes.models import (
 from meetingnotes.ports import (
     Diarizer,
     FetchedDiarizer,
+    HeavyEngine,
     LiveTranscriber,
     Progress,
     SpeakerTurn,
     SummaryEngine,
     TrackTranscript,
     Transcriber,
+    TwoLanguageTranscriber,
 )
 
 log = logging.getLogger(__name__)
@@ -94,6 +98,14 @@ class PipelineContext:
     now: Callable[[], datetime] = field(default=utc_now)
     # Its files are never indexed or sent, like the export and Logseq folders.
     data_dir: Path | None = None
+    # Whether something is being recorded now; an engine that needs much of the PC makes room for it.
+    is_recording: Callable[[], bool] | None = None
+    engine_in_use: HeavyEngine | None = None
+
+    def close_engine(self) -> None:
+        engine, self.engine_in_use = self.engine_in_use, None
+        if engine is not None:
+            engine.close()
 
 
 class PipelineError(RuntimeError):
@@ -133,12 +145,16 @@ def writer(settings: Settings, engine: str) -> dict[str, str | None]:
     }
 
 
+def job_engine(job: Job | None, meeting: Meeting) -> str:
+    return (job.engine if job else None) or meeting.engine
+
+
 def engine_for_job(
     ctx: PipelineContext, job: Job | None, meeting: Meeting, purpose: usage.Purpose
 ) -> SummaryEngine:
     """The job's engine, refused (nothing sent) when it now points somewhere else than when queued. What
     its answers use is kept as used for purpose."""
-    name = (job.engine if job else None) or meeting.engine
+    name = job_engine(job, meeting)
     if runtime.installed_build():
         from meetingnotes.engines.status import included
 
@@ -173,6 +189,9 @@ def engine_for_job(
         )
 
     engine.on_usage = keep
+    if isinstance(engine, HeavyEngine):
+        engine.hold = ctx.is_recording
+        ctx.engine_in_use = engine
     return engine
 
 
@@ -254,6 +273,8 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
         # Now, so that the label step need not wait for it. By now the speech model is mostly here.
         ctx.diarizer.fetch_ahead()
 
+    second = _second_language(ctx, meeting, existing, language, job, on_progress)
+    store.update_meeting(ctx.conn, meeting_id, second_language=second)
     hotwords = store.get_words(ctx.conn)
     live = store.live_transcript(ctx.conn, meeting_id) if follows else None
     done_ms = {"mic": live.mic_ms, "system": live.system_ms} if live else {}
@@ -294,6 +315,33 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     on_progress(1.0)
 
 
+def _second_language(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    tracks: dict[Track, Path],
+    language: str,
+    job: Job | None,
+    on_progress: Progress,
+) -> str | None:
+    """Looked for before the words, which take far longer: when the process ends here, none of them are lost.
+    It is only a note: nothing else fails with it, and what may have ended the process is not tried again."""
+    if not isinstance(ctx.transcriber, TwoLanguageTranscriber):
+        return None
+    if job is not None and job.attempts > 1:
+        return meeting.second_language if language == meeting.language else None
+    found = None
+    try:
+        known = store.known_languages(ctx.conn, meeting.id)
+        found = ctx.transcriber.second_language(
+            list(tracks.values()), language, lambda: on_progress(0.0), known
+        )
+    except Exception as exc:
+        log.warning("could not look for a second language: %s", type(exc).__name__)
+    # Raises, once more or for the first time, when the person stopped the job.
+    on_progress(0.0)
+    return found
+
+
 def _transcribe_again(
     ctx: PipelineContext,
     meeting: Meeting,
@@ -306,6 +354,7 @@ def _transcribe_again(
     is written, so a stop or a failure leaves it as it was."""
     if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
         ctx.diarizer.fetch_ahead()
+    second = _second_language(ctx, meeting, tracks, language, job, on_progress)
     hotwords = store.get_words(ctx.conn)
     written: list[TrackTranscript] = []
     for i, (track, path) in enumerate(tracks.items()):
@@ -328,7 +377,7 @@ def _transcribe_again(
         # The sound goes when it was to go before: the person was told until when it is kept.
         # Until there is a new summary, the one that stands is not in the new language.
         other = {} if language == meeting.language else {"other_language": 1}
-        store.update_meeting(ctx.conn, meeting.id, language=language, **other)
+        store.update_meeting(ctx.conn, meeting.id, language=language, second_language=second, **other)
         # Together with the lines: from here on a stop would leave an old summary with a new transcript.
         store.update_job(ctx.conn, job.id, step="label", progress=0.0)
     count = sum(len(track.segments) for track in written)
@@ -574,26 +623,36 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         return
     # The meeting's latest job is the one running; a summary it already stored was made before a crash.
     job = store.latest_job(ctx.conn, meeting_id)
+    meeting = store.get_meeting(ctx.conn, meeting_id)
     if job is not None and store.job_has_summary(ctx.conn, job.id):
         log.info("meeting %d already summarized by job %d", meeting_id, job.id)
+        written = store.latest_summary(ctx.conn, meeting_id)
+        if written.engine == "local":
+            # It made room for a recording, and what comes after the summary is still to be done, also when
+            # another engine was chosen meanwhile.
+            _after_summary(ctx, meeting, engine_for_job(ctx, job, meeting, "summary"), written.body_markdown)
         on_progress(1.0)
         return
 
-    meeting = store.get_meeting(ctx.conn, meeting_id)
     meeting_type = meeting_types.for_meeting(ctx.conn, meeting_id)
     notes = store.get_note(ctx.conn, meeting_id)
     engine = engine_for_job(ctx, job, meeting, "summary")
-    has_own_title = not (titles.is_default(meeting.title) or meeting.title_from_app)
+    has_own_title = _has_own_title(meeting)
     about = describe_meeting(
         meeting.title if has_own_title else None,
         meeting_date(meeting.started_at),
         meeting.duration_ms,
     )
     segments, own_name = store.segments_by_name(ctx.conn, meeting_id)
-    body = summarize_segments(engine, meeting_type.prompt, segments, notes, about, meeting.language)
+    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
+    prompt = meeting_type.prompt
+    if engine.name == "local":
+        prompt = for_this_pc(
+            prompt, None if other else meeting.language, speaks=any(s.speaker == ME_LABEL for s in segments)
+        )
+    body = summarize_segments(engine, prompt, segments, notes, about, meeting.language)
     if own_name is not None:
         store.remember_own_name(ctx.conn, meeting_id, own_name)
-    other = meeting.language is not None and names_another_language(meeting_type.prompt, meeting.language)
     store.add_summary(
         ctx.conn,
         meeting_id,
@@ -606,7 +665,19 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         **writer(ctx.settings, engine.name),
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
-    if not has_own_title:
+    _after_summary(ctx, meeting, engine, body)
+    on_progress(1.0)
+
+
+def _has_own_title(meeting: Meeting) -> bool:
+    return not (titles.is_default(meeting.title) or meeting.title_from_app)
+
+
+def _after_summary(ctx: PipelineContext, meeting: Meeting, engine: SummaryEngine, body: str) -> None:
+    """The title, the decisions and the standup updates. Each may fail without the others, but for an engine
+    that makes room for a recording: then all of it is done again afterwards."""
+    meeting_id = meeting.id
+    if not _has_own_title(meeting):
         try:
             # No cap on the answer: a thinking model spends it before it writes, and gives no title.
             answer = engine.complete(
@@ -624,6 +695,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
             else:
                 named = store.give_title(ctx.conn, meeting, title)
                 log.info("meeting %d named from %s: %s", meeting_id, source, named)
+        except EngineWaits:
+            raise
         except Exception as exc:
             # The summary stands; the meeting keeps the title it had.
             log.warning("meeting %d: no title: %s", meeting_id, type(exc).__name__)
@@ -631,6 +704,8 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         judged = decisions.judge(ctx.conn, meeting_id, engine)
         logged = decisions.log_found_if_new(ctx.conn, meeting_id)
         log.info("meeting %d: %d decision lines judged, %d settled in the log", meeting_id, judged, logged)
+    except EngineWaits:
+        raise
     except Exception as exc:
         # The summary stands; the lines wait in the meeting for the person to settle.
         if ctx.conn.in_transaction:
@@ -641,12 +716,13 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
             found = standups.find(ctx.conn, meeting_id, engine)
             logged = standups.log_found_if_new(ctx.conn, meeting_id)
             log.info("meeting %d: %d standup updates found, logged: %s", meeting_id, found, logged)
+        except EngineWaits:
+            raise
         except Exception as exc:
             # The summary stands; the updates are found again when it is redone.
             if ctx.conn.in_transaction:
                 ctx.conn.execute("ROLLBACK")
             log.warning("meeting %d: standup updates not found: %s", meeting_id, type(exc).__name__)
-    on_progress(1.0)
 
 
 def check_draft_not_edited(conn: sqlite3.Connection, job: Job) -> None:
@@ -774,10 +850,6 @@ def apply_choices(ctx: PipelineContext, job: Job, on_progress: Progress) -> None
     on_progress(1.0)
 
 
-# Search hits to pick excerpts from when a meeting is too long to send whole.
-ASK_SEARCH_HITS = 200
-
-
 def _who_asks(conn: sqlite3.Connection, meeting_id: int, names: SpeakerNames, summary: str) -> str:
     """The transcript may say "me" where the summary has the name. Only names that are in the summary: another
     one may be one that the person has taken away."""
@@ -810,7 +882,7 @@ def ask(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> None:
         if q.id < question.id and q.state == "answered"
     ]
     match = ask_notes.match_expression(ask_notes.search_terms(question.question))
-    ranked = store.rank_segments(ctx.conn, meeting_id, match, ASK_SEARCH_HITS) if match else []
+    ranked = store.rank_segments(ctx.conn, meeting_id, match, ask_notes.MAX_SEARCH_HITS) if match else []
     engine = engine_for_job(ctx, job, meeting, "ask")
     written = summary.body_markdown if summary else ""
     request = ask_notes.build_request(
@@ -906,6 +978,9 @@ def cleanup(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> Non
 
 
 StepFunction = Callable[[PipelineContext, int, Progress], None]
+
+# The steps that ask the summary engine.
+ENGINE_STEPS = ("summarize", COMPARE_STEP, ASK_STEP)
 
 STEP_FUNCTIONS: dict[str, StepFunction] = {
     "transcribe": transcribe,

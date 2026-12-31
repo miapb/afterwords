@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useReplaceWords, useWords } from '../../api/queries'
 import { ErrorState, Loading } from '../../components/States'
-import { parseWordList } from '../../lib/settings'
+import { parseWordList, wordListProblem } from '../../lib/settings'
 import { useSavedFlash } from '../../lib/useSavedFlash'
 import controls from '../../styles/controls.module.css'
 import { SavedStatus } from './SavedStatus'
@@ -40,10 +40,11 @@ function WordsForm({ initial, send }: { initial: string[]; send: (words: string[
   const textRef = useRef(text)
   const sent = useRef(initial.join('\n'))
   const parsed = parseWordList(text)
+  const problem = wordListProblem(parsed)
   const typing = useTypingSave(() => {
     const list = parseWordList(textRef.current)
     const joined = list.join('\n')
-    if (joined === sent.current) return
+    if (joined === sent.current || wordListProblem(list)) return
     const before = sent.current
     sent.current = joined
     // A failed save is sent again on the next blur.
@@ -61,7 +62,8 @@ function WordsForm({ initial, send }: { initial: string[]; send: (words: string[
         value={text}
         rows={6}
         spellCheck={false}
-        aria-describedby="words-count"
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? 'words-problem words-count' : 'words-count'}
         onChange={(e) => {
           textRef.current = e.target.value
           setText(e.target.value)
@@ -69,6 +71,11 @@ function WordsForm({ initial, send }: { initial: string[]; send: (words: string[
         }}
         onBlur={typing.flush}
       />
+      {problem && (
+        <p id="words-problem" className={styles.warning} role="alert">
+          {problem}
+        </p>
+      )}
       <p id="words-count" className={styles.hint}>
         <span className="num">{parsed.length}</span> {parsed.length === 1 ? 'word' : 'words'}, one per line
       </p>

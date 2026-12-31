@@ -2,7 +2,7 @@
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_recorder::init())
-        .plugin(tauri_plugin_speech::init())
+        .plugin(tauri_plugin_service::init())
         .build(tauri::generate_context!())
         .expect("the app could not start")
         .run(on_event);

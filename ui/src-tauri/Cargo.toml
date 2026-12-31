@@ -1,6 +1,6 @@
 [package]
 name = "meetingnotes-shell"
-version = "0.4.0"
+version = "0.5.0"
 description = "Desktop shell for the meeting notes app"
 license = "Apache-2.0"
 edition = "2024"
@@ -35,7 +35,7 @@ libc = "=0.2.192"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # To ask whether the desktop shows tray icons; the same version the notification plugin brings.
-zbus = "=5.19.0"
+zbus = "=5.19.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.101.0", features = [

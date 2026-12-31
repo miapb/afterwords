@@ -13,7 +13,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run",
-    "ios:init": "tauri ios init --ci && tauri icon src-tauri/icons-src/icons.json",
+    "ios:init": "tauri ios init --ci && derq query -f xml -i src-tauri/simulator.entitlements -o src-tauri/gen/apple/simulator.der --raw && tauri icon src-tauri/icons-src/icons.json",
     "android:init": "tauri android init --ci && tauri icon src-tauri/icons-src/icons.json",
     "tauri": "tauri"
   },

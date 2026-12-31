@@ -24,7 +24,7 @@ ENGLISH, JOINED, NORWEGIAN = "en_GB-vctk-medium", "en_US-libritts-high", "no_NO-
 # of two people together. The voices of the lines called joined are there because it does that with them. The
 # Norwegian ones do better when they are calm.
 VOICES = {
-    ENGLISH: {"me": 9, "kari": 44, "ola": 16, "how": {"length_scale": 1.15}},
+    ENGLISH: {"me": 9, "kari": 44, "ola": 16, "eva": 61, "how": {"length_scale": 1.15}},
     JOINED: {"kari": 56, "ola": 168, "how": {"length_scale": 1.15}},
     NORWEGIAN: {"me": 6, "kari": 9, "how": {"length_scale": 1.3, "noise_scale": 0.35, "noise_w_scale": 0.4}},
 }

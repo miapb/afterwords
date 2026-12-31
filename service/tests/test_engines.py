@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from meetingnotes.config import Settings
+from meetingnotes.core.summarize import summarize_text
 from meetingnotes.engines import ENGINE_NAMES, AnswerCutOff, EngineConfigError, EngineError, get_engine
 from meetingnotes.engines.ollama import OllamaEngine, check_loopback_url
 
@@ -94,9 +95,11 @@ def test_ollama_posts_system_and_user_messages_with_num_ctx():
             {"role": "system", "content": "Template"},
             {"role": "user", "content": "Transcript"},
         ],
-        "stream": False,
+        "stream": True,
         "think": False,
-        "options": {"num_ctx": 16384},
+        # Or Ollama drops half of the text when text and answer don't fit, and says nothing.
+        "shift": False,
+        "options": {"num_ctx": 16384, "num_predict": 16384},
     }
 
 
@@ -184,8 +187,29 @@ def test_ollama_timeout_is_a_clear_error():
     def handler(request):
         raise httpx.ReadTimeout("slow", request=request)
 
-    with pytest.raises(EngineError, match="did not answer within 30 s"):
+    with pytest.raises(EngineError, match="sent nothing for 30 s. Restart Ollama"):
         ollama(handler, timeout_s=30).complete("s", "u")
+
+
+def test_ollama_can_write_every_sign():
+    text = "one\x85two\u2028three"
+    line = json.dumps({"message": {"content": text}, "done": True}, ensure_ascii=False).encode()
+    assert ollama(lambda r: httpx.Response(200, content=line)).complete("s", "u") == text
+
+
+def test_half_an_answer_of_ollama_is_no_answer():
+    lines = b'{"message": {"content": "We decided"}, "done": false}\n'
+    with pytest.raises(EngineError, match="stopped in the middle"):
+        ollama(lambda r: httpx.Response(200, content=lines)).complete("s", "u")
+    failed = lines + b'{"error": "out of memory"}\n'
+    with pytest.raises(EngineError, match="Ollama error: out of memory"):
+        ollama(lambda r: httpx.Response(200, content=failed)).complete("s", "u")
+
+
+def test_an_ollama_model_that_repeats_itself_is_stopped():
+    seen = []
+    ollama(lambda r: seen.append(json.loads(r.content)) or ok_reply(), num_ctx=8192).complete("s", "u")
+    assert seen[0]["options"]["num_predict"] == 8192
 
 
 def test_ollama_server_error_includes_its_message():
@@ -200,7 +224,7 @@ def test_ollama_server_error_includes_its_message():
         httpx.Response(200, text="not json"),
         httpx.Response(200, json=["a list"]),
         httpx.Response(200, json={"done": True}),
-        httpx.Response(200, json={"message": {"role": "assistant", "content": "   "}}),
+        httpx.Response(200, json={"message": {"role": "assistant", "content": "   "}, "done": True}),
         httpx.Response(200, json={"error": "failed to generate"}),
     ],
 )
@@ -267,7 +291,7 @@ def test_get_engine_builds_each_engine_from_settings():
     settings = Settings(ollama_url="http://localhost:11434", ollama_model="llama3")
     ollama_engine = get_engine("ollama", settings)
     assert (ollama_engine.name, ollama_engine.model) == ("ollama", "llama3")
-    assert set(ENGINE_NAMES) == {"ollama", "claude_api", "openai"}
+    assert set(ENGINE_NAMES) == {"ollama", "claude_api", "openai", "local"}
 
 
 def test_get_engine_unknown_name_lists_valid_names():
@@ -324,3 +348,22 @@ def test_ollama_refuses_an_answer_cut_off_at_the_length_limit():
     with pytest.raises(AnswerCutOff, match="cut off") as info:
         ollama(lambda r: httpx.Response(200, json=reply)).complete("s", "u", max_output_tokens=4)
     assert "decided" not in str(info.value)
+
+
+def test_a_part_that_fills_ollamas_room_is_done_in_halves_also_when_it_wrote_nothing():
+    """A model that thinks can use all the room for that."""
+    asked = []
+
+    def handler(request):
+        user = json.loads(request.content)["messages"][1]["content"]
+        asked.append(user)
+        if "Part 1 of" in user or len(user) < 1500:
+            return ok_reply("- We move in May.")
+        return httpx.Response(200, json={"message": {"content": ""}, "done": True, "done_reason": "length"})
+
+    transcript = "".join(f"[00:00:{i % 60:02}] me: This is line {i} of the meeting.\n" for i in range(200))
+    engine = ollama(handler, num_ctx=4096)
+    assert summarize_text(engine, "Write notes.", transcript) == "- We move in May."
+    assert any(len(user) >= 1500 for user in asked)
+    halves = "".join(user for user in asked if len(user) < 1500)
+    assert all(f"line {i} of" in halves for i in range(200))

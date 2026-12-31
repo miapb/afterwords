@@ -1,40 +1,53 @@
-//! Writes down on the phone what a recording says, by itself, one recording at a time. A trial of issue 726: it also
-//! keeps how long that took and how much memory, because that decides whether the app can work without the PC.
+//! The speech model on the phone: whisper.cpp through `native/phone_speech.c`, and the download of the model. The
+//! service (`engine/speech/phone_speech.py`) calls the functions itself, so here are only their addresses.
 
-mod commands;
-mod engine;
-mod model;
-mod text;
-mod worker;
+pub mod model;
 
-use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{Manager, Wry};
+use std::ffi::c_void;
 
-/// Comes after the recorder's plugin, which it asks for the recordings.
-pub fn init() -> TauriPlugin<Wry> {
-    Builder::new("speech")
-        .invoke_handler(tauri::generate_handler![
-            commands::state,
-            commands::download,
-            commands::transcript,
-            commands::again
-        ])
-        .setup(|app, _| {
-            // An iPhone puts everything in its backup but the cache. It may empty that when it is full, and then
-            // the model is fetched again. Android leaves all of the app out of the backup.
-            let models = if cfg!(target_os = "ios") {
-                app.path().app_cache_dir()?.join("models")
-            } else {
-                app.path().app_data_dir()?.join("models")
-            };
-            std::fs::create_dir_all(&models)?;
-            // Small enough to come with the app.
-            std::fs::write(
-                models.join(worker::VOICES),
-                include_bytes!("../whisper.cpp/models/for-tests-silero-v6.2.0-ggml.bin"),
-            )?;
-            worker::Worker::start(app, models);
-            Ok(())
-        })
-        .build()
+unsafe extern "C" {
+    fn phone_stop_when(asked: Option<extern "C" fn() -> bool>);
+}
+
+/// Every run of the model asks this between its steps, and ends when it says yes.
+pub fn stop_when(asked: extern "C" fn() -> bool) {
+    // SAFETY: a plain function, that stays.
+    unsafe { phone_stop_when(Some(asked)) };
+}
+
+macro_rules! addresses {
+    ($($name:ident)*) => {{
+        unsafe extern "C" {
+            // What they take and give stands in `phone_speech.py`, which is the only one that calls them.
+            $(fn $name();)*
+        }
+        [$((stringify!($name), $name as *const c_void as usize)),*]
+    }};
+}
+
+/// Each function that the service calls, by its name.
+pub fn calls() -> Vec<(&'static str, usize)> {
+    addresses!(
+        phone_quiet phone_open phone_heads phone_run phone_language phone_token_at whisper_free whisper_lang_str
+        whisper_token_eot whisper_token_count whisper_full_lang_id whisper_full_n_segments
+        whisper_full_get_segment_t0 whisper_full_get_segment_t1 whisper_full_n_tokens whisper_full_get_token_id
+        whisper_full_get_token_text
+    )
+    .to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    /// One that is missing here would first be seen on a phone.
+    #[test]
+    fn the_service_finds_every_function() {
+        let python = include_str!("../../engine/speech/phone_speech.py");
+        let table = python.split("calls: dict").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        let mut asked: Vec<&str> =
+            table.lines().filter_map(|line| line.trim().strip_prefix('"')?.split('"').next()).collect();
+        let mut given: Vec<&str> = super::calls().into_iter().map(|(name, _)| name).collect();
+        asked.sort_unstable();
+        given.sort_unstable();
+        assert_eq!(asked, given);
+    }
 }

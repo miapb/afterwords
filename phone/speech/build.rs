@@ -1,11 +1,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-const COMMANDS: &[&str] = &["state", "download", "transcript", "again"];
-
 fn main() {
-    tauri_plugin::Builder::new(COMMANDS).build();
-
     let source = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("whisper.cpp");
     println!("cargo:rerun-if-changed=native");
     println!(

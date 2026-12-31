@@ -24,6 +24,14 @@ $PythonSha256 = 'f47ace812a8d49a9a81e833e1b53c7115bc64d9202c71ac8a72fb20e49a6851
 $PythonUrl = "https://github.com/astral-sh/python-build-standalone/releases/download/$PythonRelease/" +
   [uri]::EscapeDataString($PythonArchive)
 
+# llama.cpp, which runs the summary model on this PC. The same version as in linux/build.sh.
+$LlamaVersion = 'b12939'
+$LlamaArchive = "llama-$LlamaVersion-bin-win-vulkan-x64.zip"
+$LlamaSha256 = 'c12b1deb323c3ec7158d6c16184fcd701b7da2ec5ad1c7d929c50931d3c14edf'
+$LlamaUrl = "https://github.com/ggml-org/llama.cpp/releases/download/$LlamaVersion/$LlamaArchive"
+$LlamaSourceSha256 = '600d7b658eb97a6a32ee0130233ee27df29aa15b146d5d14b598f36e0df455af'
+$LlamaSourceUrl = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/$LlamaVersion.tar.gz"
+
 $Extras = @('audio', 'openvino', 'secrets', 'claude-api')
 
 $Root = Split-Path $PSScriptRoot -Parent
@@ -43,9 +51,23 @@ function Invoke-Checked {
   if ($LASTEXITCODE -ne 0) { throw "$File $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
 }
 
+# Once, and only a file with that hash is kept.
+function Get-Checked([string]$Url, [string]$Sha256, [string]$File) {
+  if (-not (Test-Path $File)) {
+    $partial = "$File.part"
+    Invoke-WebRequest -Uri $Url -OutFile $partial -UseBasicParsing
+    Move-Item -Force $partial $File
+  }
+  $hash = (Get-FileHash -Algorithm SHA256 $File).Hash.ToLowerInvariant()
+  if ($hash -ne $Sha256) {
+    Remove-Item -Force $File
+    throw "SHA-256 of $(Split-Path $File -Leaf) is $hash, expected $Sha256. The file was removed."
+  }
+}
+
 function Step([string]$Text) { Write-Host "==> $Text" -ForegroundColor Cyan }
 
-foreach ($tool in 'uv', 'npm', 'cargo') {
+foreach ($tool in 'uv', 'npm', 'cargo', 'cmake') {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is not on PATH (see packaging/README.md)." }
 }
 if (-not (Test-Path (Join-Path $Ui 'node_modules'))) { throw "Run 'npm ci' in ui/ first." }
@@ -53,16 +75,7 @@ if (-not (Test-Path (Join-Path $Ui 'node_modules'))) { throw "Run 'npm ci' in ui
 Step "Python $PythonVersion ($PythonRelease)"
 New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
 $archive = Join-Path $Downloads $PythonArchive
-if (-not (Test-Path $archive)) {
-  $partial = "$archive.part"
-  Invoke-WebRequest -Uri $PythonUrl -OutFile $partial -UseBasicParsing
-  Move-Item -Force $partial $archive
-}
-$hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
-if ($hash -ne $PythonSha256) {
-  Remove-Item -Force $archive
-  throw "SHA-256 of $PythonArchive is $hash, expected $PythonSha256. The file was removed."
-}
+Get-Checked $PythonUrl $PythonSha256 $archive
 
 Step 'Unpacking the runtime'
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
@@ -106,7 +119,7 @@ foreach ($item in $drop) {
 }
 Get-ChildItem $SitePackages -Directory | Where-Object { $_.Name -match '^pip(-[\d.]+\.dist-info)?$' } |
   Remove-Item -Recurse -Force
-# Test folders of pure helper packages only; openvino and sherpa-onnx are left whole.
+# Test folders of pure helper packages only; leave_out.py takes care of openvino and sherpa-onnx.
 $keep = '^(openvino|openvino_genai|openvino_tokenizers|sherpa_onnx)'
 Get-ChildItem $SitePackages -Directory | Where-Object { $_.Name -notmatch $keep } | ForEach-Object {
   Get-ChildItem $_.FullName -Recurse -Directory -Filter 'tests' | Remove-Item -Recurse -Force
@@ -149,6 +162,16 @@ foreach ($dll in Get-ChildItem $crt.FullName -File | Where-Object { $_.Name -mat
   if (-not $vcVersion -or $new -gt $vcVersion) { $vcVersion = $new }
 }
 Write-Host "    Visual C++ runtime $vcVersion"
+
+Step 'Leaving out unused parts of OpenVINO and sherpa-onnx'
+Invoke-Checked $Python @('-I', '-B', (Join-Path $PSScriptRoot 'leave_out.py'), $Runtime)
+
+Step "llama.cpp $LlamaVersion"
+$llama = Join-Path $Downloads $LlamaArchive
+Get-Checked $LlamaUrl $LlamaSha256 $llama
+$llamaSource = Join-Path $Downloads "llama.cpp-$LlamaVersion.tar.gz"
+Get-Checked $LlamaSourceUrl $LlamaSourceSha256 $llamaSource
+Invoke-Checked $Python @('-I', '-B', (Join-Path $PSScriptRoot 'llama.py'), $llamaSource, $llama, (Join-Path $Out 'llama'), $Runtime)
 
 # The service reads this to word its hints for an installed build (meetingnotes/runtime.py).
 Set-Content -Path (Join-Path $Runtime 'meetingnotes-installed') -Value "Python $PythonVersion+$PythonRelease" -Encoding ascii

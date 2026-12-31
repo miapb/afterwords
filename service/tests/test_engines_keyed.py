@@ -1229,7 +1229,7 @@ def test_api_test_route_reports_the_result(deps, monkeypatch):
     results = iter(
         [engine_status.TestResult(True, None, 12), engine_status.TestResult(False, "the key was refused", 5)]
     )
-    monkeypatch.setattr(engine_status, "run_test", lambda settings, name: next(results))
+    monkeypatch.setattr(engine_status, "run_test", lambda settings, name, hold: next(results))
     with client_for(deps) as client:
         assert client.post("/engines/openai/test").json() == {"ok": True, "reason": None, "elapsed_ms": 12}
         assert client.post("/engines/claude_api/test").json()["reason"] == "the key was refused"
@@ -1311,7 +1311,7 @@ def test_cli_engines_test_reports_the_reason(deps, monkeypatch, capsys):
     monkeypatch.setattr(
         engine_status,
         "run_test",
-        lambda settings, name: engine_status.TestResult(False, "the key was refused", 3),
+        lambda settings, name, hold: engine_status.TestResult(False, "the key was refused", 3),
     )
     code, out = run(deps, "engines", "test", "claude_api")
     assert code == 1 and "no meeting text" in out and "the key was refused" in capsys.readouterr().err

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["src-tauri", "recorder", "recorder/core", "speech"]
+members = ["src-tauri", "recorder", "recorder/core", "service", "speech", "web"]
+exclude = ["python"]
 
 [workspace.package]
 version = "0.1.0"

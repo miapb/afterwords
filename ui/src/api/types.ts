@@ -27,6 +27,7 @@ export type EnginePatch = S['EnginePatch']
 export type EngineTest = S['EngineTest']
 export type EngineModel = S['EngineModel']
 export type SpeechModelStatus = S['SpeechModelStatus']
+export type SummaryModelStatus = S['SummaryModelStatus']
 export type SetupStatus = S['SetupStatus']
 export type SpeakersStatus = S['SpeakersStatus']
 export type Template = S['Template']
@@ -46,6 +47,8 @@ export type BatchExportResult = S['BatchExportResult']
 export type ExportFolders = S['ExportFolders']
 export type SpeechDevices = S['SpeechDevices']
 export type LogseqStatus = S['LogseqStatus']
+export type Calendar = S['Calendar']
+export type CalendarMeeting = S['CalendarMeeting']
 export type NewMeeting = S['NewMeeting']
 export type ImportAudio = S['ImportAudio']
 export type OtherNote = S['OtherNote']
@@ -85,10 +88,15 @@ export type EngineName = Meeting['engine']
 export type MeetingsQuery = NonNullable<operations['listMeetings']['parameters']['query']>
 export type ActionItemsQuery = NonNullable<operations['listActionItems']['parameters']['query']>
 export type Series = S['Series']
+export type Sleep = S['Sleep']
 /** What a recording can be started as; empty is a general meeting outside a series. */
 export interface RecordAs {
   type_id?: number
   series_id?: number
+  /** The meeting in the calendar that gives the recording its title. */
+  calendar_meeting_id?: string
+  /** The call whose question is answered with this recording. */
+  call_id?: number
 }
 export type StandupUpdate = S['StandupUpdate']
 export type StandupPart = StandupUpdate['part']

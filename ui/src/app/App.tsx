@@ -211,6 +211,15 @@ export function App() {
     }
   }
 
+  // The link or button that opened this page went away with the one before.
+  const page = `${route.view} ${String(selectedId)}`
+  const lastPage = useRef(page)
+  useEffect(() => {
+    if (lastPage.current === page) return
+    lastPage.current = page
+    if (document.activeElement === document.body) focusMain()
+  }, [page])
+
   // The overlay sidebar takes focus when it opens and gives it back when it closes; a page that
   // changed underneath has lost its button, so focus goes to the page instead.
   useEffect(() => {
@@ -570,7 +579,7 @@ export function App() {
                   setupNote={setupNote}
                   setupFocus={setupFocus}
                   onSetupFocused={setupFocused}
-                  onRecord={canRecord ? () => startRecording() : null}
+                  onRecord={canRecord ? startRecording : null}
                   onImport={startImport}
                   notice={notice}
                   onGone={leaveMeeting}

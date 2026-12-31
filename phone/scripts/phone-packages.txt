@@ -1,0 +1,10 @@
+# The two packages that are not as in service/uv.lock: numpy has versions for phones since 2.6.0, and a phone's
+# Python doesn't find the phone's own list of time zones.
+numpy==2.6.0 \
+    --hash=sha256:e7ca67e18331d800bae6414d945db97617af1df4f6cc2de65ef550771cad80b8 \
+    --hash=sha256:4bf9bd78f2834a9b1a21685bf38e6f0a2fa72794d25d3123fbdc69fd9fb25f6f \
+    --hash=sha256:e4ad42ca7d036fe89b4b55feb1125b155c5a8ad67a9f34a12909ae76f664de67 \
+    --hash=sha256:29124ad002bc632217cb3ad0051339981c730f7efe1dfec0385222179c7c2b4b \
+    --hash=sha256:36bd76d5de4638a9e9557e867de74853b309235e7fb4861a41ad8cc88b8c800a
+tzdata==2026.6 \
+    --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
