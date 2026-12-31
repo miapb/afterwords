@@ -29,14 +29,21 @@ the parliaments are tidied, so many of the words that count as lost were never s
 - **One time more is not enough.** From where the words stop, nine seconds of Dutch talk gave "Dank u wel." once more,
   and French that was hard to hear gave words that nobody said. Started some seconds earlier, the same talk came.
 - **No made-up words in noise.** Sentences of each language with 50 kinds of noise between them (ESC-50, ten seconds
-  each), 14 minutes in each language: the words written in the noise were
-  the same with and without the change, 0 to 2 in each language.
-- **It takes longer where talk is missing.** Per ten minutes of sound 10 to 25 seconds more in Dutch, up to 15 in French
-  and up to 35 in the conversations, in which people mumble. Writing ten minutes takes 60 to 130 seconds. Where nothing
-  is missing it takes nothing.
+  each), 14 minutes in each language: the words written in the noise are the same with and without the change, 0 to 2 in
+  each language. The 13 noises that voice detection takes for talk, such as a crying baby and a siren, were also given to
+  the model alone. It writes 0 to 58 words in them, and the change adds none.
+- **Singing.** Ten clips of songs, half a minute each, in which voice detection finds talk: 0 to 16 more words in each
+  language, all of them sung. For singing the model also made up the credits of subtitles, in Swedish and Danish twice
+  alike. Those lines are now left out, also where the model writes them at once.
+- **It takes longer where talk is missing.** Per ten minutes of sound, of which writing takes 60 to 130 seconds: Dutch 14
+  to 33 seconds more, Norwegian 4 to 31, French 0 to 18, Danish 0 to 13, Swedish 0 to 8, German 0 to 6, English none.
+  Sound that is taken for talk and has no words costs two short pieces or more each time. At most four pieces are heard
+  again, and one more for each half minute of talk, so in a recording full of noise a stretch can miss its turn.
+- **When the words were said** is how two answers are compared. The times of 3,067 words in the seven languages, heard
+  from different starting points: 99 % less than 0.2 seconds apart, 0.5 % more than half a second.
 - **Read sentences had none.** FLEURS, ten to thirty minutes each in French, Dutch, Swedish and Danish.
 
-**Not measured:** ordinary meetings, a song in the background, and built-in graphics.
+**Not measured:** ordinary meetings, and how long it takes on a graphics chip, also for live text.
 
 ## 2026-12-30, two languages in one meeting
 
