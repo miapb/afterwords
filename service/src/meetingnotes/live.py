@@ -23,7 +23,7 @@ from meetingnotes.core.speech_level import gain_for, loud_level
 from meetingnotes.core.word_times import without_words_heard_twice
 from meetingnotes.models import Meeting, Segment, Track
 from meetingnotes.pipeline import TRACK_FILES, PipelineContext, track_paths
-from meetingnotes.ports import LivePiece, LiveTranscriber
+from meetingnotes.ports import LivePiece, LiveTranscriber, LoadsAhead
 from meetingnotes.recorder.core import LATE_S, SIGNAL_PEAK, TARGET_RATE
 from meetingnotes.transcribe import take_call_out
 
@@ -162,13 +162,19 @@ class LiveTranscript:
         # A model is never downloaded during a meeting.
         if meeting is None or not transcriber.model_presence().present:
             return False
-        if (meeting.id, meeting.created_at) != self._recording:
+        new = (meeting.id, meeting.created_at) != self._recording
+        if new:
             self._start(meeting)
         done = store.live_transcript(self.ctx.conn, meeting.id)
         if done is not None and done.state == "off":
             return False
         self._following = True
         try:
+            if new and isinstance(transcriber, LoadsAhead):
+                # Before the first words are there, so that they need not wait for it.
+                store.set_live_busy(self.ctx.conn, meeting.id, True)
+                transcriber.load()
+                store.set_live_busy(self.ctx.conn, meeting.id, False)
             return self._step(transcriber, meeting)
         except Exception as exc:
             self._failures += 1
