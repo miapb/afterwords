@@ -170,6 +170,10 @@ class FetchedDiarizer(Diarizer, Protocol):
         ...
 
 
+class CutOff(RuntimeError):
+    """The model had no room left for the rest of its answer."""
+
+
 class SummaryEngine(Protocol):
     """A text-in, text-out model. It gets no tools: transcripts and code are untrusted text."""
 
@@ -192,7 +196,7 @@ class SummaryEngine(Protocol):
     ) -> str:
         """The answer is stopped at max_output_tokens. With room it can be at least that many tokens, unless
         the service refuses that many, and longer while the model can: one that thinks first spends the same
-        tokens on it."""
+        tokens on it. Raises CutOff when the answer has not all been written."""
         ...
 
 
