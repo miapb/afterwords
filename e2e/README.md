@@ -126,7 +126,7 @@ HOUR_LANGUAGE=no SUMMARY_MODEL=qwen3:14b npm run test:hour:summary   # the summa
 
 `scenes/hour/` has what is said in every language, `scenes/make_hour.py` spoke it once and `scenes/hour.py` puts it
 together. After a change of the words, have `make_hour.py` speak the new lines. `HOUR_SMALL_MODEL=1` takes the small
-speech model.
+speech model, which hears Norwegian as Swedish.
 
 ### The voices and the noise
 

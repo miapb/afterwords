@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import type { App } from '../../rig/app.ts'
 import { hear, judgePeople, judgeTimes, judgeTrack, lost, matching, wordsOf, type Said } from '../../rig/judge.ts'
 import { Memory, PARTS, type Use } from '../../rig/memory.ts'
+import { PYTHON } from '../../rig/paths.ts'
 import { SMALL_MODEL } from '../../rig/small-model.ts'
 import { expect, finished, keep, startRecording, stopRecording, test, written } from '../recordings/record.ts'
 import { hour, judgeShops, SHOPS } from './meeting.ts'
@@ -47,11 +49,12 @@ const LIMITS = {
   labelWhenSlow: 600,
 }
 /**
- * GitHub's older processor writes ten times slower than the others, too slow for live text. The name tells it, and not
- * how long the app took, so that an app that got slower is red.
+ * The speech model is ten times slower on a processor without AVX-512, too slow for live text. Some of GitHub's machines
+ * have none, and their name does not always tell it. The app's own time is not asked, so that an app that got slower is
+ * red.
  */
-const PROCESSOR = cpus()[0]?.model ?? ''
-const SLOW = PROCESSOR.includes('EPYC 7763')
+const QUICK = 'from numpy._core._multiarray_umath import __cpu_features__ as can; print(can["AVX512F"])'
+const SLOW = execFileSync(PYTHON, ['-c', QUICK], { encoding: 'utf8' }).trim() !== 'True'
 const LOOK_S = 15
 /** How far back the end of the text on the screen is looked for in what was said. */
 const BACK_S = 300
@@ -122,7 +125,7 @@ function table(head: string[], rows: (string | number | undefined)[][]) {
 
 test('an hour', async ({ app, sound }) => {
   test.setTimeout(2.8 * 3600_000)
-  console.log(PROCESSOR)
+  console.log(`${cpus()[0]?.model}, ${SLOW ? 'too slow for live text' : 'quick enough for live text'}`)
   const { folder, said } = hour(app)
   const length = said.at(-1)!.end + 1
   if (process.env.HOUR_SMALL_MODEL) await app.api('PATCH', '/settings', SMALL_MODEL)
