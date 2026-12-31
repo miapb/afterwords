@@ -399,8 +399,8 @@ def test_a_swap_cut_off_at_any_move_loses_nothing(deps, target, monkeypatch, mov
         count += 1
         real(source, goal, rel)
 
-    # Out: database, settings and two audio folders; in: database, settings and one audio folder. The SQLite of
-    # an iPhone leaves files beside the database that go out too.
+    # Out: database, settings and two audio folders; in: database, settings and one audio folder. The SQLite
+    # of an iPhone leaves files beside the database that go out too.
     beside = sum((deps.data_dir / f"{restore.DB_NAME}{ending}").exists() for ending in ("-wal", "-shm"))
     with monkeypatch.context() as patch:
         patch.setattr(restore, "_move", cut)
