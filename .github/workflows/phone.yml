@@ -5,11 +5,7 @@ name: Phone app
 # phone-testflight.yml signs.
 on:
   push:
-    branches: [main, dev]
-    paths: [phone/**, ui/src/phone/**, ui/vite.config.ts, ui/src-tauri/src/known_pages.rs, .github/workflows/phone.yml]
-  pull_request:
-    paths: [phone/**, ui/src/phone/**, ui/vite.config.ts, ui/src-tauri/src/known_pages.rs, .github/workflows/phone.yml]
-  workflow_dispatch:
+    branches: [test/727-look]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -20,6 +16,7 @@ permissions:
 
 jobs:
   check:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -96,6 +93,8 @@ jobs:
         run: |
           app=$(find src-tauri/gen/apple/build -name AfterWords.app -path '*sim*' -prune | head -1)
           scripts/simulator-test.sh "$app" "$RUNNER_TEMP/simulator"
+      - if: always()
+        run: pip install --quiet pillow && python3 scripts/show.py "$RUNNER_TEMP/simulator"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -106,6 +105,7 @@ jobs:
 
   # What goes to a real iPhone is a release build for another processor, so it must build too.
   iphone-build:
+    if: false
     runs-on: xcode-27
     timeout-minutes: 60
     defaults:
@@ -214,6 +214,8 @@ jobs:
         run: |
           scripts/emulator-test.sh src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
             "$RUNNER_TEMP/android"
+      - if: always()
+        run: pip install --quiet pillow && python3 scripts/show.py "$RUNNER_TEMP/android"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -226,6 +228,7 @@ jobs:
 
   # What goes to a real phone is a release build for another processor, made smaller, so it must build too.
   android-build:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

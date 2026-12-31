@@ -19,7 +19,7 @@ const KEY = 'start'
 
 function readStep(): Step {
   const saved = localStorage.getItem(KEY)
-  return saved === 'setup' || saved === 'done' ? saved : 'welcome'
+  return saved === 'setup' || saved === 'done' ? saved : 'done'
 }
 
 /** The first pages on a phone: what AfterWords is, then the microphone and the speech model. After that, the app. */
