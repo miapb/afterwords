@@ -46,6 +46,21 @@ def tokens_left(num_ctx: int, size: int) -> int:
     return num_ctx - TEMPLATE_TOKENS - ceil(size / CHARS_PER_TOKEN)
 
 
+# What Ollama says when the program that runs the model has ended by itself, before or during the answer. What
+# follows these words differs between systems and causes.
+_MODEL_STOPPED = ("unexpectedly stopped", "error was encountered while running the model")
+# And when it can't be started again. A first request can fail so for other causes, and then shows them.
+_NOT_STARTED = ("runner process has terminated", "model failed to load")
+
+
+class _ModelStopped(EngineError):
+    pass
+
+
+def _says(error: str, any_of: Iterable[str]) -> bool:
+    return any(words in error.lower() for words in any_of)
+
+
 def check_loopback_url(url: str) -> str:
     parts = urlsplit(url.strip())
     if parts.scheme not in ("http", "https"):
@@ -144,7 +159,23 @@ class OllamaEngine:
         self._cloud_check.refuse(self._client, self.base_url, self.model)
         started = time.monotonic()
         reading_s = min(size / CHARS_PER_TOKEN / SLOWEST_READING, LONGEST_READING_S)
-        answer = self._post(body, max(self._timeout.read, reading_s))
+        reading_s = max(self._timeout.read, reading_s)
+        try:
+            answer = self._post(body, reading_s)
+        except _ModelStopped:
+            # Ollama keeps what it has read in memory, up to 8 GB, and can run out of it halfway through a
+            # long meeting. The next request starts the model again, with that memory free.
+            log.warning("ollama's model stopped; asking once more")
+            try:
+                answer = self._post(body, reading_s)
+            except EngineError as exc:
+                if not _says(str(exc), _MODEL_STOPPED + _NOT_STARTED):
+                    raise
+                raise EngineError(
+                    "The model in Ollama stopped and could not go on, probably because this PC has too little"
+                    " free memory for it. Close other programs and try again, or choose a smaller model or"
+                    " another engine."
+                ) from None
         report_usage(self.on_usage, lambda: self._usage(answer))
         text = self._parse(answer)
         elapsed = time.monotonic() - started
@@ -181,6 +212,8 @@ class OllamaEngine:
         if response.status_code == 400 and "think" in body and "think" in _error_text(response).lower():
             # An older Ollama, or a model that refuses the setting.
             return self._post({key: value for key, value in body.items() if key != "think"}, reading_s)
+        if response.status_code == 500 and _says(_error_text(response), _MODEL_STOPPED):
+            raise _ModelStopped(_error_text(response))
         raise EngineError(f"Ollama returned HTTP {response.status_code}: {_error_text(response)}")
 
     def _usage(self, data: dict) -> CallUsage:
@@ -226,7 +259,8 @@ def _joined(lines: Iterable[bytes]) -> dict:
         if not isinstance(data, dict):
             raise EngineError("Ollama sent an unexpected response")
         if data.get("error"):
-            raise EngineError(f"Ollama error: {str(data['error'])[:300]}")
+            error = str(data["error"])[:300]
+            raise (_ModelStopped if _says(error, _MODEL_STOPPED) else EngineError)(f"Ollama error: {error}")
         message = data.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         if isinstance(content, str):
