@@ -5,6 +5,8 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
+use ureq::Agent;
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 const URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin";
 const SUM: &str = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2";
@@ -19,7 +21,7 @@ pub fn fetch(folder: &Path, tell: impl Fn(u64)) -> Result<(), String> {
     let part = folder.join("part");
     let have = fs::metadata(&part).map_or(0, |file| file.len());
     if have < BYTES {
-        let request = ureq::get(URL).header("Range", format!("bytes={have}-"));
+        let request = agent().get(URL).header("Range", format!("bytes={have}-"));
         let mut answer = request.call().map_err(|_| "no-network")?;
         // An answer with the whole file, and not the rest of it, starts again.
         let goes_on = answer.status() == 206;
@@ -52,6 +54,16 @@ pub fn fetch(folder: &Path, tell: impl Fn(u64)) -> Result<(), String> {
         return Err("model-damaged".into());
     }
     fs::rename(&part, folder.join(NAME)).map_err(|_| "file-error".into())
+}
+
+fn agent() -> Agent {
+    let tls = TlsConfig::builder();
+    let tls = if cfg!(target_vendor = "apple") {
+        tls.provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier)
+    } else {
+        tls
+    };
+    Agent::config_builder().https_only(true).tls_config(tls.build()).build().into()
 }
 
 fn sum(path: &Path) -> io::Result<String> {

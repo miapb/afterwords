@@ -15,6 +15,7 @@ const THREADS: usize = 4;
 
 pub struct Trial {
     pub data: PathBuf,
+    pub models: PathBuf,
     pub now: Mutex<Now>,
 }
 
@@ -97,7 +98,7 @@ impl Trial {
 
 #[command]
 pub fn state(trial: State<Trial>) -> Answer {
-    let model_here = model::is_here(&trial.data.join("models"));
+    let model_here = model::is_here(&trial.models);
     Answer {
         model_here,
         model_bytes: model::BYTES,
@@ -111,8 +112,7 @@ pub fn download(app: AppHandle, trial: State<Trial>) -> Result<(), String> {
     trial.begin(Doing::Download)?;
     std::thread::spawn(move || {
         let trial = app.state::<Trial>();
-        let folder = trial.data.join("models");
-        let result = model::fetch(&folder, |bytes| {
+        let result = model::fetch(&trial.models, |bytes| {
             trial.now().progress = bytes as f64 / model::BYTES as f64
         });
         trial.end(result.map(|()| None));
@@ -134,7 +134,7 @@ pub fn write(app: AppHandle, trial: State<Trial>, id: String) -> Result<(), Stri
 }
 
 fn written(trial: &Trial, id: String) -> Result<Written, String> {
-    let models = trial.data.join("models");
+    let models = &trial.models;
     let sound = read(&wav_path(&trial.data.join("recordings"), &id)).map_err(|_| "file-error")?;
     let began = Instant::now();
     let found = speech(&models.join(VOICES), &sound, THREADS).map_err(|fault| fault.to_string())?;

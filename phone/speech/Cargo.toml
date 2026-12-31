@@ -13,7 +13,13 @@ recorder-core = { path = "../recorder/core" }
 tauri = { version = "=2.13.1", default-features = false, features = ["wry"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 sha2 = "=0.11.3"
-ureq = "=3.6.1"
+
+# On an iPhone the system's own encryption: Apple asks for papers about any other that an app brings with it.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+ureq = { version = "=3.6.1", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+ureq = { version = "=3.6.1", default-features = false, features = ["rustls"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.192"
