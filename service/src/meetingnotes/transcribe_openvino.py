@@ -746,12 +746,14 @@ class OpenVinoTranscriber:
         heard: list[list[Line]] = []
         tried: set[Region] = set()
         for earlier, later in OTHER_STARTS_S:
-            # A little later where there is nothing before it, at the start of the sound.
-            first = part[0] - earlier if part[0] >= earlier else part[0] + earlier / 4
+            first = max(0.0, part[0] - earlier)
             start = min((at for at, _ in spoken if first <= at < part[0]), default=first)
+            if earlier and (start > part[0] - SHORTEST_STRETCH_S or start in {at for at, _ in tried}):
+                # There is no more before it, at the start of the sound for one. So a little later.
+                start = part[0] + earlier / 4
             end = max((at for _, at in spoken if part[1] < at <= part[1] + later), default=part[1])
             piece = start, min(end, start + MAX_WINDOW_S)
-            if piece in tried:
+            if piece in tried or piece[1] - piece[0] < LOST_TALK_S:
                 continue
             tried.add(piece)
             if at_position:

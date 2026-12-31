@@ -1435,7 +1435,7 @@ def test_the_very_start_of_the_sound_is_heard_from_three_places_too(wav):
 
 
 def test_another_starting_point_is_tried_when_two_give_other_words(wav):
-    answers = [[(4.0, LEFT_OUT)], [(7.0, "the rain falls on the hills today")], [(1.0, LEFT_OUT)]]
+    answers = [[(4.0, LEFT_OUT)], [(7.0, "the rain falls on the hills today")], [(14.0, LEFT_OUT)]]
     pipeline, written = heard_in_turn(wav, [], *answers, regions=[(10.0, 20.0)])
     assert [text for _, text in written] == [LEFT_OUT]
     assert len(pipeline.calls) == 4
@@ -1576,6 +1576,12 @@ def test_a_short_sentence_before_the_lost_talk_stays_there(wav):
             3.0,
             [f"{LEFT_OUT}.", "It is enough for me."],
         ),
+        (
+            "And so@4.0 we@12.0 go home with it.",
+            f"{LEFT_OUT}. And@10.6 so",
+            3.0,
+            [f"{LEFT_OUT}.", "And so we go home with it."],
+        ),
         # Those at its start are the last of the line before it.
         (
             "Thank you dear Mister@13.0 President.",
@@ -1583,7 +1589,7 @@ def test_a_short_sentence_before_the_lost_talk_stays_there(wav):
             1.5,
             ["Thank you dear Mister President.", LEFT_OUT],
         ),
-        ("This is what I say", f"what I say {LEFT_OUT}", 2.0, ["This is what I say", LEFT_OUT]),
+        ("This is what I say", f"say {LEFT_OUT}", 2.0, ["This is what I say", LEFT_OUT]),
         # The first words of the line stood right.
         (
             "Thank@0.4 you, I@12.0 give the floor to you.",
@@ -1607,11 +1613,39 @@ def test_no_word_stands_twice_beside_what_is_heard_again(wav, first, again, late
     assert [text for _, text in lines] == written
 
 
-def test_what_somebody_says_again_after_a_pause_stays(wav):
+@pytest.mark.parametrize("pause", [0.0, 4.0])
+def test_what_somebody_says_again_stays(wav, pause):
     again = "Thank you for giving me the floor today"
     first = [(0.0, "Thank you.")]
-    _, written = heard_in_turn(wav, first, [(4.0, again)], [(5.0, again)], **SHORT)
-    assert written == [(10.0, "Thank you."), (15.0, again)]
+    _, written = heard_in_turn(wav, first, [(pause, again)], [(pause + 1, again)], **SHORT)
+    assert written == [(10.0, "Thank you."), (11.0 + pause, again)]
+
+
+@pytest.mark.parametrize("seconds", [2.6, 3.4, 8.0])
+def test_a_piece_near_the_start_of_the_sound_is_never_too_short(wav, seconds):
+    """The model refuses next to no sound, and then the transcription would end."""
+    first = [(0.0, "One two three."), (1.5 + seconds, "Four five six.")]
+    texts = ["a b c d e", "f g h i j", "k l m n o", "p q r s t"]
+    answers = [[(1.6, text)] for text in texts]
+    pipeline, _ = heard_in_turn(wav, first, *answers, regions=[(0.0, 3.0 + seconds)])
+    assert len(pipeline.calls) > 2
+    assert min(n for n, _ in pipeline.calls) >= 2.5 * RATE
+
+
+def test_with_only_a_short_line_before_it_the_sound_starts_later_too(wav):
+    texts = ["a b c d e", "f g h i j", "k l m n o"]
+    answers = [[(0.0, "Thank you.")], *[[(9.0, text)] for text in texts]]
+    pipeline, _ = heard_in_turn(wav, *answers, regions=[(10.0, 30.0)])
+    assert [n / RATE for n, _ in pipeline.calls] == [20.0, 19.0, 20.0, 16.0]
+
+
+def test_talk_is_heard_with_the_line_before_it_at_the_start_of_the_sound_too(wav):
+    line = "We now go on with the next point of today."
+    answers = [[(0.0, line)], [(0.0, "...")], [(4.0, LEFT_OUT)], [(0.0, line), (6.0, LEFT_OUT)]]
+    pipeline, written = heard_in_turn(wav, *answers, regions=[(0.0, 10.0)])
+    # From its end, from 3 s before that, and from its start.
+    assert [n / RATE for n, _ in pipeline.calls] == [10.0, 5.0, 8.0, 10.0]
+    assert written == [(0.0, line), (6.0, LEFT_OUT)]
 
 
 def test_a_line_with_a_pause_of_its_own_beside_the_lost_talk_stays_as_it_is(wav):

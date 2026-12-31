@@ -13,8 +13,9 @@ from meetingnotes.core.word_times import LONGEST_WORD_MS, SpokenWord
 LOST_TALK_S = 2.5
 # So many words at one end of a line can have a time on the other side of what the model left out.
 FEW_WORDS = 3
-# How far the time of a word can be off when it is heard from another starting point.
-WORD_TIME_OFF_S = 1.5
+# A word that is heard from another starting point ends at the same time, give or take this much. Of 3,000
+# words in seven languages, 99 % were less than 0.2 s apart.
+WORD_TIME_OFF_S = 0.5
 _SENTENCE_ENDS = (".", "!", "?", "…")
 
 
@@ -127,7 +128,7 @@ def _is_in(words: list[SpokenWord], found: Sequence[Line]) -> bool:
     """Whether these words were found where they stand."""
     others = [word for line in found for word in line.words]
     pieces = (others[at : at + len(words)] for at in range(len(others)))
-    return bool(words) and any(_is_same_sound(words, piece) for piece in pieces)
+    return bool(words) and any(_is_same_sound(words, piece) for piece in pieces if piece)
 
 
 def _shared(words: list[SpokenWord], others: list[SpokenWord]) -> int:
@@ -138,7 +139,8 @@ def _shared(words: list[SpokenWord], others: list[SpokenWord]) -> int:
 
 def _is_same_sound(words: list[SpokenWord], others: list[SpokenWord]) -> bool:
     """Whether they are the same words at about the same time. Somebody who says them again does so later."""
-    if abs(words[0][2] - others[0][2]) > WORD_TIME_OFF_S:
+    # Words that were moved to the side all have the same time, that of their first or last one.
+    if min(abs(words[at][2] - others[at][2]) for at in (0, -1)) > WORD_TIME_OFF_S:
         return False
     said, other = (words_in("".join(word[0] for word in each)) for each in (words, others))
     return said == other
