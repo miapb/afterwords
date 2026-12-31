@@ -13,22 +13,25 @@ fail() {
   failed=1
 }
 
-expected="FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE INTERNET POST_NOTIFICATIONS RECORD_AUDIO WAKE_LOCK"
+expected="FOREGROUND_SERVICE FOREGROUND_SERVICE_DATA_SYNC FOREGROUND_SERVICE_MICROPHONE INTERNET POST_NOTIFICATIONS RECORD_AUDIO WAKE_LOCK"
 asked=$("$tools/aapt2" dump permissions "$apk" | sed -n "s/^uses-permission: name='android\.permission\.\([A-Z_]*\)'.*/\1/p" | sort | xargs)
 [ "$asked" = "$expected" ] || fail "the app asks for: $asked"
 
 manifest=$("$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
 for line in 'allowBackup\(0x[0-9a-f]+\)=false' 'fullBackupContent\(0x[0-9a-f]+\)=false' \
-  'dataExtractionRules\(0x[0-9a-f]+\)=@' 'foregroundServiceType\(0x[0-9a-f]+\)=0x0*80$'; do
+  'dataExtractionRules\(0x[0-9a-f]+\)=@' 'foregroundServiceType\(0x[0-9a-f]+\)=0x0*80$' \
+  'foregroundServiceType\(0x[0-9a-f]+\)=0x0*1$'; do
   grep -qE "$line" <<< "$manifest" || fail "missing in the manifest: $line"
 done
 
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 unzip -q "$apk" 'classes*.dex' -d "$folder"
-for name in RecorderPlugin RecordService Core; do
+for name in RecorderPlugin RecordService WorkService Core; do
   grep -qa "Lapp/afterwords/recorder/$name;" "$folder"/*.dex || fail "$name is gone"
 done
+
+grep -qa startWork "$folder"/*.dex || fail "startWork is gone"
 
 [ "$failed" = 0 ] && echo "The app asks for what it needs and keeps recordings on the phone"
 exit "$failed"
