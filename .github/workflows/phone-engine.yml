@@ -31,14 +31,27 @@ jobs:
     env:
       CIBW_PLATFORM: ios
       CIBW_ARCHS: arm64_iphonesimulator
-      CIBW_XBUILD_TOOLS_IOS: cargo rustc rustup
-      CIBW_ENVIRONMENT_IOS: CARGO_BUILD_TARGET=aarch64-apple-ios-sim IPHONEOS_DEPLOYMENT_TARGET=17.0
+      CIBW_ENVIRONMENT_IOS: IPHONEOS_DEPLOYMENT_TARGET=17.0
+      IPHONEOS_DEPLOYMENT_TARGET: '17.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup target add aarch64-apple-ios-sim
       - run: phone/engine/prepare.sh
+      - name: Build pydantic-core for the simulator
+        env:
+          PYO3_CROSS_PYTHON_VERSION: '3.14'
+          # The app has Python in it, so its functions are found when the app runs.
+          RUSTFLAGS: -C link-arg=-undefined -C link-arg=dynamic_lookup
+        run: |
+          pipx run maturin==1.17.3 build --release --manifest-path package/Cargo.toml \
+            --target aarch64-apple-ios-sim --interpreter python3.14 --out package/prebuilt
+          ls package/prebuilt
+          cp phone/engine/prebuilt.py package/
+          perl -pi -e "s/^requires = .*/requires = []/; s/^build-backend = .*/build-backend = 'prebuilt'\nbackend-path = ['.']/" \
+            package/pyproject.toml
+          head -5 package/pyproject.toml
       - run: pipx run cibuildwheel==4.4.0 package
 
   android:
