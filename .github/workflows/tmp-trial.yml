@@ -1,0 +1,131 @@
+# Temporary: the trial installer of 0.6.0 and its tests. Only on this branch, never merged.
+name: Temporary trial of 0.6.0
+
+on:
+  push:
+    branches: [test/trial-0.6.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    uses: ./.github/workflows/installer.yml
+
+  # The other recordings and the service's tests run in Release check, on the same code.
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: clicks
+            run: --project=click-through
+          - name: desktop
+            run: --project=installed
+            sound: true
+          - name: calls
+            run: --project=recordings --grep "call|quiet-microphone|norwegian|one-room"
+            sound: true
+          - name: update
+            run: --project=update
+    name: test (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      # The test of every page takes the list of the settings from the interface's source.
+      - run: npm ci --ignore-scripts
+        if: matrix.name == 'clicks'
+        working-directory: ui
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer
+      - name: Get the last release, and what signs an update
+        if: matrix.name == 'update'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "E2E_UPDATE=$(cygpath -w "$PWD"/installer/*-setup.exe)" >> "$GITHUB_ENV"
+          gh release download --dir last --pattern '*-setup.exe' --pattern SHA256SUMS.txt
+          (cd last && sha256sum --ignore-missing -c SHA256SUMS.txt)
+          npm ci --ignore-scripts --prefix packaging/signer
+      - name: Install the app
+        shell: pwsh
+        run: e2e/windows/install.ps1 (Get-Item ${{ matrix.name == 'update' && 'last' || 'installer' }}/*-setup.exe)
+      - name: Add a sound card and a microphone
+        if: matrix.sound
+        shell: pwsh
+        run: e2e/windows/sound.ps1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.sound
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            e2e/out/models
+          key: models-windows-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      - run: npx playwright test --workers=1 ${{ matrix.run }}
+        working-directory: e2e
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: windows-${{ matrix.name }}
+
+  # As on Mia's PC: over the published version by hand, a backup and its restore, and files from a phone and Teams.
+  over:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    name: over the last release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: new
+      - name: Get the published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download --dir old --pattern '*-setup.exe'
+      - name: Install, start, and install over the older version
+        run: |
+          ls old new
+          node packaging/test_installer.mjs new/*-setup.exe 0.5.90 old/*-setup.exe "$RUNNER_TEMP/installer-test"
+      - name: Import files from a phone and from Teams
+        shell: pwsh
+        run: |
+          Start-Process -Wait (Get-ChildItem new/*-setup.exe).FullName /S
+          $app = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AfterWords').InstallLocation.Trim('"')
+          $env:MEETINGNOTES_DATA_DIR = "$env:RUNNER_TEMP\trial"
+          & "$app\runtime\python.exe" -I -B packaging/trial/check.py
+          exit $LASTEXITCODE

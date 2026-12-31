@@ -481,7 +481,7 @@ wheels = [
 
 [[package]]
 name = "meetingnotes"
-version = "0.6.0"
+version = "0.5.90"
 source = { editable = "../service" }
 dependencies = [
     { name = "fastapi" },
