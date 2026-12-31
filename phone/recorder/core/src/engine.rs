@@ -233,6 +233,14 @@ impl Engine {
         Ok(path)
     }
 
+    /// The sound was moved to its meeting, so nothing about it stays here.
+    pub fn forget(&self, id: &str) -> Result<(), Error> {
+        if !valid_id(id) || wav_path(&self.dir, id).exists() {
+            return Err(Error::NotFound);
+        }
+        Ok(repair::forget(&self.dir, id)?)
+    }
+
     pub fn remove(&self, id: &str) -> Result<(), Error> {
         self.file(id)?;
         repair::remove(&self.dir, id)?;

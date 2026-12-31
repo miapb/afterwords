@@ -31,7 +31,13 @@ for name in RecorderPlugin RecordService WorkService Core; do
   grep -qa "Lapp/afterwords/recorder/$name;" "$folder"/*.dex || fail "$name is gone"
 done
 
-grep -qa startWork "$folder"/*.dex || fail "startWork is gone"
+for name in startWork unseal; do
+  grep -qa "$name" "$folder"/*.dex || fail "$name is gone"
+done
+
+for name in libpython3.14.so libsqlite3_python.so; do
+  unzip -Z1 "$apk" "lib/arm64-v8a/$name" > /dev/null || fail "$name is missing"
+done
 
 [ "$failed" = 0 ] && echo "The app asks for what it needs and keeps recordings on the phone"
 exit "$failed"

@@ -4,10 +4,13 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 
-use recorder_core::{Engine, State};
-use tauri::AppHandle;
+use recorder_core::{Engine, Meta, State};
+use tauri::{AppHandle, Manager};
 
-use crate::engine;
+use crate::native::Native;
+#[cfg(target_os = "android")]
+pub use crate::android::{seal, unseal};
+use crate::{commands, engine};
 
 #[derive(Clone, Copy)]
 pub enum Kind {
@@ -28,6 +31,19 @@ static MODEL_GONE: Condvar = Condvar::new();
 /// The recordings.
 pub fn recordings() -> &'static Engine {
     engine()
+}
+
+/// The error of these three is a fixed word, as in `recorder_core::Error`.
+pub fn start(app: &AppHandle) -> Result<String, String> {
+    commands::start(app.state::<Native>())
+}
+
+pub fn resume(app: &AppHandle) -> Result<(), String> {
+    commands::resume(app.state::<Native>())
+}
+
+pub fn stop(app: &AppHandle) -> Result<Meta, String> {
+    commands::stop(app.state::<Native>())
 }
 
 /// Calls `tell` when a recording starts or ends, and when an iPhone opens or closes the app.
@@ -74,12 +90,11 @@ pub fn finished(app: &AppHandle) {
 fn awake(app: &AppHandle, on: bool) {
     #[cfg(target_os = "ios")]
     {
-        use tauri::Manager;
         #[derive(serde::Serialize)]
         struct Awake {
             on: bool,
         }
-        let _ = app.state::<crate::native::Native>().call::<()>("stayAwake", Awake { on });
+        let _ = app.state::<Native>().call::<()>("stayAwake", Awake { on });
     }
     // The service there asks `now` and ends by itself.
     #[cfg(target_os = "android")]

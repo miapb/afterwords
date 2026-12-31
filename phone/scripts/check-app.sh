@@ -32,6 +32,15 @@ is :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName AppIcon
   echo "::error::Apple's privacy file is missing"
   exit 1
 }
+[[ -f $app/python/app/meetingnotes/api.py && -d $app/Frameworks/Python.framework ]] || {
+  echo "::error::The service or its Python is missing"
+  exit 1
+}
+libraries=$(find "$app/python" -name "*.so")
+[[ -z $libraries ]] || {
+  echo "::error::An iPhone doesn't load these where they lie: $libraries"
+  exit 1
+}
 # The built-in beep is for the simulator only.
 if grep -q "the test could not start" "$app/AfterWords"; then
   echo "::error::This app was built for the simulator test"

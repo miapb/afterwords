@@ -262,6 +262,26 @@ def cut_off_and_goes_on(native: Native) -> None:
     wait(lambda: not (native.folder / "data" / phone_app.PARTS).exists())
 
 
+def left_during_the_summary(native: Native) -> None:
+    """The line is cut while the summary is written, and that is no fault of the network."""
+    begin(native)
+    ask("PUT", "/engines/claude_api/key", {"key": KEY})
+    answer = native._answer
+
+    def leave(*_asked: Any) -> Any:
+        native.open = False
+        raise ConnectionError("invented")
+
+    native._answer = leave
+    meeting = record()
+    wait(lambda: not native.open)
+    time.sleep(0.5)
+    assert ask("GET", f"/meetings/{meeting}")["meeting"]["status"] != "failed"
+    native._answer, native.open = answer, True
+    phone_app.changed()
+    assert "release" in json.dumps(wait(lambda: done(meeting))["summary"])
+
+
 def older_recordings(native: Native) -> None:
     """From the first test app, and one whose meeting was left recording when the app was ended."""
     native.write("1798600000000")
@@ -329,6 +349,16 @@ def no_model(native: Native) -> None:
     assert not ask("GET", "/speech-model")["present"]
     ask("POST", "/speech-model/download")
     wait(lambda: "Hei alle" in text_of(meeting))
+
+
+def nobody_talks(native: Native) -> None:
+    """What the tests on the phones record: a beep, with no speech model and no key."""
+    begin(native)
+    phone_app.speech_probabilities = lambda audio, _path: [0.0] * -(-len(audio) // 512)
+    meeting = record()
+    wait(lambda: ask("GET", f"/meetings/{meeting}")["meeting"]["status"] not in ("recording", "queued", "processing"))
+    print(ask("GET", f"/meetings/{meeting}"))
+    assert Pipeline.runs == 0 and not native.asked
 
 
 def failures(native: Native) -> None:

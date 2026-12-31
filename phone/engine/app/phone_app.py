@@ -90,7 +90,7 @@ class PhoneWorker:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._work, name="worker", daemon=True)
+        self._thread = threading.Thread(target=self._work, name=phone_net.WORKER, daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -341,6 +341,8 @@ _service: Service | None = None
 
 def start(native: Any, data_dir: str) -> None:
     global _service
+    # A phone gives a thread less than Python needs for the service's models.
+    threading.stack_size(8 << 20)
     handler = _Log(native)
     handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(handler)

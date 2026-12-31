@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
-use jni::objects::{GlobalRef, JClass, JShortArray, JString};
+use jni::objects::{GlobalRef, JByteArray, JClass, JShortArray, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use jni::sys::jint;
 use recorder_core::{Push, Reads, nanoseconds, now_ns};
@@ -38,6 +38,31 @@ pub fn start_work() {
         // One that stays would end the app at the next call.
         let _ = env.exception_clear();
     }
+}
+
+/// Locks a text with a key that never leaves the phone's own key store.
+pub fn seal(text: &[u8]) -> Result<Vec<u8>, String> {
+    change("seal", text)
+}
+
+pub fn unseal(sealed: &[u8]) -> Result<Vec<u8>, String> {
+    change("unseal", sealed)
+}
+
+/// Calls a function in Kotlin that takes bytes and gives bytes, or null when the phone could not.
+fn change(name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let (java, core) = CORE.get().ok_or("the app is not ready")?;
+    let mut env = java.attach_current_thread().map_err(|_| "java")?;
+    let class: &JClass = core.as_obj().into();
+    let changed = env.byte_array_from_slice(bytes).and_then(|bytes| {
+        let answer = env.call_static_method(class, name, "([B)[B", &[JValue::Object(&bytes)])?.l()?;
+        if answer.is_null() { Ok(None) } else { env.convert_byte_array(JByteArray::from(answer)).map(Some) }
+    });
+    if changed.is_err() {
+        // One that stays would end the app at the next call.
+        let _ = env.exception_clear();
+    }
+    changed.ok().flatten().ok_or_else(|| "the phone's key store".to_owned())
 }
 
 fn reads() -> MutexGuard<'static, Option<Reads>> {

@@ -45,6 +45,10 @@ internal object Core {
         WorkService.start(context ?: return)
     }
 
+    /** `recorder/src/android.rs` calls these two for the keys that the person typed. */
+    @JvmStatic fun seal(text: ByteArray): ByteArray? = KeyStore.seal(text)
+    @JvmStatic fun unseal(sealed: ByteArray): ByteArray? = KeyStore.unseal(sealed)
+
     /** Never pass sound, names or the name of a recording. */
     @JvmStatic external fun log(text: String)
 }

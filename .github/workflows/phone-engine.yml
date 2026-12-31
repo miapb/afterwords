@@ -43,9 +43,9 @@ jobs:
         with:
           python-version: '3.14'
       - run: pip install --quiet uv==0.12.7
-      - run: uv sync --frozen --extra openvino
+      - run: uv sync --frozen --extra openvino --extra claude-api
       - run: uv run --frozen ruff check --config pyproject.toml ../phone/engine
-      - run: uv run --frozen pytest -q -p no:cacheprovider ../phone/engine/speech
+      - run: uv run --frozen pytest -q -p no:cacheprovider ../phone/engine/speech ../phone/engine/app
 
   iphone:
     runs-on: xcode-27

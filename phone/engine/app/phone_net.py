@@ -1,10 +1,14 @@
 """Web requests through the phone's own encryption instead of Python's."""
 
 import importlib
+import threading
 from typing import Any
+
+from phone_speech_parts import Interrupted
 
 # Anthropic's package uses the second one.
 CLIENTS = ("httpx", "httpx2")
+WORKER = "worker"
 
 
 def _transport(library: Any, native: Any) -> type:
@@ -22,13 +26,15 @@ def _transport(library: Any, native: Any) -> type:
                     request.method, str(request.url), headers, request.read(), float(seconds)
                 )
             # What went wrong and never the address, the key or the text.
-            except TimeoutError:
+            except OSError as exc:
+                # An iPhone cuts the line when the app is left. The work then goes on later. The interface
+                # waits for its own requests, so those get their answer.
+                if threading.current_thread().name == WORKER and not native.may_work():
+                    raise Interrupted from None
+                if not isinstance(exc, TimeoutError):
+                    raise library.ConnectError("no connection", request=request) from None
                 raise library.ReadTimeout("no answer in time", request=request) from None
-            except OSError:
-                raise library.ConnectError("no connection", request=request) from None
-            # The phone has unpacked it already.
-            kept = [(k, v) for k, v in answer if k.lower() not in ("content-encoding", "content-length")]
-            return library.Response(status, headers=kept, content=body, request=request)
+            return library.Response(status, headers=answer, content=body, request=request)
 
     return PhoneTransport
 

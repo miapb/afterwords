@@ -28,7 +28,7 @@ def run(name: str, tmp_path: Path) -> None:
     "name",
     [
         "whole_way", "cut_off_and_goes_on", "older_recordings", "moved_app", "ends_by_itself", "no_model",
-        "failures",
+        "failures", "left_during_the_summary", "nobody_talks",
     ],
 )
 def test_phone_app(name: str, tmp_path: Path) -> None:
