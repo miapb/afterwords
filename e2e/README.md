@@ -108,17 +108,20 @@ What goes well for five minutes can fail after fifty. `tests/hour/` records one 
 word to the summary: a chain of bakeries goes through its shops, with a break of two minutes in the middle. Every ten
 minutes count on their own: the words lost, the names, how far the live text is behind, how fast the page draws itself,
 and how much memory the service, the speech model's process and the window use. Then come the time that the rest takes
-after Stop, the time to open the transcript, and whether the summary knows the shops of the beginning, the middle and
-the end.
+after Stop, the time to open the transcript, and whether the summary service gets the shops of the beginning, the middle
+and the end.
 
-It takes one to four hours, so it is in no pull request and not in Release check. **Actions > Test an hour**
-runs it every Saturday night and with **Run workflow**, in every language: on Linux with `qwen3:14b`, which needs most
-of the time for the summary, and in the installed Windows app with the stand-in. On Linux you can also run it yourself,
-in the same way as the recordings:
+A second test gives the words of the same hour to `qwen3:14b` in Ollama and looks for the shops in its summary. That
+takes a computer without a graphics card about four hours, so nothing is recorded there.
+
+Both take hours, so they are in no pull request and not in Release check. **Actions > Test an hour** runs them every
+Saturday night and with **Run workflow**, in every language, the recording on Linux and in the installed Windows app. On
+Linux you can also run them yourself, in the same way as the recordings:
 
 ```
-HOUR_LANGUAGE=no npm run test:hour                 # an hour
-HOUR_LANGUAGE=no HOUR_SHOPS=1 npm run test:hour    # four minutes, to try the test itself
+HOUR_LANGUAGE=no npm run test:hour                                   # an hour
+HOUR_LANGUAGE=no HOUR_SHOPS=1 npm run test:hour                      # four minutes, to try the test itself
+HOUR_LANGUAGE=no SUMMARY_MODEL=qwen3:14b npm run test:hour:summary   # the summary, with Ollama
 ```
 
 `scenes/hour/` has what is said in every language, `scenes/make_hour.py` spoke it once and `scenes/hour.py` puts it

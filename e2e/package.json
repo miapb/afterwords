@@ -9,7 +9,8 @@
   "scripts": {
     "test": "playwright test --project=click-through",
     "test:recordings": "playwright test --project=recordings",
-    "test:hour": "playwright test --project=hour",
+    "test:hour": "playwright test --project=hour hour.spec.ts",
+    "test:hour:summary": "playwright test --project=hour --no-deps summary.spec.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

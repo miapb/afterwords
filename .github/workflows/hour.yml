@@ -1,9 +1,9 @@
 name: Test an hour
 
 # Records an invented meeting of a full hour, from the first word to the summary (e2e/README.md): what goes well for
-# five minutes can fail after fifty. In every language of the app, on Linux with a summary from a free model on the same
-# machine, and in the installed Windows app. It takes hours, so it is not in a pull request: it runs once a week, and by
-# hand for a branch from Actions > Test an hour > Run workflow.
+# five minutes can fail after fifty. In every language of the app, on Linux and in the installed Windows app. A free model
+# writes the summary of the same hour on a machine of its own. It takes hours, so it is not in a pull request: it runs
+# once a week, and by hand for a branch from Actions > Test an hour > Run workflow.
 on:
   schedule:
     - cron: "23 21 * * 6"
@@ -12,12 +12,16 @@ on:
       languages:
         description: Which languages
         default: no en sv da de fr nl
+      only:
+        description: What to test
+        type: choice
+        options: [everything, the recording, the summary by a free model]
 
 permissions:
   contents: read
 
 concurrency:
-  group: hour-${{ github.ref }}-${{ github.event_name }}-${{ inputs.languages }}
+  group: hour-${{ github.ref }}-${{ github.event_name }}-${{ inputs.languages }}-${{ inputs.only }}
   cancel-in-progress: true
 
 defaults:
@@ -37,24 +41,21 @@ jobs:
           LANGUAGES: ${{ inputs.languages || 'no en sv da de fr nl' }}
 
   installer:
+    if: inputs.only != 'the summary by a free model'
     uses: ./.github/workflows/installer.yml
 
   linux:
     name: linux (${{ matrix.language }})
     needs: languages
+    if: inputs.only != 'the summary by a free model'
     runs-on: ubuntu-latest
-    # The hour itself, and up to three for a summary on a computer without a graphics card.
-    timeout-minutes: 330
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       # So that the checks of pull requests don't have to wait for a machine.
       max-parallel: 3
       matrix:
         language: ${{ fromJSON(needs.languages.outputs.list) }}
-    services:
-      ollama:
-        image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
-        ports: ["11434:11434"]
     env:
       UV_PYTHON: "3.14"
     steps:
@@ -89,13 +90,69 @@ jobs:
             ~/.cache/huggingface/hub
             e2e/out/models
           key: models-${{ hashFiles('service/src/meetingnotes/config.py', 'service/src/meetingnotes/diarize_sherpa.py', 'e2e/rig/small-model.ts') }}
+      - run: npm run test:hour
+        working-directory: e2e
+        env:
+          HOUR_LANGUAGE: ${{ matrix.language }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-hour-linux-${{ matrix.language }}
+          path: e2e/out/numbers
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: hour-linux-${{ matrix.language }}
+
+  summary:
+    name: summary (${{ matrix.language }})
+    needs: languages
+    if: inputs.only != 'the recording'
+    runs-on: ubuntu-latest
+    # A computer without a graphics card needs hours for it, and GitHub stops a job after six.
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      # So that the checks of pull requests don't have to wait for a machine.
+      max-parallel: 3
+      matrix:
+        language: ${{ fromJSON(needs.languages.outputs.list) }}
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+        ports: ["11434:11434"]
+    env:
+      UV_PYTHON: "3.14"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            e2e/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
+        working-directory: service
+      - run: npm ci && npm run build
+        working-directory: ui
+      - run: npm ci && npx playwright install --with-deps --only-shell chromium
+        working-directory: e2e
       # With a fixed seed, so that two runs differ as little as they can.
       - name: Download the model that writes the summary
         run: |
           curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d '{"model": "qwen3:14b", "stream": false}'
           curl -sS --fail-with-body http://127.0.0.1:11434/api/create \
             -d '{"model": "with-a-seed", "from": "qwen3:14b", "parameters": {"seed": 1}, "stream": false}'
-      - run: npm run test:hour
+      - run: npm run test:hour:summary
         working-directory: e2e
         env:
           HOUR_LANGUAGE: ${{ matrix.language }}
@@ -108,14 +165,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: numbers-hour-linux-${{ matrix.language }}
+          name: numbers-hour-summary-${{ matrix.language }}
           path: e2e/out/numbers
           if-no-files-found: ignore
           retention-days: 30
       - uses: ./.github/actions/show-e2e-failures
         if: failure()
         with:
-          name: hour-linux-${{ matrix.language }}
+          name: hour-summary-${{ matrix.language }}
 
   windows:
     name: windows (${{ matrix.language }})

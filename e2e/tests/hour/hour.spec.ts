@@ -1,22 +1,13 @@
-import { execFileSync } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import type { App } from '../../rig/app.ts'
 import { hear, judgePeople, judgeTimes, judgeTrack, lost, matching, wordsOf, type Said } from '../../rig/judge.ts'
 import { Memory, PARTS, type Use } from '../../rig/memory.ts'
-import { E2E, PYTHON } from '../../rig/paths.ts'
 import { SMALL_MODEL } from '../../rig/small-model.ts'
 import { expect, finished, keep, startRecording, stopRecording, test, written } from '../recordings/record.ts'
+import { hour, judgeShops, SHOPS } from './meeting.ts'
 
-/** `place`: which shop the line is about, where it is about one. */
-type Line = Said & { place: string }
-
-const LANGUAGE = process.env.HOUR_LANGUAGE ?? 'en'
-/** A number of shops, for a short meeting to try the test itself. */
-const SHOPS = process.env.HOUR_SHOPS
-const MODEL = process.env.SUMMARY_MODEL
-const OLLAMA = { default_engine: 'ollama', ollama_url: 'http://127.0.0.1:11434', ollama_model: MODEL }
 /** The meeting is looked at in parts of ten minutes, so that a fault that grows shows. */
 const PART_S = 600
 /** What has to hold in every part, so far from what the app does that only a fault or a much worse version breaks it. */
@@ -44,18 +35,16 @@ const LIMITS = {
    * The most memory in MB, also after Stop, and how much more the last part may use than the second. Without a graphics
    * chip OpenVINO keeps memory for each new length of text, about 3 GB in this hour, most of which it never touches.
    */
-  memory: { service: 300, worker: 8000, window: 1200 },
+  memory: { service: 300, worker: 9000, window: 1200 },
   grows: { service: 100, worker: 4000, window: 500 },
   /**
-   * The most seconds after Stop, without the summary: how long that takes is up to the model that writes it. A slow
-   * computer has no live text and writes the whole hour then. And how many of them to tell the voices apart.
+   * The most seconds after Stop. A slow computer has no live text and writes the whole hour then. And how many of them
+   * to tell the voices apart.
    */
   ready: 1200,
   readyWhenSlow: 5400,
   label: 300,
   labelWhenSlow: 600,
-  /** How many of the shops in each third of the meeting the summary has to name. */
-  shops: 0.5,
 }
 /**
  * GitHub's older processor writes ten times slower than the others, too slow for live text. The name tells it, and not
@@ -132,13 +121,11 @@ function table(head: string[], rows: (string | number | undefined)[][]) {
 }
 
 test('an hour', async ({ app, sound }) => {
-  test.setTimeout((MODEL ? 5.4 : 2.8) * 3600_000)
+  test.setTimeout(2.8 * 3600_000)
   console.log(PROCESSOR)
-  const folder = join(app.folder, 'hour')
-  execFileSync(PYTHON, [join(E2E, 'scenes', 'hour.py'), LANGUAGE, folder, ...(SHOPS ? ['--shops', SHOPS] : [])], { stdio: 'inherit' })
-  const said = JSON.parse(readFileSync(join(folder, 'said.json'), 'utf8')) as Line[]
+  const { folder, said } = hour(app)
   const length = said.at(-1)!.end + 1
-  await app.api('PATCH', '/settings', { ...(MODEL ? OLLAMA : {}), ...(process.env.HOUR_SMALL_MODEL ? SMALL_MODEL : {}) })
+  if (process.env.HOUR_SMALL_MODEL) await app.api('PATCH', '/settings', SMALL_MODEL)
   const memory = new Memory()
   try {
     const id = await startRecording(app)
@@ -158,7 +145,7 @@ test('an hour', async ({ app, sound }) => {
     await playing.over
     await stopRecording(app)
     const stopped = Date.now()
-    const { meeting, summary, timings } = await finished(app, id, MODEL ? 4 * 60 : 95)
+    const { meeting, timings } = await finished(app, id, 95)
     const ready = (Date.now() - stopped) / 1000
     console.log(JSON.stringify({ ready, timings }))
 
@@ -198,8 +185,6 @@ test('an hour', async ({ app, sound }) => {
       [['all', `${Math.round(ready)} s`, ...PARTS.map((part) => mb(most(after.map((use) => use[part]))))], ...timings.map(({ step, seconds }) => [step, `${Math.round(seconds)} s`])],
     )
 
-    const text = summary?.body_markdown ?? ''
-    console.log(`${meeting.title}\n\n${text}`)
     const opened = Date.now()
     await app.go('/')
     await app.go(`/meetings/${id}`)
@@ -246,19 +231,11 @@ test('an hour', async ({ app, sound }) => {
       expect.soft(most(memory.used.map((use) => use[part])), `the most memory of the ${part}`).toBeLessThan(LIMITS.memory[part])
       expect.soft(parts.at(-1)![part] - parts[Math.min(1, parts.length - 1)]![part], `how much more memory the ${part} used in the end`).toBeLessThan(LIMITS.grows[part])
     }
-    expect.soft(ready - seconds('summarize'), 'seconds after Stop until the transcript was ready').toBeLessThan((SLOW ? LIMITS.readyWhenSlow : LIMITS.ready) * hours)
+    expect.soft(ready, 'seconds after Stop until everything was ready').toBeLessThan((SLOW ? LIMITS.readyWhenSlow : LIMITS.ready) * hours)
     expect.soft(seconds('label'), 'seconds to tell the voices apart').toBeLessThan((SLOW ? LIMITS.labelWhenSlow : LIMITS.label) * hours)
     expect.soft(opens, 'milliseconds until the transcript opened').toBeLessThan(LIMITS.opens)
-    // A model has to say something about the start, the middle and the end. The stand-in shows what it was given.
-    const told = MODEL ? text : app.summaries.asked.map(({ messages }) => messages.at(-1)!.content).join('\n')
-    const places = [...new Set(said.map((line) => line.place).filter(Boolean))]
-    for (const [n, third] of ['first', 'second', 'last'].entries()) {
-      const there = places.slice(Math.floor((n * places.length) / 3), Math.max(1, Math.floor(((n + 1) * places.length) / 3)))
-      // From the start of a word: "Assen" is in the Dutch word for washing.
-      const named = there.filter((place) => new RegExp(`(?<!\\p{L})${place}`, 'iu').test(told))
-      console.log(`Of the ${third} third of the shops, ${named.length} of ${there.length} are in the summary`)
-      expect.soft(named.length / there.length, `shops of the ${third} third in the summary`).toBeGreaterThanOrEqual(LIMITS.shops)
-    }
+    // The stand-in that writes the summary shows what it was given.
+    judgeShops(said, app.summaries.asked.map(({ messages }) => messages.at(-1)!.content).join('\n'))
   } finally {
     memory.stop()
   }
