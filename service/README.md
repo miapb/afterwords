@@ -802,11 +802,11 @@ A summary is in its meeting's language, unless the instructions of its meeting t
 app does not know which one that is, so then the two only count as alike when the same type asked for both
 and the meetings were in one language. What a deleted type asked for counts as another language, and so does
 a summary from before the meeting's language was changed. A meeting whose language is not known, such as one
-with only notes, counts as alike. The same as across languages goes for a line or a decision in a script
-whose words can't be compared this way, such as Japanese or Korean. Lines without a usable answer wait.
-Shared words then decide the suggestion, and `unchecked` is true for a line without one that the engine has
-not compared with every earlier decision. A meeting put in a series after its summary gets the word matching
-until its summary is redone.
+with only notes, counts as alike with a summary in its meeting's language. The same as across languages goes
+for a line or a decision in a script whose words can't be compared this way, such as Japanese or Korean. Lines
+without a usable answer wait. Shared words then decide the suggestion, and `unchecked` is true for a line
+without one that the engine has not compared with every earlier decision. A meeting put in a series after its
+summary gets the word matching until its summary is redone.
 Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
 lists the meetings with lines nobody answered, newest first. `GET /meetings/{id}/earlier` lists the meetings held

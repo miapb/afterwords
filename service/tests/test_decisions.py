@@ -806,9 +806,10 @@ def test_the_language_of_the_summary_counts_and_not_only_that_of_the_meeting(dep
             wrote(second, general)
             conn.execute("UPDATE summaries SET created_at = '2026-11-20T10:00:00+00:00'")
             job = store.enqueue_job(conn, first, step="transcribe", kind="redo", language="no")
+            assert logged() == 3, "not transcribed again yet"
+            store.update_job(conn, job.id, step="label")
             assert logged() == 0
             store.delete_job(conn, job.id)
-            assert logged() == 3
             # Summaries from before the app kept it, with a type that is deleted: nobody knows.
             conn.execute("UPDATE summaries SET template_id = NULL")
             store.update_meeting(conn, first, other_language=None)

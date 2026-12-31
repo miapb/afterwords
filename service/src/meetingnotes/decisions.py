@@ -339,12 +339,14 @@ def _was_read_at(conn: sqlite3.Connection, meeting_id: int, host: str) -> bool:
 
 def _asked_by(conn: sqlite3.Connection, meeting: Meeting) -> list[int | str | None]:
     """For each summary of the meeting, newest first: None when it is in the meeting's language, or else the
-    meeting type whose instructions ask for another one. The app does not know which language that is. A
-    summary that it can't tell this of is like no other meeting's."""
+    meeting type whose instructions ask for another one: the instructions of today, for an earlier summary.
+    The app does not know which language that is. A summary that it can't tell this of is like no other
+    meeting's."""
     unknown = f"unknown in meeting {meeting.id}"
     rows = conn.execute(
         "SELECT s.template_id, t.prompt, EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = s.meeting_id"
-        " AND j.language IS NOT NULL AND j.created_at > s.created_at) AS before_the_change"
+        " AND j.language IS NOT NULL AND j.step != 'transcribe' AND j.created_at > s.created_at)"
+        " AS before_the_change"
         " FROM summaries s LEFT JOIN templates t ON t.id = s.template_id"
         " WHERE s.meeting_id = ? AND s.engine != ? ORDER BY s.id DESC",
         (meeting.id, store.EDITED_ENGINE),
@@ -352,7 +354,8 @@ def _asked_by(conn: sqlite3.Connection, meeting: Meeting) -> list[int | str | No
     found: list[int | str | None] = []
     for row in rows:
         if row["before_the_change"]:
-            # Written when the meeting was taken to be in another language.
+            # Written when the meeting was taken to be in another language. While the job transcribes, or when
+            # that failed, the meeting has the language it had.
             found.append(unknown)
             continue
         asks = None if found else meeting.other_language
