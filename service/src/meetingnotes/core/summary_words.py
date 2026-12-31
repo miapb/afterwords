@@ -6,12 +6,15 @@ word must not mean something else in another language here. To add a language:
 
 - add its words here and to LANGUAGES, with the next version, and its code to CODES. Summaries that were
   read with an earlier version are then looked through once more, for what it did not find;
-- the interface has the few words it needs in missingSections (features/settings/MeetingTypesSettings.tsx)
-  and in UNNAMED and ME (lib/actionItems.ts).
+- write the names of the sections for the interface again: `meetingnotes section-names --out
+  section-names.json` in service/. Its page of meeting types warns when none of them is in the
+  instructions;
+- the interface has the few other words it needs in UNNAMED and ME (lib/actionItems.ts).
 
 Words for a language that is here already go in the block with the newest version, or in a new one when that
 version has been released."""
 
+import json
 import re
 from dataclasses import dataclass
 from functools import cached_property
@@ -1490,6 +1493,16 @@ def every(field: str, version: int = VERSION) -> tuple[str, ...]:
 def pattern(field: str, version: int = VERSION) -> str:
     """The patterns of all languages up to a version, as one."""
     return "|".join(p for words in LANGUAGES if words.version <= version and (p := getattr(words, field)))
+
+
+def section_names_json() -> str:
+    """The names that the action items and the decisions are read under, for the interface."""
+    names = {
+        "action_items": sorted(every("action")),
+        "to_do_pattern": pattern("to_do_pattern"),
+        "decisions": sorted(every("decision")),
+    }
+    return json.dumps(names, indent=2, ensure_ascii=False) + "\n"
 
 
 def numbered(field: str) -> dict[str, int]:

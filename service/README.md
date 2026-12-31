@@ -76,6 +76,12 @@ sound after that is transcribed again. The same goes for one line many times in 
 said that often stays, unless other words come out the second time. Such a row in a quiet stretch, far quieter
 than the rest of the track, is left out: nobody talks there.
 
+The model can also leave out talk: it writes one short line, or only dots, for up to half a minute, and no line
+shows it (`core/lost_talk.py`). So speech without a word is transcribed again from up to four starting points. When two
+of them give much the same words, the longer answer is put in. What the model makes up is hardly ever the same twice.
+Noise and music can count as speech, so this takes at most four pieces of sound more and one for each half minute of
+speech, in a recording, and in each stretch of the live text.
+
 On loudspeakers, or with a headset that leaks, the microphone hears the others in the call too. Before
 voice detection and the speech model, `core/echo.py` takes out of `mic.wav` what `system.wav` left in it:
 it finds the delay between the two, works out how loudspeaker, room and microphone changed the sound, and
@@ -117,7 +123,8 @@ was. The job notes when all tracks are there (`sound_copied`), so one that was c
 Half copies left behind are deleted by the worker when it has no job.
 
 While a meeting records, the worker transcribes it between its jobs (`live.py`, setting `live_transcript`,
-OpenVINO only, and never when that would download a model). It reads what the recorder has written so far
+OpenVINO only, and never when that would download a model). It loads the speech model when the recording
+starts, before the first words. It reads what the recorder has written so far
 and never touches the recorder. A stretch of speech is transcribed when a pause of 5 seconds follows it, or
 at 25 seconds when somebody talks on; the last line is then left for the next stretch, because the cut may
 fall inside it. That line can begin a little before its time, so words that the times of the words show to be
@@ -332,6 +339,7 @@ Run each with `uv run meetingnotes ...`; `meetingnotes COMMAND -h` shows all opt
 | `backup` | Backs up the database, settings and audio into a new folder inside FOLDER (default: the folder chosen in Settings); `--list` shows the database copies the app made by itself; `--verify BACKUP` checks a backup folder against its `backup.json` (exit 1 when something is missing or changed). See Backup and restore. | `meetingnotes backup E:\MeetingNotes` |
 | `retention` | The rules for old meetings (see Old meetings): `--preview` prints how many meetings each saved rule would archive or delete now and changes nothing; `--run` applies the saved rules once, with the same safety as the daily run (exit 1 when it waited for a recording, the copy failed, the clock looked wrong or it held back many deletes); `--run --allow-many` deletes even when that is more than half of all meetings. When a run is going on already, it says so and does nothing. Counts only, never titles. | `meetingnotes retention --preview` |
 | `openapi` | Writes the API schema as JSON; starts nothing and needs no data folder. | `meetingnotes openapi --out openapi.json` |
+| `section-names` | Writes the headings that action items and decisions are read under as JSON, for the interface; starts nothing and needs no data folder. | `meetingnotes section-names --out section-names.json` |
 
 `record` and `import` take `--label-speakers` or `--no-label-speakers` to override
 `label_speakers_default` for that meeting.
@@ -422,7 +430,10 @@ One recording runs at a time on this PC (409 otherwise, also when `meetingnotes 
 The API runs the queue in a child process (`meetingnotes worker --supervised`, same data folder, no
 access token), so the lower priority it takes while a recording runs never slows the recorder. It is
 started and stopped with the API, always restarted if it dies, after a pause that
-grows from a second to a minute, and stops by itself when the API's process is gone. If it died because the processor refused an
+grows from a second to a minute, and stops by itself when the API's process is gone. When a model on this PC
+is to write and the speech or voice model has run in the worker, the worker puts the job back and ends with
+code 75, and a new one goes on at once: only the end of a process gives all their memory back on Windows. While
+something is being recorded or the voice model is being downloaded, the same worker goes on instead. If it died because the processor refused an
 instruction, as some cloud PCs do, the speech model then uses plain 32-bit numbers on the CPU until the
 API ends. `GET /health` shows whether it runs.
 
@@ -796,12 +807,16 @@ What the engine is not shown is compared on this PC, by shared words, with all i
 don't count, and a word with most other endings is the same word. A line that shares a word with such a
 decision is not taken as new, whatever the engine says; one that shares none is new when the engine says
 so, or when there is nothing to show the engine, which is then not asked. Words say nothing across
-languages: when the engine may not see a decision from a meeting that is known to be in another language,
-no line is taken as new. The same goes for a line or a decision in a script whose words can't be compared
-this way, such as Japanese or Korean. Lines without a usable answer wait. Shared words then decide the
-suggestion, and `unchecked` is true for a line without one that the engine has not compared with every
-earlier decision. A meeting put in a series after its summary gets the word matching until its summary is
-redone.
+languages: when the engine may not see a decision that may be in another language, no line is taken as new.
+A summary is in its meeting's language, unless the instructions of its meeting type ask for another one. The
+app does not know which one that is, so then the two only count as alike when the same type asked for both
+and the meetings were in one language. What a deleted type asked for counts as another language, and so does
+a summary from before the meeting's language was changed. A meeting whose language is not known, such as one
+with only notes, counts as alike with a summary in its meeting's language. The same as across languages goes
+for a line or a decision in a script whose words can't be compared this way, such as Japanese or Korean. Lines
+without a usable answer wait. Shared words then decide the suggestion, and `unchecked` is true for a line
+without one that the engine has not compared with every earlier decision. A meeting put in a series after its
+summary gets the word matching until its summary is redone.
 Lines of a meeting without a series are listed too,
 and `GET /decisions/pending`
 lists the meetings with lines nobody answered, newest first. `GET /meetings/{id}/earlier` lists the meetings held
@@ -855,6 +870,9 @@ as `No action items were assigned during the meeting` means it too, but only wit
 without a test` and `No new tasks`, and so does a single one (`No decision yet`). Decisions go by
 the same, but `No measures to take` can be one, and is no action item. Beside other items, such a
 sentence keeps the section shown.
+
+The page of meeting types warns when its instructions have none of these names. It takes them from
+`section-names.json`, which `meetingnotes section-names` writes; a test fails while it is out of date.
 
 A line is split as `task - owner - deadline` (also with `–`, `—` or `|`), with more dashes in the
 task when the last two parts are an owner and a deadline. The hyphens `‐` and `‑`, which look like
@@ -1116,7 +1134,7 @@ or surrounding spaces; an invalid value is replaced by the default and its key i
 | `ollama_url` | `http://127.0.0.1:11434` | Must be on this PC |
 | `ollama_model` | empty | Ollama model name; needed for the `ollama` engine. A model that runs on Ollama's own servers is refused |
 | `ollama_num_ctx` | `8192` | Ollama context size |
-| `ollama_timeout_s` | `900` | Seconds before an Ollama call gives up |
+| `ollama_timeout_s` | `900` | Seconds without a new word before an Ollama call gives up. For a long text, which the model reads first, the first word may take longer, two hours at most |
 | `claude_api_model` | `claude-sonnet-5-6` | Model for the `claude_api` engine (own API key, kept in the credential store). A settings file keeps the model it has: someone on `claude-sonnet-5-5` is offered the newer one in the app |
 | `claude_api_declined_model` | empty | The offered model the person said no to; it is not offered again |
 | `claude_api_timeout_s` | `600` | Seconds before a `claude_api` call gives up |

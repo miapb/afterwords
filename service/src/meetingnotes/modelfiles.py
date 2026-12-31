@@ -218,6 +218,10 @@ class Download:
             self._error = exc
             log.warning("model download failed: %s", type(exc).__name__)
 
+    def goes_on(self) -> bool:
+        thread = self._thread
+        return thread is not None and thread.is_alive()
+
     def wait(self, on_progress: Progress, seconds: float | None = None) -> bool:
         """False when it is still going on after so many seconds. Raises what stopped the download."""
         deadline = None if seconds is None else time.monotonic() + seconds

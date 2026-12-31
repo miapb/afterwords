@@ -104,10 +104,13 @@ class Deps:
             is_recording=lambda: store.any_meeting_recording(conn),
         )
 
-    def job_runner(self, conn: sqlite3.Connection) -> JobRunner:
+    def job_runner(self, conn: sqlite3.Connection, *, starts_again: bool = False) -> JobRunner:
         ctx = self.pipeline_context(conn)
         return JobRunner(
-            ctx, set_low_priority=self.set_low_priority, before_job=lambda: self.reload_settings(ctx)
+            ctx,
+            set_low_priority=self.set_low_priority,
+            before_job=lambda: self.reload_settings(ctx),
+            starts_again=starts_again,
         )
 
     def reload_settings(self, ctx: PipelineContext | None = None) -> bool:
@@ -432,16 +435,19 @@ def delete_orphan_audio(deps: Deps, conn: sqlite3.Connection) -> int:
     return cleaned
 
 
-def run_worker(deps: Deps, stop: threading.Event, *, idle_seconds: float = 5.0) -> None:
-    """Run jobs until stop is set, on its own connection. Waits while another process holds the lock."""
+def run_worker(
+    deps: Deps, stop: threading.Event, *, idle_seconds: float = 5.0, starts_again: bool = False
+) -> bool:
+    """Run jobs until stop is set, on its own connection. Waits while another process holds the lock. True
+    when it ended because a new process is to go on, which only happens with starts_again."""
     lock = deps.worker_lock()
     while not lock.acquire():
         if stop.wait(idle_seconds):
-            return
+            return False
     conn = deps.connect()
     try:
         log.info("worker started")
-        deps.job_runner(conn).run_forever(stop, idle_seconds)
+        return deps.job_runner(conn, starts_again=starts_again).run_forever(stop, idle_seconds)
     finally:
         conn.close()
         lock.release()

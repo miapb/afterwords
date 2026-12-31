@@ -18,6 +18,8 @@ RESTART_MAX_S = 60.0
 # A child that ran this long before dying is restarted quickly again.
 STABLE_S = 300.0
 STOP_TIMEOUT_S = 10.0
+# The worker asks for a new process, so that all the memory of the speech model is free. No other exit has it.
+EXIT_GOES_ON = 75
 # How a process ends on an instruction that the processor refuses: on Windows, and elsewhere.
 ILLEGAL_INSTRUCTION = (0xC000001D, -signal.SIGILL)
 
@@ -127,14 +129,22 @@ class WorkerProcess:
             self._plain_cpu = self._plain_cpu or code in ILLEGAL_INSTRUCTION
             if time.monotonic() - self._started >= STABLE_S:
                 backoff = self._restart_first_s
-            log.warning("worker process exited with %s; restart in %.0f s", code, backoff)
             started = False
+            if code == EXIT_GOES_ON:
+                log.info("worker process gave its memory back; a new one goes on")
+                started = self._spawned()
+            else:
+                log.warning("worker process exited with %s; restart in %.0f s", code, backoff)
             while not started:
                 if self._stopping.wait(backoff):
                     return
                 backoff = min(backoff * 2, RESTART_MAX_S)
-                try:
-                    self._spawn()
-                    started = True
-                except OSError as exc:
-                    log.error("worker process could not start: %s", type(exc).__name__)
+                started = self._spawned()
+
+    def _spawned(self) -> bool:
+        try:
+            self._spawn()
+        except OSError as exc:
+            log.error("worker process could not start: %s", type(exc).__name__)
+            return False
+        return True
