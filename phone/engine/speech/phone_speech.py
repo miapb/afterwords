@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 from meetingnotes.transcribe import SAMPLE_RATE
 from meetingnotes.transcribe_openvino import OpenVinoTranscriber
+from phone_voices import speech_probabilities
 
 ON_PASS = ctypes.CFUNCTYPE(c_bool)
 FLOATS = POINTER(c_float)
@@ -21,7 +22,6 @@ FLOATS = POINTER(c_float)
 THREADS = min(4, os.cpu_count() or 4)
 # The model hears the first 30 seconds of what it gets.
 PASS_SAMPLES = 30 * SAMPLE_RATE
-VOICES_FILE = "silero-v6.2.0-ggml.bin"
 
 
 class SpeechError(RuntimeError):
@@ -38,7 +38,6 @@ def library() -> Any:
         "phone_run": (c_int, [c_void_p, FLOATS, c_int, c_int, c_char_p, c_char_p, ON_PASS]),
         "phone_language": (c_int, [c_void_p, FLOATS, c_int, c_int]),
         "phone_token_at": (c_int64, [c_void_p, c_int, c_int]),
-        "phone_open_voices": (c_void_p, [c_char_p, c_int]),
         "whisper_free": (None, [c_void_p]),
         "whisper_lang_str": (c_char_p, [c_int]),
         "whisper_token_eot": (c_int, [c_void_p]),
@@ -50,9 +49,6 @@ def library() -> Any:
         "whisper_full_n_tokens": (c_int, [c_void_p, c_int]),
         "whisper_full_get_token_id": (c_int, [c_void_p, c_int, c_int]),
         "whisper_full_get_token_text": (c_char_p, [c_void_p, c_int, c_int]),
-        "whisper_vad_detect_speech": (c_bool, [c_void_p, FLOATS, c_int]),
-        "whisper_vad_n_probs": (c_int, [c_void_p]),
-        "whisper_vad_probs": (FLOATS, [c_void_p]),
     }
     for name, (answer, takes) in calls.items():
         call = getattr(lib, name)
@@ -170,28 +166,11 @@ class WhisperPipeline:
         return chunks, words
 
 
-@functools.cache
-def _voices(folder: str) -> Any:
-    found = library().phone_open_voices(os.fsencode(Path(folder) / VOICES_FILE), THREADS)
-    if not found:
-        raise SpeechError("the voice model could not be opened")
-    return found
-
-
-def speech_probabilities(audio: np.ndarray, folder: Path) -> np.ndarray:
-    """One for each 512 samples, as meetingnotes.silero gives them."""
-    lib, voices = library(), _voices(str(folder))
-    sound, pointer = _sound(audio)
-    if not lib.whisper_vad_detect_speech(voices, pointer, len(sound)):
-        raise SpeechError("the voices could not be heard")
-    return np.ctypeslib.as_array(lib.whisper_vad_probs(voices), (lib.whisper_vad_n_probs(voices),)).copy()
-
-
 def make_transcriber(settings: Any, folder: Path, model: str) -> OpenVinoTranscriber:
-    """The PC's transcriber with the models in this folder."""
-    from meetingnotes import transcribe_openvino
+    """The PC's transcriber with the speech model in this folder."""
+    from meetingnotes import silero, transcribe_openvino
 
-    transcribe_openvino.speech_probabilities = lambda audio: speech_probabilities(audio, folder)
+    transcribe_openvino.speech_probabilities = lambda audio: speech_probabilities(audio, silero.MODEL_PATH)
     return OpenVinoTranscriber(
         settings,
         pipeline_factory=lambda path, device, _properties: WhisperPipeline(path, gpu=device.upper() != "CPU"),
@@ -199,4 +178,4 @@ def make_transcriber(settings: Any, folder: Path, model: str) -> OpenVinoTranscr
     )
 
 
-__all__ = ["WhisperPipeline", "make_transcriber", "speech_probabilities"]
+__all__ = ["WhisperPipeline", "make_transcriber"]

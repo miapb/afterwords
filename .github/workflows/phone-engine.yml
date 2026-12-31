@@ -26,6 +26,27 @@ env:
   CIBW_TEST_COMMAND: python -m pytest -c enginetests/pytest.ini enginetests/tests
 
 jobs:
+  # The phone's own voice detection against the PC's.
+  voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: '3.14'
+    defaults:
+      run:
+        working-directory: service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet uv==0.12.7
+      - run: uv sync --frozen --extra openvino
+      - run: uv run --frozen ruff check --config pyproject.toml ../phone/engine
+      - run: uv run --frozen pytest -q -p no:cacheprovider ../phone/engine/speech
+
   iphone:
     runs-on: xcode-27
     timeout-minutes: 60
