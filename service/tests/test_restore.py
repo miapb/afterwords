@@ -394,10 +394,11 @@ def test_a_swap_cut_off_at_any_move_loses_nothing(deps, target, monkeypatch, mov
 
     def cut(source, goal, rel):
         nonlocal count
-        if count == moves:
-            raise PowerCut
-        # Only an iPhone has this one to move.
-        count += not rel.endswith("-shm")
+        # Only an iPhone has this one to move, so it doesn't count.
+        if not rel.endswith("-shm"):
+            if count == moves:
+                raise PowerCut
+            count += 1
         real(source, goal, rel)
 
     # Out: database, settings and two audio folders; in: database, settings and one audio folder.
