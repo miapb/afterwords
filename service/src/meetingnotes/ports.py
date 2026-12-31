@@ -97,6 +97,15 @@ class DeviceTranscriber(Protocol):
 
 
 @runtime_checkable
+class LoadsAhead(Protocol):
+    """A transcriber whose speech model takes a moment to load."""
+
+    def load(self) -> None:
+        """Loads the model, unless it is loaded."""
+        ...
+
+
+@runtime_checkable
 class LiveTranscriber(Protocol):
     """A transcriber that can also follow a recording while it runs. Its transcribe() takes start_s: what
     came before it is left out, and times still count from the start of the track."""

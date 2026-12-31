@@ -212,6 +212,9 @@ class OpenVinoTranscriber:
         with self._lock:
             self._download_progress = on_progress
 
+    def load(self) -> None:
+        self._pipeline()
+
     def use_processor(self) -> None:
         """No other device from now on, for one whose driver ends the whole process: no error comes back
         then to fall back on."""

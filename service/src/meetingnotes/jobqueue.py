@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from meetingnotes import priority, store
@@ -24,6 +25,7 @@ from meetingnotes.core.language import can_transcribe
 from meetingnotes.core.summarize import SummarizeError
 from meetingnotes.db.connection import rollback
 from meetingnotes.engines import EngineError, EngineWaits, local
+from meetingnotes.engines import status as engine_status
 from meetingnotes.live import LiveTranscript
 from meetingnotes.models import (
     ASK_STEP,
@@ -61,6 +63,8 @@ PROGRESS_WRITE_S = 1.0
 MAX_ERROR_CHARS = 300
 # A job that took the process down this often is given up, so it cannot block the queue for good.
 MAX_ATTEMPTS = 3
+# These load the speech model and the voice model.
+SOUND_STEPS = ("transcribe", "label")
 
 # Our own errors, whose messages hold ids, step names, file names and settings only. Any other
 # exception may carry a full path or text from the transcript, so only its class name is kept.
@@ -81,6 +85,10 @@ _PATH = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\|(?<![\w:/.])/(?=[\w.-]+/))[^\s'\"<
 
 # The error of a job the person stopped, so a stop is told apart from a fault.
 STOPPED = "Stopped by you. The recording is kept."
+
+
+class NeedsNewProcess(BaseException):
+    """The next step is for a model on this PC, and this process holds memory which that model needs."""
 
 
 class JobStopped(Exception):
@@ -127,8 +135,14 @@ class JobRunner:
         is_recording: Callable[[], bool] | None = None,
         set_low_priority: Callable[[bool], None] | None = None,
         before_job: Callable[[], None] | None = None,
+        starts_again: bool = False,
     ) -> None:
+        """starts_again: when run_forever ends with True, another process goes on with the job at once."""
         self.ctx = ctx
+        self._starts_again = starts_again
+        # Whether the speech or the voice model ran here. Letting go of them gives only part of the memory
+        # back on Windows; the end of the process gives all of it.
+        self._heard_sound = False
         self._before_job = before_job
         self._is_recording = is_recording or (lambda: store.any_meeting_recording(ctx.conn))
         self._set_low_priority = set_low_priority or priority.set_low_priority
@@ -162,7 +176,8 @@ class JobRunner:
         folder = self.ctx.data_dir
         return self._is_recording() or (folder is not None and local.is_on_its_way(folder))
 
-    def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> None:
+    def run_forever(self, stop: threading.Event, idle_seconds: float = 5.0) -> bool:
+        """True when it ended for a new process, which goes on with the job in its place."""
         while not stop.is_set():
             wait_s = idle_seconds
             try:
@@ -175,6 +190,8 @@ class JobRunner:
                     worked = self._transcribe_live()
                 if self._is_recording():
                     wait_s = min(wait_s, self._live.rest_s())
+            except NeedsNewProcess:
+                return True
             except Exception as exc:
                 # A database error outside a step; wait and try again rather than end the worker.
                 log.error("worker loop error: %s", type(exc).__name__)
@@ -182,6 +199,7 @@ class JobRunner:
             if not worked:
                 self.check_priority()
                 stop.wait(wait_s)
+        return False
 
     def _transcribe_live(self) -> bool:
         if not self._is_recording():
@@ -190,6 +208,7 @@ class JobRunner:
         self.check_priority()
         if self._before_job:
             self._before_job()
+        self._heard_sound = self._heard_sound or self.ctx.settings.live_transcript
         return self._live.step()
 
     def _run(self, job: Job) -> None:
@@ -227,6 +246,9 @@ class JobRunner:
                 raise PipelineError(f"unknown step {step!r}")
             for index in range(steps.index(step), len(steps)):
                 step = steps[index]
+                if self._needs_new_process(job, step):
+                    raise NeedsNewProcess
+                self._heard_sound = self._heard_sound or step in SOUND_STEPS
                 self._run_step(job, step, steps, index)
         except JobStopped:
             self._rollback()
@@ -244,7 +266,8 @@ class JobRunner:
                 return
             self._fail(job, step, error_text(exc), question_error(exc))
         except BaseException:
-            # Ctrl+C or a supervised stop is not a crash: give the attempt back, the step runs again.
+            # Ctrl+C, a supervised stop or a change of process is not a crash: give the attempt back, the
+            # step runs again.
             self._rollback()
             # Gone when the person stopped it in the same moment.
             with contextlib.suppress(KeyError):
@@ -252,6 +275,15 @@ class JobRunner:
             raise
         finally:
             self.ctx.close_engine()
+
+    def _needs_new_process(self, job: Job, step: str) -> bool:
+        if not (self._starts_again and self._heard_sound) or step not in ENGINE_STEPS:
+            return False
+        # A summary that waits for a recording gets its new process when its turn comes.
+        if self._waits(replace(job, step=step)):
+            return False
+        engine = job_engine(job, store.get_meeting(self.ctx.conn, job.meeting_id))
+        return engine_status.is_local(self.ctx.settings, engine)
 
     def _put_back(self, job: Job, why: EngineWaits) -> None:
         """It runs again from the step it was in, and the attempt does not count."""

@@ -710,3 +710,40 @@ def test_a_waiting_transcription_can_be_stopped_but_not_a_later_step(conn, tmp_p
     store.update_job(conn, job.id, state="running", step="summarize")
     with pytest.raises(ValueError, match="not being transcribed"):
         jobqueue.stop_transcription(conn, meeting.id)
+
+
+def go_on(ctx, **kwargs):
+    """A worker's run in a new process: True when it asks for another one, False when the queue is empty."""
+    stop = threading.Event()
+    worker = runner(ctx, starts_again=True, **kwargs)
+    worker._transcribe_live = lambda: stop.set()
+    return worker.run_forever(stop, 0.0)
+
+
+def test_a_model_on_this_pc_writes_in_a_process_that_never_held_the_speech_model(conn, tmp_path):
+    transcriber, engine = FakeTranscriber(), FakeEngine()
+    ctx = make_ctx(conn, transcriber, engine)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    assert go_on(ctx) is True
+    left = store.get_job(conn, job.id)
+    # It is still the running one, so the next process begins with it, and no try is lost.
+    assert (left.state, left.step, left.attempts) == ("running", "summarize", 0)
+    assert store.has_transcript(conn, meeting.id) and engine.calls == []
+    heard = len(transcriber.calls)
+    assert go_on(ctx) is False
+    assert store.get_job(conn, job.id).state == "done"
+    assert len(transcriber.calls) == heard
+
+
+def test_a_service_needs_no_new_process(conn, tmp_path):
+    ctx = make_ctx(conn)
+    meeting, job = queue_meeting(conn, tmp_path / "a")
+    store.update_meeting(conn, meeting.id, engine="claude_api")
+    assert go_on(ctx) is False
+    assert store.get_job(conn, job.id).state == "done"
+
+
+def test_a_worker_that_nobody_starts_again_does_it_all(conn, tmp_path):
+    _, job = queue_meeting(conn, tmp_path / "a")
+    assert runner(make_ctx(conn)).run_next() is True
+    assert store.get_job(conn, job.id).state == "done"

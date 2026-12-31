@@ -43,6 +43,7 @@ from meetingnotes.models import ENGINE_NAMES
 from meetingnotes.pipeline import TRACK_FILES, delete_audio, iso
 from meetingnotes.recorder import RecorderStatus
 from meetingnotes.transcribe import TranscriberUnavailableError
+from meetingnotes.worker_process import EXIT_GOES_ON
 
 log = logging.getLogger(__name__)
 
@@ -996,6 +997,7 @@ def _run_supervised(io: Io) -> int:
     stop = threading.Event()
     guard = threading.Lock()
     running = True
+    goes_on = False
 
     def watch_stdin() -> None:
         try:
@@ -1011,13 +1013,13 @@ def _run_supervised(io: Io) -> int:
 
     try:
         threading.Thread(target=watch_stdin, name="stdin", daemon=True).start()
-        app.run_worker(io.deps, stop)
+        goes_on = app.run_worker(io.deps, stop, starts_again=True)
         with guard:
             running = False
     except KeyboardInterrupt:
         with guard:
             running = False
-    return 0
+    return EXIT_GOES_ON if goes_on else 0
 
 
 def cmd_speech_model(args: argparse.Namespace, io: Io) -> int:

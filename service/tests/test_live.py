@@ -369,6 +369,19 @@ def test_it_ends_after_failing_again_and_again(conn, recording, caplog):
     assert recording.done.state == "off" and not recording.done.busy
 
 
+def test_the_model_is_loaded_when_the_recording_starts(conn, recording):
+    """Nobody has spoken yet: the first words need not wait for it."""
+    transcriber = FakeLive()
+    busy = []
+    transcriber.load = lambda: busy.append(recording.done.busy)
+    live = LiveTranscript(make_ctx(conn, transcriber))
+    live.step()
+    live.step()
+    # Busy, so that a model that ends the worker is not loaded again in this recording.
+    assert busy == [True]
+    assert not recording.done.busy and transcriber.passes == 0
+
+
 def test_a_model_that_ended_the_worker_is_not_run_again_in_this_recording(conn, recording):
     recording.add(30)
     store.set_live_busy(conn, recording.meeting.id, True)
