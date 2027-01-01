@@ -1,6 +1,6 @@
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, errorText } from '../../api/errors'
-import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useStopTranscription, useUpdateMeeting } from '../../api/queries'
+import { useActionItems, useEngines, useMeeting, useMeetingDecisions, useRedoSummary, useRetryMeeting, useSeries, useSettings, useSetup, useSpeechModel, useStopTranscription, useUpdateMeeting } from '../../api/queries'
 import type { EngineName, Job, MeetingDetail, MeetingsQuery, RecordAs, RecordingStatus } from '../../api/types'
 import { OpenSettingsContext } from '../../app/openSettings'
 import { Button } from '../../components/Button'
@@ -8,6 +8,7 @@ import { ErrorState, Loading } from '../../components/States'
 import { Tabs, type TabItem } from '../../components/Tabs'
 import { ProgressBar } from '../../components/ProgressBar'
 import { openCount } from '../../lib/actionItems'
+import { isPhone } from '../../lib/system'
 import { cx } from '../../lib/cx'
 import { findEngine, movedDestination, retryLabel } from '../../lib/engines'
 import { openChoices, otherNoteId } from '../../lib/compare'
@@ -495,6 +496,7 @@ function StatusMeta({ state, recorder, left, waitsForOther }: StatusProps) {
             : waitsForOther
               ? 'Queued'
               : 'Getting ready'
+      if (isPhone() && !state.redo && !state.labels) return <PhoneWaits what={waitsForOther ? `${what}, starts after the current meeting` : what} />
       return (
         <span>
           {what}
@@ -552,9 +554,12 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
         <Button size="sm" variant="accent" onClick={() => retry.mutate()} busy={retry.isPending}>
           {retry.isPending ? 'Starting…' : 'Transcribe now'}
         </Button>
-        <Button size="sm" onClick={() => openSettings('transcription')}>
-          Change speech model
-        </Button>
+        {/* A phone has one speech model. */}
+        {!isPhone() && (
+          <Button size="sm" onClick={() => openSettings('transcription')}>
+            Change speech model
+          </Button>
+        )}
       </div>
       {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
     </section>
@@ -625,5 +630,17 @@ function RedoAgain({ detail, failedEngine }: { detail: MeetingDetail; failedEngi
       </div>
       {redo.error && <p className={styles.problem}>{errorText(redo.error)}</p>}
     </>
+  )
+}
+
+/** On a phone a recording can wait for a speech model that nobody has downloaded. */
+function PhoneWaits({ what }: { what: string }) {
+  const model = useSpeechModel(true).data
+  if (!model || model.present) return <span>{what}</span>
+  if (model.downloading) return <span>Waits for the speech model, which is being downloaded</span>
+  return (
+    <span>
+      Waits for the speech model. <a href="#/settings/transcription">Download it</a>
+    </span>
   )
 }

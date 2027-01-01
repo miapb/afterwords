@@ -102,3 +102,37 @@
     opacity: 0;
   }
 }
+
+/* On a phone the menu and the page share the screen above the bar at the bottom, one at a time. */
+:global(:root[data-phone]) .app {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-width: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--bg);
+}
+
+:global(:root[data-phone]) .main {
+  grid-area: 1 / 1;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:global(:root[data-phone]) .main[data-covered] {
+  z-index: 60;
+  background: none;
+  pointer-events: none;
+}
+
+:global(:root[data-phone]) .main[data-covered] > * {
+  pointer-events: auto;
+}
+
+:global(:root[data-phone]) .main[data-covered] > .column {
+  display: none;
+}
+
+:global(:root[data-phone]) .column {
+  --search-space: 0px;
+}

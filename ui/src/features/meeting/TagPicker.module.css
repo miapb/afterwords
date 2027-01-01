@@ -161,3 +161,35 @@
   font-size: var(--fs-label);
   color: var(--danger-text);
 }
+
+:global(:root[data-phone]) :is(.addPill, .add) {
+  /* Drawn 32 px high, with the room for a thumb above and below it. */
+  border: solid transparent;
+  border-width: 6px 0;
+  border-radius: 10px / 16px;
+  background-clip: padding-box;
+}
+
+:global(:root[data-phone]) .picker {
+  flex-wrap: wrap;
+}
+
+:global(:root[data-phone]) .pills {
+  display: contents;
+}
+
+:global(:root[data-phone]) .pill {
+  height: 32px;
+}
+
+:global(:root[data-phone]) .remove {
+  margin: -6px -8px -6px -6px;
+}
+
+:global(:root[data-phone]) .form {
+  width: auto;
+}
+
+:global(:root[data-phone]) .option {
+  min-height: var(--target);
+}

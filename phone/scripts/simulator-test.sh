@@ -14,6 +14,9 @@ fail() {
   exit 1
 }
 
+# What check-app.sh looks for, so that this app can't reach a real iPhone by mistake.
+grep -rq "the test starts to record" "$app" || fail "check-app.sh can't tell this app from a real one"
+
 # The newest iPhone on the newest iOS this Xcode has.
 phone=$(xcrun simctl list devices available --json | python3 "$here/newest_iphone.py")
 echo "::notice::Simulator: $phone"
@@ -31,7 +34,17 @@ running() {
 
 echo "Record"
 SIMCTL_CHILD_AW_SELFTEST=record xcrun simctl launch "$udid" "$id"
-sleep 20
+log="$(xcrun simctl get_app_container "$udid" "$id" data)/Library/Application Support/$id/recorder.txt"
+# The service starts the recording, and the first start takes longest.
+since=$SECONDS
+until grep -q "the test starts to record: 200" "$log" 2> /dev/null; do
+  if [ $((SECONDS - since)) -gt 90 ]; then
+    sed 's/^/log: /' "$log" || true
+    fail "the recording did not start"
+  fi
+  sleep 1
+done
+sleep 15
 xcrun simctl io "$udid" screenshot "$out/recording.png"
 data=$(xcrun simctl get_app_container "$udid" "$id" data)
 cp "$data/Library/Application Support/$id/recorder.txt" "$out/" || fail "the app wrote no log, so it did not start"
@@ -59,7 +72,7 @@ sleep 5
 xcrun simctl io "$udid" screenshot "$out/meeting.png"
 cp "$data/Library/Application Support/$id/recorder.txt" "$out/"
 sed 's/^/log: /' "$out/recorder.txt"
-for line in "the key was kept and removed" "a request over the internet: 200"; do
+for line in "the interface got an answer" "the key was kept and removed" "a request over the internet: 200"; do
   grep -q "$line" "$out/recorder.txt" || fail "missing in the log: $line"
 done
 

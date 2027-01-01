@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "stop_playing",
     "player",
     "open_settings",
+    "open_page",
+    "room_below",
 ];
 
 fn main() {

@@ -268,3 +268,13 @@
     margin-top: var(--space-2);
   }
 }
+
+/* On a phone the page has the whole width. */
+:global(:root[data-phone]) .bar {
+  padding: 4px 12px 0 20px;
+}
+
+:global(:root[data-phone]) .scroll {
+  --page-top: 12px;
+  padding: var(--page-top) 20px 32px;
+}

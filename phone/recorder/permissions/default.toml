@@ -16,4 +16,6 @@ permissions = [
   "allow-stop-playing",
   "allow-player",
   "allow-open-settings",
+  "allow-open-page",
+  "allow-room-below",
 ]

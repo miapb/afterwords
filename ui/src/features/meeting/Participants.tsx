@@ -7,6 +7,7 @@ import floating from '../../components/Floating.module.css'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
+import { isPhone } from '../../lib/system'
 import controls from '../../styles/controls.module.css'
 import { nameOf, needsName, speakersInOrder } from '../../lib/speakers'
 import { isProcessed, type MeetingState } from '../../lib/status'
@@ -93,7 +94,7 @@ export function Participants({ meeting, state, speakers: unsorted, mentioned = [
           <AddPerson meetingId={meeting.id} />
           <Invited meetingId={meeting.id} names={invited} speaker={waiting.find((s) => s.label === pointed) ?? waiting[0]} />
           <MentionedLabels meetingId={meeting.id} speakers={speakers} mentioned={mentioned} />
-          {meeting.recorded && (
+          {meeting.recorded && !isPhone() && (
             <div className={styles.voices}>
               <SpeakerLabels meeting={meeting} state={state} onSaved={closeWhenLeft} />
             </div>
@@ -106,7 +107,8 @@ export function Participants({ meeting, state, speakers: unsorted, mentioned = [
 
 /** Said beside the participants while labelling is still a choice; once done it is only in the list. */
 function labelsButton(meeting: Meeting, state: MeetingState): string | null {
-  if (!meeting.recorded) return null
+  // The phone doesn't tell voices apart yet.
+  if (!meeting.recorded || isPhone()) return null
   if (meeting.label_speakers_editable) return meeting.label_speakers ? 'Speaker labels on' : 'Label speakers'
   return isProcessed(state) && meeting.has_audio && meeting.labels_state !== 'done' ? 'Label speakers' : null
 }

@@ -265,3 +265,7 @@
   flex: none;
   margin-top: 2px;
 }
+
+:global(:root[data-phone]) .field {
+  min-height: 44px;
+}

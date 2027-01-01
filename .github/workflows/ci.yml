@@ -91,6 +91,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint -- --concurrency=auto
       - run: npx vitest run --maxWorkers=4
+      # The phone app shows the same interface.
+      - run: npm run build:phone
       # The guide on the download page is written from GUIDE.md.
       - run: npm run site:guide -- --check
 

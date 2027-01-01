@@ -11,6 +11,8 @@
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "tsc -b && vite build",
+    "build:phone": "tsc -b && vite build --mode phone --outDir ../phone/dist --emptyOutDir",
+    "dev:phone": "vite --mode phone --port 5174",
     "preview": "vite preview",
     "typecheck": "tsc -b && npm run api:check",
     "lint": "eslint .",

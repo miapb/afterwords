@@ -14,6 +14,7 @@ const RED_BOXES = [
   'features/settings/SettingsPage.module.css .warning',
   // A blocker in the standup log: a kind of its own, with the word on it.
   "features/standups/Standups.module.css .part[data-part='blocker']",
+  'phone/PhoneStart.module.css .notice',
 ]
 
 it('has red boxes only for what failed or can be lost, with the text colour that can be read on them', () => {

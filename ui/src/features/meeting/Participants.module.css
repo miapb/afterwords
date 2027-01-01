@@ -252,3 +252,11 @@
   padding: 10px 4px 4px;
   border-top: 1px solid var(--divider);
 }
+
+:global(:root[data-phone]) .trigger {
+  /* Drawn 32 px high, with the room for a thumb above and below it. */
+  border: solid transparent;
+  border-width: 6px 0;
+  border-radius: 10px / 16px;
+  background-clip: padding-box;
+}

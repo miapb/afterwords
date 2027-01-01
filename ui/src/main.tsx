@@ -6,7 +6,10 @@ import { App } from './app/App'
 import { Providers } from './app/Providers'
 import { CallQuestion } from './features/recording/CallQuestion'
 import { RecordingWidget } from './features/recording/RecordingWidget'
+import { PhoneStart } from './phone/PhoneStart'
+import { keepClearOfTheBar } from './phone/recorder'
 import { RecoveryGate } from './features/restore/RecoveryGate'
+import { isDesktop, isPhone } from './lib/system'
 import { ShellGate } from './shell/ShellGate'
 import { QUESTION_WINDOW, WIDGET_WINDOW } from './shell/shell'
 import { TitleBar } from './shell/TitleBar'
@@ -15,6 +18,7 @@ import { WindowZoom } from './shell/WindowZoom'
 import '@fontsource-variable/instrument-sans'
 import './styles/tokens.css'
 import './styles/global.css'
+import './phone/phone.css'
 
 async function main() {
   if (import.meta.env.MODE === 'mock') {
@@ -23,14 +27,18 @@ async function main() {
   }
   const root = document.getElementById('root')
   if (!root) throw new Error('missing #root')
-  const label = isTauri() ? getCurrentWindow().label : ''
+  const label = isDesktop() ? getCurrentWindow().label : ''
   const small = label === WIDGET_WINDOW ? <RecordingWidget /> : label === QUESTION_WINDOW ? <CallQuestion /> : null
+  if (isPhone()) {
+    document.documentElement.dataset.phone = ''
+    if (isTauri()) keepClearOfTheBar()
+  }
   if (small) document.documentElement.dataset.window = label
   createRoot(root).render(
     <StrictMode>
       <Providers>
         {small ??
-          (isTauri() ? (
+          (isDesktop() ? (
             <div className={frame.window}>
               <TitleBar />
               <WindowZoom />
@@ -43,9 +51,7 @@ async function main() {
               </div>
             </div>
           ) : (
-            <RecoveryGate>
-              <App />
-            </RecoveryGate>
+            <RecoveryGate>{isPhone() ? <PhoneStart><App /></PhoneStart> : <App />}</RecoveryGate>
           ))}
       </Providers>
     </StrictMode>,

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useDevices, useSettings, useSpeechDevices } from '../../api/queries'
+import { useDevices, useSettings, useSetup, useSpeechDevices } from '../../api/queries'
 import type { Settings } from '../../api/types'
 import { Advanced } from '../../components/Advanced'
 import { Checkbox } from '../../components/Checkbox'
@@ -10,6 +10,7 @@ import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
 import { OTHER_MODEL, revisionFor, SPEECH_MODELS, speechModelId } from '../../lib/speechModels'
 import type { ThemePreference } from '../../lib/theme'
+import { SpeechModelDownload } from '../engines/SpeechModelDownload'
 import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
 import { UpdateSettings } from '../updates/UpdateSettings'
@@ -29,7 +30,7 @@ import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
 import { UsageSettings } from './UsageSettings'
 import { WordsSettings } from './WordsSettings'
-import { isLinux } from '../../lib/system'
+import { isLinux, isPhone } from '../../lib/system'
 
 const SILENCE_MINUTES = [5, 10, 15, 30, 60]
 // The settings file allows values outside the list.
@@ -142,7 +143,8 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         extra={
           <>
             <RecordingNotice />
-            <NotLoaded what="The microphones and other audio devices" query={devices} focusNext={focusMicrophone} />
+            {/* A phone has its own way to choose the microphone. */}
+            {!isPhone() && <NotLoaded what="The microphones and other audio devices" query={devices} focusNext={focusMicrophone} />}
             {devices.data && !devices.data.available && (
               <p className={styles.warning}>No devices listed: {devices.data.reason ?? 'audio support is missing.'}</p>
             )}
@@ -151,37 +153,43 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
       >
         {(d) => (
           <div className={styles.grid}>
-            <SelectField
-              label="Microphone"
-              value={d.get('mic_device')}
-              onChange={(v) => d.choose('mic_device', v)}
-              options={deviceOptions(devices.data?.mic)}
-            />
-            <SelectField
-              label="Computer audio"
-              hint="Where you hear the others, usually your headset."
-              value={d.get('system_device')}
-              onChange={(v) => d.choose('system_device', v)}
-              options={deviceOptions(devices.data?.system)}
-            />
-            <SelectField
-              label="Stop when the computer has been silent"
-              hint="Ends a forgotten recording. Keep it off for meetings in a room."
-              value={String(d.get('stop_after_silence_min'))}
-              onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
-              options={silenceStops(d.get('stop_after_silence_min'))}
-            />
+            {!isPhone() && (
+              <>
+                <SelectField
+                  label="Microphone"
+                  value={d.get('mic_device')}
+                  onChange={(v) => d.choose('mic_device', v)}
+                  options={deviceOptions(devices.data?.mic)}
+                />
+                <SelectField
+                  label="Computer audio"
+                  hint="Where you hear the others, usually your headset."
+                  value={d.get('system_device')}
+                  onChange={(v) => d.choose('system_device', v)}
+                  options={deviceOptions(devices.data?.system)}
+                />
+                <SelectField
+                  label="Stop when the computer has been silent"
+                  hint="Ends a forgotten recording. Keep it off for meetings in a room."
+                  value={String(d.get('stop_after_silence_min'))}
+                  onChange={(v) => d.choose('stop_after_silence_min', Number(v))}
+                  options={silenceStops(d.get('stop_after_silence_min'))}
+                />
+              </>
+            )}
             <div className={styles.wide}>
               <Checkbox
                 label="Remind me to tell the others"
-                hint="One line on the page of a running recording, with the notice to copy."
+                hint={isPhone() ? 'Before each recording.' : 'One line on the page of a running recording, with the notice to copy.'}
                 checked={d.get('remind_to_tell_others')}
                 onChange={(v) => d.choose('remind_to_tell_others', v)}
               />
             </div>
-            <div className={styles.wide}>
-              <CallsSettings draft={d} />
-            </div>
+            {!isPhone() && (
+              <div className={styles.wide}>
+                <CallsSettings draft={d} />
+              </div>
+            )}
           </div>
         )}
       </SettingsSection>
@@ -200,6 +208,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
           'openvino_model_revision',
         ]}
         description="Turns the recording into text on this PC. The default language is used when the language cannot be heard."
+        extra={isPhone() && <PhoneSpeechModel />}
       >
         {(d) => (
           <div className={styles.grid}>
@@ -209,45 +218,50 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
               onChange={(v) => d.choose('default_language', v)}
               options={LANGUAGES}
             />
-            <SpeechModelField draft={d} />
-            <div className={styles.wide}>
-              <Checkbox
-                label="Transcribe while recording"
-                hint="The text follows a few seconds behind, or half a minute on a slower PC. If this PC cannot keep up, the rest is written afterwards. Turn it off to save power, or if your calls stutter."
-                checked={d.get('live_transcript')}
-                onChange={(v) => d.choose('live_transcript', v)}
-              />
-            </div>
-            <Advanced>
-              <TextField
-                label="Model name"
-                hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
-                value={d.get('openvino_model')}
-                onChange={(v) =>
-                  d.setAll({
-                    openvino_model: v,
-                    openvino_model_revision: revisionFor(v, {
-                      model: settings.openvino_model,
-                      revision: settings.openvino_model_revision,
-                    }),
-                  })
-                }
-                onBlur={d.commit}
-              />
-              <SelectField
-                label="Device"
-                value={d.get('openvino_device')}
-                onChange={(v) => d.choose('openvino_device', v)}
-                options={speechDeviceOptions(speech, d.get('openvino_device'))}
-              />
-              <TextField
-                label="Model revision"
-                hint="Empty takes the latest."
-                value={d.get('openvino_model_revision')}
-                onChange={(v) => d.set('openvino_model_revision', v)}
-                onBlur={d.commit}
-              />
-            </Advanced>
+            {/* The phone has one speech model, and writes after the recording to save the battery. */}
+            {!isPhone() && (
+              <>
+                <SpeechModelField draft={d} />
+                <div className={styles.wide}>
+                  <Checkbox
+                    label="Transcribe while recording"
+                    hint="The text follows a few seconds behind, or half a minute on a slower PC. If this PC cannot keep up, the rest is written afterwards. Turn it off to save power, or if your calls stutter."
+                    checked={d.get('live_transcript')}
+                    onChange={(v) => d.choose('live_transcript', v)}
+                  />
+                </div>
+                <Advanced>
+                  <TextField
+                    label="Model name"
+                    hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
+                    value={d.get('openvino_model')}
+                    onChange={(v) =>
+                      d.setAll({
+                        openvino_model: v,
+                        openvino_model_revision: revisionFor(v, {
+                          model: settings.openvino_model,
+                          revision: settings.openvino_model_revision,
+                        }),
+                      })
+                    }
+                    onBlur={d.commit}
+                  />
+                  <SelectField
+                    label="Device"
+                    value={d.get('openvino_device')}
+                    onChange={(v) => d.choose('openvino_device', v)}
+                    options={speechDeviceOptions(speech, d.get('openvino_device'))}
+                  />
+                  <TextField
+                    label="Model revision"
+                    hint="Empty takes the latest."
+                    value={d.get('openvino_model_revision')}
+                    onChange={(v) => d.set('openvino_model_revision', v)}
+                    onBlur={d.commit}
+                  />
+                </Advanced>
+              </>
+            )}
           </div>
         )}
       </SettingsSection>
@@ -291,11 +305,18 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
                 checked={theme.preference === value}
                 onChange={() => theme.choose(value)}
               />
-              {value === 'system' ? (isLinux() ? 'Same as the system' : 'Same as Windows') : value === 'light' ? 'Light' : 'Dark'}
+              {value === 'system' ? (isLinux() || isPhone() ? 'Same as the system' : 'Same as Windows') : value === 'light' ? 'Light' : 'Dark'}
             </label>
           ))}
         </fieldset>
       </section>
     )
   return <EnginesSettings settings={settings} />
+}
+
+/** A phone doesn't download the speech model by itself, so there has to be a place to do it later. */
+function PhoneSpeechModel() {
+  const setup = useSetup()
+  if (setup.data) return <SpeechModelDownload setup={setup.data} />
+  return setup.isError ? <ErrorState title="The speech model could not be checked" error={setup.error} onRetry={() => void setup.refetch()} /> : null
 }

@@ -1,5 +1,6 @@
 import { SETTINGS_SECTION_IDS } from '../features/settings/settingsSections'
 import type { HitTab } from '../lib/search'
+import { isPhone } from '../lib/system'
 
 export interface MeetingsRoute {
   view: 'meetings'
@@ -11,11 +12,14 @@ export interface MeetingsRoute {
    * The comparison and ask views are tabs too; their line is the transcript line opened from them.
    */
   focus: { tab: HitTab; line: number | null } | null
+  /** On a phone: the list of meetings, which is a page of its own there. */
+  list?: true
 }
 
 export type Route =
   | MeetingsRoute
-  | { view: 'settings'; section: string }
+  /** `menu`, on a phone: the list of the sections. */
+  | { view: 'settings'; section: string; menu?: true }
   | { view: 'action-items' }
   | { view: 'decisions'; seriesId: number | null }
   | { view: 'standups' }
@@ -32,8 +36,14 @@ export function meetingsRoute(meetingId: number | null, q = '', focus: MeetingsR
   return { view: 'meetings', meetingId, q, focus }
 }
 
+const SETTINGS_MENU: Route = { view: 'settings', section: '', menu: true }
+
+/** The meetings, found by the words of the search if there are any. */
+export const listRoute = (q = ''): MeetingsRoute => ({ ...meetingsRoute(null, q), list: true })
+
 export function parseRoute(hash: string): Route {
   const [path = '', search = ''] = hash.replace(/^#\/?/, '').split('?', 2)
+  if (path === 'settings' && isPhone()) return { ...SETTINGS_MENU }
   if (path === 'settings' || path.startsWith('settings/')) return settingsRoute(path.slice('settings/'.length))
   if (path === 'action-items') return { view: 'action-items' }
   if (path === 'standups') return { view: 'standups' }
@@ -42,6 +52,7 @@ export function parseRoute(hash: string): Route {
   const match = /^meetings\/(\d+)$/.exec(path)
   const meetingId = match ? Number(match[1]) : null
   const params = new URLSearchParams(search)
+  if (path === 'meetings' && isPhone()) return listRoute(params.get('q') ?? '')
   const tab = TABS.find((t) => t === params.get('tab'))
   const line = Number(params.get('line'))
   const focus = meetingId != null && tab ? { tab, line: WITH_LINE.includes(tab) && Number.isSafeInteger(line) && line > 0 ? line : null } : null
@@ -49,6 +60,7 @@ export function parseRoute(hash: string): Route {
 }
 
 export function routeHash(route: Route): string {
+  if (route.view === 'settings' && isPhone()) return route.menu ? '#/settings' : `#/settings/${route.section}`
   if (route.view === 'settings') return route.section === SETTINGS_SECTION_IDS[0] ? '#/settings' : `#/settings/${route.section}`
   if (route.view === 'action-items') return '#/action-items'
   if (route.view === 'standups') return '#/standups'
@@ -60,5 +72,5 @@ export function routeHash(route: Route): string {
     if (route.focus.line != null) params.set('line', String(route.focus.line))
   }
   const search = params.size > 0 ? `?${params.toString()}` : ''
-  return (route.meetingId == null ? '#/' : `#/meetings/${route.meetingId}`) + search
+  return (route.list ? '#/meetings' : route.meetingId == null ? '#/' : `#/meetings/${route.meetingId}`) + search
 }

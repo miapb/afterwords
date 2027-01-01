@@ -46,4 +46,7 @@ export const SETTINGS_GROUPS: { title: string; items: { id: string; label: strin
   },
 ]
 
+/** Speaker labels, exports to a folder and backups are not on the phone yet; the phone's store updates the app. */
+export const NOT_ON_PHONE = ['speakers', 'backup', 'export', 'updates']
+
 export const SETTINGS_SECTION_IDS = SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => item.id))

@@ -13,7 +13,7 @@ interface Props {
 export function SettingsNav({ current, absent, onOpen }: Props) {
   return (
     <nav className={styles.nav} aria-label="Settings sections">
-      {SETTINGS_GROUPS.map((group, index) => (
+      {SETTINGS_GROUPS.filter((group) => group.items.some((item) => !absent.includes(item.id))).map((group, index) => (
         <div key={group.title} className={styles.navGroup} role="group" aria-labelledby={`settings-menu-${index}`}>
           <p id={`settings-menu-${index}`} className={styles.navTitle}>
             {group.title}

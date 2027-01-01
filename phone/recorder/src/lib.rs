@@ -6,6 +6,9 @@ mod android;
 mod commands;
 #[cfg(not(target_os = "android"))]
 mod ffi;
+/// The list of the PC app, so that the two can't drift apart.
+#[path = "../../../ui/src-tauri/src/known_pages.rs"]
+mod known_pages;
 mod native;
 pub mod work;
 
@@ -52,6 +55,8 @@ pub fn init() -> TauriPlugin<Wry> {
             commands::stop_playing,
             commands::player,
             commands::open_settings,
+            commands::open_page,
+            commands::room_below,
         ])
         .setup(|app, api| {
             let data = app.path().app_data_dir()?;
@@ -61,30 +66,7 @@ pub fn init() -> TauriPlugin<Wry> {
             let engine = Engine::new(data.join("recordings"), log)?;
             ENGINE.set(engine).map_err(|_| "the recorder was set up twice")?;
             app.manage(native::Native::new(&api)?);
-            #[cfg(feature = "selftest")]
-            selftest(app);
             Ok(())
         })
         .build()
-}
-
-/// Starts to record without anyone pressing a button, for `scripts/simulator-test.sh` and `scripts/emulator-test.sh`.
-#[cfg(feature = "selftest")]
-fn selftest(app: &tauri::AppHandle) {
-    // Android can't start an app with a variable, so there it records when nothing is recorded yet.
-    let record = if cfg!(target_os = "android") {
-        engine().list().is_ok_and(|all| all.is_empty())
-    } else {
-        std::env::var("AW_SELFTEST").as_deref() == Ok("record")
-    };
-    if record {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            // Until the first page is there, as for a person.
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            if let Err(error) = commands::start(app.state::<native::Native>()) {
-                engine().log().line(&format!("the test could not start: {error}"));
-            }
-        });
-    }
 }

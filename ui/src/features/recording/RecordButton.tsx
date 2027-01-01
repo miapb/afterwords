@@ -5,6 +5,7 @@ import type { RecordAs } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
+import { isPhone } from '../../lib/system'
 import { NewMeetingForm } from './NewMeetingForm'
 import { NEW_MEETING_LABEL } from './newMeetingLabel'
 import styles from './RecordButton.module.css'
@@ -55,9 +56,12 @@ function Start({ live, place, records, onStart, starting, startError, onDismissE
   const kind = recorderKind(live)
   const noMicrophone = devices.data?.available === false
   const ready = records && kind === 'idle' && !noMicrophone
-  const look = cx(styles.button, ready && styles.primary, place === 'bar' && styles.small)
+  // On a phone the button that records is at the bottom of the screen.
+  const hasButton = records && !isPhone()
+  const look = cx(styles.button, hasButton && ready && styles.primary, place === 'bar' && styles.small)
   // Why an earlier start failed says nothing about the recording that runs now.
-  const startFailed = records ? startError : null
+  // A phone says it on every page, see `CannotRecord`.
+  const startFailed = records && !isPhone() ? startError : null
   const error = startFailed ?? compareError
 
   const start = (how?: RecordAs) => {
@@ -71,8 +75,8 @@ function Start({ live, place, records, onStart, starting, startError, onDismissE
 
   return (
     <div className={cx(styles.place, place === 'bar' && styles.inBar)}>
-      <div className={cx(styles.split, !records && styles.whole)} ref={anchor}>
-        {records &&
+      <div className={cx(styles.split, !hasButton && styles.whole)} ref={anchor}>
+        {hasButton &&
           (ready ? (
             <button type="button" className={cx(look, styles.main, 'press')} onClick={() => start()} disabled={starting}>
               <span className={styles.dot} aria-hidden="true" />
@@ -94,11 +98,11 @@ function Start({ live, place, records, onStart, starting, startError, onDismissE
           ))}
         <StartMenu
           className={place === 'side' ? styles.under : undefined}
-          buttonClassName={cx(look, records && styles.arrow)}
+          buttonClassName={cx(look, hasButton && styles.arrow)}
           wordsClassName={styles.words}
           triggerRef={trigger}
           alignEnd={place === 'side'}
-          alone={!records}
+          alone={!hasButton}
           records={ready}
           starting={starting}
           onStart={start}

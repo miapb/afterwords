@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { barScales, noSignalText } from '../../lib/levels'
+import { isPhone } from '../../lib/system'
 import { lowSpaceText, recordedTracks, saveProblemText, stopProblemText } from '../../lib/status'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { formatClock, formatTime } from '../../lib/format'
@@ -103,16 +104,19 @@ function LiveControls({ recording, reducedMotion }: { recording: RecordingStatus
         {/* Decoration only: levels are never announced; a missing source is, below. */}
         <span className={styles.meters} aria-hidden="true">
           <Meter source="mic" label="Microphone level" reading={levels?.mic} />
-          <Meter source="system" label="PC sound level" reading={levels?.system} />
+          {!isPhone() && <Meter source="system" label="PC sound level" reading={levels?.system} />}
         </span>
         {paused ? (
           <button type="button" className={cx(styles.round, 'press')} aria-label="Resume recording" onClick={() => press(resume)} aria-disabled={busy}>
             <Icon name="play" size={14} />
           </button>
         ) : (
-          <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => press(pause)} aria-disabled={busy}>
-            <Icon name="pause" size={14} />
-          </button>
+          // On a phone only a call pauses a recording.
+          !isPhone() && (
+            <button type="button" className={cx(styles.round, 'press')} aria-label="Pause recording" onClick={() => press(pause)} aria-disabled={busy}>
+              <Icon name="pause" size={14} />
+            </button>
+          )
         )}
         <button type="button" className={cx(styles.stop, 'press')} onClick={() => press(stop)} aria-disabled={busy}>
           <Icon name="stop" size={12} />

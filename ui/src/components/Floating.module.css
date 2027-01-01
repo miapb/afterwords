@@ -124,3 +124,27 @@
   margin-right: 8px;
   vertical-align: -2px;
 }
+
+/* On a phone menus and popovers come up from the bottom, in reach of a thumb and never past the edge. */
+:global(:root[data-phone]) .surface {
+  position: fixed;
+  inset: auto 8px calc(var(--below) + 8px);
+  z-index: 80;
+  width: auto;
+  max-width: none;
+  max-height: 70vh;
+  overflow-y: auto;
+  box-shadow: 0 0 0 100vmax var(--backdrop);
+  animation-name: from-below;
+}
+
+@keyframes from-below {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+:global(:root[data-phone]) .item {
+  font-size: var(--fs-body);
+}

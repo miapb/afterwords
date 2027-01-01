@@ -1,4 +1,3 @@
-import { isTauri } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useCreateMeeting, useDevices, useLiveState, useMeeting, useMeetings, useRecordingControls, useSettings, useSetup, useTags } from '../api/queries'
@@ -44,16 +43,20 @@ import { filterWords, filtersToQuery, NO_FILTERS, withoutMissingTag, type Filter
 import { PANE_LIMITS, usePaneWidths } from '../lib/paneWidths'
 import { hasRetention } from '../lib/retention'
 import { parsePhrases, type HitFocus } from '../lib/search'
+import { isDesktop, isPhone } from '../lib/system'
 import { liveJobsByMeeting } from '../lib/status'
 import { useLeaving } from '../lib/useLeaving'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { useStoredFlag } from '../lib/useStoredFlag'
-import { forgetOthersTold } from '../lib/toldOthers'
+import { forgetOthersTold, markOthersTold } from '../lib/toldOthers'
 import { cx } from '../lib/cx'
+import { AskFirst } from '../phone/AskFirst'
+import { CannotRecord } from '../phone/CannotRecord'
+import { PhoneTabs, PhoneTools, type Tab } from '../phone/PhoneTabs'
 import { canPickFile, pickAudioFile } from '../shell/shell'
 import styles from './App.module.css'
 import { OpenSettingsContext } from './openSettings'
-import { meetingsRoute, parseRoute, settingsRoute, type Route } from './route'
+import { listRoute, meetingsRoute, parseRoute, settingsRoute, type Route } from './route'
 import { focusPage, focusSideMenu, isSwitchKey } from './switchPane'
 import { useRoute } from './useRoute'
 import { useTheme } from './useTheme'
@@ -72,6 +75,13 @@ const SIDE_OUT_MS = 200
 const DRAWER_OUT_MS = 200
 const nothing = () => undefined
 
+/** The part of a phone's app that a page belongs to. */
+function tabOf(route: Route): Tab | null {
+  if (route.view === 'settings') return null
+  if (route.view === 'meetings') return route.list || route.meetingId != null ? 'meetings' : 'home'
+  return route.view === 'standups' ? 'decisions' : route.view
+}
+
 export function App() {
   useUpdateProgressEvents()
   const [route, navigate] = useRoute()
@@ -82,8 +92,9 @@ export function App() {
   const [setupFocus, setSetupFocus] = useState(false)
   const setupFocused = useCallback(() => setSetupFocus(false), [])
   // The remembered choice is for the side-by-side drawer; as an overlay it starts closed.
-  const drawerOverlay = useMediaQuery(DRAWER_OVERLAY_QUERY)
-  const sidebarOverlay = useMediaQuery(SIDEBAR_OVERLAY_QUERY)
+  const phone = isPhone()
+  const drawerOverlay = useMediaQuery(DRAWER_OVERLAY_QUERY) || phone
+  const sidebarOverlay = useMediaQuery(SIDEBAR_OVERLAY_QUERY) || phone
   const [storedDrawer, setStoredDrawer] = useStoredFlag(DRAWER_KEY, true)
   const [overlayDrawer, setOverlayDrawer] = useState(false)
   const [storedNotes, setStoredNotes] = useStoredFlag(NOTES_KEY, false)
@@ -93,11 +104,16 @@ export function App() {
   const noteDrafts = useNoteDrafts()
   const drawerOpen = drawerOverlay ? overlayDrawer : storedDrawer
   const [sidebarWanted, setSidebarOpen] = useState(false)
-  const sidebarOpen = sidebarWanted && sidebarOverlay
+  // On a phone the meetings and the sections of the settings are pages, so the address says it.
+  const listPage = phone && ('list' in route || 'menu' in route)
+  const sidebarOpen = phone ? listPage : sidebarWanted && sidebarOverlay
   // Folded away in a wide window; an overlay does not use the choice.
   const [foldChoice, setFolded] = useStoredFlag(SIDEBAR_FOLDED_KEY, false)
   // Settings keep their menu there: it is the only way between the sections.
   const folded = foldChoice && !sidebarOverlay && route.view !== 'settings'
+  const [refused, setRefused] = useState(false)
+  const [askingFirst, setAskingFirst] = useState<RecordAs | null>(null)
+  const searchFirst = useRef(false)
   const { start: startRecorder } = useRecordingControls()
   const compareNotes = useCreateMeeting()
   const [importFile, setImportFile] = useState<string | null>(null)
@@ -225,7 +241,9 @@ export function App() {
   useEffect(() => {
     if (sidebarOpen) {
       if (switchingTo.current === 'menu') focusSideMenu(SIDEBAR_ID)
-      else document.getElementById(SEARCH_INPUT_ID)?.focus()
+      // On a phone this would bring up the keyboard each time the meetings are opened.
+      else if (!isPhone() || searchFirst.current) document.getElementById(SEARCH_INPUT_ID)?.focus()
+      searchFirst.current = false
     } else if (sidebarWasOpen.current) {
       const trigger = sidebarTrigger.current
       const heading = settingsSection.current && document.getElementById(`${settingsSection.current}-title`)
@@ -277,18 +295,22 @@ export function App() {
     away: sidebarOverlay ? ('overlay' as const) : folded ? ('folded' as const) : null,
     show: () => {
       if (!sidebarOverlay) {
-        fold(false, isTauri() ? TITLEBAR_SIDEBAR_ID : SIDEBAR_FOLD_ID)
+        fold(false, isDesktop() ? TITLEBAR_SIDEBAR_ID : SIDEBAR_FOLD_ID)
         return
       }
       sidebarTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setOverlayDrawer(false)
       setNotesOpen(false)
+      if (phone) {
+        navigate(listRoute(q))
+        return
+      }
       if (askShown) showView(null)
       setSidebarOpen(true)
     },
   }
   // The desktop window has one button for the menu, in its title bar; the page has none of its own.
-  const inBar = isTauri()
+  const inBar = isDesktop()
   const barShown = sidebarOverlay ? sidebarOpen : !folded
   const barToggle = useRef<() => void>(() => undefined)
   useEffect(() => {
@@ -354,6 +376,10 @@ export function App() {
     const open = now.view === 'meetings' ? now : null
     // The results show in the side menu.
     if (next.trim() && folded) fold(false, null)
+    if (isPhone()) {
+      navigate(listRoute(next), { replace: true })
+      return
+    }
     navigate(meetingsRoute(open?.meetingId ?? null, next, open?.focus ?? null), { replace: true })
   }
   const openPage = (to: Route) => {
@@ -378,13 +404,21 @@ export function App() {
   // As New recording itself: only with the service in touch, a microphone, and nothing recording.
   const canRecord =
     recorderShown && live.link === 'fresh' && micAvailable !== false && !startRecorder.isPending && !(recording?.active === true && recording.state !== 'stopped')
-  const startRecording = (how?: RecordAs) => {
+  const startRecording = (how?: RecordAs, told = false) => {
     if (sidebarOpen) sidebarTrigger.current?.focus()
     setSidebarOpen(false)
     forgetFailures()
     // No questions first: title, type, engine and speaker labels can all be changed on the meeting.
-    startRecorder.mutate(how, { onSuccess: (status) => status.meeting_id != null && openMeeting(status.meeting_id) })
+    startRecorder.mutate(how, {
+      onSuccess: (status) => {
+        if (status.meeting_id == null) return
+        if (told) markOthersTold(status.meeting_id)
+        openMeeting(status.meeting_id)
+      },
+    })
   }
+  // A phone asks for the microphone first, and has no call where the others could be told in the chat.
+  const record = (how?: RecordAs) => (phone ? setAskingFirst(how ?? {}) : startRecording(how))
   const startComparing = () => {
     forgetFailures()
     // Starts at once, like a recording: the title can be changed on the page.
@@ -433,7 +467,7 @@ export function App() {
         live={live}
         place={place}
         offersRecording={recorderShown}
-        onStart={startRecording}
+        onStart={record}
         starting={startRecorder.isPending}
         startError={startRecorder.error}
         onDismissError={forgetFailures}
@@ -505,7 +539,7 @@ export function App() {
               onSettingsSection={(id) => {
                 if (sidebarOpen) settingsSection.current = id
                 setSidebarOpen(false)
-                navigate(settingsRoute(id), { replace: true })
+                navigate(settingsRoute(id), { replace: !phone })
               }}
               onLeaveSettings={() => openMeeting(selectedId)}
               actionItemsOpen={route.view === 'action-items'}
@@ -527,14 +561,24 @@ export function App() {
               onOpen={openMeeting}
             />
           )}
-          {sidebarOpen && <div className={styles.backdrop} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
+          {sidebarOpen && !phone && <div className={styles.backdrop} aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
           <main
             id={MAIN_ID}
             className={cx(styles.main, drawerBeside && styles.drawerBeside, barFloats(live) && styles.withBar)}
             tabIndex={-1}
-            inert={sidebarOpen}
+            // On a phone the list lies over the page, but Undo and the recording bar stay in reach.
+            inert={sidebarOpen && !phone}
+            data-covered={(phone && sidebarOpen) || undefined}
           >
             {!sidebarOverlay && <SearchBox {...searchProps} place="top" aboveDrawer={drawerBeside} overMeeting={selectedId != null} />}
+            {phone && !listPage && (selectedId == null || route.view !== 'meetings') && route.view !== 'settings' && !showSetup && (
+              <PhoneTools
+                onSearch={() => {
+                  searchFirst.current = true
+                  navigate(listRoute())
+                }}
+              />
+            )}
             <div key={route.view} className={cx(styles.column, 'enter')}>
               {route.view === 'settings' ? (
                 <SettingsPage theme={theme} section={route.section} />
@@ -579,7 +623,7 @@ export function App() {
                   setupNote={setupNote}
                   setupFocus={setupFocus}
                   onSetupFocused={setupFocused}
-                  onRecord={canRecord ? startRecording : null}
+                  onRecord={canRecord ? record : null}
                   onImport={startImport}
                   notice={notice}
                   onGone={leaveMeeting}
@@ -680,6 +724,33 @@ export function App() {
               />
             )}
           </main>
+          {phone && (
+            <PhoneTabs
+              current={tabOf(route)}
+              onRecord={startRecorder.isPending ? null : canRecord ? () => record() : () => setRefused(true)}
+              recordingId={recording && isRecording(live) ? recording.meeting_id : null}
+            />
+          )}
+          {phone && (refused || startRecorder.isError) && (
+            <CannotRecord
+              live={live}
+              error={startRecorder.error}
+              onClose={() => {
+                setRefused(false)
+                forgetFailures()
+              }}
+            />
+          )}
+          {askingFirst && (
+            <AskFirst
+              how={askingFirst}
+              onCancel={() => setAskingFirst(null)}
+              onStart={(how, told) => {
+                setAskingFirst(null)
+                startRecording(how, told)
+              }}
+            />
+          )}
         </div>
       </SidebarToggleContext>
     </OpenSettingsContext>

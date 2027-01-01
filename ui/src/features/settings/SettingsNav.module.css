@@ -50,3 +50,7 @@
   box-shadow: inset 0 0 0 1px var(--nav-ring);
   font-weight: 600;
 }
+
+:global(:root[data-phone]) .navItem {
+  font-size: 17px;
+}

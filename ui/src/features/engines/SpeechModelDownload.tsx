@@ -7,6 +7,7 @@ import { Icon } from '../../components/Icon'
 import { ProgressBar } from '../../components/ProgressBar'
 import { speakerDownloadMb } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
+import { isPhone } from '../../lib/system'
 import { downloadedText } from '../../lib/status'
 import styles from './FirstRun.module.css'
 
@@ -38,7 +39,8 @@ export function SpeechModelDownload({ setup }: { setup: SetupStatus }) {
             <div className={styles.download}>
               <ProgressBar value={model.progress ?? 0} label="Downloading the speech model" working={model.progress == null} />
               <p className={styles.downloadText}>
-                {bytes ? `Downloading, ${bytes}.` : 'Downloading…'} You can go on with the setup meanwhile.
+                {bytes ? `Downloading, ${bytes}.` : 'Downloading…'}{' '}
+                {isPhone() ? 'Keep AfterWords open until it is done.' : 'You can go on with the setup meanwhile.'}
               </p>
             </div>
           ) : (
@@ -52,13 +54,15 @@ export function SpeechModelDownload({ setup }: { setup: SetupStatus }) {
                 <Button size="sm" variant="secondary" disabled={download.isPending} onClick={() => download.mutate()}>
                   {problem ? 'Try again' : 'Download now'}
                 </Button>
-                <span className={styles.downloadText}>Otherwise it is downloaded when the first meeting is transcribed.</span>
+                <span className={styles.downloadText}>
+                  {isPhone() ? 'Your recordings wait for it.' : 'Otherwise it is downloaded when the first meeting is transcribed.'}
+                </span>
               </div>
             </div>
           )}
         </>
       )}
-      {speakerMb && (
+      {speakerMb && !isPhone() && (
         <p className={styles.speechText}>
           To show who says what, a speaker model (about {speakerMb} MB, from Hugging Face) is downloaded with your first meeting. The audio stays on
           this PC.

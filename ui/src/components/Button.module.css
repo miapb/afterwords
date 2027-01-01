@@ -106,3 +106,7 @@
     outline-offset: -1px;
   }
 }
+
+:global(:root[data-phone]) .button {
+  min-height: var(--target);
+}

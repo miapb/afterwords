@@ -1,5 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { isDesktop, isPhone } from '../lib/system'
+import { openPageOnPhone } from '../phone/recorder'
 
 export type ServiceStatus =
   | { state: 'starting' }
@@ -16,7 +18,7 @@ let restoring = false
 export const isRestoring = () => restoring
 
 /** A browser tab cannot start the service again. */
-export const canRestartService = isTauri
+export const canRestartService = isDesktop
 
 /** Starts the service again, which puts a prepared restore in place; the page then loads anew. */
 export const restartToRestore = () => {
@@ -27,10 +29,10 @@ export const restartToRestore = () => {
   })
 }
 
-/** The desktop window goes nowhere by itself: a page of a known service opens in the person's browser. */
+/** The app goes nowhere by itself: a page of a known service opens in the person's browser. */
 export const opensPages = isTauri
 
-export const openPage = (page: string) => invoke<undefined>('open_page', { page })
+export const openPage = (page: string) => (isPhone() ? openPageOnPhone(page) : invoke<undefined>('open_page', { page }))
 
 export const reloadPage = () => window.location.reload()
 
@@ -49,13 +51,13 @@ export const fitWidget = (scale: number) => invoke<undefined>('fit_widget', { sc
 export const openMainWindow = () => invoke<undefined>('open_main').catch(() => undefined)
 
 /** Only the desktop window has the system's folder dialog; a browser tab keeps the typed path. */
-export const canPickFolder = isTauri
+export const canPickFolder = isDesktop
 
 /** The folder chosen in the system's folder dialog, opened at `start` when that exists; null when cancelled. */
 export const pickFolder = (start: string | null) => invoke<string | null>('pick_folder', { start })
 
 /** As for folders: only the desktop window has the system's file dialog. */
-export const canPickFile = isTauri
+export const canPickFile = isDesktop
 
 /** The audio file chosen in the system's file dialog; null when cancelled. */
 export const pickAudioFile = () => invoke<string | null>('pick_audio_file')
@@ -97,7 +99,7 @@ export type UpdateInfo =
   | { state: 'available'; current: string; version: string; notes: string | null }
 
 /** Only the installed desktop app updates itself; a browser tab has nothing to update. */
-export const canUpdate = isTauri
+export const canUpdate = isDesktop
 
 /** Asks GitHub for the latest release now; rejects with a sentence when GitHub cannot be reached. */
 export const checkForUpdate = () => invoke<UpdateInfo>('check_for_update')

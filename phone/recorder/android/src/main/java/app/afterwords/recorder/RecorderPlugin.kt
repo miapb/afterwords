@@ -2,6 +2,7 @@ package app.afterwords.recorder
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -20,6 +23,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 import java.io.File
 
 @InvokeArg
@@ -30,6 +34,11 @@ internal class StartArgs {
 @InvokeArg
 internal class ShareArgs {
     lateinit var path: String
+}
+
+@InvokeArg
+internal class PageArgs {
+    lateinit var url: String
 }
 
 @InvokeArg
@@ -135,6 +144,25 @@ class RecorderPlugin(activity: Activity) : Plugin(activity) {
     fun openSettings(invoke: Invoke) {
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         invoke.resolve()
+    }
+
+    @Command
+    fun roomBelow(invoke: Invoke) {
+        // The window that is open now: this plugin may be older, because the recorder goes on without one.
+        val window = PluginManager.activity?.window ?: return invoke.reject("no window", "no-window")
+        val insets = ViewCompat.getRootWindowInsets(window.decorView)
+        val below = insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        invoke.resolve(JSObject().put("below", below / context.resources.displayMetrics.density.toDouble()))
+    }
+
+    @Command
+    fun openPage(invoke: Invoke) {
+        try {
+            open(Intent(Intent.ACTION_VIEW, Uri.parse(invoke.parseArgs(PageArgs::class.java).url)))
+            invoke.resolve()
+        } catch (_: ActivityNotFoundException) {
+            invoke.reject("no browser", "no-browser")
+        }
     }
 
     /** The phone refuses the service when the app is not open, so that is asked again here. */

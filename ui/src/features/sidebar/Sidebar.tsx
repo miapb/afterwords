@@ -1,4 +1,3 @@
-import { isTauri } from '@tauri-apps/api/core'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { use, useMemo, type KeyboardEvent, type ReactNode } from 'react'
 import { useActionItems, useMeetings, useSeries, useSettings, useTags } from '../../api/queries'
@@ -11,6 +10,7 @@ import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
 import { filtersToQuery, filterWords, NO_FILTERS, type Filters } from '../../lib/filters'
 import { hasRetention } from '../../lib/retention'
+import { isDesktop, isPhone } from '../../lib/system'
 import type { HitFocus } from '../../lib/search'
 import { usePendingDeletesState } from '../meeting/pendingDeletesContext'
 import { MeetingList } from '../meetings/MeetingList'
@@ -18,7 +18,9 @@ import { SearchResults } from '../search/SearchResults'
 import { ModelOffer } from '../engines/ModelOffer'
 import { BackupReminder } from '../settings/BackupReminder'
 import { SettingsNav } from '../settings/SettingsNav'
+import { NOT_ON_PHONE } from '../settings/settingsSections'
 import { UpdateReady } from '../updates/UpdateReady'
+import { PhoneBack } from '../../phone/PhoneBack'
 import { SideTags } from './SideTags'
 import styles from './Sidebar.module.css'
 import { SIDE_SETTINGS_ID, SIDE_TAGS_ID, SIDEBAR_FOLD_ID, SIDEBAR_ID, SIDEBAR_SHOW_ID, SidebarToggleContext } from './sidebarToggle'
@@ -127,14 +129,14 @@ export function Sidebar(props: Props) {
         <div className={styles.content}>
           <button type="button" className={cx(styles.navRow, styles.backRow, 'press')} onClick={props.onLeaveSettings}>
             <span className={styles.rowLead}>
-              <Icon name="back" size={16} />
-              Back to meetings
+              <Icon name={isPhone() ? 'previous' : 'back'} size={isPhone() ? 22 : 16} />
+              {isPhone() ? 'Home' : 'Back to meetings'}
             </span>
           </button>
           <p className={styles.settingsTitle}>Settings</p>
           <SettingsNav
             current={props.settingsSection}
-            absent={archiving ? [] : ['old-meetings']}
+            absent={[...(archiving ? [] : ['old-meetings']), ...(isPhone() ? NOT_ON_PHONE : [])]}
             onOpen={props.onSettingsSection}
           />
         </div>
@@ -146,7 +148,7 @@ export function Sidebar(props: Props) {
     <nav {...frame}>
       <div className={styles.content}>
         {/* The desktop window says the name in its top bar. */}
-        {!isTauri() && <span className={styles.brand}>{APP_NAME}</span>}
+        {!isDesktop() && !isPhone() && <span className={styles.brand}>{APP_NAME}</span>}
 
         <div className={styles.startRow}>
           {props.recordButton}
@@ -318,7 +320,8 @@ function StandupLogEntry({ open, onOpen }: { open: boolean; onOpen: () => void }
 export function SidebarButton() {
   const { open, away, show, record } = use(SidebarToggleContext)
   // The desktop window shows its menu button in the title bar instead.
-  if (!away || isTauri()) return null
+  if (isPhone()) return <PhoneBack />
+  if (!away || isDesktop()) return null
   return (
     <span className={styles.away}>
       <button

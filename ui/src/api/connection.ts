@@ -1,4 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { isPhone } from '../lib/system'
+import { PHONE_BASE_URL } from '../phone/request'
 
 export interface Connection {
   baseUrl: string
@@ -16,6 +18,8 @@ export const MOCK_CONNECTION: Connection = { baseUrl: 'http://127.0.0.1:8766', t
  * localStorage, never a log line.
  */
 export function getConnection(): Promise<Connection> {
+  // The service only answers the app it is a part of, so there is no token.
+  if (isPhone() && isTauri()) return Promise.resolve({ baseUrl: PHONE_BASE_URL, token: '' })
   if (isTauri()) {
     return invoke<Connection>('connection').catch((error: unknown) => {
       throw new ConnectionError(String(error))

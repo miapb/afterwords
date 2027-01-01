@@ -1,13 +1,14 @@
 name: Phone app
 
-# The test app for phones (phone/). It is not a required check and runs only when that folder changes, so it never
-# holds up the PC app. Nothing here has a key; phone-testflight.yml signs.
+# The test app for phones (phone/). It is not a required check and runs only when that folder or the phone's
+# parts of ui/ change, so it never holds up the PC app. ci.yml builds the interface for both. Nothing here has a key;
+# phone-testflight.yml signs.
 on:
   push:
     branches: [main, dev]
-    paths: [phone/**, .github/workflows/phone.yml]
+    paths: [phone/**, ui/src/phone/**, ui/vite.config.ts, ui/src-tauri/src/known_pages.rs, .github/workflows/phone.yml]
   pull_request:
-    paths: [phone/**, .github/workflows/phone.yml]
+    paths: [phone/**, ui/src/phone/**, ui/vite.config.ts, ui/src-tauri/src/known_pages.rs, .github/workflows/phone.yml]
   workflow_dispatch:
 
 concurrency:
@@ -32,11 +33,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: phone/package-lock.json
+          cache-dependency-path: |
+            phone/package-lock.json
+            ui/package-lock.json
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      # The interface is the one of the PC app.
+      - run: npm --prefix ../ui ci
       - run: npm run build
       - run: python3 -m unittest scripts/test_check_beeps.py
       - uses: ./.github/actions/ubuntu-packages
@@ -69,12 +71,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: phone/package-lock.json
+          cache-dependency-path: |
+            phone/package-lock.json
+            ui/package-lock.json
       - run: rustup target add aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: phone
       - run: npm ci
+      # The interface is the one of the PC app.
+      - run: npm --prefix ../ui ci
       # The file, the clock and the repair on Apple's own system.
       - run: scripts/get-whisper.sh
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -113,12 +119,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: phone/package-lock.json
+          cache-dependency-path: |
+            phone/package-lock.json
+            ui/package-lock.json
       - run: rustup target add aarch64-apple-ios
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: phone
       - run: npm ci
+      # The interface is the one of the PC app.
+      - run: npm --prefix ../ui ci
       - run: scripts/get-whisper.sh
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -148,7 +158,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: phone/package-lock.json
+          cache-dependency-path: |
+            phone/package-lock.json
+            ui/package-lock.json
       - run: rustup target add x86_64-linux-android
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -161,6 +173,8 @@ jobs:
           echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.13846066" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: npm ci
+      # The interface is the one of the PC app.
+      - run: npm --prefix ../ui ci
       - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
       - run: scripts/get-whisper.sh
       - run: npm run android:init
@@ -228,7 +242,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: phone/package-lock.json
+          cache-dependency-path: |
+            phone/package-lock.json
+            ui/package-lock.json
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -241,6 +257,8 @@ jobs:
           echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.13846066" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: npm ci
+      # The interface is the one of the PC app.
+      - run: npm --prefix ../ui ci
       - run: install -D scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
       - run: scripts/get-whisper.sh
       - run: npm run android:init

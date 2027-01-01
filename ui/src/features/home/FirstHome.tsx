@@ -3,13 +3,15 @@ import { useSetup } from '../../api/queries'
 import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
+import { isPhone } from '../../lib/system'
 import { WAVE } from './wave'
 import home from './Home.module.css'
 import styles from './FirstHome.module.css'
 
 const STEPS = [
   ['Record', 'Start a recording when the meeting starts. Your notes go beside it.'],
-  ['Transcribe', 'The speech is written out on this PC, with who said what.'],
+  // The phone doesn't tell voices apart yet.
+  ['Transcribe', isPhone() ? 'The speech is written out on this phone.' : 'The speech is written out on this PC, with who said what.'],
   ['Follow up', 'You get a summary, action items and decisions to go through.'],
 ] as const
 
@@ -59,7 +61,9 @@ export function FirstHome({ setupNote, takeFocus, onFocused, onRecord, onImport 
               {setupNote === 'done' ? 'Setup is done' : 'Ready when you are'}
             </span>
             <h2 className={cx(home.heroTitle, styles.heroTitle)}>Record your first meeting</h2>
-            <p className={cx(home.heroText, styles.heroText)}>Start when the meeting starts, or bring in a recording you already have. Your meetings will appear here.</p>
+            <p className={cx(home.heroText, styles.heroText)}>
+              Start when the meeting starts{!isPhone() && ', or bring in a recording you already have'}. Your meetings will appear here.
+            </p>
             <div className={styles.actions}>
               <button
                 type="button"
@@ -71,9 +75,11 @@ export function FirstHome({ setupNote, takeFocus, onFocused, onRecord, onImport 
                 <span className={styles.dot} aria-hidden="true" />
                 New recording
               </button>
-              <button type="button" className={cx(styles.import, 'press')} onClick={onImport}>
-                From an audio file
-              </button>
+              {!isPhone() && (
+                <button type="button" className={cx(styles.import, 'press')} onClick={onImport}>
+                  From an audio file
+                </button>
+              )}
             </div>
           </div>
           {engineMissing && (

@@ -44,11 +44,23 @@ adb shell pm grant "$id" android.permission.RECORD_AUDIO
 adb shell pm grant "$id" android.permission.POST_NOTIFICATIONS || true
 # "Pixel Launcher isn't responding" on a slow machine would cover the app. For the app itself this looks in the log.
 adb shell settings put global hide_error_dialogs 1
+# The highest bar at the bottom, with three buttons, for the look at the tabs below.
+adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton
 adb logcat -c
 
 echo "Record"
 open_app
-sleep 9
+# The service starts the recording, and the first start takes longest.
+since=$SECONDS
+until own cat recorder.txt 2> /dev/null | grep -c "the test starts to record: 200" > /dev/null; do
+  if [ $((SECONDS - since)) -gt 120 ]; then
+    own cat recorder.txt | sed 's/^/log: /' || true
+    picture not-started
+    fail "the recording did not start"
+  fi
+  sleep 1
+done
+sleep 6
 picture paused
 sleep 3
 picture recording
@@ -94,6 +106,12 @@ until adb shell uiautomator dump /sdcard/window.xml > /dev/null &&
   fi
   sleep 2
 done
+density=$(adb shell wm density | tail -1 | grep -o '[0-9]*$')
+height=$(adb shell wm size | tail -1 | grep -o '[0-9]*$')
+tab=$(grep -o 'text="Home"[^>]*bounds="[^"]*"' "$out/opened-again.xml" | grep -o '[0-9]*\]"$' | tr -d ']"' | tail -1)
+[ -n "$tab" ] || fail "the tabs are not there"
+[ "$tab" -le $((height - 48 * density / 160)) ] || fail "the tabs lie under Android's own bar: $tab of $height"
+own cat recorder.txt | grep -c "the interface got an answer" > /dev/null || fail "the interface did not reach the service"
 echo "It showed the recording after 5 seconds and $((SECONDS - since)) more"
 
 echo "End the app in the middle and open it again"

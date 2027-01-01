@@ -1,11 +1,15 @@
 # AfterWords on a phone
 
-A test app that records meetings with the screen locked and writes out what was said, on the phone itself. It is not
-released, and it cannot send anything to the PC yet: share the file and import it there. See issue 107.
+AfterWords as an app of its own on iPhone and Android: it records with the screen locked, writes out what was said on the
+phone itself, and summarizes with the engine the person chose. It is a test app, not released, and it doesn't share
+meetings with the PC yet. See issue 107.
+
+The interface is the PC app's (`ui/`), built with `npm run build:phone` there. `ui/src/phone/` has what only a phone has,
+`isPhone()` tells the two apart, and rules under `:global(:root[data-phone])` give the phone's sizes. The PC app's service
+runs inside the app, without an open port.
 
 | Folder | What |
 | --- | --- |
-| `src/` | The interface (React) |
 | `src-tauri/` | The small Tauri shell around it |
 | `recorder/core/` | Rust, the same for both phones: the WAV file, the clock, the gaps and the repair |
 | `recorder/ios/` | Swift: the microphone, calls, headphones, notifications |
@@ -43,10 +47,9 @@ On any computer (on Linux with `libwebkit2gtk-4.1-dev` and `librsvg2-dev`):
 
 ```
 npm ci
-npm run typecheck
-npm run lint
-npm test
+npm --prefix ../ui ci
 npm run build
+scripts/get-python.sh host
 python3 -m unittest scripts/test_check_beeps.py
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace

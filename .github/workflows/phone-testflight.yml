@@ -34,6 +34,7 @@ jobs:
           package-manager-cache: false
       - run: rustup target add aarch64-apple-ios
       - run: npm ci
+      - run: npm --prefix ../ui ci
       - run: scripts/get-whisper.sh
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -118,7 +119,20 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist export.plist -exportPath signed
 
+          # Without this the iPhone's keychain refuses the app, and nobody could save a key.
+          unzip -q signed/*.ipa -d opened
+          codesign -d --entitlements - --xml opened/Payload/AfterWords.app 2> /dev/null > entitlements.plist
+          /usr/libexec/PlistBuddy -c 'Print :application-identifier' entitlements.plist | grep -q 'app\.afterwords\.phone$'
+
           mkdir -p private_keys
           printf '%s\n' "$UPLOAD_KEY" > "private_keys/AuthKey_$UPLOAD_KEY_ID.p8"
-          API_PRIVATE_KEYS_DIR=$PWD/private_keys xcrun altool --upload-app --type ios --file signed/*.ipa \
-            --apiKey "$UPLOAD_KEY_ID" --apiIssuer "$UPLOAD_ISSUER"
+          if API_PRIVATE_KEYS_DIR=$PWD/private_keys xcrun altool --upload-app --type ios --file signed/*.ipa \
+            --apiKey "$UPLOAD_KEY_ID" --apiIssuer "$UPLOAD_ISSUER"; then
+            exit
+          fi
+          # Another way, which reads the app's id from the archive, so that one fault doesn't cost a new approval.
+          echo "::warning::Apple's upload tool failed, so Xcode sends the app"
+          /usr/libexec/PlistBuddy -c 'Set :destination upload' export.plist
+          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist export.plist -exportPath sent \
+            -authenticationKeyPath "$PWD/private_keys/AuthKey_$UPLOAD_KEY_ID.p8" \
+            -authenticationKeyID "$UPLOAD_KEY_ID" -authenticationKeyIssuerID "$UPLOAD_ISSUER"

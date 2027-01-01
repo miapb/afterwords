@@ -3,6 +3,7 @@ import { useMeetingTypes, useMeetings, useSeries } from '../../api/queries'
 import type { RecordAs } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { Menu, type MenuItem } from '../../components/Menu'
+import { isPhone } from '../../lib/system'
 
 const OTHER_WAYS = 'Other ways'
 /** How many series the menu shows before it is asked for all. */
@@ -63,10 +64,11 @@ export function StartMenu({ buttonClassName, wordsClassName, className, triggerR
       onSelect: () => onStart({ type_id: t.id }),
     })),
   ]
-  const group = alone ? undefined : OTHER_WAYS
+  const group = alone && !records ? undefined : OTHER_WAYS
   const others: MenuItem[] = [
     { key: 'notes', label: 'Notes without a recording', group, onSelect: onNotes },
-    { key: 'import', label: 'From an audio file', group, onSelect: onImport },
+    // A phone has no folders to choose the file from; its own way to do that comes later.
+    ...(isPhone() ? [] : [{ key: 'import', label: 'From an audio file', group, onSelect: onImport }]),
     { key: 'compare', label: 'Compare notes', group, disabled: comparing, onSelect: onCompare },
   ]
   return (
@@ -80,7 +82,7 @@ export function StartMenu({ buttonClassName, wordsClassName, className, triggerR
         alone ? (
           <>
             <Icon name="plus" size={16} />
-            <span className={wordsClassName}>Add notes or a file</span>
+            <span className={wordsClassName}>{records ? 'More ways to start' : isPhone() ? 'Add notes' : 'Add notes or a file'}</span>
           </>
         ) : (
           <Icon name="chevron" size={12} />
