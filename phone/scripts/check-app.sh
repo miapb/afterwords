@@ -36,6 +36,13 @@ is :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName AppIcon
   echo "::error::The service or its Python is missing"
   exit 1
 }
+# It is not on iPhones before iOS 26, where the app would end at once if it asked for it.
+program=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$info")
+needs=$(otool -L "$app/$program" | grep "FoundationModels.framework" || true)
+if [[ -n $needs && $needs != *weak* ]]; then
+  echo "::error::The app can't start without Apple's model"
+  exit 1
+fi
 libraries=$(find "$app/python" -name "*.so")
 [[ -z $libraries ]] || {
   echo "::error::An iPhone doesn't load these where they lie: $libraries"

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from typing import Any
 from urllib.parse import unquote
 
+import phone_apple_trial
 import phone_net
 import phone_recorder
 import phone_speech
@@ -224,6 +225,7 @@ class Service:
             conn.close()
         self._recording: phone_recorder.PhoneRecorder | None = None
         self._worker = PhoneWorker(deps, native)
+        self._trial = phone_apple_trial.Trial(native, data_dir)
         self._token = random.token_urlsafe(32)
         self._app = create_app(
             deps,
@@ -273,6 +275,8 @@ class Service:
         if path == "/recording/levels":
             # It never ends, and a request here has one answer. The interface asks for the status instead.
             return 404, [], b""
+        if path == phone_apple_trial.PATH:
+            return await asyncio.to_thread(self._trial.answer, method)
         given = [(k.lower(), v) for k, v in headers if k.lower() not in ("authorization", "host", "origin")]
         given += [("authorization", f"Bearer {self._token}"), ("host", "127.0.0.1")]
         scope = {

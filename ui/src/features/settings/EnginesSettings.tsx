@@ -9,6 +9,8 @@ import { ErrorState, Loading } from '../../components/States'
 import { choiceName, ENGINE_ORDER, findEngine, setupOrder } from '../../lib/engines'
 import { EngineLines, EngineSetup } from '../engines/EngineSetup'
 import engineStyles from '../engines/Engines.module.css'
+import { isPhone } from '../../lib/system'
+import { AppleTrial } from '../../phone/AppleTrial'
 import { SelectField } from './fields'
 import styles from './SettingsPage.module.css'
 
@@ -48,6 +50,7 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
           <EngineCard key={shown.name} status={shown} isDefault={settings.default_engine === shown.name && !shown.needs_choice} />
         </>
       )}
+      {isPhone() && <AppleTrial />}
     </section>
   )
 }

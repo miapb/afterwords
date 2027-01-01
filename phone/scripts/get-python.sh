@@ -106,7 +106,7 @@ cp -R "$out/pydantic-core/python/pydantic_core" "$out/app/"
 
 cp -R "$service/src/meetingnotes" "$out/app/"
 cp "$phone"/engine/shim/*.py "$out/app/"
-cp "$phone"/engine/app/phone_*.py "$phone"/engine/speech/phone_*.py "$out/app/"
+cp "$phone"/engine/app/phone_*.{py,json} "$phone"/engine/speech/phone_*.py "$out/app/"
 
 # Left out: tests, tools for a computer, and Python's own encryption, for which the app would need papers.
 for lib in ${homes[@]+"${homes[@]}"}; do

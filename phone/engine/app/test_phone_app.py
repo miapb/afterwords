@@ -37,6 +37,7 @@ def run(name: str, tmp_path: Path) -> None:
         "ends_by_itself",
         "no_model",
         "failures",
+        "apple_trial",
         "left_during_the_summary",
         "nobody_talks",
     ],

@@ -46,6 +46,21 @@ pub fn stop(app: &AppHandle) -> Result<Meta, String> {
     commands::stop(app.state::<Native>())
 }
 
+/// What Apple's model on this phone says about itself. An error where there is none.
+pub fn model_state(app: &AppHandle) -> Result<serde_json::Value, String> {
+    app.state::<Native>().call("modelState", ())
+}
+
+/// Asks Apple's model and waits for its answer.
+pub fn ask_model(app: &AppHandle, instructions: &str, text: &str) -> Result<serde_json::Value, String> {
+    app.state::<Native>().call("askModel", serde_json::json!({ "instructions": instructions, "text": text }))
+}
+
+/// Opens the phone's Share screen for a file of the service.
+pub fn share(app: &AppHandle, file: &std::path::Path, name: &str) -> Result<(), String> {
+    commands::share_as(app, &app.state::<Native>(), file, "service", name)
+}
+
 /// Calls `tell` when a recording starts or ends, and when an iPhone opens or closes the app.
 pub fn on_change(tell: fn()) {
     let _ = CHANGED.set(tell);

@@ -122,6 +122,18 @@ impl Phone {
         Ok(calls)
     }
 
+    fn model_state(&self, py: Python<'_>) -> PyResult<String> {
+        json(py.detach(|| work::model_state(&self.app)).map_err(fault)?)
+    }
+
+    fn ask_model(&self, py: Python<'_>, instructions: &str, text: &str) -> PyResult<String> {
+        json(py.detach(|| work::ask_model(&self.app, instructions, text)).map_err(fault)?)
+    }
+
+    fn share(&self, py: Python<'_>, file: PathBuf, name: &str) -> PyResult<()> {
+        py.detach(|| work::share(&self.app, &file, name)).map_err(fault)
+    }
+
     fn log(&self, line: &str) {
         work::recordings().log().line(line);
     }

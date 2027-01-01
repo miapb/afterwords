@@ -3457,6 +3457,7 @@ dependencies = [
  "jni",
  "recorder-core",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-plugin",
  "tempfile",

@@ -121,7 +121,7 @@ pub fn share_log(app: AppHandle, native: State<'_, Native>) -> Answer<()> {
     share_as(&app, &native, engine().log().path(), "log", "AfterWords log.txt")
 }
 
-fn share_as(app: &AppHandle, native: &Native, file: &Path, part: &str, name: &str) -> Answer<()> {
+pub(crate) fn share_as(app: &AppHandle, native: &Native, file: &Path, part: &str, name: &str) -> Answer<()> {
     let folder = share_folder(app).ok_or("phone")?;
     let path = named(file, &folder, part, name).map_err(|error| word(error.into()))?;
     native.call("share", Share { path })

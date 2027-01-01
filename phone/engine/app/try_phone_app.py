@@ -4,6 +4,7 @@ import json
 import math
 import struct
 import sys
+import threading
 import time
 import traceback
 import wave
@@ -374,6 +375,42 @@ def failures(native: Native) -> None:
     # The service trusts nothing but its own way in.
     status, _, _ = phone_app.request("GET", "/meetings", [("Authorization", "Bearer wrong")], b"")
     assert status == 200
+
+
+def apple_trial(native: Native) -> None:
+    """Apple's model, invented: it is left halfway, asks for a rest, and once has no end to its answer."""
+    import phone_apple_trial as trial
+
+    trial.LOOK_S = trial.REST_S = 0.01
+    begin(native)
+    assert phone_app.request("GET", trial.PATH, [], b"")[0] == 404, "a phone without the model shows nothing"
+    native.model_state = lambda: json.dumps({"state": "available", "context": 4096, "system": "27.1"})
+    asked: list[int] = []
+    shared: list[str] = []
+
+    def ask_model(system: str, user: str) -> str:
+        asked.append(len(system) + len(user))
+        told = {"tokens": 1000, "seconds": 1.0, "heat": 0, "battery": 0.9}
+        if len(asked) == 1:
+            native.open = False
+            threading.Timer(0.2, lambda: setattr(native, "open", True)).start()
+            return json.dumps(told | {"error": "rateLimited"})
+        if len(asked) in (2, 3):
+            return json.dumps(told | {"error": "rateLimited" if len(asked) == 2 else "contextSizeExceeded"})
+        return json.dumps(told | {"text": SUMMARY})
+
+    native.ask_model = ask_model
+    native.share = lambda file, name: shared.append(Path(file).read_text(encoding="utf-8"))
+    assert ask("POST", trial.PATH)["running"]
+    wait(lambda: not ask("GET", trial.PATH)["running"])
+    state = ask("PUT", trial.PATH)
+    assert state["result"] and state["done"] == state["of"] > 15, state
+    rows = [json.loads(row) for row in shared[0].splitlines()]
+    assert len(rows) == state["of"] + 1
+    assert all("release" in row["summary"] for row in rows[1:]), rows[1]
+    assert max(asked) <= (4096 - trial.ANSWER_TOKENS - trial.EXTRA_TOKENS) * trial.CHARS_PER_TOKEN
+    # Nothing of it ends up among the meetings.
+    assert ask("GET", "/meetings") == []
 
 
 if __name__ == "__main__":
