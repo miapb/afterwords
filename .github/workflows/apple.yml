@@ -1,21 +1,24 @@
-name: Apple model trial
-on: { push: { branches: [test/apple-model] } }
-permissions: { contents: read }
+name: Apple upload trial
+'on':
+  push:
+    branches:
+    - test/apple-model
+permissions:
+  contents: read
+  actions: read
 jobs:
   try:
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
-      - run: |
-          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize
-          cat > a.swift <<'S'
-          import Foundation
-          import FoundationModels
-          let m = SystemLanguageModel.default
-          print("RESULT", m.availability)
-          print("RESULT", m.supportedLanguages.map { $0.minimalIdentifier }.sorted())
-          if #available(macOS 26.4, *) { print("RESULT context", m.contextSize) }
-          let s = LanguageModelSession(instructions: "Answer in Norwegian.")
-          do { print("RESULT", try await s.respond(to: "Oppsummer: Kari tar rapporten innen fredag.").content) } catch { print("RESULT", error) }
-          S
-          mv a.swift main.swift; xcrun swiftc main.swift -o a && ./a
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: unsigned-app
+        path: ${{ runner.temp }}/unsigned
+        run-id: 53065303756
+        github-token: ${{ github.token }}
+    - run: "set -x\ncd \"$RUNNER_TEMP\"\ntar -xzf unsigned/app.tar.gz\narchive=$(find . -maxdepth 2 -name '*.xcarchive' | head -1)\nmkdir -p opened signed private_keys\ncp -R \"$archive/Products/Applications\" opened/Payload\napp=opened/Payload/AfterWords.app\n/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties' \"$archive/Info.plist\"\nplutil -p $app/Frameworks/numpy.random.-pcg64.framework/Info.plist || ls $app/Frameworks\nfind $app/Frameworks -maxdepth 1 | wc -l\nfor f in $app/Frameworks/*.framework; do\n  for k in CFBundleIdentifier CFBundleExecutable CFBundleShortVersionString CFBundleVersion MinimumOSVersion CFBundlePackageType; do\n    /usr/libexec/PlistBuddy -c \"Print :$k\" $f/Info.plist > /dev/null 2>&1 || echo \"MISSING $k in $f\"; done\n  x=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' $f/Info.plist); [[ -f $f/$x ]] || echo \"NO PROGRAM $f\"\ndone\nfind $app -name '*.a' -o -name '*.o' -o -name '*.dylib' -o -name '*.so' | head\nfind $app/python -type f -perm +111\
+        \ | head; find $app -type f -exec file {} + | grep Mach-O | grep -v Frameworks | head\n(cd opened && zip -qry ../signed/AfterWords.ipa Payload)\nopenssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out private_keys/AuthKey_ABCDE12345.p8\nUPLOAD_KEY_ID=ABCDE12345; UPLOAD_ISSUER=00000000-0000-0000-0000-000000000000\ncat > export.plist <<PLIST\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>export</string></dict></plist>\nPLIST\n# Left alone, the tool takes the id of one of the libraries inside the app for the app's own. So it is told\n# which app this is, by the number that App Store Connect gave it. Asking for that takes a token that lasts\n# five minutes.\ncat > token.py <<'PYTHON'\nimport base64, json, subprocess, sys, time\nkey, key_id, issuer = sys.argv[1:]\npart = lambda data: base64.urlsafe_b64encode(data).rstrip(b\"=\")\nhead = {\"alg\": \"ES256\", \"kid\":\
+        \ key_id, \"typ\": \"JWT\"}\nnow = int(time.time())\nbody = {\"iss\": issuer, \"iat\": now, \"exp\": now + 300, \"aud\": \"appstoreconnect-v1\"}\nsaid = b\".\".join(part(json.dumps(each).encode()) for each in (head, body))\nsigned = subprocess.run([\"openssl\", \"dgst\", \"-sha256\", \"-sign\", key], input=said, capture_output=True, check=True).stdout\n# Two numbers, each after its kind and its length.\nfirst = signed[4:4 + signed[3]]\nsecond = signed[6 + signed[3]:]\nnumbers = b\"\".join(int.from_bytes(each, \"big\").to_bytes(32, \"big\") for each in (first, second))\nprint(b\".\".join((said, part(numbers))).decode())\nPYTHON\npython3 token.py \"private_keys/AuthKey_$UPLOAD_KEY_ID.p8\" \"$UPLOAD_KEY_ID\" \"$UPLOAD_ISSUER\" \\\n  | sed 's/^/Authorization: Bearer /' > token.txt\ncurl -sS --globoff -H @token.txt \\\n  'https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=app.afterwords.phone' > apps.json\nrm token.txt\ncat apps.json; app=1234567890; true $(jq -r '.data[]?\
+        \ | select(.attributes.bundleId == \"app.afterwords.phone\") | .id' apps.json)\n[[ -n $app ]] || jq -c '.errors // \"Apple knows no such app\"' apps.json\n\ninfo=opened/Payload/AfterWords.app/Info.plist\nif [[ -n $app ]] && API_PRIVATE_KEYS_DIR=$PWD/private_keys xcrun altool --upload-package signed/*.ipa \\\n  --type ios --apple-id \"$app\" --bundle-id app.afterwords.phone \\\n  --bundle-version \"$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' \"$info\")\" \\\n  --bundle-short-version-string \"$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \"$info\")\" \\\n  --apiKey \"$UPLOAD_KEY_ID\" --apiIssuer \"$UPLOAD_ISSUER\"; then\n  exit\nfi\n# Xcode itself reads the app's id from the archive.\necho \"::warning::Apple's upload tool failed, so Xcode sends the app\"\n/usr/libexec/PlistBuddy -c 'Set :destination upload' export.plist\nxcodebuild -exportArchive -archivePath \"$archive\" -exportOptionsPlist export.plist -exportPath sent \\\n  -authenticationKeyPath \"\
+        $PWD/private_keys/AuthKey_$UPLOAD_KEY_ID.p8\" \\\n  -authenticationKeyID \"$UPLOAD_KEY_ID\" -authenticationKeyIssuerID \"$UPLOAD_ISSUER\"\n"
