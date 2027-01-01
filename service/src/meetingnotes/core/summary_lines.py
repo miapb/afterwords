@@ -135,3 +135,21 @@ def plain_text(text: str) -> str:
     text = replace_links(text, lambda label, _: label)
     text = re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text)
     return " ".join(text.split())
+
+
+_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
+# A few marks at most: nobody nests deeper on one line, and a long row of them would take long to read.
+_LIST_MARKS = re.compile(r"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+){1,20}")
+
+
+def fence_after(line: str, fence: str) -> str:
+    """The mark of the code block that is open after this line, "" for none; fence is the one open before it.
+    A block can begin right after a list mark. It ends only at its own mark, and a line such as ```word``` is
+    text."""
+    match = _FENCE.match(line if fence else _LIST_MARKS.sub("", line, count=1))
+    if not match:
+        return fence
+    mark, rest = match.groups()
+    if fence:
+        return "" if mark.startswith(fence) and not rest.strip() else fence
+    return "" if mark[0] == "`" and "`" in rest else mark
