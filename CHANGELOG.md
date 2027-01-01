@@ -16,7 +16,8 @@ What is new since the last release is in [`changelog.d/`](changelog.d/), one fil
   for short, clear meetings. Find it on the first screen or in Settings > Engines.
 - **Calendar:** connect a private calendar link, or classic Outlook on Windows, in Settings > Calendar. The front page
   shows your next meetings, and a call that starts during one gets its title. That title goes to your summary engine
-  with the transcript. AfterWords never changes your calendar.
+  with the transcript. AfterWords never changes your calendar. Classic Outlook has so far only been tried with a
+  made-up calendar, so please tell us if something is wrong.
 - **Names from the invitation:** in a recording made from your calendar, one press gives a speaker the name of
   somebody who was invited. Names you don't press are not sent anywhere. Links from Outlook have no names; classic
   Outlook does.
