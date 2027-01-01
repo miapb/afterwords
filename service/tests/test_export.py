@@ -238,8 +238,22 @@ def test_logseq_page_name_cannot_hold_a_block_ref():
 
 
 def test_plain_markdown_keeps_the_text_as_written():
-    meeting = replace(MEETING, notes="id:: 1\n{{query x}} <b>((r))")
-    assert "id:: 1\n{{query x}} <b>((r))" in export.render_markdown(meeting, ["notes"])
+    meeting = replace(MEETING, notes="id:: 1\n\n{{query x}} <b>((r))")
+    assert "id:: 1\n\n{{query x}} <b>((r))" in export.render_markdown(meeting, ["notes"])
+
+
+def test_lines_of_notes_stay_lines_of_their_own():
+    notes = "Call Kari\nBook the room\n\n- one\n- two\n# Later\nAsk Ola\n```\na\nb\n```\nEnd"
+    meeting = replace(MEETING, summary="Runs\non", notes=notes, other_notes=(("Ola", "first\nsecond"),))
+    text = export.render_markdown(meeting, ["summary", "notes", "other_notes"])
+    assert "Runs\non\n" in text
+    assert "Call Kari  \nBook the room\n\n- one  \n- two\n### Later\nAsk Ola\n```\na\nb\n```\nEnd\n" in text
+    assert "first  \nsecond\n" in text
+    odd = replace(MEETING, notes="```x``` is text\none\n~~~\na\n```\nb\n~~~\nc\nd")
+    text = export.render_markdown(odd, ["notes"])
+    after_mark = replace(MEETING, notes="- ```\n  a\n  b\n  ```\nc\nd")
+    assert "- ```\n  a\n  b\n  ```\nc  \nd\n" in export.render_markdown(after_mark, ["notes"])
+    assert "```x``` is text  \none\n~~~\na\n```\nb\n~~~\nc  \nd\n" in text
 
 
 def test_logseq_tags_with_slashes_stay_namespaces_and_brackets_are_dropped():

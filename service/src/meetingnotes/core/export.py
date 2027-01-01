@@ -10,7 +10,7 @@ from typing import Literal
 
 from meetingnotes.core.action_items import is_action_heading
 from meetingnotes.core.merge import format_transcript
-from meetingnotes.core.summary_lines import heading
+from meetingnotes.core.summary_lines import fence_after, heading
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 
 Part = Literal["summary", "combined", "notes", "other_notes", "transcript"]
@@ -292,6 +292,21 @@ def inert(text: str) -> str:
     return _ACTIVE.sub(lambda m: m.group(0) + _WJ, text)
 
 
+def _keep_lines(notes: str) -> str:
+    """Notes are typed as plain text, line by line, but Markdown runs the lines of a paragraph together.
+    Two spaces at the end of a line keep the next one on a line of its own."""
+    lines = notes.split("\n")
+    out: list[str] = []
+    fence = ""
+    for line, after in zip(lines, [*lines[1:], ""], strict=True):
+        before, fence = fence, fence_after(line, fence)
+        plain = not (before or fence or heading(line) or heading(after) or fence_after(after, ""))
+        if plain and line.strip() and after.strip():
+            line = line.rstrip() + "  "
+        out.append(line)
+    return "\n".join(out)
+
+
 def render_markdown(meeting: MeetingExport, parts: Iterable[str] | None = None) -> str:
     meta = [f"- Date: {_when(meeting)}"]
     tags = [one_line(t) for t in meeting.tags if one_line(t)]
@@ -311,11 +326,11 @@ def render_markdown(meeting: MeetingExport, parts: Iterable[str] | None = None) 
         elif part == "combined":
             blocks.append(_shift_headings(inert(meeting.combined or ""), 3))
         elif part == "notes":
-            blocks.append(_shift_headings(meeting.notes, 3))
+            blocks.append(_shift_headings(_keep_lines(meeting.notes), 3))
         elif part == "other_notes":
             for author, text in _other_notes(meeting):
                 blocks.append(f"### {inert(author)}")
-                blocks.append(_shift_headings(inert(text), 4))
+                blocks.append(_shift_headings(_keep_lines(inert(text)), 4))
         else:
             blocks.append("\n".join(f"- {inert(line)}" for line in transcript_lines(meeting.transcript)))
     return "\n\n".join(blocks) + "\n"
