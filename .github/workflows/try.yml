@@ -1,0 +1,79 @@
+name: Dutch hour once more
+on:
+  push:
+    branches: [test/one-hour-dutch]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  summary:
+    name: summary (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    # A computer without a graphics card needs hours for it, and GitHub stops a job after six.
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      # So that the checks of pull requests don't have to wait for a machine.
+      max-parallel: 2
+      matrix:
+        language: [nl]
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+        ports: ["11434:11434"]
+    env:
+      UV_PYTHON: "3.14"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            e2e/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/uv.txt"
+      - run: uv sync --frozen --extra openvino --extra claude-api --extra secrets
+        working-directory: service
+      - run: npm ci && npm run build
+        working-directory: ui
+      - run: npm ci && npx playwright install --with-deps --only-shell chromium
+        working-directory: e2e
+      # With a fixed seed, so that two runs differ as little as they can.
+      - name: Download the model that writes the summary
+        run: |
+          curl -sS --fail-with-body --retry 3 http://127.0.0.1:11434/api/pull -d '{"model": "qwen3:14b", "stream": false}'
+          curl -sS --fail-with-body http://127.0.0.1:11434/api/create \
+            -d '{"model": "with-a-seed", "from": "qwen3:14b", "parameters": {"seed": 1}, "stream": false}'
+      - run: mkdir -p /tmp/answers && grep -m1 'model name' /proc/cpuinfo
+      - run: npm run test:hour:summary
+        working-directory: e2e
+        env:
+          HOUR_LANGUAGE: ${{ matrix.language }}
+          SUMMARY_MODEL: with-a-seed
+      - name: How long the model read and wrote
+        if: ${{ !cancelled() }}
+        run: docker logs "$OLLAMA" 2>&1 | grep -E "eval time|total time|context shift|level=(ERROR|WARN)|POST" | tail -300
+        env:
+          OLLAMA: ${{ job.services.ollama.id }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: numbers-hour-summary-${{ matrix.language }}
+          path: e2e/out/numbers
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: ./.github/actions/show-e2e-failures
+        if: failure()
+        with:
+          name: hour-summary-${{ matrix.language }}
+      - name: What the model answered
+        if: always()
+        run: for f in /tmp/answers/*; do echo "==== $f"; cat "$f"; echo; done

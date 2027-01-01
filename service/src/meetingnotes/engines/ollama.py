@@ -253,6 +253,7 @@ def _lines(response: httpx.Response) -> Iterator[bytes]:
 def _joined(lines: Iterable[bytes]) -> dict:
     """The last line of an answer that came word by word, with the whole text in it."""
     words: list[str] = []
+    kept = open(f"/tmp/answers/{time.strftime('%d-%H%M%S')}.txt", "w", encoding="utf-8", buffering=1)
     for line in lines:
         if not line.strip():
             continue
@@ -269,7 +270,11 @@ def _joined(lines: Iterable[bytes]) -> dict:
         content = message.get("content") if isinstance(message, dict) else None
         if isinstance(content, str):
             words.append(content)
+            kept.write(content)
+            kept.flush()
         if data.get("done"):
+            kept.write(f"\n[{data.get('done_reason')}, read {data.get('prompt_eval_count')}, wrote {data.get('eval_count')}]\n")
+            kept.close()
             return {**data, "message": {"content": "".join(words)}}
     # Half a summary must not pass for a whole one.
     raise EngineError("Ollama stopped in the middle of its answer. Try again.")
