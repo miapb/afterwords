@@ -36,11 +36,23 @@ is :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName AppIcon
   echo "::error::The service or its Python is missing"
   exit 1
 }
-libraries=$(find "$app/python" -name "*.so")
+libraries=$(find "$app" -name "*.so" -o -name "*.a" -o -name "*.o" -o -name "*.dylib")
 [[ -z $libraries ]] || {
   echo "::error::An iPhone doesn't load these where they lie: $libraries"
   exit 1
 }
+# Apple's upload tool takes the id of whatever calls itself an app, and Apple refuses a library that needs a newer iOS
+# than it says.
+for framework in "$app"/Frameworks/*.framework; do
+  kind=$(/usr/libexec/PlistBuddy -c "Print :CFBundlePackageType" "$framework/Info.plist")
+  says=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$framework/Info.plist")
+  name=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$framework/Info.plist")
+  needs=$(xcrun vtool -show-build "$framework/$name" | awk '$1 == "minos" { print $2 }' | sort -V | tail -1)
+  [[ $kind == FMWK && -n $needs && $(printf '%s\n' "$needs" "$says" | sort -V | tail -1) == "$says" ]] || {
+    echo "::error::$framework is a \"$kind\" that says iOS $says and needs \"$needs\""
+    exit 1
+  }
+done
 # The built-in beep is for the simulator only. simulator-test.sh checks that its app does hold this text.
 if grep -rq "the test starts to record" "$app"; then
   echo "::error::This app was built for the simulator test"

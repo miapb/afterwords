@@ -25,6 +25,9 @@ ios | ios-simulator)
   fetch https://github.com/beeware/Python-Apple-support/releases/download/3.14-b15/Python-3.14-iOS-support.b15.tar.gz \
     543c275cf92687e6a89d11e30ffe864ce2cddfd66329103d692dc7aec2fb1a47 "$work/python.tar.gz"
   tar -xzf "$work/python.tar.gz" -C "$out" Python.xcframework
+  # What is said of each library. Python calls each one an app, and Apple's upload tool then takes one of them for ours.
+  # Some of them need iOS 17, as the app does, and Apple compares that too.
+  sed -i.old -e "s/>APPL</>FMWK</" -e "s/>13\.0</>17.0</" "$out/Python.xcframework/build/iOS-dylib-Info-template.plist"
   if [ "$target" = ios ]; then
     platform=arm64-apple-ios slice=ios-arm64
   else
@@ -121,6 +124,8 @@ for lib in ${homes[@]+"${homes[@]}"}; do
 done
 rm -rf "$out/app/bin"
 find "$out/app" -type d \( -name tests -o -name __pycache__ \) -prune -exec rm -rf {} +
+# Apple takes no app with a library for the linker in it, and nothing uses numpy's own test modules.
+find "$out/app" -type f \( -name "*.a" -o -path "*/numpy/*_tests.*.so" \) -delete
 rm -rf "$out"/app/numpy/{f2py,distutils,_pyinstaller} "$out"/app/numpy/_core/{include,lib}
 
 "$python" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$out/app" ${homes[@]+"${homes[@]}"} > /dev/null || {

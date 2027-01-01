@@ -126,5 +126,13 @@ jobs:
 
           mkdir -p private_keys
           printf '%s\n' "$UPLOAD_KEY" > "private_keys/AuthKey_$UPLOAD_KEY_ID.p8"
-          API_PRIVATE_KEYS_DIR=$PWD/private_keys xcrun altool --upload-app --type ios --file signed/*.ipa \
-            --apiKey "$UPLOAD_KEY_ID" --apiIssuer "$UPLOAD_ISSUER"
+          if API_PRIVATE_KEYS_DIR=$PWD/private_keys xcrun altool --upload-app --type ios --file signed/*.ipa \
+            --apiKey "$UPLOAD_KEY_ID" --apiIssuer "$UPLOAD_ISSUER"; then
+            exit
+          fi
+          # Another way, which reads the app's id from the archive, so that one fault doesn't cost a new approval.
+          echo "::warning::Apple's upload tool failed, so Xcode sends the app"
+          /usr/libexec/PlistBuddy -c 'Set :destination upload' export.plist
+          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist export.plist -exportPath sent \
+            -authenticationKeyPath "$PWD/private_keys/AuthKey_$UPLOAD_KEY_ID.p8" \
+            -authenticationKeyID "$UPLOAD_KEY_ID" -authenticationKeyIssuerID "$UPLOAD_ISSUER"
