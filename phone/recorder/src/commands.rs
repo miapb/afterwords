@@ -177,7 +177,7 @@ pub struct Room {
 
 /// How much of the page lies under Android's own bar at the bottom, in the page's pixels. An Android page isn't told,
 /// and an iPhone's page knows it by itself.
-#[command]
+#[command(async)]
 pub fn room_below(native: State<'_, Native>) -> Answer<f64> {
     if cfg!(target_os = "android") { native.call("roomBelow", ()).map(|room: Room| room.below) } else { Ok(0.0) }
 }

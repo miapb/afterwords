@@ -119,6 +119,11 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist export.plist -exportPath signed
 
+          # Without this the iPhone's keychain refuses the app, and nobody could save a key.
+          unzip -q signed/*.ipa -d opened
+          codesign -d --entitlements - --xml opened/Payload/AfterWords.app 2> /dev/null > entitlements.plist
+          /usr/libexec/PlistBuddy -c 'Print :application-identifier' entitlements.plist | grep -q 'app\.afterwords\.phone$'
+
           mkdir -p private_keys
           printf '%s\n' "$UPLOAD_KEY" > "private_keys/AuthKey_$UPLOAD_KEY_ID.p8"
           API_PRIVATE_KEYS_DIR=$PWD/private_keys xcrun altool --upload-app --type ios --file signed/*.ipa \

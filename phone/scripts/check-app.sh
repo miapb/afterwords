@@ -41,8 +41,8 @@ libraries=$(find "$app/python" -name "*.so")
   echo "::error::An iPhone doesn't load these where they lie: $libraries"
   exit 1
 }
-# The built-in beep is for the simulator only.
-if grep -q "the test could not start" "$app/AfterWords"; then
+# The built-in beep is for the simulator only. simulator-test.sh checks that its app does hold this text.
+if grep -rq "the test starts to record" "$app"; then
   echo "::error::This app was built for the simulator test"
   exit 1
 fi

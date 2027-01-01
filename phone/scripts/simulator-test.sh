@@ -14,6 +14,9 @@ fail() {
   exit 1
 }
 
+# What check-app.sh looks for, so that this app can't reach a real iPhone by mistake.
+grep -rq "the test starts to record" "$app" || fail "check-app.sh can't tell this app from a real one"
+
 # The newest iPhone on the newest iOS this Xcode has.
 phone=$(xcrun simctl list devices available --json | python3 "$here/newest_iphone.py")
 echo "::notice::Simulator: $phone"

@@ -23,6 +23,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 import java.io.File
 
 @InvokeArg
@@ -54,7 +55,7 @@ internal class PlayArgs {
         Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
     ],
 )
-class RecorderPlugin(private val activity: Activity) : Plugin(activity) {
+class RecorderPlugin(activity: Activity) : Plugin(activity) {
     // Not the activity: the recorder lives longer, because it goes on after AfterWords is swiped away.
     private val context: Context = activity.applicationContext
     private val player = Player(context)
@@ -147,9 +148,11 @@ class RecorderPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun roomBelow(invoke: Invoke) {
-        val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+        // The window that is open now: this plugin may be older, because the recorder goes on without one.
+        val window = PluginManager.activity?.window ?: return invoke.reject("no window", "no-window")
+        val insets = ViewCompat.getRootWindowInsets(window.decorView)
         val below = insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        invoke.resolve(JSObject().put("below", below / activity.resources.displayMetrics.density.toDouble()))
+        invoke.resolve(JSObject().put("below", below / context.resources.displayMetrics.density.toDouble()))
     }
 
     @Command
