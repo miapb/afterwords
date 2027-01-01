@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -6,6 +7,7 @@ import { Providers } from './app/Providers'
 import { CallQuestion } from './features/recording/CallQuestion'
 import { RecordingWidget } from './features/recording/RecordingWidget'
 import { PhoneStart } from './phone/PhoneStart'
+import { keepClearOfTheBar } from './phone/recorder'
 import { RecoveryGate } from './features/restore/RecoveryGate'
 import { isDesktop, isPhone } from './lib/system'
 import { ShellGate } from './shell/ShellGate'
@@ -27,7 +29,10 @@ async function main() {
   if (!root) throw new Error('missing #root')
   const label = isDesktop() ? getCurrentWindow().label : ''
   const small = label === WIDGET_WINDOW ? <RecordingWidget /> : label === QUESTION_WINDOW ? <CallQuestion /> : null
-  if (isPhone()) document.documentElement.dataset.phone = ''
+  if (isPhone()) {
+    document.documentElement.dataset.phone = ''
+    if (isTauri()) keepClearOfTheBar()
+  }
   if (small) document.documentElement.dataset.window = label
   createRoot(root).render(
     <StrictMode>

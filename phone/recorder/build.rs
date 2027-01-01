@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "player",
     "open_settings",
     "open_page",
+    "room_below",
 ];
 
 fn main() {

@@ -128,7 +128,7 @@
 /* On a phone menus and popovers come up from the bottom, in reach of a thumb and never past the edge. */
 :global(:root[data-phone]) .surface {
   position: fixed;
-  inset: auto 8px calc(env(safe-area-inset-bottom) + 8px);
+  inset: auto 8px calc(var(--below) + 8px);
   z-index: 80;
   width: auto;
   max-width: none;

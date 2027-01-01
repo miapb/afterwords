@@ -17,3 +17,17 @@ export const openPageOnPhone = (url: string) => call<null>('open_page', { url })
 
 /** `level` is from 0 to 1. */
 export const recorderStatus = () => call<{ state: 'idle' | 'recording' | 'paused'; level: number; mic_silent: boolean }>('status')
+
+/** Android doesn't tell a page how much of it lies under the bar at the bottom; an iPhone does, and answers 0 here. */
+const roomBelow = () => call<number>('room_below')
+
+/** Keeps what is at the bottom clear of that bar, also after the phone is turned. */
+export function keepClearOfTheBar() {
+  const look = () =>
+    void roomBelow().then(
+      (below) => document.documentElement.style.setProperty('--room-below', `${String(below)}px`),
+      () => undefined,
+    )
+  look()
+  window.addEventListener('resize', look)
+}

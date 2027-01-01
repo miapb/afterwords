@@ -2,7 +2,7 @@
   display: flex;
   flex: none;
   align-items: flex-start;
-  padding: 6px max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
+  padding: 6px max(6px, env(safe-area-inset-right)) var(--below) max(6px, env(safe-area-inset-left));
   border-top: 1px solid var(--divider);
   background: var(--bg);
   user-select: none;

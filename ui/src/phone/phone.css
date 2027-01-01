@@ -2,6 +2,7 @@
 :root[data-phone] {
   --fs-title: 30px;
   --target: 44px;
+  --below: max(env(safe-area-inset-bottom), var(--room-below, 0px));
   --sidebar-width: 100%;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;

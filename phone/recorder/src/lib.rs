@@ -56,6 +56,7 @@ pub fn init() -> TauriPlugin<Wry> {
             commands::player,
             commands::open_settings,
             commands::open_page,
+            commands::room_below,
         ])
         .setup(|app, api| {
             let data = app.path().app_data_dir()?;

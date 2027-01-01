@@ -170,6 +170,18 @@ pub fn open_page(native: State<'_, Native>, url: String) -> Answer<()> {
     native.call("openPage", Page { url: page.into() })
 }
 
+#[derive(Deserialize)]
+pub struct Room {
+    below: f64,
+}
+
+/// How much of the page lies under Android's own bar at the bottom, in the page's pixels. An Android page isn't told,
+/// and an iPhone's page knows it by itself.
+#[command]
+pub fn room_below(native: State<'_, Native>) -> Answer<f64> {
+    if cfg!(target_os = "android") { native.call("roomBelow", ()).map(|room: Room| room.below) } else { Ok(0.0) }
+}
+
 /// The same file as `<folder>/<part>/<name>`, without copying it where the phone allows that. What was shared before is
 /// removed.
 fn named(file: &Path, folder: &Path, part: &str, name: &str) -> std::io::Result<PathBuf> {

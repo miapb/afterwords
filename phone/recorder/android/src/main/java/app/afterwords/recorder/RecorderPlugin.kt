@@ -13,6 +13,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -52,7 +54,7 @@ internal class PlayArgs {
         Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
     ],
 )
-class RecorderPlugin(activity: Activity) : Plugin(activity) {
+class RecorderPlugin(private val activity: Activity) : Plugin(activity) {
     // Not the activity: the recorder lives longer, because it goes on after AfterWords is swiped away.
     private val context: Context = activity.applicationContext
     private val player = Player(context)
@@ -141,6 +143,13 @@ class RecorderPlugin(activity: Activity) : Plugin(activity) {
     fun openSettings(invoke: Invoke) {
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         invoke.resolve()
+    }
+
+    @Command
+    fun roomBelow(invoke: Invoke) {
+        val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+        val below = insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        invoke.resolve(JSObject().put("below", below / activity.resources.displayMetrics.density.toDouble()))
     }
 
     @Command
