@@ -31,6 +31,17 @@ Package updates and clear fixes of faults go into `dev` without asking, also whe
 and work that people don't notice. The checks must be green (step 7 below) and a separate review done, and what the
 first list names still needs a yes. When you doubt whether a fix is clear, ask.
 
+## Patches
+
+A fix waits for the next version, with everything else in `dev`. From 0.6.0 on, only a fault that can't wait gets a
+patch, such as 0.6.1: recordings or meetings that get lost, a crash, a security hole, or something many people run
+into. When you find one, tell Mia what happens, who meets it and how often. Mia decides if there is a patch, and
+says yes to `main` and to publishing, as for every release. A security hole stays out of public, as under "Never".
+
+A patch is the released version with that fix and nothing else. It is made from `main`, not from `dev`, and comes
+back into `dev` the same day. The steps in `packaging/README.md`, under "A patch", replace steps 2, 3 and 7 of "One
+job". Step 7 still holds for the pull request that brings it back into `dev`.
+
 ## How issues are divided
 
 Every issue has one of GitHub's types: `Feature`, `Bug` or `Task`. Set it on every issue you make, and when an issue
@@ -145,6 +156,7 @@ our own version goes in instead of one that came first, say so in the answer and
   `npm run api:types` in `ui/`. When `dev` brings conflicts in those files, generate them again.
 - **Database:** migrations are numbered files in `service/src/meetingnotes/db/migrations/`. Take the next free
   number again when it is your turn for `dev`, and never change one that has been in a release or a test version.
+  A patch has no migration when `dev` already has one that is not released (`packaging/README.md`, "A patch").
 - **Guide:** after a change to `GUIDE.md` or `site/index.html`, run `npm run site:guide` in `ui/`.
 - **Two systems:** the app runs on Windows and Linux. Paths, sound and the password store differ.
 - **Words in the app** are plain and short, and say what the person can do next.
