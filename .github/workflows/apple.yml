@@ -1,0 +1,21 @@
+name: Apple model trial
+on: { push: { branches: [test/apple-model] } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - run: |
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize
+          cat > a.swift <<'S'
+          import Foundation
+          import FoundationModels
+          let m = SystemLanguageModel.default
+          print("RESULT", m.availability)
+          print("RESULT", m.supportedLanguages.map { $0.minimalIdentifier }.sorted())
+          if #available(macOS 26.4, *) { print("RESULT context", m.contextSize) }
+          let s = LanguageModelSession(instructions: "Answer in Norwegian.")
+          do { print("RESULT", try await s.respond(to: "Oppsummer: Kari tar rapporten innen fredag.").content) } catch { print("RESULT", error) }
+          S
+          mv a.swift main.swift; xcrun swiftc main.swift -o a && ./a
