@@ -33,6 +33,7 @@ the packages that `ui/README.md` lists. The parts and how to run them:
 | Interface and desktop shell (React, Tauri) | `ui/` | `ui/README.md` |
 | Windows installer and Linux AppImage | `packaging/` | `packaging/README.md` |
 | Tests that use the whole app | `e2e/` | `e2e/README.md` |
+| Test app for phones, not released | `phone/` | `phone/README.md`, also for its checks |
 
 `npm run dev:mock` in `ui/` runs the interface with sample data and no service, which is enough for
 most interface changes.

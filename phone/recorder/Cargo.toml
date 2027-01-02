@@ -1,0 +1,24 @@
+[package]
+name = "tauri-plugin-recorder"
+description = "Records with the screen locked, on the phone's own terms"
+links = "tauri-plugin-recorder"
+publish = false
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+# Records a built-in beep in place of the microphone, for the test in the iPhone simulator.
+selftest = []
+
+[dependencies]
+recorder-core = { path = "core" }
+tauri = { version = "=2.13.1", default-features = false, features = ["wry"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+
+[build-dependencies]
+tauri-plugin = { version = "=2.8.0", features = ["build"] }
+
+[dev-dependencies]
+tempfile = "=3.27.0"
