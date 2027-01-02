@@ -127,8 +127,8 @@ class Leftovers:
 
 
 def key_mark(key: str) -> str:
-    """Tells keys apart without holding one."""
-    return hashlib.sha256(key.encode()).hexdigest()[:16]
+    """Tells keys apart without holding one. Slow on purpose: it is kept in a plain file."""
+    return hashlib.scrypt(key.encode(), salt=b"afterwords soniox", n=2**14, r=8, p=1, dklen=8).hex()
 
 
 class _Upload(io.BytesIO):
