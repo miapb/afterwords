@@ -84,6 +84,7 @@ def _meeting(row: sqlite3.Row) -> Meeting:
 _JOB_COLUMNS = (
     "id", "meeting_id", "step", "state", "progress", "error", "attempts", "engine", "kind", "with_summary",
     "destination", "compare_choices", "language", "sound_from", "sound_copied",
+    "on_this_pc",
 )
 
 
@@ -105,6 +106,7 @@ def _job(row: sqlite3.Row) -> Job:
     data = {k: row[k] for k in _JOB_COLUMNS}
     data["with_summary"] = bool(data["with_summary"])
     data["sound_copied"] = bool(data["sound_copied"])
+    data["on_this_pc"] = bool(data["on_this_pc"])
     return Job(**data)
 
 
@@ -1928,7 +1930,8 @@ def next_job(conn: sqlite3.Connection, waits: Callable[[Job], bool] | None = Non
 
 
 def update_job(conn: sqlite3.Connection, job_id: int, **fields) -> Job:
-    unknown = set(fields) - {"step", "state", "progress", "error", "attempts", "destination", "sound_copied"}
+    unknown = set(fields) - {"step", "state", "progress", "error", "attempts", "destination", "sound_copied",
+                             "on_this_pc"}
     if unknown:
         raise ValueError(f"cannot update {sorted(unknown)}")
     sets = ", ".join(f"{k} = ?" for k in fields)

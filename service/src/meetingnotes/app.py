@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from meetingnotes import decisions, priority, runtime, store
+from meetingnotes import decisions, online_speech, priority, runtime, store
 from meetingnotes.config import Settings, data_dir
 from meetingnotes.core import titles
 from meetingnotes.db.connection import connect, rollback
@@ -101,6 +101,7 @@ class Deps:
             engine_for=self.engine_for,
             diarizer=self.diarizer,
             data_dir=self.data_dir,
+            online=lambda: online_speech.transcriber(self.settings, self.data_dir),
             is_recording=lambda: store.any_meeting_recording(conn),
         )
 

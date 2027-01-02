@@ -43,6 +43,7 @@ from meetingnotes import (
     logseq_api,
     meeting_types,
     models,
+    online_speech,
     outlook,
     restore,
     restore_api,
@@ -80,6 +81,7 @@ from meetingnotes.meeting_question import MeetingQuestion
 from meetingnotes.pipeline import ENGINE_STEPS, has_sound, iso, job_engine
 from meetingnotes.ports import LiveTranscriber
 from meetingnotes.recorder import RecorderStateError
+from meetingnotes.soniox import SpeechKeyRefused
 from meetingnotes.sound_back import NEWER_BACKUP, SoundCopy, find_sound
 from meetingnotes.speech_download import DownloadState, SpeechModelDownload
 from meetingnotes.summary_model import CannotDownload, InUse, SummaryModel
@@ -944,7 +946,8 @@ def create_app(
             return "ended"
         transcriber = deps.transcriber
         if (
-            not deps.settings.live_transcript
+            online_speech.chosen(deps.settings)
+            or not deps.settings.live_transcript
             or not isinstance(transcriber, LiveTranscriber)
             or not transcriber.model_presence().present
         ):
@@ -1014,8 +1017,14 @@ def create_app(
         speaker_download = any(_labelling(j) for j in active) and speakers.download_pending(
             deps.data_dir
         )
+        online = online_speech.chosen(deps.settings) is not None
+
+        def on_this_pc(job: models.Job) -> bool:
+            return job.on_this_pc or not online
+
         speech_missing = (
-            any(_transcribing(j) for j in active) and not deps.transcriber.model_presence().present
+            any(_transcribing(j) and on_this_pc(j) for j in active)
+            and not deps.transcriber.model_presence().present
         )
 
         summary_model_coming = local.is_on_its_way(deps.data_dir)
@@ -1023,7 +1032,7 @@ def create_app(
         def activity(job: models.Job) -> str | None:
             if speaker_download and _labelling(job):
                 return "downloading_speaker_model"
-            if speech_missing and _transcribing(job):
+            if speech_missing and _transcribing(job) and on_this_pc(job):
                 return "downloading_speech_model"
             if _transcribing(job) and job.progress == 0:
                 # Loading the model, finding speech and the language: nothing to count yet.
@@ -1035,7 +1044,8 @@ def create_app(
 
         def shown(job: models.Job) -> models.Job:
             # The download asked for on the setup page holds the files, so the job waits for it.
-            ahead = ahead_download().progress if speech_missing and _transcribing(job) else None
+            waits = speech_missing and _transcribing(job) and on_this_pc(job)
+            ahead = ahead_download().progress if waits else None
             return dataclasses.replace(job, progress=max(job.progress, ahead)) if ahead else job
 
         # Before the revision: a line that joins the transcript in between is then on the screen twice for
@@ -1109,7 +1119,7 @@ def create_app(
             other_notes=[_other_note(n) for n in store.list_other_notes(conn(), meeting_id)],
             comparison=_comparison(conn(), comparison) if comparison else None,
             sent_to=[
-                m.SentTo(destination=s.destination, host=s.host) for s in sent.of_meeting(conn(), meeting_id)
+                m.SentTo.model_validate(asdict(s)) for s in sent.of_meeting(conn(), meeting_id)
             ],
         )
 
@@ -1241,11 +1251,13 @@ def create_app(
         tags=["meetings"],
         responses=NOT_FOUND_OR_CONFLICT,
     )
-    async def retry(meeting_id: m.DbId) -> m.Job:
+    async def retry(meeting_id: m.DbId, body: m.Retry | None = None) -> m.Job:
         """Re-queue a failed meeting at the step that failed."""
         meeting_or_404(meeting_id)
         try:
-            job = jobqueue.retry(conn(), meeting_id, deps.settings)
+            job = jobqueue.retry(
+                conn(), meeting_id, deps.settings, on_this_pc=body is not None and body.on_this_pc
+            )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         return _job(job)
@@ -2792,6 +2804,7 @@ def create_app(
     settings_writing = threading.Lock()
     # Held while the OpenAI-compatible service's address or a key is saved: a key belongs to one address.
     engine_address = threading.Lock()
+    speech_choice = threading.Lock()
 
     def save_settings(changes: dict[str, Any]) -> None:
         # Locked: handlers on the loop and in the thread pool both save.
@@ -2878,6 +2891,69 @@ def create_app(
         return m.AudioDevices(
             available=True, reason=None, mic=list(devices.mic), system=list(devices.system), **configured
         )
+
+    def speech_service() -> m.SpeechService:
+        found = online_speech.service(online_speech.SERVICES[0])
+        return m.SpeechService(
+            name="soniox",
+            display_name=found.display_name,
+            host=found.host,
+            usd_per_hour=found.usd_per_hour,
+            key_set=found.key_set,
+            problem=found.problem,
+            chosen=online_speech.chosen(deps.settings) == found.name,
+            sound_left=online_speech.is_sound_left(deps.data_dir),
+        )
+
+    @app.get("/speech-service", operation_id="getSpeechService", tags=["settings"])
+    def get_speech_service() -> m.SpeechService:
+        """The service that can turn speech into text. Does not contact it."""
+        return speech_service()
+
+    @app.put(
+        "/speech-service", operation_id="chooseSpeechService", tags=["settings"], responses={409: _PROBLEM}
+    )
+    def choose_speech_service(body: m.SpeechChoice) -> m.SpeechService:
+        """Where the speech of every meeting becomes text from now on, also of those that wait for it. A
+        service needs its key first (409)."""
+        with speech_choice:
+            if body.transcription != online_speech.THIS_PC and not speech_service().key_set:
+                raise HTTPException(409, "Save a key for the service first.")
+            save_settings({"transcription": body.transcription})
+        return speech_service()
+
+    @app.put(
+        "/speech-service/key",
+        operation_id="setSpeechServiceKey",
+        tags=["settings"],
+        responses={409: _PROBLEM, 503: _PROBLEM},
+    )
+    def set_speech_service_key(body: m.SpeechKey) -> m.SavedSpeechKey:
+        """Ask the service whether the key is good, with no sound or text, and store it in the credential
+        store. One that the service refuses is not stored (409). This does not choose the service."""
+        try:
+            checked = online_speech.save_key(online_speech.SERVICES[0], body.key, deps.data_dir)
+        except SpeechKeyRefused:
+            raise HTTPException(409, "The service refused the key, so it was not saved.") from None
+        except engine_keys.KeyStoreError as exc:
+            raise HTTPException(503, str(exc)) from None
+        return m.SavedSpeechKey(service=speech_service(), checked=checked)
+
+    @app.delete(
+        "/speech-service/key",
+        operation_id="removeSpeechServiceKey",
+        tags=["settings"],
+        responses={503: _PROBLEM},
+    )
+    def remove_speech_service_key() -> m.SpeechService:
+        """Remove the stored key. Speech becomes text on this PC from then on."""
+        with speech_choice:
+            save_settings({"transcription": online_speech.THIS_PC})
+            try:
+                online_speech.delete_key(online_speech.SERVICES[0], deps.data_dir)
+            except engine_keys.KeyStoreError as exc:
+                raise HTTPException(503, str(exc)) from None
+        return speech_service()
 
     @app.get("/engines", operation_id="listEngines", tags=["settings"])
     def list_engines() -> list[m.EngineStatus]:

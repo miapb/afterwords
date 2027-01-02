@@ -19,6 +19,8 @@ APP_NAME = "MeetingNotes"
 ENV_DATA_DIR = "MEETINGNOTES_DATA_DIR"
 # Set for the worker once this processor refused an instruction of the speech model.
 ENV_PLAIN_CPU = "MEETINGNOTES_PLAIN_CPU"
+# Where speech becomes text: here, or at a service (online_speech.py).
+TRANSCRIPTION = ("this_pc", "soniox")
 LOGSEQ_CONTENTS = ("executive", "summary", "all")
 # The choices for backup_every_days: off, daily, weekly.
 BACKUP_EVERY_DAYS = (0, 1, 7)
@@ -71,6 +73,8 @@ class Settings:
     # Meeting language when no speech is found to detect it from.
     default_language: str = "en"
 
+    # "this_pc", or the service that the person has agreed to send the sound of all meetings to.
+    transcription: str = "this_pc"
     # Transcribe a recording while it runs, as far as this PC keeps up.
     live_transcript: bool = True
     # Hugging Face repo id or a local folder with an OpenVINO Whisper model.
@@ -311,6 +315,7 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
     "default_space": _space_key,
     "default_engine": _choice(ENGINE_NAMES),
     "default_language": _language,
+    "transcription": _choice(TRANSCRIPTION),
     "audio_retention_hours": _int_at_least(0),
     "stop_after_silence_min": _silence_minutes,
     "calls_left_alone": _program_names,

@@ -467,9 +467,12 @@ class RestoreRun:
         """The settings that go with the restore. The rule that deletes old meetings is turned off, since
         it would delete restored meetings again within minutes; True when it was on. The chosen backup
         folder stays the one in use now. An undo puts the settings back as they were."""
-        if self.item.kind == "set_aside":
-            return False
         current = _load_settings(self.data_dir)
+        if self.item.kind == "set_aside":
+            put_back = _load_settings(self._incoming)
+            if put_back is not None and _keep_transcription(put_back, current):
+                put_back.save(self._incoming)
+            return False
         restored = None
         if regular_file(self._incoming / backup.SETTINGS_NAME):
             restored = _load_settings(self._incoming)
@@ -478,6 +481,7 @@ class RestoreRun:
             if current is not None and current.backup_dir:
                 restored.backup_dir = current.backup_dir
                 restored.backup_every_days = current.backup_every_days
+            _keep_transcription(restored, current)
             if current is not None and _from_before_labels(self._incoming):
                 restored.label_speakers_default = current.label_speakers_default
         settings = restored or current
@@ -488,6 +492,15 @@ class RestoreRun:
         if restored is not None or rule_on:
             settings.save(self._incoming)
         return rule_on
+
+
+def _keep_transcription(restored: Settings, current: Settings | None) -> bool:
+    """Only the person's own yes sends sound to a service, so a restore never turns that on or off. Whether it
+    would have."""
+    now = current.transcription if current is not None else Settings().transcription
+    changed = restored.transcription != now
+    restored.transcription = now
+    return changed
 
 
 def _bad_backup(why: str) -> RestoreFailed:

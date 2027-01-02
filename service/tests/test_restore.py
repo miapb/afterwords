@@ -127,6 +127,22 @@ def test_the_backup_folder_chosen_now_stays(deps, target):
     assert (settings.backup_dir, settings.backup_every_days) == (str(target), 1)
 
 
+@pytest.mark.parametrize(("then", "now"), [("soniox", "this_pc"), ("this_pc", "soniox")])
+def test_a_restore_and_its_undo_never_change_where_the_sound_goes(deps, target, then, now):
+    deps.settings.transcription = then
+    deps.settings.save(deps.data_dir)
+    add_meeting(deps, "Kept")
+    make_backup(deps, target)
+    deps.settings.transcription = now
+    deps.settings.save(deps.data_dir)
+    restore_now(deps, item_of(deps, "full", target))
+    assert Settings.load(deps.data_dir).transcription == now
+    deps.settings.transcription = then
+    deps.settings.save(deps.data_dir)
+    restore_now(deps, item_of(deps, "set_aside"))
+    assert Settings.load(deps.data_dir).transcription == then
+
+
 def chosen(deps, **settings):
     for name, value in settings.items():
         setattr(deps.settings, name, value)

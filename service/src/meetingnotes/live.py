@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from meetingnotes import store
+from meetingnotes import online_speech, store
 from meetingnotes.core.language import normalize_language
 from meetingnotes.core.merge import moved
 from meetingnotes.core.speech_level import gain_for, loud_level
@@ -156,6 +156,9 @@ class LiveTranscript:
         """True when a stretch was transcribed, so there may be more to do at once."""
         self._following = False
         transcriber = self.ctx.transcriber
+        # A service gets the sound after the meeting, and writes all of it.
+        if online_speech.chosen(self.ctx.settings):
+            return False
         if not self.ctx.settings.live_transcript or not isinstance(transcriber, LiveTranscriber):
             return False
         meeting = next(iter(store.meetings_recording(self.ctx.conn)), None)

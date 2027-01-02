@@ -1,5 +1,5 @@
-"""Where the text of a meeting has really been: read from what the engines answered, not from the settings,
-which say only where the next text goes."""
+"""Where the text and the sound of a meeting have really been: read from what was sent and answered, not from
+the settings, which say only where the next goes."""
 import sqlite3
 from dataclasses import dataclass
 
@@ -12,11 +12,12 @@ CLAUDE = f"Anthropic ({API_HOST})"
 # An answer that no text was kept of, such as one that was cut off or a deleted question, is found by its
 # usage. What a person wrote or edited has no destination and an engine name no service has.
 _ANSWERS = """
-SELECT engine, destination, created_at AS at FROM summaries WHERE meeting_id = :id
-UNION ALL SELECT engine, destination, created_at FROM comparisons WHERE meeting_id = :id
-UNION ALL SELECT engine, destination, answered_at FROM questions WHERE meeting_id = :id
+SELECT engine, destination, created_at AS at, 0 AS sound FROM summaries WHERE meeting_id = :id
+UNION ALL SELECT engine, destination, created_at, 0 FROM comparisons WHERE meeting_id = :id
+UNION ALL SELECT engine, destination, answered_at, 0 FROM questions WHERE meeting_id = :id
     AND engine IS NOT NULL
-UNION ALL SELECT engine, destination, created_at FROM engine_usage WHERE meeting_id = :id
+UNION ALL SELECT engine, destination, created_at, audio_ms IS NOT NULL FROM engine_usage
+    WHERE meeting_id = :id
 ORDER BY at
 """
 
@@ -25,10 +26,12 @@ ORDER BY at
 class Service:
     destination: str
     host: str
+    text: bool = True
+    sound: bool = False
 
 
 def of_meeting(conn: sqlite3.Connection, meeting_id: int) -> list[Service]:
-    """The services outside this PC that answered with text of the meeting, the first one first."""
+    """The services outside this PC that got text or sound of the meeting, the first one first."""
     services: dict[str, Service] = {}
     for row in conn.execute(_ANSWERS, {"id": meeting_id}):
         where = row["destination"] or _by_engine(row["engine"])
@@ -37,7 +40,14 @@ def of_meeting(conn: sqlite3.Connection, meeting_id: int) -> list[Service]:
         host = _host(where)
         if not is_loopback_host(host):
             # The latest name of a service that was renamed.
-            services[host] = Service(where, host)
+            before = services.get(host)
+            sound = bool(row["sound"])
+            services[host] = Service(
+                where,
+                host,
+                text=not sound or (before is not None and before.text),
+                sound=sound or (before is not None and before.sound),
+            )
     return list(services.values())
 
 

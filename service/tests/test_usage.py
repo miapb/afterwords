@@ -325,7 +325,7 @@ def test_what_is_not_known_is_counted_apart(conn):
     keep(conn, now, CallUsage("c", 10, 1, 0.0, "local"))
     keep(conn, now, CallUsage("d", None, None, None, "unknown"))
     total = usage.totals(conn, None, None)
-    assert dataclasses.astuple(total) == (4, 30, 3, 0.75, 1, 1, 1, 1, 1)
+    assert dataclasses.astuple(total) == (4, 30, 3, 0.75, 1, 1, 1, 1, 1, 0)
     assert [t.model for t in usage.by_model(conn, None, None)] == ["b", "a", "c", "d"]
 
 
@@ -352,5 +352,5 @@ def test_the_api_gives_a_period_and_a_meeting(deps):
 
 
 def test_an_empty_period_is_zero(conn):
-    assert dataclasses.astuple(usage.totals(conn, None, None)) == (0, 0, 0, 0.0, 0, 0, 0, 0, 0)
+    assert dataclasses.astuple(usage.totals(conn, None, None)) == (0, 0, 0, 0.0, 0, 0, 0, 0, 0, 0)
     assert usage.first_kept(conn) is None
