@@ -126,8 +126,9 @@ def _keep_old(name: str, folder: Path, key: str | None, new: str | None) -> None
         return
     left, mark = Leftovers(folder / LEFTOVERS_NAME), soniox.key_mark(key)
     if any(one.key == mark for one in left.all()):
-        secrets.set_secret(_OLD_SECRET.format(name, mark), key)
+        # The note first: without it nothing would ever remove the key.
         left.note_old_key(mark)
+        secrets.set_secret(_OLD_SECRET.format(name, mark), key)
 
 
 def _sent_with(name: str, folder: Path, key: str) -> None:

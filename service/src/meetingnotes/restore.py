@@ -658,11 +658,11 @@ def _swap(data_dir: Path, record: dict[str, Any]) -> None:
     incoming = _incoming(data_dir, record)
     if incoming is not None and not regular_file(incoming / DB_NAME):
         raise FileNotFoundError("the prepared database is gone")
-    # Both databases are read before the files are listed: SQLite removes the write-ahead log beside a
-    # database when it closes it, so a list made before that would name files that are gone.
     if incoming is not None and regular_file(data_dir / backup.SETTINGS_NAME):
         # It can have been changed since the restore was prepared.
         _keep_transcription_in(incoming, _load_settings(data_dir))
+    # Both databases are read before the files are listed: SQLite removes the write-ahead log beside a
+    # database when it closes it, so a list made before that would name files that are gone.
     aside, info = _new_aside(data_dir, record)
     now_sent_to = _now_sent_to(data_dir, incoming)
     stays = _audio_that_stays(data_dir, record, incoming)

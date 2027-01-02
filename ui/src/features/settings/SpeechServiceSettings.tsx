@@ -148,7 +148,7 @@ function Choice({ service }: { service: SpeechService }) {
         <div className={styles.question}>
           <p>
             From now on, the parts of each recording in which somebody speaks go to {service.host} after the meeting, with your word
-            list. That includes meetings that wait for their transcript now.
+            list and the languages you usually speak. That includes meetings that wait for their transcript now.
           </p>
           <p>
             The app deletes the sound and the text there as soon as it has the text. What {service.display_name} does with them until
