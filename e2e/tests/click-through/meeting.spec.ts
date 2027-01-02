@@ -64,9 +64,21 @@ test('a new summary replaces the old one, and a name chosen by hand stays', asyn
   expect(app.summaries.asked.map((q) => q.messages[0]?.content).join('\n')).not.toContain('naming a meeting')
 
   await page.getByRole('button', { name: /cost of this summary/ }).click()
-  await expect(page.getByRole('dialog', { name: 'Cost' })).toContainText(/Tokens written\s*950/)
+  await expect(page.getByRole('dialog', { name: 'Cost' })).toContainText(/Tokens written\s*1,900/)
   await page.getByRole('button', { name: 'See all usage' }).click()
   await expect(page.getByText('By model')).toBeVisible()
+})
+
+test('a task opens the transcript where it was said, and one that was not said asks for a look', async ({ app }) => {
+  const { page } = app
+  await app.go('/meetings/1')
+  await app.api('POST', '/meetings/1/summaries', {})
+  const said = page.getByRole('button', { name: /^Open the transcript at .*: Call the oven supplier$/ })
+  await page.getByRole('tab', { name: /^Action items/ }).click()
+  await expect(said).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('listitem').filter({ hasText: 'Order the flour' })).toContainText('Check the task: it was not found in the transcript.')
+  await said.click()
+  await expect(page.getByRole('complementary', { name: 'Transcript' })).toContainText('says line 0')
 })
 
 test('a meeting without a name gets one from its summary', async ({ app }) => {
