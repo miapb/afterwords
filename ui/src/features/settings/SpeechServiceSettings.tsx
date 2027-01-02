@@ -124,6 +124,7 @@ function Choice({ service }: { service: SpeechService }) {
       {service.sound_left && (
         <p className={page.hint}>
           {service.display_name} still has sound or text of a meeting. The app deletes it there as soon as it can, while it is open.
+          If you changed or removed the key, the app keeps the old one until then.
         </p>
       )}
       <p className={cx(page.hint, !said && 'visually-hidden')} role="status">

@@ -93,9 +93,9 @@ def client(service, left):
     return soniox_for(service, left)
 
 
-def soniox_for(service, left, key=KEY):
+def soniox_for(service, left, key=KEY, **more):
     server = httpx.Client(transport=httpx.MockTransport(service))
-    return Soniox(key, left, client=server, sleep=lambda s: None)
+    return Soniox(key, left, **more, client=server, sleep=lambda s: None)
 
 
 def write(client, **changes):
@@ -447,7 +447,10 @@ def test_nothing_is_transcribed_while_recording(meeting):
 
 @pytest.fixture
 def chosen(deps, fake_keyring, service, monkeypatch):
-    monkeypatch.setattr(online_speech, "Soniox", lambda key, left: soniox_for(service, left, key))
+    def made(key, left, **more):
+        return soniox_for(service, left, key, **more)
+
+    monkeypatch.setattr(online_speech, "Soniox", made)
     return deps
 
 
@@ -488,24 +491,14 @@ def test_a_key_is_saved_when_the_service_cannot_be_asked(chosen, service):
         assert saved["service"]["key_set"] and not saved["checked"]
 
 
-def left_there(deps, service):
-    service.held[f"files/{FILE}"] = KEY
-    Leftovers(deps.data_dir / online_speech.LEFTOVERS_NAME).add(Left(f"files/{FILE}", key_mark(KEY)))
-
-
-def test_removing_the_key_deletes_what_is_left_there_first(chosen, service, fake_keyring):
-    left_there(chosen, service)
-    with client_for(chosen) as api:
-        api.put("/speech-service/key", json={"key": KEY})
-        assert api.get("/speech-service").json()["sound_left"]
-        assert not api.delete("/speech-service/key").json()["sound_left"]
-    assert service.held == {} and fake_keyring == {}
+def left_there(deps, service, path=f"files/{FILE}", key=KEY):
+    service.held[path] = key
+    Leftovers(deps.data_dir / online_speech.LEFTOVERS_NAME).add(Left(path, key_mark(key)))
 
 
 @pytest.mark.parametrize("replaced", [True, False])
 def test_the_old_key_is_kept_until_what_it_sent_is_deleted(chosen, service, fake_keyring, replaced):
     left_there(chosen, service)
-    service.answers[f"DELETE files/{FILE}"] = [httpx.ConnectError("gone")]
     with client_for(chosen) as api:
         api.put("/speech-service/key", json={"key": KEY})
         if replaced:
@@ -514,10 +507,47 @@ def test_the_old_key_is_kept_until_what_it_sent_is_deleted(chosen, service, fake
             api.delete("/speech-service/key")
         now = api.get("/speech-service").json()
         assert (now["key_set"], now["sound_left"]) == (replaced, True)
-    assert KEY in fake_keyring.values()
+    assert KEY in fake_keyring.values() and service.held
+    service.answers[f"DELETE files/{FILE}"] = [httpx.ConnectError("gone")]
+    online_speech.delete_leftovers(chosen.data_dir)
+    assert KEY in fake_keyring.values() and online_speech.is_sound_left(chosen.data_dir)
     online_speech.delete_leftovers(chosen.data_dir)
     assert service.held == {} and not online_speech.is_sound_left(chosen.data_dir)
     assert list(fake_keyring.values()) == ([OTHER_KEY] if replaced else [])
+
+
+def test_every_old_key_with_something_left_is_kept(chosen, service, fake_keyring):
+    online_speech.save_key("soniox", KEY, chosen.data_dir)
+    left_there(chosen, service, "files/a", KEY)
+    online_speech.save_key("soniox", OTHER_KEY, chosen.data_dir)
+    left_there(chosen, service, "files/b", OTHER_KEY)
+    online_speech.delete_key("soniox", chosen.data_dir)
+    assert sorted(fake_keyring.values()) == sorted([KEY, OTHER_KEY])
+    online_speech.delete_leftovers(chosen.data_dir)
+    assert service.held == {} and fake_keyring == {}
+
+
+def test_an_old_key_goes_after_a_month_with_what_it_was_kept_for(chosen, service, fake_keyring):
+    online_speech.save_key("soniox", KEY, chosen.data_dir)
+    left_there(chosen, service)
+    online_speech.delete_key("soniox", chosen.data_dir)
+    [note] = (chosen.data_dir / online_speech.LEFTOVERS_NAME).glob("*.json")
+    aged = json.loads(note.read_text(encoding="utf-8")) | {"since": "2026-01-01T00:00:00+00:00"}
+    note.write_text(json.dumps(aged), encoding="utf-8")
+    online_speech.delete_leftovers(chosen.data_dir)
+    assert fake_keyring == {}
+
+
+def test_a_key_removed_during_an_upload_still_deletes_what_it_sent(chosen, service, fake_keyring, tmp_path):
+    online_speech.save_key("soniox", KEY, chosen.data_dir)
+    chosen.settings.transcription = "soniox"
+    chosen.settings.save(chosen.data_dir)
+    online = online_speech.transcriber(chosen.settings, chosen.data_dir)
+    service.answers[f"DELETE files/{FILE}"] = [httpx.ConnectError("gone")]
+    write(online._client, on_sending=lambda: online_speech.delete_key("soniox", chosen.data_dir))
+    assert list(service.held) == [f"files/{FILE}"] and list(fake_keyring.values()) == [KEY]
+    online_speech.delete_leftovers(chosen.data_dir)
+    assert service.held == {} and fake_keyring == {}
 
 
 def test_the_saved_choice_is_what_counts_while_sending(chosen, service, fake_keyring):

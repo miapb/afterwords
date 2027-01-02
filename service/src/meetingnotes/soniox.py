@@ -88,12 +88,22 @@ class Leftovers:
                 left = Left(str(data["path"]), str(data["key"]))
                 if datetime.fromisoformat(data["since"]) > oldest and self._file(left.path) == file:
                     found.append(left)
-                    continue
+                else:
+                    file.unlink(missing_ok=True)
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 log.warning("a note of what is left at Soniox could not be read: %s", type(exc).__name__)
-                continue
-            file.unlink(missing_ok=True)
         return found
+
+    def old_keys(self) -> list[str]:
+        """The marks of the keys that are kept only for what is left."""
+        return [file.stem for file in self._folder.glob("*.key")] if self._folder.is_dir() else []
+
+    def note_old_key(self, mark: str) -> None:
+        self._folder.mkdir(exist_ok=True)
+        (self._folder / f"{mark}.key").touch()
+
+    def forget_old_key(self, mark: str) -> None:
+        (self._folder / f"{mark}.key").unlink(missing_ok=True)
 
     def add(self, left: Left) -> None:
         since = datetime.now(UTC).isoformat(timespec="seconds")
@@ -144,10 +154,13 @@ class Soniox:
         key: str,
         leftovers: Leftovers,
         *,
+        on_left: Callable[[], None] = lambda: None,
         client: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        # Told when something is there that only this key can delete.
+        self._on_left = on_left
         self._leftovers = leftovers
         self._mark = key_mark(key)
         self._client = client or httpx.Client()
@@ -171,8 +184,8 @@ class Soniox:
         on_progress: StillWanted,
         on_sending: Callable[[], None],
     ) -> list[Token]:
-        """on_progress raises when the person stopped the job. on_sending is told when the first
-        of the sound leaves this PC."""
+        """on_progress raises when the person stopped the job. on_sending is told when the first of the
+        sound leaves this PC."""
         known = [code for code in hints if code in LANGUAGES]
         if only_hints and not known:
             raise SpeechServiceError(f"{DISPLAY_NAME} cannot write this language. Transcribe it on this PC.")
@@ -183,6 +196,7 @@ class Soniox:
         self._leftovers.add(file)
         ours = [file]
         try:
+            self._on_left()
             body: dict[str, Any] = {
                 "model": MODEL,
                 "file_id": _id(answer),

@@ -293,7 +293,12 @@ export function useSettings() {
 
 /** The service that can turn speech into text instead of this PC. */
 export function useSpeechService() {
-  return useQuery({ queryKey: keys.speechService, queryFn: () => api((c) => c.GET('/speech-service')) })
+  return useQuery({
+    queryKey: keys.speechService,
+    queryFn: () => api((c) => c.GET('/speech-service')),
+    // Until the page no longer says that something is left there.
+    refetchInterval: (query) => (query.state.data?.sound_left ? 10_000 : false),
+  })
 }
 
 /** What follows from a change of the service, its key or its choice. */

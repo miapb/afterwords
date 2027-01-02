@@ -1,6 +1,5 @@
 """Speech turned into text by a service on the internet, when the person has chosen one: the choice, its key,
 and a whole meeting sent there and back. Without that choice nothing here is used."""
-import contextlib
 import io
 import logging
 import math
@@ -31,8 +30,8 @@ THIS_PC = "this_pc"
 SERVICES = (soniox.NAME,)
 LEFTOVERS_NAME = "online-speech"
 _SECRET = "speech_key_{}"
-# The key before, kept only while something that was sent with it is still at the service.
-_OLD_SECRET = "speech_key_{}_old"
+# A key from before, by its mark: kept only while something that was sent with it is still at the service.
+_OLD_SECRET = "speech_key_{}_old_{}"
 # How often the choice is read again while sound is being sent.
 CHOICE_EVERY_S = 1.0
 
@@ -80,8 +79,10 @@ def save_key(name: str, key: str, folder: Path) -> bool:
     except SpeechServiceError:
         asked = False
     try:
-        _let_go(name, folder, key)
+        before = secrets.get_secret(_SECRET.format(name))
+        _keep_old(name, folder, before, key)
         secrets.set_secret(_SECRET.format(name), key)
+        _keep_old(name, folder, before, key)
     except Exception as exc:
         raise _store_error("saved in", exc) from None
     log.info("%s key saved", name)
@@ -90,8 +91,10 @@ def save_key(name: str, key: str, folder: Path) -> bool:
 
 def delete_key(name: str, folder: Path) -> None:
     try:
-        _let_go(name, folder, None)
+        before = secrets.get_secret(_SECRET.format(name))
+        _keep_old(name, folder, before, None)
         secrets.delete_secret(_SECRET.format(name))
+        _keep_old(name, folder, before, None)
     except Exception as exc:
         raise _store_error("removed from", exc) from None
     log.info("%s key removed", name)
@@ -116,14 +119,23 @@ def _stored_key(name: str) -> str:
     return key
 
 
-def _let_go(name: str, folder: Path, new: str | None) -> None:
-    """Before the key goes: only with it can the sound that is still at the service be deleted."""
-    key = secrets.get_secret(_SECRET.format(name))
+def _keep_old(name: str, folder: Path, key: str | None, new: str | None) -> None:
+    """Only with its own key can what is still at the service be deleted. Called before and after the key
+    goes: the worker, another process, can send something between the two, see _sent_with."""
     if key is None or key == new:
         return
-    delete_leftovers(folder)
-    if any(left.key == soniox.key_mark(key) for left in Leftovers(folder / LEFTOVERS_NAME).all()):
-        secrets.set_secret(_OLD_SECRET.format(name), key)
+    left, mark = Leftovers(folder / LEFTOVERS_NAME), soniox.key_mark(key)
+    if any(one.key == mark for one in left.all()):
+        secrets.set_secret(_OLD_SECRET.format(name, mark), key)
+        left.note_old_key(mark)
+
+
+def _sent_with(name: str, folder: Path, key: str) -> None:
+    """For the worker: the key it sends with may have been changed or removed since it began."""
+    try:
+        _keep_old(name, folder, key, secrets.get_secret(_SECRET.format(name)))
+    except Exception as exc:
+        log.warning("a key that is still needed was not kept: %s", type(exc).__name__)
 
 
 def is_sound_left(folder: Path) -> bool:
@@ -132,22 +144,24 @@ def is_sound_left(folder: Path) -> bool:
 
 
 def delete_leftovers(folder: Path) -> None:
-    """What could not be deleted at the service before. Never raises."""
-    left = Leftovers(folder / LEFTOVERS_NAME)
-    old_name = _OLD_SECRET.format(soniox.NAME)
+    """What could not be deleted at the service before, and then the old keys. Only for the worker, between
+    two jobs: what a job has there looks the same. Never raises."""
+    name, left = soniox.NAME, Leftovers(folder / LEFTOVERS_NAME)
     try:
-        # Nearly always there is none, and then the credential store is left alone.
-        if not (folder / LEFTOVERS_NAME).is_dir():
+        marks, old = {one.key for one in left.all()}, left.old_keys()
+        # Nearly always there is nothing, and then the credential store is left alone.
+        if not marks and not old:
             return
-        old = secrets.get_secret(old_name)
-        for key in (old, secrets.get_secret(_SECRET.format(soniox.NAME)) if left.all() else None):
-            if key is not None:
+        keys = [secrets.get_secret(_SECRET.format(name))]
+        keys += [secrets.get_secret(_OLD_SECRET.format(name, mark)) for mark in old]
+        for key in dict.fromkeys(key for key in keys if key is not None):
+            if soniox.key_mark(key) in marks:
                 Soniox(key, left).delete_leftovers()
-        if old is not None and not any(one.key == soniox.key_mark(old) for one in left.all()):
-            secrets.delete_secret(old_name)
-        if old is None and not left.all():
-            with contextlib.suppress(OSError):
-                (folder / LEFTOVERS_NAME).rmdir()
+        marks = {one.key for one in left.all()}
+        for mark in old:
+            if mark not in marks:
+                secrets.delete_secret(_OLD_SECRET.format(name, mark))
+                left.forget_old_key(mark)
     except Exception as exc:
         log.warning("what is left at the service was not deleted: %s", type(exc).__name__)
 
@@ -269,5 +283,6 @@ def transcriber(settings: Settings, folder: Path) -> OnlineTranscriber | None:
         except (OSError, ValueError):
             return False
 
-    client = Soniox(_stored_key(name), Leftovers(folder / LEFTOVERS_NAME))
+    key = _stored_key(name)
+    client = Soniox(key, Leftovers(folder / LEFTOVERS_NAME), on_left=lambda: _sent_with(name, folder, key))
     return OnlineTranscriber(client, still_chosen=still_chosen)

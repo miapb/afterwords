@@ -469,9 +469,7 @@ class RestoreRun:
         folder stays the one in use now. An undo puts the settings back as they were."""
         current = _load_settings(self.data_dir)
         if self.item.kind == "set_aside":
-            put_back = _load_settings(self._incoming)
-            if put_back is not None and _keep_transcription(put_back, current):
-                put_back.save(self._incoming)
+            _keep_transcription_in(self._incoming, current)
             return False
         restored = None
         if regular_file(self._incoming / backup.SETTINGS_NAME):
@@ -501,6 +499,14 @@ def _keep_transcription(restored: Settings, current: Settings | None) -> bool:
     changed = restored.transcription != now
     restored.transcription = now
     return changed
+
+
+def _keep_transcription_in(folder: Path, current: Settings | None) -> None:
+    # Without the file the settings stay, and loading them would give the standard ones.
+    if regular_file(folder / backup.SETTINGS_NAME):
+        put_back = _load_settings(folder)
+        if put_back is not None and _keep_transcription(put_back, current):
+            put_back.save(folder)
 
 
 def _bad_backup(why: str) -> RestoreFailed:
@@ -654,6 +660,9 @@ def _swap(data_dir: Path, record: dict[str, Any]) -> None:
         raise FileNotFoundError("the prepared database is gone")
     # Both databases are read before the files are listed: SQLite removes the write-ahead log beside a
     # database when it closes it, so a list made before that would name files that are gone.
+    if incoming is not None and regular_file(data_dir / backup.SETTINGS_NAME):
+        # It can have been changed since the restore was prepared.
+        _keep_transcription_in(incoming, _load_settings(data_dir))
     aside, info = _new_aside(data_dir, record)
     now_sent_to = _now_sent_to(data_dir, incoming)
     stays = _audio_that_stays(data_dir, record, incoming)

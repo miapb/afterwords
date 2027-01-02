@@ -70,7 +70,7 @@ recording in which somebody speaks are sent to that service with your own key, a
 before you turn it on, and the yes then holds for all your meetings. As soon as the app has the text, it deletes
 the sound and the text at the service. When that fails, as without a network, it tries again while the app is
 open, and Settings > Transcription says that something is still there. If you remove or change the key
-meanwhile, the app keeps the old one on your PC until the sound is deleted, for at most 30 days, and uses it
+meanwhile, the app keeps the old one on your PC until the sound is deleted, for about 30 days at most, and uses it
 for nothing else. If the connection breaks just as the sound arrives, the app may not learn that it is there;
 Soniox says it deletes what is left after 30 days. When the service fails, the app sends the sound nowhere
 else, and you choose: try again, or use this PC. Once you choose this PC again, no more sound is sent, also
