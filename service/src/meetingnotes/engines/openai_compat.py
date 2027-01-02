@@ -27,6 +27,7 @@ from meetingnotes.engines import (
     TextTooLong,
     catalog,
     report_usage,
+    without_thoughts,
 )
 from meetingnotes.engines.catalog import ModelChoice
 from meetingnotes.engines.httpcall import (
@@ -343,7 +344,7 @@ class OpenAICompatibleEngine:
         if isinstance(refusal, str) and refusal.strip():
             # Its text is not passed on: it can quote the request.
             raise EngineError(f"{self.provider} declined to answer this request (refusal)")
-        text = _text(message.get("content"))
+        text = without_thoughts(_text(message.get("content")))
         if not text:
             raise EngineError(f"{self.provider} returned an empty answer")
         return text

@@ -385,6 +385,13 @@ def test_openai_empty_or_odd_answers_raise(response):
         openai(lambda r: response).complete("s", "u")
 
 
+def test_openai_answers_come_without_the_thoughts_of_the_model():
+    """LM Studio and others can run the same models as Ollama."""
+    assert openai(lambda r: chat_reply("Let me see.\n</think>\n\n- A")).complete("s", "u") == "- A"
+    with pytest.raises(EngineError, match="empty answer"):
+        openai(lambda r: chat_reply("Let me see.\n</think>")).complete("s", "u")
+
+
 def test_openai_content_as_parts_is_joined():
     parts = [{"type": "text", "text": "One"}, {"type": "image_url"}, {"type": "text", "text": "Two"}]
     assert openai(lambda r: chat_reply(parts)).complete("s", "u") == "One\n\nTwo"

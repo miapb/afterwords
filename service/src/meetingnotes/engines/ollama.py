@@ -17,6 +17,7 @@ from meetingnotes.engines import (
     EngineError,
     catalog,
     report_usage,
+    without_thoughts,
 )
 from meetingnotes.engines.catalog import ModelChoice
 
@@ -232,13 +233,13 @@ class OllamaEngine:
 
     @staticmethod
     def _parse(data: dict) -> str:
-        content = data["message"]["content"]
+        content = without_thoughts(data["message"]["content"])
         # First: a model that thinks can use all the room for that, and write nothing.
         if data.get("done_reason") == "length":
             raise AnswerCutOff("Ollama")
-        if not content.strip():
+        if not content:
             raise EngineError("Ollama returned an empty answer")
-        return content.strip()
+        return content
 
 
 def _lines(response: httpx.Response) -> Iterator[bytes]:
