@@ -14,7 +14,7 @@ from meetingnotes.core.speaker_names import SpeakerNames, labels_in
 from meetingnotes.core.summary_lines import plain_hyphens
 from meetingnotes.core.summary_words import every, numbered, pattern
 from meetingnotes.core.text_size import cut, text_size
-from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
+from meetingnotes.models import ME_LABEL, OTHERS_LABEL
 
 Kind = Literal["task", "decision"]
 DoubtKind = Literal["not_found", "owner", "date", "amount"]
@@ -52,6 +52,12 @@ _TAG = re.compile(r"[<＜﹤](?=\s*[/／]?\s*(?:transcript|notes)\b)", re.IGNORE
 _SPACES = re.compile(r"\s+")
 _ROW = re.compile(r"^\W*(\d{1,3})\s*[:|.)]\W*(?:lines?\b\W*)?(\d[\d\s#,;&–-]*)", re.IGNORECASE)
 _RANGE = re.compile(r"(\d+)\s*[–-]\s*(\d+)")
+
+
+@dataclass(frozen=True)
+class Line:
+    speaker: str
+    text: str
 
 
 @dataclass(frozen=True)
@@ -103,16 +109,16 @@ def _as_sent(note: Note) -> str:
     return "Task: " + " - ".join(_clean(part) for part in (note.text, note.owner, note.due_text) if part)
 
 
-def requests(notes: Sequence[Note], segments: Sequence[Segment], input_limit: int) -> list[Request]:
+def requests(notes: Sequence[Note], lines: Sequence[Line], input_limit: int) -> list[Request]:
     """One request with the whole transcript when it fits, otherwise one for each part of it. None when the
     notes leave too little room."""
-    rows = [f"{i} {s.speaker or OTHERS_LABEL}: {_clean(s.text)}" for i, s in enumerate(segments, 1)]
+    rows = [f"{i} {line.speaker}: {_clean(line.text)}" for i, line in enumerate(lines, 1)]
     listed = "\n".join(f"{i}: {_as_sent(note)}" for i, note in enumerate(notes, 1))
 
     def user(part: str, transcript: Sequence[str]) -> str:
-        lines = "\n".join(transcript)
+        said = "\n".join(transcript)
         closing = _CLOSING.format(n=len(notes))
-        return f"{part}<transcript>\n{lines}\n</transcript>\n\n<notes>\n{listed}\n</notes>\n\n{closing}"
+        return f"{part}<transcript>\n{said}\n</transcript>\n\n<notes>\n{listed}\n</notes>\n\n{closing}"
 
     whole = user("", rows)
     if text_size(SYSTEM, whole) <= input_limit:
@@ -175,23 +181,31 @@ def _numbers(text: str) -> list[int]:
 
 
 def put_together(
-    notes: Sequence[Note], answers: Sequence[Mapping[int, list[int]]], segments: Sequence[Segment]
+    notes: Sequence[Note], answers: Sequence[Mapping[int, list[int]]], lines: Sequence[Line]
 ) -> dict[int, list[int]]:
     """The answers about each part of a meeting as one. A note that several parts have lines for, as when
     something is talked of twice, keeps those that say most of it."""
     found: dict[int, list[int]] = {}
     for index, note in enumerate(notes):
         given = [answer.get(index) for answer in answers]
-        pointed = [lines for lines in given if lines]
+        pointed = [places for places in given if places]
         if not pointed:
             # Nobody knows, unless every part was looked through.
-            if all(lines is not None for lines in given) and given:
+            if all(places is not None for places in given) and given:
                 found[index] = []
             continue
-        scores = [_share(note.text, [segments[n].text for n in lines]) for lines in pointed]
-        kept = [lines for lines, score in zip(pointed, scores, strict=True) if score >= max(scores) * _NEARLY]
-        found[index] = sorted({n for lines in kept for n in lines})[:MAX_LINES]
+        scores = [_share(note.text, [lines[n].text for n in places]) for places in pointed]
+        enough = max(scores) * _NEARLY
+        kept = {n for places, score in zip(pointed, scores, strict=True) if score >= enough for n in places}
+        found[index] = sorted(kept)[:MAX_LINES]
     return found
+
+
+def part_to_open(note: Note, texts: Sequence[str]) -> int:
+    """Which of the pieces of a line, as they stand in the transcript, says most of a note; the first when
+    none does."""
+    shares = [_share(note.text, [text]) for text in texts]
+    return shares.index(max(shares))
 
 
 def _share(text: str, said: Iterable[str]) -> float:
@@ -210,6 +224,7 @@ def _starts(text: str) -> set[str]:
 # "Yes", and the day is often agreed a little later.
 NEAR_PERSON = 1
 NEAR_DAY = 2
+_GOES_ON = 2
 # Of a note's words in what the person wrote, for it to come from there.
 _MOST = 0.6
 
@@ -242,12 +257,6 @@ _BEFORE_A_TIME = re.compile(
 _YEARS = range(1900, 2100)
 # Smaller ones are often heard as words, and "one month" and "two people" are no amounts.
 _SMALL = 12
-
-
-@dataclass(frozen=True)
-class Line:
-    speaker: str
-    text: str
 
 
 @dataclass(frozen=True)
@@ -284,8 +293,15 @@ def doubts(
 
 
 def _around(pointed: Sequence[int], lines: Sequence[Line], width: int) -> list[Line]:
-    places = sorted({p for n in pointed for p in range(n - width, n + width + 1) if 0 <= p < len(lines)})
-    return [lines[p] for p in places]
+    places = {p for n in pointed for p in range(n - width, n + width + 1) if 0 <= p < len(lines)}
+    for n in pointed:
+        for step in (-1, 1):
+            # Somebody who pauses, or talks for long, goes on in the next line.
+            for p in range(n + step, n + step * (_GOES_ON + 1), step):
+                if not 0 <= p < len(lines) or lines[p].speaker != lines[n].speaker:
+                    break
+                places.add(p)
+    return [lines[p] for p in sorted(places)]
 
 
 # Who

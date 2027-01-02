@@ -29,6 +29,7 @@ The shop.
 - Order the sign - Speaker 1 - Friday
 - Paint the door - me - Tuesday
 """
+START = "2027-01-13T09:00:00+00:00"
 # In the order of the notes: the two decisions, then the two tasks.
 LINES = "1: 2, 3\n2: 0\n3: 4\n4: 5"
 
@@ -59,9 +60,7 @@ def talk(conn, lines=TALK):
 
 
 def summarized(conn, engine, *, title="The shop", lines=TALK):
-    meeting = store.create_meeting(
-        conn, title=title, space="work", engine="ollama", started_at="2027-01-13T09:00:00+00:00"
-    )
+    meeting = store.create_meeting(conn, title=title, space="work", engine="ollama", started_at=START)
     store.update_meeting(conn, meeting.id, status="done", language="en")
     store.replace_segments(conn, meeting.id, talk(conn, lines))
     return summarize_again(conn, engine, meeting.id)
@@ -164,6 +163,21 @@ def test_nothing_is_asked_about_a_summary_without_tasks_or_decisions(conn):
     engine = Engine(summary="## Summary\nA pleasant talk.")
     summarized(conn, engine)
     assert engine.asked == []
+
+
+def test_what_somebody_says_without_a_pause_is_one_line_and_opens_where_the_task_is(conn, deps):
+    words = ("So, the shop.", "I can order the sign.", "You have it by Friday.")
+    pieces = [Segment(i * 3000, i * 3000 + 2900, text, "system", "Speaker 1") for i, text in enumerate(words)]
+    meeting = store.create_meeting(conn, title="The shop", space="work", engine="ollama", started_at=START)
+    store.update_meeting(conn, meeting.id, status="done", language="en")
+    store.replace_segments(conn, meeting.id, pieces)
+    engine = Engine(summary="## Action items\n- Order the sign - Speaker 1 - Friday\n", lines="1: 1")
+    summarize_again(conn, engine, meeting.id)
+    assert "1 Speaker 1: So, the shop. I can order the sign. You have it by Friday.\n" in engine.asked[0]
+    with client_for(deps) as client:
+        (shown,) = client.get("/action-items", params={"meeting_id": meeting.id}).json()
+    assert texts(shown["said"]) == ["I can order the sign."]
+    assert shown["said"]["doubts"] == []
 
 
 def test_what_the_person_noted_themselves_is_not_missing(conn, window):

@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from meetingnotes import decisions, store
 from meetingnotes.core import said
 from meetingnotes.core.action_items import match_key, meeting_date
+from meetingnotes.core.merge import turns
 from meetingnotes.core.said import Doubt, Line, People
 from meetingnotes.core.speaker_names import SpeakerNames
 from meetingnotes.core.summary_lines import plain_hyphens
@@ -50,15 +51,16 @@ def find(
     put in its place."""
     day = meeting_date(meeting.started_at)
     notes = said.notes_in(body_markdown, day, store.line_starts(conn))
-    asked = said.requests(notes, segments, engine.input_limit(said.ANSWER_ROOM)) if notes else []
+    spoken = turns(segments)
+    lines = [Line(t.speaker or OTHERS_LABEL, t.text) for t in spoken]
+    asked = said.requests(notes, lines, engine.input_limit(said.ANSWER_ROOM)) if notes else []
     if notes and not asked:
         return Found(0, 0, 0)
     answers = []
     for request in asked:
         reply = engine.complete(system=request.system, user=request.user, room=said.ANSWER_ROOM)
         answers.append(said.read_answer(reply, len(notes), request.lines))
-    pointed = said.put_together(notes, answers, segments)
-    lines = [Line(s.speaker or OTHERS_LABEL, s.text) for s in segments]
+    pointed = said.put_together(notes, answers, lines)
     people = People.of(lines, own_name)
     with store.transaction(conn):
         conn.execute("DELETE FROM said_notes WHERE meeting_id = ?", (meeting.id,))
@@ -71,11 +73,15 @@ def find(
                 (meeting.id, note.kind, note.key, note.owner, note.due_text,
                  json.dumps([asdict(d) for d in doubts], ensure_ascii=False)),
             )
+            ids = []
+            for place in places:
+                parts = [segments[i] for i in spoken[place].parts]
+                ids.append(parts[said.part_to_open(note, [p.text for p in parts])].id)
             conn.executemany(
                 # Not a line that went while the engine read.
                 "INSERT INTO said_lines (note_id, segment_id)"
                 " SELECT ?, id FROM segments WHERE id = ? AND meeting_id = ?",
-                [(cur.lastrowid, segments[p].id, meeting.id) for p in places],
+                [(cur.lastrowid, segment_id, meeting.id) for segment_id in ids],
             )
         conn.execute("UPDATE revision SET value = value + 1 WHERE id = 1")
     with_lines = sum(bool(places) for places in pointed.values())

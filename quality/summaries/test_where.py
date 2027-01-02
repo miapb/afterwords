@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from meetings import INVENTED, read
-from where import AS_WRITTEN, MADE_WRONG, as_segments, ask, count, made_wrong, notes_of, totals
+from where import AS_WRITTEN, MADE_WRONG, ask, count, made_wrong, notes_of, totals
 
 BOOKING = read(INVENTED / "no-booking.json")
 SUMMARY = """## Beslutninger
@@ -51,7 +51,7 @@ def test_the_model_is_asked_as_by_the_app_and_its_lines_are_counted():
     for kind, notes in ((AS_WRITTEN, asked), (MADE_WRONG, made_wrong(BOOKING, asked))):
         counted[kind], _ = count(BOOKING, notes, ask(engine, BOOKING, notes))
     assert "2: Task: Gi kundesenteret ny dato - Lars - 2026-12-18" in sent[0]
-    assert sent[0].count("\n") > len(as_segments(BOOKING))
+    assert sent[0].count("\n") > len(BOOKING.lines)
     shown = totals(counted)
     assert shown["Tasks that no line shows"] == "1 of 4"
     assert shown["Right owners marked by mistake"] == "0 of 2"

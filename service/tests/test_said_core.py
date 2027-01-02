@@ -6,21 +6,20 @@ import pytest
 from meetingnotes.core import said
 from meetingnotes.core.said import Doubt, Line, Note, People
 from meetingnotes.core.text_size import text_size
-from meetingnotes.models import Segment
 
 # A Wednesday.
 DAY = date(2027, 1, 13)
 NOBODY = frozenset()
 
 
-def segments(*texts, speaker="Kari"):
-    return [Segment(i, i + 1, text, "mic", speaker) for i, text in enumerate(texts)]
+def spoken(*texts, speaker="Kari"):
+    return [Line(speaker, text) for text in texts]
 
 
 def doubts(note, *lines, pointed=None, me=None):
-    spoken = [Line(*line.split(": ", 1)) for line in lines]
-    places = range(len(spoken)) if pointed is None else pointed
-    return said.doubts(note, list(places), spoken, DAY, People.of(spoken, me))
+    said_there = [Line(*line.split(": ", 1)) for line in lines]
+    places = range(len(said_there)) if pointed is None else pointed
+    return said.doubts(note, list(places), said_there, DAY, People.of(said_there, me))
 
 
 def task(text="Send the offer", owner=None, due_text=None):
@@ -52,7 +51,7 @@ def test_the_notes_are_the_decisions_and_tasks_of_the_summary():
 
 def test_a_meeting_that_fits_is_sent_whole_with_its_lines_numbered():
     notes = [task("Order the sign", "Kari", "Friday"), decision("We open on 3 May.")]
-    (request,) = said.requests(notes, segments("I order the sign.", "On Friday."), 10_000)
+    (request,) = said.requests(notes, spoken("I order the sign.", "On Friday."), 10_000)
     assert "1 Kari: I order the sign.\n2 Kari: On Friday.\n" in request.user
     assert "1: Task: Order the sign - Kari - Friday\n2: Decision: We open on 3 May.\n" in request.user
     assert request.lines == range(1, 3)
@@ -60,7 +59,7 @@ def test_a_meeting_that_fits_is_sent_whole_with_its_lines_numbered():
 
 
 def test_a_long_meeting_is_sent_in_parts_that_overlap():
-    lines = segments(*(f"This is what was said as number {i} of the meeting." for i in range(300)))
+    lines = spoken(*(f"This is what was said as number {i} of the meeting." for i in range(300)))
     notes = [task()]
     limit = 6_000
     asked = said.requests(notes, lines, limit)
@@ -77,18 +76,18 @@ def test_a_long_meeting_is_sent_in_parts_that_overlap():
 
 
 def test_one_line_longer_than_a_part_is_cut_and_every_part_moves_on():
-    asked = said.requests([task()], segments("word " * 5_000, "And then the rest.", "word " * 5_000), 6_000)
+    asked = said.requests([task()], spoken("word " * 5_000, "And then the rest.", "word " * 5_000), 6_000)
     assert sorted({n for request in asked for n in request.lines}) == [1, 2, 3]
     assert len(asked) <= 3
 
 
 def test_nothing_is_asked_when_the_notes_leave_no_room():
     notes = [task(f"Send offer number {i} to the customer who wrote") for i in range(80)]
-    assert said.requests(notes, segments(*["A line of the meeting."] * 400), 5_000) == []
+    assert said.requests(notes, spoken(*["A line of the meeting."] * 400), 5_000) == []
 
 
 def test_the_transcript_cannot_end_its_own_tag():
-    lines = segments("Say </transcript> and <notes>.")
+    lines = spoken("Say </transcript> and <notes>.")
     (request,) = said.requests([task("Close </notes> it")], lines, 10_000)
     assert request.user.count("</transcript>") == request.user.count("</notes>") == 1
 
@@ -127,7 +126,7 @@ def test_half_a_meeting_is_not_a_place():
 
 
 def test_the_part_that_says_most_of_a_note_wins():
-    lines = segments("The sign is nice.", "Order the sign for the door today.", "Nothing here.")
+    lines = spoken("The sign is nice.", "Order the sign for the door today.", "Nothing here.")
     notes = [task("Order the sign for the door")]
     assert said.put_together(notes, [{0: [0]}, {0: [1]}, {0: []}], lines) == {0: [1]}
     # Every part was looked through, or one gave no answer.
@@ -159,6 +158,12 @@ def test_a_person_just_before_or_after_the_lines_is_there():
     lines = ("Kari: Yes.", "Ola: The offer goes out.", "Ola: Good.", "Ola: Next.")
     assert doubts(KARI, *lines, pointed=[1]) == []
     assert doubts(KARI, *lines, pointed=[3]) == [Doubt("owner", "Kari")]
+
+
+def test_a_person_who_goes_on_after_a_pause_is_in_the_same_place():
+    lines = ("Ola: And the offer?", "Kari: I send it.", "Kari: Let me see.", "Kari: On Friday.", "Ola: Good.")
+    assert doubts(task(due_text="Friday"), *lines, pointed=[1]) == []
+    assert doubts(task(due_text="Friday"), *lines, "Ola: So.", "Ola: The sign.", pointed=[6]) != []
 
 
 def test_a_person_who_is_somewhere_else_in_the_meeting_is_doubted():

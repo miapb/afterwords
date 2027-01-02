@@ -18,7 +18,6 @@ from datetime import timedelta
 
 from meetingnotes.core import said
 from meetingnotes.core.said import Line, Note, People
-from meetingnotes.models import ME_LABEL, Segment
 from meetingnotes.ports import SummaryEngine
 
 from count import answers_in, day_fits, folder, people, share, table
@@ -79,27 +78,24 @@ def made_wrong(meeting: Meeting, asked: Sequence[Asked]) -> list[Asked]:
     return found
 
 
-def as_segments(meeting: Meeting) -> list[Segment]:
-    return [
-        Segment(i, i, text, "mic" if who == ME_LABEL else "system", who)
-        for i, (who, text) in enumerate(meeting.lines)
-    ]
+def lines_of(meeting: Meeting) -> list[Line]:
+    return [Line(who, text) for who, text in meeting.lines]
 
 
 def ask(engine: SummaryEngine, meeting: Meeting, asked: Sequence[Asked]) -> dict[int, list[int]]:
-    notes, segments = [a.note for a in asked], as_segments(meeting)
+    notes, lines = [a.note for a in asked], lines_of(meeting)
     answers = [
         said.read_answer(engine.complete(r.system, r.user, room=said.ANSWER_ROOM), len(notes), r.lines)
-        for r in said.requests(notes, segments, engine.input_limit(said.ANSWER_ROOM))
+        for r in said.requests(notes, lines, engine.input_limit(said.ANSWER_ROOM))
     ]
-    return said.put_together(notes, answers, segments)
+    return said.put_together(notes, answers, lines)
 
 
 def count(
     meeting: Meeting, asked: Sequence[Asked], pointed: dict[int, list[int]]
 ) -> tuple[Counter, list[str]]:
     """How many of each kind there are, and how many of them the app marks."""
-    lines = [Line(who, text) for who, text in meeting.lines]
+    lines = lines_of(meeting)
     there = People.of(lines)
     counted: Counter = Counter()
     told = []
