@@ -32,7 +32,7 @@ Free and open source, for 64-bit Windows 10 and 11, with a [test version for Lin
 1. **Record.** Start a recording and hold the meeting as usual. AfterWords hears your microphone and the sound
    your PC plays, so it should work with Teams, Zoom and Google Meet.
 2. **Transcribe.** The transcript is written on your PC while you talk, a few seconds behind on a PC with fast
-   graphics.
+   graphics. On a slow PC you can choose a service for it instead.
 3. **Read.** When you stop, you get a summary with decisions and action items. Claude can write it, or a free
    model on your own PC, or [another engine you choose](#summary-engines).
 
@@ -81,7 +81,7 @@ recording. You choose what is right, and get one combined summary.
 - **Take it with you.** Word, PDF, Markdown, Obsidian and Logseq.
 - **Notes without a recording.** Write your own, with screenshots in them.
 
-## The sound stays on your PC, unless you back it up to a shared folder. The text might go online.
+## The sound stays on your PC, unless you choose a transcription service or back it up to a shared folder. The text might go online.
 
 There is no AfterWords server, no account and no usage reporting. Your meetings are in one database file on
 your own PC, and each person who uses the app has their own database and their own key.
@@ -89,7 +89,7 @@ your own PC, and each person who uses the app has their own database and their o
 | Stays on your PC | Goes online |
 | --- | --- |
 | The recording | The text of a meeting, your notes and your questions, to the engine you chose for summaries. With the engine On this PC, or Ollama on your PC, this is not sent anywhere |
-| Turning speech into text, and telling speakers apart | Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced |
+| Turning speech into text, unless you choose a service for it, and telling speakers apart | The parts of a recording with speech, if you choose a transcription service. It is off until you do. Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced |
 | Your saved meetings | One-time downloads of the speech and speaker models, and of the summary model if you ask for it, a daily check for a new version, and a request to your calendar service if you connect a calendar |
 
 [PRIVACY.md](PRIVACY.md) lists everything that leaves your PC, and when.
@@ -98,9 +98,9 @@ your own PC, and each person who uses the app has their own database and their o
 
 - Tell the other participants that the meeting is recorded.
 - For work meetings, and for meetings with people outside your organisation, check what your employer
-  allows, both for recording and for sending the text to an engine that is not on your PC. If in
+  allows, both for recording and for sending sound or text to a service outside your PC. If in
   doubt, use an engine that stays on the PC.
-- You are responsible for what you record and where you send the text.
+- You are responsible for what you record and where you send the sound and the text.
 
 ## Install
 
@@ -178,7 +178,7 @@ itself, closing the window quits the app.
 
 ## Summary engines
 
-The recording is always transcribed on your PC. The engine writes the summary from the transcript and
+The recording is transcribed on your PC, unless you choose a transcription service. The engine writes the summary from the transcript and
 your notes, and the app shows where that text goes before it is sent.
 
 | Engine | Where the text goes | What you need |

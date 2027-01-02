@@ -165,7 +165,7 @@
 
       <section class="privacy" id="privacy">
         <div class="wrap">
-          <h2>The sound stays on your PC, unless you back it up to a shared folder. The text might go online.</h2>
+          <h2>The sound stays on your PC, unless you choose a transcription service or back it up to a shared folder. The text might go online.</h2>
           <p class="lead">
             There is no AfterWords server, no account and no usage reporting.
           </p>
@@ -175,7 +175,7 @@
               <h3>Stays on your PC</h3>
               <ul>
                 <li>The recording</li>
-                <li>Turning speech into text</li>
+                <li>Turning speech into text, unless you choose a service for it</li>
                 <li>Telling speakers apart</li>
                 <li>Your saved meetings</li>
               </ul>
@@ -184,6 +184,7 @@
               <h3>Goes online</h3>
               <ul>
                 <li>The text of a meeting, and your questions with the earlier answers, to the engine you chose for summaries. With a model on your PC, this is not sent anywhere</li>
+                <li>The parts of a recording with speech, if you choose a transcription service. It is off until you do</li>
                 <li>Backups, with the text and the sound, and exports, if you pick a folder that is shared or synced</li>
                 <li>One-time downloads of the models that run on your PC, and a daily check for a new version</li>
               </ul>
@@ -203,8 +204,10 @@
                   <tr><th scope="row">The finished summary, as text</th><td>The engine you chose</td><td>Right after it is written, to give a recording you have not named a title</td></tr>
                   <tr><th scope="row">The transcript once more, in a meeting of a standup series</th><td>The engine you chose</td><td>Right after its summary is written, to find each person’s update</td></tr>
                   <tr><th scope="row">Decisions from the new summary and from earlier meetings in the same series, as text</th><td>The engine you chose. A service outside your PC only gets earlier decisions from meetings it already had</td><td>Right after the summary is written, to see which decisions are new</td></tr>
+                  <tr><th scope="row">The parts of a recording with speech, your word list and your usual languages</th><td>Soniox, the transcription service</td><td>Only when you have chosen it: after a recording or an import, and when you have one transcribed again</td></tr>
                   <tr><th scope="row">Exports and backups</th><td>The folder you picked. Backups include the audio</td><td>When you export or back up, and by itself on the backup schedule</td></tr>
                   <tr><th scope="row">Your engine key, to ask which models it can use</th><td>The engine you chose</td><td>When you save the key, and when you open the list of models</td></tr>
+                  <tr><th scope="row">Your key for the transcription service</th><td>Soniox</td><td>When you save the key, to ask whether it is right</td></tr>
                   <tr><th scope="row">A request for the speech model</th><td>Hugging Face</td><td>Once, during the setup or before your first transcript</td></tr>
                   <tr><th scope="row">A request for the summary model, 10 GB</th><td>Hugging Face</td><td>Only when you press Download for “On this PC”, and again after a break in that download</td></tr>
                   <tr><th scope="row">A request for the speaker model</th><td>Hugging Face</td><td>Once, when the first meeting with speaker labels is transcribed; they are on unless you turn them off</td></tr>

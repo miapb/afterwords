@@ -1,4 +1,5 @@
 import type { StateSnapshot } from '../api/types'
+import type { SoundTo } from './speechService'
 
 export interface Line {
   id: number
@@ -21,7 +22,7 @@ export function withNewest(lines: readonly Line[], newest: readonly Omit<Line, '
 const LAST_PART = 'The last part is added after you stop.'
 
 /** What the panel says above the transcript of a running recording. */
-export function liveNote(recording: StateSnapshot['recording'] | undefined): string {
+export function liveNote(recording: StateSnapshot['recording'] | undefined, service: SoundTo | null): string {
   switch (recording?.live_transcript) {
     case 'starting':
       return 'The transcript appears here while you record.'
@@ -32,7 +33,9 @@ export function liveNote(recording: StateSnapshot['recording'] | undefined): str
     case 'ended':
       return 'This PC could not keep up with the recording. The rest is written after you stop.'
     default:
-      return 'The transcript is written after you stop recording.'
+      return service
+        ? `After you stop recording, the sound is sent to ${service.name}, which writes the transcript.`
+        : 'The transcript is written after you stop recording.'
   }
 }
 

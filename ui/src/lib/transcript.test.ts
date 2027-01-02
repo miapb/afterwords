@@ -93,7 +93,7 @@ describe('liveNote', () => {
   it('explains the grey words wherever there are some', () => {
     const newest = [{ start_ms: 0, end_ms: 900, text: 'said', track: 'mic', speaker: 'me' }] as const
     const note = (keepsUp: boolean, words: readonly unknown[]) =>
-      liveNote({ live_transcript: 'on', live_keeps_up: keepsUp, live_newest: words } as StateSnapshot['recording'])
+      liveNote({ live_transcript: 'on', live_keeps_up: keepsUp, live_newest: words } as StateSnapshot['recording'], null)
     expect(note(true, newest)).toMatch(/^Live\. The grey words/)
     expect(note(false, newest)).toMatch(/half a minute behind\. Grey words can still change/)
     expect(note(false, [])).not.toMatch(/grey/i)

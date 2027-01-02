@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { useMeeting, useTranscript } from '../../api/queries'
+import { useMeeting, useSettings, useTranscript } from '../../api/queries'
 import type { Job, Meeting, Sleep, StateSnapshot } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
@@ -7,6 +7,7 @@ import { cx } from '../../lib/cx'
 import { formatTimestamp } from '../../lib/format'
 import { markWords, type Phrase } from '../../lib/search'
 import { sleptHere } from '../../lib/sleeps'
+import { soundTo } from '../../lib/speechService'
 import { meetingState } from '../../lib/status'
 import { isAfter, liveNote, paragraphs, withNewest, type Line } from '../../lib/transcript'
 import styles from './TranscriptDrawer.module.css'
@@ -171,6 +172,7 @@ function LiveLines({
   if (snapshot && revision >= snapshot.revision && newest !== snapshot.recording.live_newest) {
     setNewest(snapshot.recording.live_newest)
   }
+  const service = soundTo(useSettings().data)
   const lines = useMemo(() => withNewest(segments, newest ?? []), [segments, newest])
   const end = useRef<HTMLDivElement>(null)
   const following = useRef(true)
@@ -189,7 +191,7 @@ function LiveLines({
   }, [lines])
   return (
     <>
-      <p className={styles.note}>{liveNote(snapshot?.recording)}</p>
+      <p className={styles.note}>{liveNote(snapshot?.recording, service)}</p>
       {lines.length > 0 && <Lines segments={lines} sleeps={sleeps} language={language} focusLine={null} searchPhrases={searchPhrases} />}
       <div ref={end} />
     </>

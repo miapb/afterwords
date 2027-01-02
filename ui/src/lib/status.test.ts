@@ -17,6 +17,7 @@ const job = (partial: Partial<Job> = {}): Job => ({
   with_summary: false,
   applies_choices: false,
   from_backup: false,
+  on_this_pc: false,
   can_stop: false,
   stopped: false,
   ...partial,

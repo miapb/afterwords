@@ -1,15 +1,16 @@
 import { use, useEffect, useRef } from 'react'
-import { useSetup } from '../../api/queries'
+import { useSettings, useSetup } from '../../api/queries'
 import { ENGINES_SECTION_ID, OpenSettingsContext } from '../../app/openSettings'
 import { APP_NAME } from '../../lib/appName'
 import { cx } from '../../lib/cx'
+import { soundTo, type SoundTo } from '../../lib/speechService'
 import { WAVE } from './wave'
 import home from './Home.module.css'
 import styles from './FirstHome.module.css'
 
-const STEPS = [
+const steps = (service: SoundTo | null) => [
   ['Record', 'Start a recording when the meeting starts. Your notes go beside it.'],
-  ['Transcribe', 'The speech is written out on this PC, with who said what.'],
+  ['Transcribe', `The speech is written out ${service ? `by ${service.name}` : 'on this PC'}, with who said what.`],
   ['Follow up', 'You get a summary, action items and decisions to go through.'],
 ] as const
 
@@ -31,6 +32,7 @@ export function FirstHome({ setupNote, takeFocus, onFocused, onRecord, onImport 
   const openSettings = use(OpenSettingsContext)
   // Once an engine is set up in Settings, the note has nothing left to say.
   const setup = useSetup()
+  const service = soundTo(useSettings().data)
   const engineMissing = setupNote === 'later' && setup.data?.setup_done !== true
   const title = useRef<HTMLHeadingElement>(null)
   const later = useRef<HTMLParagraphElement>(null)
@@ -91,7 +93,7 @@ export function FirstHome({ setupNote, takeFocus, onFocused, onRecord, onImport 
               How it works
             </h2>
             <ol className={home.rows}>
-              {STEPS.map(([name, text], i) => (
+              {steps(service).map(([name, text], i) => (
                 <li key={name} className={styles.step}>
                   <span className={cx(styles.number, 'num')} aria-hidden="true">
                     {i + 1}

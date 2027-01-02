@@ -1508,6 +1508,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/speech-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Speech Service
+         * @description The service that can turn speech into text. Does not contact it.
+         */
+        get: operations["getSpeechService"];
+        /**
+         * Choose Speech Service
+         * @description Where the speech of every meeting becomes text from now on, also of those that wait for it. A
+         *     service needs its key first (409).
+         */
+        put: operations["chooseSpeechService"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/speech-service/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Speech Service Key
+         * @description Ask the service whether the key is good, with no sound or text, and store it in the credential
+         *     store. One that the service refuses is not stored (409). This does not choose the service.
+         */
+        put: operations["setSpeechServiceKey"];
+        post?: never;
+        /**
+         * Remove Speech Service Key
+         * @description Remove the stored key. Speech becomes text on this PC from then on.
+         */
+        delete: operations["removeSpeechServiceKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/engines": {
         parameters: {
             query?: never;
@@ -3807,6 +3857,12 @@ export interface components {
              */
             engine: ("ollama" | "claude_api" | "openai" | "local") | null;
             /**
+             * On This Pc
+             * @description The person chose to transcribe this meeting on this PC, whatever service the others go to. Always sent
+             * @default false
+             */
+            on_this_pc: boolean;
+            /**
              * Destination
              * @description Where this job sends the text, fixed when it was queued (and again by a retry): scheme://host:port. Null when not known
              */
@@ -4348,6 +4404,11 @@ export interface components {
              * @description Answers without token counts
              */
             uncounted: number;
+            /**
+             * Audio Ms
+             * @description How much sound was sent to be turned into text, which counts as an answer without tokens
+             */
+            audio_ms: number;
             /** Engine */
             engine: string;
             /**
@@ -4558,10 +4619,15 @@ export interface components {
              */
             uncounted: number;
             /**
+             * Audio Ms
+             * @description How much sound was sent to be turned into text, which counts as an answer without tokens
+             */
+            audio_ms: number;
+            /**
              * Purpose
              * @enum {string}
              */
-            purpose: "summary" | "compare" | "ask" | "code_insights";
+            purpose: "summary" | "compare" | "ask" | "code_insights" | "transcription";
             /**
              * Runs
              * @description How many summaries, comparisons, questions or code insights; one can take several answers, and a try that failed after an answer counts too
@@ -4993,6 +5059,24 @@ export interface components {
             /** @description The latest run; null before the first */
             last_run: components["schemas"]["RetentionRun"] | null;
         };
+        /** Retry */
+        Retry: {
+            /**
+             * On This Pc
+             * @description Transcribe this meeting on this PC, also when a service does it for the others
+             * @default false
+             */
+            on_this_pc: boolean;
+        };
+        /** SavedSpeechKey */
+        SavedSpeechKey: {
+            service: components["schemas"]["SpeechService"];
+            /**
+             * Checked
+             * @description False when the service could not be asked whether the key is good
+             */
+            checked: boolean;
+        };
         /** SearchHit */
         SearchHit: {
             /**
@@ -5139,7 +5223,7 @@ export interface components {
         };
         /**
          * SentTo
-         * @description A service outside this PC that has had text of a meeting.
+         * @description A service outside this PC that has had text or sound of a meeting.
          */
         SentTo: {
             /**
@@ -5149,6 +5233,10 @@ export interface components {
             destination: string;
             /** Host */
             host: string;
+            /** Text */
+            text: boolean;
+            /** Sound */
+            sound: boolean;
         };
         /** Series */
         Series: {
@@ -5254,6 +5342,12 @@ export interface components {
             delete_after_days?: number | null;
             /** Default Language */
             default_language: string;
+            /**
+             * Transcription
+             * @description Where speech becomes text: on this PC, or at a service that gets the sound of each meeting after it. Changed with chooseSpeechService
+             * @enum {string}
+             */
+            transcription: "this_pc" | "soniox";
             /**
              * Live Transcript
              * @description Transcribe a recording while it runs, as far as this PC keeps up
@@ -5600,6 +5694,14 @@ export interface components {
              */
             download_bytes: number;
         };
+        /** SpeechChoice */
+        SpeechChoice: {
+            /**
+             * Transcription
+             * @enum {string}
+             */
+            transcription: "this_pc" | "soniox";
+        };
         /** SpeechDevice */
         SpeechDevice: {
             /**
@@ -5627,6 +5729,14 @@ export interface components {
              * @description A graphics card, else the processor's graphics, else CPU
              */
             recommended: string;
+        };
+        /** SpeechKey */
+        SpeechKey: {
+            /**
+             * Key
+             * @description Write-only: kept in the credential store, never returned
+             */
+            key: string;
         };
         /** SpeechModelStatus */
         SpeechModelStatus: {
@@ -5656,6 +5766,43 @@ export interface components {
              * @description Why the last such download failed, in one sentence
              */
             error?: string | null;
+        };
+        /**
+         * SpeechService
+         * @description A service that can turn speech into text instead of this PC.
+         */
+        SpeechService: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "soniox";
+            /** Display Name */
+            display_name: string;
+            /** Host */
+            host: string;
+            /**
+             * Usd Per Hour
+             * @description About what an hour of sound costs, before tax
+             */
+            usd_per_hour: number;
+            /** Key Set */
+            key_set: boolean;
+            /**
+             * Problem
+             * @description Why the key could not be read; null when it could
+             */
+            problem: string | null;
+            /**
+             * Chosen
+             * @description It gets the sound of every meeting from now on
+             */
+            chosen: boolean;
+            /**
+             * Sound Left
+             * @description It still has sound or text that the app will delete, also while it works on a meeting
+             */
+            sound_left: boolean;
         };
         /** StandupEntry */
         StandupEntry: {
@@ -5931,6 +6078,11 @@ export interface components {
              * @description Answers without token counts
              */
             uncounted: number;
+            /**
+             * Audio Ms
+             * @description How much sound was sent to be turned into text, which counts as an answer without tokens
+             */
+            audio_ms: number;
             /** Summary Id */
             summary_id: number;
         };
@@ -6186,6 +6338,11 @@ export interface components {
              * @description Answers without token counts
              */
             uncounted: number;
+            /**
+             * Audio Ms
+             * @description How much sound was sent to be turned into text, which counts as an answer without tokens
+             */
+            audio_ms: number;
         };
         /** ValidationIssue */
         ValidationIssue: {
@@ -6608,7 +6765,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Retry"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -11318,6 +11479,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    getSpeechService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechService"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    chooseSpeechService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechService"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+        };
+    };
+    setSpeechServiceKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSpeechKey"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeSpeechServiceKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechService"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

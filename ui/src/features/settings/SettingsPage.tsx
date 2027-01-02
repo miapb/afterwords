@@ -9,6 +9,7 @@ import controls from '../../styles/controls.module.css'
 import { hasRetention } from '../../lib/retention'
 import { speechDeviceOptions } from '../../lib/speechDevices'
 import { OTHER_MODEL, revisionFor, SPEECH_MODELS, speechModelId } from '../../lib/speechModels'
+import { soundTo } from '../../lib/speechService'
 import type { ThemePreference } from '../../lib/theme'
 import { RecordingNotice } from '../recording/RecordingNotice'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -24,6 +25,7 @@ import { RetentionSettings } from './RetentionSettings'
 import styles from './SettingsPage.module.css'
 import { SeriesSettings } from './SeriesSettings'
 import { SettingsSection, type Draft } from './SettingsSection'
+import { SpeechServiceSettings } from './SpeechServiceSettings'
 import { SpeakersSettings } from './SpeakersSettings'
 import { TagsSettings } from './TagsSettings'
 import { TemplatesSettings } from './TemplatesSettings'
@@ -186,6 +188,7 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
         )}
       </SettingsSection>
     )
+  const service = soundTo(settings)
   if (id === 'transcription')
     return (
       <SettingsSection
@@ -199,7 +202,8 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
           'openvino_model',
           'openvino_model_revision',
         ]}
-        description="Turns the recording into text on this PC. The default language is used when the language cannot be heard."
+        description="Turns the recording into text. The default language is used when the language cannot be heard."
+        extra={<SpeechServiceSettings />}
       >
         {(d) => (
           <div className={styles.grid}>
@@ -209,45 +213,49 @@ function Section({ id, settings, theme }: { id: string; settings: Settings; them
               onChange={(v) => d.choose('default_language', v)}
               options={LANGUAGES}
             />
-            <SpeechModelField draft={d} />
-            <div className={styles.wide}>
-              <Checkbox
-                label="Transcribe while recording"
-                hint="The text follows a few seconds behind, or half a minute on a slower PC. If this PC cannot keep up, the rest is written afterwards. Turn it off to save power, or if your calls stutter."
-                checked={d.get('live_transcript')}
-                onChange={(v) => d.choose('live_transcript', v)}
-              />
-            </div>
-            <Advanced>
-              <TextField
-                label="Model name"
-                hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
-                value={d.get('openvino_model')}
-                onChange={(v) =>
-                  d.setAll({
-                    openvino_model: v,
-                    openvino_model_revision: revisionFor(v, {
-                      model: settings.openvino_model,
-                      revision: settings.openvino_model_revision,
-                    }),
-                  })
-                }
-                onBlur={d.commit}
-              />
-              <SelectField
-                label="Device"
-                value={d.get('openvino_device')}
-                onChange={(v) => d.choose('openvino_device', v)}
-                options={speechDeviceOptions(speech, d.get('openvino_device'))}
-              />
-              <TextField
-                label="Model revision"
-                hint="Empty takes the latest."
-                value={d.get('openvino_model_revision')}
-                onChange={(v) => d.set('openvino_model_revision', v)}
-                onBlur={d.commit}
-              />
-            </Advanced>
+            {!service && (
+              <>
+                <SpeechModelField draft={d} />
+                <div className={styles.wide}>
+                  <Checkbox
+                    label="Transcribe while recording"
+                    hint="The text follows a few seconds behind, or half a minute on a slower PC. If this PC cannot keep up, the rest is written afterwards. Turn it off to save power, or if your calls stutter."
+                    checked={d.get('live_transcript')}
+                    onChange={(v) => d.choose('live_transcript', v)}
+                  />
+                </div>
+                <Advanced>
+                  <TextField
+                    label="Model name"
+                    hint="A Whisper model for OpenVINO on Hugging Face, or a folder on this PC."
+                    value={d.get('openvino_model')}
+                    onChange={(v) =>
+                      d.setAll({
+                        openvino_model: v,
+                        openvino_model_revision: revisionFor(v, {
+                          model: settings.openvino_model,
+                          revision: settings.openvino_model_revision,
+                        }),
+                      })
+                    }
+                    onBlur={d.commit}
+                  />
+                  <SelectField
+                    label="Device"
+                    value={d.get('openvino_device')}
+                    onChange={(v) => d.choose('openvino_device', v)}
+                    options={speechDeviceOptions(speech, d.get('openvino_device'))}
+                  />
+                  <TextField
+                    label="Model revision"
+                    hint="Empty takes the latest."
+                    value={d.get('openvino_model_revision')}
+                    onChange={(v) => d.set('openvino_model_revision', v)}
+                    onBlur={d.commit}
+                  />
+                </Advanced>
+              </>
+            )}
           </div>
         )}
       </SettingsSection>

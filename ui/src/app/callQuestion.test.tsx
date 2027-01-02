@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { resetClient } from '../api/client'
 import { CallQuestion } from '../features/recording/CallQuestion'
-import { RECORDING_NOTICE } from '../lib/recordingNotice'
+import { recordingNotice } from '../lib/recordingNotice'
 import { createMockServer } from '../mocks/node'
 import { Providers } from './Providers'
 import { createQueryClient } from './queryClient'
@@ -105,7 +105,7 @@ describe('the question about a call', () => {
     await user.click(await screen.findByRole('button', { name: 'More' }))
     await user.click(screen.getByRole('button', { name: 'Copy recording notice' }))
     expect(await screen.findByText('Copied. Paste it into the call chat.')).toBeInTheDocument()
-    expect(await navigator.clipboard.readText()).toBe(RECORDING_NOTICE)
+    expect(await navigator.clipboard.readText()).toBe(recordingNotice(null))
     // The page of the recording then does not ask for it once more.
     await user.click(screen.getByRole('button', { name: 'Start recording' }))
     await waitFor(() => expect(db.recording).not.toBeNull())

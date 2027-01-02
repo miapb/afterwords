@@ -10,6 +10,7 @@ import { Field } from '../../components/Field'
 import { cx } from '../../lib/cx'
 import { speakerDownloadNote } from '../../lib/speakers'
 import { speechDownloadNote } from '../../lib/speechModel'
+import { soundTo } from '../../lib/speechService'
 import { canPickFile, onFileDrag, pickAudioFile } from '../../shell/shell'
 import controls from '../../styles/controls.module.css'
 import { TypeSelect } from '../meetingTypes/TypeSelect'
@@ -58,7 +59,11 @@ function ImportForm({ file, onReplaced, onCancel, onImported }: FormProps) {
   const chosenEngine = engine ?? settings.data?.default_engine ?? 'ollama'
   const chosenLabels = labelSpeakers ?? settings.data?.label_speakers_default ?? false
   const downloadNote = speakerDownloadNote(useSpeakersStatus().data)
-  const speechNote = speechDownloadNote(useSetup().data)
+  const service = soundTo(settings.data)
+  const speechDownload = speechDownloadNote(useSetup().data)
+  const speechNote = service
+    ? `The parts with speech are sent to ${service.name} (${service.host}) to become text.`
+    : speechDownload
 
   const replacedRef = useRef(onReplaced)
   useEffect(() => {

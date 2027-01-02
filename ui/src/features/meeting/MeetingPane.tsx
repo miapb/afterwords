@@ -16,6 +16,7 @@ import { NOTICE_COPIED } from '../../lib/recordingNotice'
 import type { HitFocus, HitTab, Phrase } from '../../lib/search'
 import { sleptText } from '../../lib/sleeps'
 import { speechModelBytes } from '../../lib/speechModel'
+import { soundTo } from '../../lib/speechService'
 import { failureText, isAnswering, isProcessed, meetingState, recordedTracks, workingText, type MeetingState } from '../../lib/status'
 import { useFocusAfter } from '../../lib/useFocusAfter'
 import { ActionItemsBlock } from '../actionItems/ActionItemsBlock'
@@ -389,7 +390,7 @@ function MeetingView({
           {canStop && (
             <StopTranscription meetingId={meeting.id} waiting={state.kind === 'queued'} again={state.again != null} />
           )}
-          {state.kind === 'failed' && state.stopped && <StoppedLine meetingId={meeting.id} />}
+          {state.kind === 'failed' && state.stopped && <StoppedLine meetingId={meeting.id} job={meeting.job} />}
           {state.kind === 'failed' && !state.stopped && <FailureLine detail={detail} state={state} />}
           {(actionError ?? update.error) && (
             <p className={styles.problem} role="alert">
@@ -541,7 +542,19 @@ function StopTranscription({ meetingId, waiting, again }: { meetingId: number; w
   )
 }
 
-function StoppedLine({ meetingId }: { meetingId: number }) {
+/** Beside a new try with the service: nothing is done on this PC instead by itself, and nothing sent. */
+function TranscribeHere({ job, retry }: { job: Job | null | undefined; retry: ReturnType<typeof useRetryMeeting> }) {
+  const service = soundTo(useSettings().data)
+  if (!service || job?.step !== 'transcribe' || job.on_this_pc) return null
+  return (
+    <Button size="sm" title="No sound of this meeting is sent" onClick={() => retry.mutate('here')} disabled={retry.isPending}>
+      Transcribe on this PC
+    </Button>
+  )
+}
+
+function StoppedLine({ meetingId, job }: { meetingId: number; job: Job | null | undefined }) {
+  const service = soundTo(useSettings().data)
   const retry = useRetryMeeting(meetingId)
   const openSettings = use(OpenSettingsContext)
   const place = useFocusAfter(focusState)
@@ -550,10 +563,11 @@ function StoppedLine({ meetingId }: { meetingId: number }) {
       <p>Transcription stopped. The recording is kept, so you can transcribe it later, from the beginning.</p>
       <div className={styles.failureActions}>
         <Button size="sm" variant="accent" onClick={() => retry.mutate()} busy={retry.isPending}>
-          {retry.isPending ? 'Starting…' : 'Transcribe now'}
+          {retry.isPending ? 'Starting…' : service && !job?.on_this_pc ? `Transcribe with ${service.name}` : 'Transcribe now'}
         </Button>
+        <TranscribeHere job={job} retry={retry} />
         <Button size="sm" onClick={() => openSettings('transcription')}>
-          Change speech model
+          {service ? 'Change in Settings' : 'Change speech model'}
         </Button>
       </div>
       {retry.error && <p className={styles.problem}>{errorText(retry.error)}</p>}
@@ -584,6 +598,8 @@ function Retry({ detail, engine, canChange }: { detail: MeetingDetail; engine: E
   const retry = useRetryMeeting(id)
   const engines = useEngines()
   const [picked, setPicked] = useState<EngineName | null>(null)
+  const service = soundTo(useSettings().data)
+  const again = job?.step === 'transcribe' && !job.on_this_pc ? service : null
   const changed = picked != null && picked !== engine
   const moved = changed ? null : movedDestination(job?.destination, findEngine(engines.data, engine))
   const busy = update.isPending || retry.isPending
@@ -601,8 +617,9 @@ function Retry({ detail, engine, canChange }: { detail: MeetingDetail; engine: E
     <>
       <div className={styles.failureActions}>
         <Button size="sm" onClick={run} busy={busy}>
-          {busy ? 'Retrying…' : moved ? retryLabel(moved) : 'Retry'}
+          {busy ? 'Retrying…' : again ? `Retry with ${again.name}` : moved ? retryLabel(moved) : 'Retry'}
         </Button>
+        <TranscribeHere job={job} retry={retry} />
         {canChange && <EngineMenu value={picked ?? engine} onChange={pick} label="Engine for the new try" />}
       </div>
       {error && <p className={styles.problem}>{errorText(error)}</p>}

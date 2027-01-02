@@ -12,6 +12,7 @@ import {
   useMeetingDecisions,
   useRedoSummary,
   useRetryMeeting,
+  useSettings,
   useTranscript,
   useUpdateMeeting,
 } from '../../api/queries'
@@ -39,7 +40,8 @@ import {
 } from '../../lib/engines'
 import { isProcessed, whyNotDeleted, type MeetingState } from '../../lib/status'
 import { languageName } from '../../lib/format'
-import { copyRecordingNotice, NOTICE_COPIED } from '../../lib/recordingNotice'
+import { NOTICE_COPIED, useRecordingNotice } from '../../lib/recordingNotice'
+import { jobSoundTo, soundTo, type SoundTo } from '../../lib/speechService'
 import { markOthersTold } from '../../lib/toldOthers'
 import { chooseSaveFolder } from '../../lib/saveFolder'
 import { EXPORT_CONTENTS, exportParts, readExportContents, saveExportContents, type ExportContents } from '../../lib/exportContents'
@@ -70,7 +72,9 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
   const { meeting } = detail
   const update = useUpdateMeeting(meeting.id)
   const engines = useEngines()
-  const next = nextText(meeting)
+  const service = soundTo(useSettings().data)
+  const sound = meeting.status === 'recording' ? service : jobSoundTo(meeting.job, service)
+  const next = nextText(meeting, sound != null)
   const engine = next && findEngine(engines.data, next.engine)
   const sent = detail.sent_to ?? []
   // A recording is not summarized by itself with an engine that nobody has chosen yet.
@@ -78,8 +82,9 @@ export function MeetingTopBar({ detail, onError, flash, onFlash, children }: Pro
   const goes = next && engine && !engine.is_local && !waitsForChoice && !sent.some((s) => s.host === engine.host) ? next.words(engine) : null
   const went = sent.length > 0 ? { text: sentToText(sent), title: sentToTitle(sent) } : null
   // What is on its way comes first; what only may be sent never hides what has been. The title has both.
-  const shown = next?.underWay ? (goes ?? went) : (went ?? goes)
-  const cloud = shown && { text: shown.text, title: [goes?.title, went?.title].filter(Boolean).join(' ') }
+  const soundGoes = sound && nextSound(sound, meeting.status === 'recording', goes && engine ? engine : null)
+  const shown = soundGoes ?? (next?.underWay ? (goes ?? went) : (went ?? goes))
+  const cloud = shown && { text: shown.text, title: [soundGoes?.title, goes?.title, went?.title].filter(Boolean).join(' ') }
   const unchecked = !cloud && !engine && whereUnchecked(engines)
   const change = (patch: Parameters<typeof update.mutate>[0]) => {
     onError(null)
@@ -128,21 +133,21 @@ interface Next {
  * The engine that gets this meeting's text next, and how that is said; null when nothing is planned.
  * Under way: it goes by itself, or after Stop. Short in the bar; the whole sentence is its title.
  */
-function nextText({ status, recorded, engine, job }: Meeting): Next | null {
+function nextText({ status, recorded, engine, job }: Meeting, withSound: boolean): Next | null {
   if (status === 'recording')
     return {
       underWay: true,
       engine,
       words: (to) => ({
         text: whereTextAfterStop(to),
-        title: `No sound is sent. After Stop, the transcript and your notes are sent to ${destinationName(to)} to write the summary.`,
+        title: `${withSound ? '' : 'No sound is sent. '}After Stop, the transcript and your notes are sent to ${destinationName(to)} to write the summary.`,
       }),
     }
   if (job?.destination && (job.state === 'queued' || job.state === 'running'))
     return {
       underWay: true,
       engine: job.engine ?? engine,
-      words: (to) => ({ text: whereTextGoes(to), title: `Text of this meeting goes to ${destinationName(to)}. No sound is sent.` }),
+      words: (to) => ({ text: whereTextGoes(to), title: `Text of this meeting goes to ${destinationName(to)}.${withSound ? '' : ' No sound is sent.'}` }),
     }
   if (!recorded)
     return {
@@ -154,6 +159,20 @@ function nextText({ status, recorded, engine, job }: Meeting): Next | null {
       }),
     }
   return null
+}
+
+/** The sound goes first, to become text; the text may then go to `engine`. */
+function nextSound(to: SoundTo, recording: boolean, engine: EngineStatus | null): { text: string; title: string } {
+  const text = engine ? `, text to ${engine.host ?? destinationName(engine)}` : ''
+  return recording
+    ? {
+        text: `After Stop, sound goes to ${to.name}${text}`,
+        title: `After Stop, the parts of the recording with speech are sent to ${to.name} (${to.host}) to become text.`,
+      }
+    : {
+        text: `Sound goes to ${to.name}${text}`,
+        title: `The parts of the recording with speech are sent to ${to.name} (${to.host}) to become text.`,
+      }
 }
 
 interface ActionsProps {
@@ -287,6 +306,7 @@ function MoreMenu({
   onError: (message: string | null) => void
   onFlash: (flash: Flash) => void
 }) {
+  const { copy: copyNotice } = useRecordingNotice()
   const { meeting } = detail
   const [open, setOpen] = useState<'delete' | 'copy' | 'redo' | 'language' | 'export' | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
@@ -446,7 +466,7 @@ function MoreMenu({
       label: 'Copy recording notice',
       hint: 'A sentence to tell the others',
       onSelect: () => {
-        copyRecordingNotice().then(
+        copyNotice().then(
           () => {
             onFlash({ text: NOTICE_COPIED })
             if (state.kind === 'recording') markOthersTold(meeting.id)

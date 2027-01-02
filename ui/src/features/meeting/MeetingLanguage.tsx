@@ -9,6 +9,7 @@ import { formatSize } from '../../lib/backup'
 import { cx } from '../../lib/cx'
 import { cloudNotice, findEngine, WHERE_UNCHECKED, whereUnchecked } from '../../lib/engines'
 import { formatDateTime } from '../../lib/format'
+import { soundTo } from '../../lib/speechService'
 import controls from '../../styles/controls.module.css'
 import { ChooseFolder } from '../settings/ChooseFolder'
 import styles from './MeetingLanguage.module.css'
@@ -218,7 +219,9 @@ function WhatHappens({ meeting, onLeave }: { meeting: Meeting; onLeave: () => vo
   const openSettings = use(OpenSettingsContext)
   const engine = findEngine(engines.data, meeting.engine)
   const problem = engine ? notReady(engine) : null
-  const hours = useSettings().data?.audio_retention_hours
+  const settings = useSettings().data
+  const hours = settings?.audio_retention_hours
+  const service = soundTo(settings)
   const until = meeting.has_audio && meeting.audio_delete_after ? formatDateTime(new Date(meeting.audio_delete_after)) : null
   return (
     <>
@@ -234,7 +237,8 @@ function WhatHappens({ meeting, onLeave }: { meeting: Meeting; onLeave: () => vo
       </dl>
       <p className={styles.note}>
         The transcript you have now stays until the new one is ready. That can take a while.{' '}
-        {engine ? (cloudNotice(engine) ?? 'Nothing leaves this PC.') : whereUnchecked(engines) ? WHERE_UNCHECKED : ''}
+        {service && `The parts of the recording with speech are sent to ${service.name} (${service.host}) to become text. `}
+        {engine ? (cloudNotice(engine) ?? (service ? 'The text stays on this PC.' : 'Nothing leaves this PC.')) : whereUnchecked(engines) ? WHERE_UNCHECKED : ''}
       </p>
       {problem && (
         <p className={styles.note}>

@@ -198,6 +198,23 @@ where you want it.
 
 ![A meeting being recorded, with the recording bar at the bottom](docs/images/recording.png)
 
+#### Let a service turn speech into text
+
+A service on the internet, Soniox, can do it instead of your PC. That helps on a slow PC. It is off until you
+choose it, and then **the sound of your meetings leaves your PC**: the parts in which somebody speaks are sent
+there after each meeting, and deleted there as soon as the app has the text. It costs about 10 US cents for
+an hour of sound, and a call is often two sounds, yours and the others'.
+
+1. Go to Settings > Transcription and choose **Soniox, a service on the internet**.
+2. Follow the steps there to get a key, paste it and choose **Save key**.
+3. Read what happens with the sound, and choose **Send to Soniox**.
+
+Tell the others in the meeting. **Copy notice** then names Soniox. There is no text while you record, and
+telling speakers apart still happens on your PC. If Soniox fails, nothing is sent anywhere else: choose
+**Retry with Soniox**, or **Transcribe on this PC** for that meeting. To stop using it, choose **This PC** on
+the same page: no more sound is sent, also of a meeting that is on its way. What it cost is in Settings >
+Usage and cost.
+
 ## Read a meeting
 
 | Tab or button | What it holds |

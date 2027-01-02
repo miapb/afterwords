@@ -106,9 +106,20 @@ export function sentToText(sent: readonly SentTo[]): string {
 }
 
 export function sentToTitle(sent: readonly SentTo[]): string {
+  // An older service does not say which: it only ever sent text.
+  const text = sent.filter((s) => (s.text as boolean | undefined) !== false)
+  const sound = sent.filter((s) => s.sound)
+  return [
+    text.length > 0 && `Text of this meeting was sent to ${listed(text)}.`,
+    sound.length > 0 ? `Sound of this meeting was sent to ${listed(sound)}, to be turned into text.` : 'No sound was sent.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+function listed(sent: readonly SentTo[]): string {
   const names = sent.map((s) => s.destination)
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}` : (names[0] ?? '')
-  return `Text of this meeting was sent to ${list}. No sound was sent.`
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}` : (names[0] ?? '')
 }
 
 export function destinationName(status: EngineStatus): string {
