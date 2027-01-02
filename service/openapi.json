@@ -595,6 +595,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Retry"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7209,6 +7226,230 @@
         }
       }
     },
+    "/speech-service": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Speech Service",
+        "description": "The service that can turn speech into text. Does not contact it.",
+        "operationId": "getSpeechService",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechService"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Choose Speech Service",
+        "description": "Where the speech of every meeting becomes text from now on, also of those that wait for it. A\nservice needs its key first (409).",
+        "operationId": "chooseSpeechService",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechService"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/speech-service/key": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Set Speech Service Key",
+        "description": "Ask the service whether the key is good, with no sound or text, and store it in the credential\nstore. One that the service refuses is not stored (409). This does not choose the service.",
+        "operationId": "setSpeechServiceKey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedSpeechKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Remove Speech Service Key",
+        "description": "Remove the stored key. Speech becomes text on this PC from then on.",
+        "operationId": "removeSpeechServiceKey",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechService"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/engines": {
       "get": {
         "tags": [
@@ -13581,6 +13822,12 @@
             "title": "Engine",
             "description": "Summary engine for this job only; null uses the meeting's"
           },
+          "on_this_pc": {
+            "type": "boolean",
+            "title": "On This Pc",
+            "description": "The person chose to transcribe this meeting on this PC, whatever service the others go to. Always sent",
+            "default": false
+          },
           "destination": {
             "anyOf": [
               {
@@ -14763,6 +15010,11 @@
             "title": "Uncounted",
             "description": "Answers without token counts"
           },
+          "audio_ms": {
+            "type": "integer",
+            "title": "Audio Ms",
+            "description": "How much sound was sent to be turned into text, which counts as an answer without tokens"
+          },
           "engine": {
             "type": "string",
             "title": "Engine"
@@ -14795,6 +15047,7 @@
           "local",
           "unpriced",
           "uncounted",
+          "audio_ms",
           "engine",
           "engine_display_name",
           "model"
@@ -15221,13 +15474,19 @@
             "title": "Uncounted",
             "description": "Answers without token counts"
           },
+          "audio_ms": {
+            "type": "integer",
+            "title": "Audio Ms",
+            "description": "How much sound was sent to be turned into text, which counts as an answer without tokens"
+          },
           "purpose": {
             "type": "string",
             "enum": [
               "summary",
               "compare",
               "ask",
-              "code_insights"
+              "code_insights",
+              "transcription"
             ],
             "title": "Purpose"
           },
@@ -15248,6 +15507,7 @@
           "local",
           "unpriced",
           "uncounted",
+          "audio_ms",
           "purpose",
           "runs"
         ],
@@ -16349,6 +16609,37 @@
         ],
         "title": "RetentionStatus"
       },
+      "Retry": {
+        "properties": {
+          "on_this_pc": {
+            "type": "boolean",
+            "title": "On This Pc",
+            "description": "Transcribe this meeting on this PC, also when a service does it for the others",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Retry"
+      },
+      "SavedSpeechKey": {
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/SpeechService"
+          },
+          "checked": {
+            "type": "boolean",
+            "title": "Checked",
+            "description": "False when the service could not be asked whether the key is good"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "checked"
+        ],
+        "title": "SavedSpeechKey"
+      },
       "SearchHit": {
         "properties": {
           "source": {
@@ -16703,15 +16994,25 @@
           "host": {
             "type": "string",
             "title": "Host"
+          },
+          "text": {
+            "type": "boolean",
+            "title": "Text"
+          },
+          "sound": {
+            "type": "boolean",
+            "title": "Sound"
           }
         },
         "type": "object",
         "required": [
           "destination",
-          "host"
+          "host",
+          "text",
+          "sound"
         ],
         "title": "SentTo",
-        "description": "A service outside this PC that has had text of a meeting."
+        "description": "A service outside this PC that has had text or sound of a meeting."
       },
       "Series": {
         "properties": {
@@ -16948,6 +17249,15 @@
             "type": "string",
             "title": "Default Language"
           },
+          "transcription": {
+            "type": "string",
+            "enum": [
+              "this_pc",
+              "soniox"
+            ],
+            "title": "Transcription",
+            "description": "Where speech becomes text: on this PC, or at a service that gets the sound of each meeting after it. Changed with chooseSpeechService"
+          },
           "live_transcript": {
             "type": "boolean",
             "title": "Live Transcript",
@@ -17020,6 +17330,7 @@
           "ask_at_meetings",
           "calls_left_alone",
           "default_language",
+          "transcription",
           "live_transcript",
           "openvino_model",
           "openvino_model_revision",
@@ -17688,6 +17999,24 @@
         ],
         "title": "SpeakersStatus"
       },
+      "SpeechChoice": {
+        "properties": {
+          "transcription": {
+            "type": "string",
+            "enum": [
+              "this_pc",
+              "soniox"
+            ],
+            "title": "Transcription"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transcription"
+        ],
+        "title": "SpeechChoice"
+      },
       "SpeechDevice": {
         "properties": {
           "id": {
@@ -17740,6 +18069,23 @@
           "recommended"
         ],
         "title": "SpeechDevices"
+      },
+      "SpeechKey": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Key",
+            "description": "Write-only: kept in the credential store, never returned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "SpeechKey"
       },
       "SpeechModelStatus": {
         "properties": {
@@ -17800,6 +18146,67 @@
           "download_bytes"
         ],
         "title": "SpeechModelStatus"
+      },
+      "SpeechService": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "const": "soniox",
+            "title": "Name"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "usd_per_hour": {
+            "type": "number",
+            "title": "Usd Per Hour",
+            "description": "About what an hour of sound costs, before tax"
+          },
+          "key_set": {
+            "type": "boolean",
+            "title": "Key Set"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why the key could not be read; null when it could"
+          },
+          "chosen": {
+            "type": "boolean",
+            "title": "Chosen",
+            "description": "It gets the sound of every meeting from now on"
+          },
+          "sound_left": {
+            "type": "boolean",
+            "title": "Sound Left",
+            "description": "It still has sound or text that the app will delete, also while it works on a meeting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "display_name",
+          "host",
+          "usd_per_hour",
+          "key_set",
+          "problem",
+          "chosen",
+          "sound_left"
+        ],
+        "title": "SpeechService",
+        "description": "A service that can turn speech into text instead of this PC."
       },
       "StandupEntry": {
         "properties": {
@@ -18451,6 +18858,11 @@
             "title": "Uncounted",
             "description": "Answers without token counts"
           },
+          "audio_ms": {
+            "type": "integer",
+            "title": "Audio Ms",
+            "description": "How much sound was sent to be turned into text, which counts as an answer without tokens"
+          },
           "summary_id": {
             "type": "integer",
             "title": "Summary Id"
@@ -18467,6 +18879,7 @@
           "local",
           "unpriced",
           "uncounted",
+          "audio_ms",
           "summary_id"
         ],
         "title": "SummaryUsage"
@@ -19007,6 +19420,11 @@
             "type": "integer",
             "title": "Uncounted",
             "description": "Answers without token counts"
+          },
+          "audio_ms": {
+            "type": "integer",
+            "title": "Audio Ms",
+            "description": "How much sound was sent to be turned into text, which counts as an answer without tokens"
           }
         },
         "type": "object",
@@ -19019,7 +19437,8 @@
           "reported",
           "local",
           "unpriced",
-          "uncounted"
+          "uncounted",
+          "audio_ms"
         ],
         "title": "UsageTotals",
         "description": "What the engines' answers used. cost_usd leaves out the answers whose price is not known, and the\ntokens leave out answers that came without counts; unpriced and uncounted say how many those are."

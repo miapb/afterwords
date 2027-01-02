@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { errorText } from '../../api/errors'
-import { useCompleteSetup, useEngines, useSummaryModel } from '../../api/queries'
+import { useCompleteSetup, useEngines, useSettings, useSummaryModel } from '../../api/queries'
 import type { EngineName, SetupStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import { cx } from '../../lib/cx'
 import { choiceName, findEngine, setupOrder } from '../../lib/engines'
+import { soundTo } from '../../lib/speechService'
 import controls from '../../styles/controls.module.css'
 import page from '../settings/SettingsPage.module.css'
 import { SidebarButton } from '../sidebar/Sidebar'
@@ -39,6 +40,7 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
   const engines = useEngines().data ?? setup.engines
   const [chosen, setChosen] = useState<EngineName>(() => firstChoice(setup))
   const complete = useCompleteSetup()
+  const service = soundTo(useSettings().data)
   const heading = useRef<HTMLHeadingElement>(null)
   const id = useId()
   const status = findEngine(engines, chosen)
@@ -62,8 +64,8 @@ export function FirstRunSetup({ setup, onDone, onLater }: Props) {
             Choose a summary engine
           </h1>
           <p className={styles.intro}>
-            Meetings are transcribed on this PC. An engine then writes the summary from the transcript and your notes.
-            Pick one and set it up; you can change it later in Settings.
+            {service ? `${service.name} turns your meetings into text.` : 'Meetings are transcribed on this PC.'} An engine then writes the
+            summary from the transcript and your notes. Pick one and set it up; you can change it later in Settings.
           </p>
           <p className={styles.intro}>
             <strong>Before you record:</strong> tell the other participants that the meeting is recorded. For work

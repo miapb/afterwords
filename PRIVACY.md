@@ -8,7 +8,7 @@ nothing from it: no meetings, no statistics, no crash reports.
 - The recording (your microphone and the computer's audio), until it is deleted. By default that is
   24 hours after it has been transcribed. If you change the language of a meeting whose recording is
   deleted, that recording is copied back from your backup, and deleted again after the same time.
-- Turning speech into text. This runs on your PC.
+- Turning speech into text, unless you choose a transcription service (see below).
 - Telling speakers apart ("Label speakers"). This runs on your PC. It only separates the voices in one
   meeting into "Speaker 1", "Speaker 2" and so on. No voice profile is kept, and nothing about a voice
   is carried from one meeting to the next.
@@ -17,7 +17,7 @@ nothing from it: no meetings, no statistics, no crash reports.
 - Your notes, transcripts, summaries, action items, the search index and the settings, in one folder
   (`%LOCALAPPDATA%\MeetingNotes`, on Linux `~/.local/share/MeetingNotes`).
 - What each answer from a summary engine used: the time, the model, where the text went, the number of tokens
-  and the cost. It holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
+  and the cost. For a transcription service, the length of the sound instead of tokens. It holds no meeting text. It stays when a meeting is deleted, no longer linked to it, so the totals stay
   right.
 - Which program uses the microphone. To notice a call, the app looks at that several times a second: only the
   program's name, such as Zoom, and whether it still plays sound when it lets go of the microphone. It opens
@@ -52,6 +52,8 @@ installed.
 | The new summary, as text, and the meeting's language | The summary engine you chose | Right after it is written, to give a recording you have not named a title |
 | The decisions in the new summary, and the earlier ones in the decision log of its meeting series | The summary engine you chose | Right after the summary is written, to see which decisions are new. A service outside your PC only gets earlier decisions from meetings that the same service (the same host name) already got for a summary or a comparison. After a change of service, the new one does not get those that only the old one had |
 | Your question, earlier questions and answers, your notes, the summary and the transcript (or parts of it), as text | The summary engine you chose | When you ask a question about a meeting |
+| The parts of the recording in which somebody speaks, from your microphone and from the call, with your word list and the languages you usually speak | The transcription service, Soniox (api.soniox.com) | Only when you have chosen it in Settings > Transcription: after a recording or an import, when you try a failed one again, and when you change the language of a meeting |
+| Your key for the transcription service, with no sound or text | Soniox (api.soniox.com) | When you save the key, to ask whether it is right |
 | Your engine key, to ask which models it can use, with no meeting text | The summary engine you chose | When you save the key, and when you open the list of models |
 | A request for the speech model files | Hugging Face | Once, when you choose Download now in the setup, when you press Download for the engine "On this PC", or the first time a meeting is transcribed |
 | A request for the summary model file (10 GB), with no meeting text | Hugging Face | Only when you press Download for the engine "On this PC", and again after a break in the download, also at the next start of the app |
@@ -62,11 +64,24 @@ installed.
 | A request for your calendar, with its private link | The address in that link, such as Google's or Microsoft's | Only when you have connected a calendar: when you connect it, when the app starts, every 15 minutes while it is open (every 2 minutes after a failure), and when you choose Read now. Nothing about your recordings is sent. Classic Outlook is read on your PC, and AfterWords sends nothing for it |
 | Pages you export, and backups (which include the audio) | The folder or Logseq graph you chose, which may be a shared or synced drive | When you export or back up, and by itself on the backup schedule (weekly unless you change it) |
 
-The app never sends sound to a service. With an engine on this PC ("On this PC" or
-Ollama) the text is not sent anywhere either.
+**Sound stays on your PC unless you choose a transcription service.** The app turns speech into text on your
+PC. In Settings > Transcription you can choose a service on the internet instead. Then the parts of the
+recording in which somebody speaks are sent to that service with your own key, after the meeting. The app asks
+before you turn it on, and the yes then holds for all your meetings. As soon as the app has the text, it
+deletes the sound and the text at the service. When that fails, as without a network, it tries again while the
+app is open, and Settings > Transcription says that something is still there. If you remove or change the key
+meanwhile, the app keeps the old one on your PC until the sound is deleted, for about 30 days at most, and
+uses it for nothing else. If the connection breaks just as the sound arrives, the app may not learn that it is
+there; Soniox says it deletes what is left after 30 days. When the service fails, the app sends the sound
+nowhere else, and you choose: try again, or use this PC. Once you choose this PC again, no more sound is sent,
+also of a meeting that is on its way. Going back to a backup never turns the service on. What the service does
+with the sound is set by its own terms. Tell the others in the meeting before you use it: the recording notice
+to copy then names the service.
 
-A meeting shows which services have answered with its text, whatever engine you choose later, and where the
-text goes while a recording or a summary is under way. For questions and comparisons the app also asks you
+With an engine on this PC ("On this PC" or Ollama) the text of a meeting is not sent anywhere for its summary.
+
+A meeting shows which services have had its text or its sound, whatever you choose later, and where they
+go while a recording, a transcription or a summary is under way. For questions and comparisons the app also asks you
 once before text goes to an address you have not agreed to before. The yes then holds for all your meetings,
 also for those an engine on your PC has read so far. Retry on a failed summary or comparison does not ask: its
 button names the service when the address has changed. What the service at that address does with the text is set by that

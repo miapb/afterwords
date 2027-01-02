@@ -1,14 +1,15 @@
-//! Opens the pages where a person gets a key for a summary engine, and those of this project, in their own
+//! Opens the pages where a person gets a key for a service, and those of this project, in their own
 //! browser. The page asks for one by address, so only https addresses on these hosts are opened.
 
 use tauri::Url;
 
 /// The hosts of the links in ui/src/lib/services.ts.
-const HOSTS: [&str; 9] = [
+const HOSTS: [&str; 10] = [
     "admin.mistral.ai",
     "claude.ai",
     "console.groq.com",
     "console.mistral.ai",
+    "console.soniox.com",
     "lmstudio.ai",
     "ollama.com",
     "openrouter.ai",

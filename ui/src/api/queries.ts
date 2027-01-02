@@ -43,6 +43,7 @@ import type {
   Settings,
   SettingsPatch,
   SpeechModelStatus,
+  SpeechService,
   StandupUpdate,
   StateSnapshot,
   SummaryModelStatus,
@@ -72,6 +73,7 @@ export const keys = {
   meetingStandup: (id: number) => ['meeting', id, 'standup'] as const,
   settings: ['settings'] as const,
   engines: ['engines'] as const,
+  speechService: ['speechService'] as const,
   setup: ['setup'] as const,
   devices: ['devices'] as const,
   words: ['words'] as const,
@@ -287,6 +289,40 @@ export function useTags() {
 
 export function useSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: () => api((c) => c.GET('/settings')) })
+}
+
+/** The service that can turn speech into text instead of this PC. */
+export function useSpeechService() {
+  return useQuery({
+    queryKey: keys.speechService,
+    queryFn: () => api((c) => c.GET('/speech-service')),
+    // Until the page no longer says that something is left there.
+    refetchInterval: (query) => (query.state.data?.sound_left ? 10_000 : false),
+  })
+}
+
+/** What follows from a change of the service, its key or its choice. */
+export function storeSpeechService(queryClient: QueryClient, service: SpeechService) {
+  queryClient.setQueryData(keys.speechService, service)
+  void queryClient.invalidateQueries({ queryKey: keys.settings })
+}
+
+export function useChooseTranscription() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (transcription: Settings['transcription']) => api((c) => c.PUT('/speech-service', { body: { transcription } })),
+    onSuccess: (service) => storeSpeechService(queryClient, service),
+    onError: () => void queryClient.invalidateQueries({ queryKey: keys.speechService }),
+  })
+}
+
+/** A plain request, as for an engine's key: no cache ever holds it. */
+export function saveSpeechKey(key: string) {
+  return api((c) => c.PUT('/speech-service/key', { body: { key } }))
+}
+
+export function removeSpeechKey() {
+  return api((c) => c.DELETE('/speech-service/key'))
 }
 
 export function useEngines() {
@@ -616,7 +652,14 @@ export function useImportAudio() {
 export function useRetryMeeting(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api((c) => c.POST('/meetings/{meeting_id}/retry', { params: { path: { meeting_id: id } } })),
+    /** Here: this meeting is transcribed on this PC, whatever service is chosen for the others. */
+    mutationFn: (where: 'here' | undefined) =>
+      api((c) =>
+        c.POST('/meetings/{meeting_id}/retry', {
+          params: { path: { meeting_id: id } },
+          ...(where === 'here' && { body: { on_this_pc: true } }),
+        }),
+      ),
     onSuccess: () => invalidateAfterJob(queryClient, id),
   })
 }

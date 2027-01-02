@@ -286,3 +286,16 @@ export const SERVICES: readonly Service[] = [
 export function findService(status: EngineStatus): Service | undefined {
   return SERVICES.find((s) => s.url === status.base_url)
 }
+
+// Checked against the service's own pages in January 2027.
+export const SONIOX_GUIDE: Guide = {
+  title: KEY_TITLE,
+  steps: [
+    {
+      text: 'Sign in to the Soniox Console, or make an account. What you use is paid for there.',
+      page: { label: 'Open the Soniox Console', url: 'https://console.soniox.com/' },
+    },
+    { text: 'Open your project and go to API keys. Choose Create API key, give it the name AfterWords, and turn on Full access.' },
+    PASTE,
+  ],
+}

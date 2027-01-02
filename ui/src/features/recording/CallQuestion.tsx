@@ -6,7 +6,7 @@ import { useTheme } from '../../app/useTheme'
 import { Icon } from '../../components/Icon'
 import { LogoMark } from '../../components/LogoMark'
 import { cx } from '../../lib/cx'
-import { copyRecordingNotice } from '../../lib/recordingNotice'
+import { useRecordingNotice } from '../../lib/recordingNotice'
 import { markOthersTold } from '../../lib/toldOthers'
 import { fitQuestion } from '../../shell/shell'
 import styles from './CallQuestion.module.css'
@@ -150,6 +150,7 @@ function Record({ callId, program, planned }: { callId: number; program: string;
   const answer = useAnswerCall()
   const [more, setMore] = useState(false)
   const [copied, setCopied] = useState('')
+  const { copy: copyNotice } = useRecordingNotice()
   const moreButton = useRef<HTMLButtonElement>(null)
   const firstChoice = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -176,7 +177,7 @@ function Record({ callId, program, planned }: { callId: number; program: string;
     if (!busy) answer.mutate({ callId, answer: how })
   }
   const copy = () => {
-    copyRecordingNotice().then(
+    copyNotice().then(
       () => {
         told.current = true
         setCopied('Copied. Paste it into the call chat.')

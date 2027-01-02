@@ -8,10 +8,12 @@ import {
   costText,
   countedText,
   countText,
+  hasSound,
   leftOutText,
   periods,
   PURPOSE_NAMES,
-  tokensText,
+  soundText,
+  usedText,
   type Period,
   type PeriodId,
 } from '../../lib/usage'
@@ -33,8 +35,9 @@ export function UsageSettings() {
         Usage and cost
       </h2>
       <p className={page.sectionText}>
-        What your summary engines have used. Services charge by the token, a short piece of text: for the tokens
-        sent to them and for the ones they write, a model’s own thinking included.
+        What the services and summary engines have used. Services charge by the token, a short piece of text: for the tokens
+        sent to them and for the ones they write, a model’s own thinking included. A service that turns speech into text
+        charges by how much sound it gets.
       </p>
       {/* The amount is outside the details, so a screen reader hears it change with the period. */}
       <div className={styles.period}>
@@ -49,7 +52,7 @@ export function UsageSettings() {
         {total && (
           <>
             <span className={styles.amount}>{costText(total)}</span>
-            <span className={styles.quiet}>{tokensText(total)}</span>
+            <span className={styles.quiet}>{usedText(total)}</span>
           </>
         )}
       </p>
@@ -77,7 +80,7 @@ function Details({ period }: { period: Period }) {
       {leftOut && <p className={page.sectionText}>{leftOut}</p>}
       <div className={page.form}>
         <p className={page.hint}>
-          “About” means an estimate: the tokens the service counted, times its public prices on{' '}
+          “About” means an estimate: the tokens the service counted, or the length of the sound, times its public prices on{' '}
           {formatDate(new Date(`${prices_checked}T00:00:00`))}, in US dollars. Tax and your own discounts are not in it.
           What you pay is on the service’s own bill.
         </p>
@@ -111,8 +114,8 @@ function Tables({ usage }: { usage: Usage }) {
                   {t.model}
                   <span className={styles.quiet}>{t.engine_display_name ?? t.engine}</span>
                 </th>
-                <td>{countedText(t, t.input_tokens)}</td>
-                <td>{countedText(t, t.output_tokens)}</td>
+                <td>{hasSound(t) ? soundText(t) : countedText(t, t.input_tokens)}</td>
+                <td>{hasSound(t) ? '–' : countedText(t, t.output_tokens)}</td>
                 <td>{costText(t)}</td>
               </tr>
             ))}

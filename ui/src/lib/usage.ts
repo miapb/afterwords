@@ -16,6 +16,23 @@ export const countedText = (t: UsageTotals, n: number): string => (n === 0 && t.
 
 export const tokens = (t: UsageTotals): number => t.input_tokens + t.output_tokens
 
+/** How much sound was sent to be turned into text: "42 min". */
+export function soundText(t: UsageTotals): string {
+  const minutes = Math.max(1, Math.round(t.audio_ms / 60_000))
+  const hours = Math.floor(minutes / 60)
+  return hours > 0 ? `${countText(hours)} h ${minutes % 60} min` : `${minutes} min`
+}
+
+/** An older service does not count sound. */
+export const hasSound = (t: UsageTotals): boolean => ((t.audio_ms as number | undefined) ?? 0) > 0
+
+/** All that was used: tokens, sound or both. */
+export function usedText(t: UsageTotals): string {
+  if (!hasSound(t)) return tokensText(t)
+  const sound = `${soundText(t)} of sound`
+  return tokens(t) > 0 ? `${tokensText(t)} and ${sound}` : sound
+}
+
 export function tokensText(t: UsageTotals): string {
   // Nothing was counted, which is not the same as nothing was used.
   if (t.answers > 0 && t.uncounted === t.answers && tokens(t) === 0) return 'Tokens not known'
@@ -78,6 +95,7 @@ export const PURPOSE_NAMES: Record<PurposeUsage['purpose'], string> = {
   compare: 'Combined summaries',
   ask: 'Questions',
   code_insights: 'Code insights',
+  transcription: 'Transcription',
 }
 
 /** What one of them cost on average; null when some have no known price, or none has one. */

@@ -1,8 +1,5 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorText } from '../../api/errors'
-import { keys, removeEngineKey, storeEngine, type KeyEngineName } from '../../api/queries'
-import type { EngineStatus } from '../../api/types'
 import { Button } from '../../components/Button'
 import floating from '../../components/Floating.module.css'
 import { Popover } from '../../components/Popover'
@@ -11,16 +8,22 @@ import controls from '../../styles/controls.module.css'
 import bar from '../meeting/MeetingTopBar.module.css'
 import fieldStyles from '../../components/Field.module.css'
 import styles from './Engines.module.css'
-import { keyStore } from '../../lib/system'
 
 interface Props {
-  status: EngineStatus
-  name: KeyEngineName
-  /** Says it in the engine's live line; quiet when the text already shows next to the field. */
+  /** What is said of the key in use; null when there is none. */
+  saved: string | null
+  /** The key in use is kept somewhere else, so it cannot be removed here; a saved one takes its place. */
+  elsewhere?: boolean
+  hint: string
+  disabled?: boolean
+  /** What removing it does. */
+  removeText: string
+  /** Says it in a live line; quiet when the text already shows next to the field. */
   announce: (text: string, failed?: boolean, quiet?: boolean) => void
   /** Rejects when the key is not saved; it stays on screen then. */
   onSave: (key: string) => Promise<unknown>
-  onRemoved: () => void
+  /** Rejects when the key is not removed. */
+  onRemove: () => Promise<unknown>
 }
 
 type Focus = 'input' | 'replace' | null
@@ -29,8 +32,7 @@ type Focus = 'input' | 'replace' | null
  * Write-only: the key lives in this input's state until it is sent, and is never read back. It is
  * sent with a plain request, not a mutation, so no cache ever holds it.
  */
-export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
-  const queryClient = useQueryClient()
+export function KeyField({ saved, elsewhere = false, hint, disabled = false, removeText, announce, onSave, onRemove }: Props) {
   const id = useId()
   const [value, setValue] = useState('')
   const [replacing, setReplacing] = useState(false)
@@ -53,22 +55,9 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
     element.focus()
   })
 
-  const needsAddress = name === 'openai' && !status.base_url
-  const keySet = status.key_set === true
-  // An environment key cannot be removed here; a saved key takes its place.
-  const fromEnv = status.key_from_env === true
-  const showInput = !keySet || replacing
+  const showInput = saved === null || replacing
   const hintId = `${id}-hint`
   const errorId = `${id}-error`
-  const hint = needsAddress
-    ? 'Choose the service first: the key belongs to its address.'
-    : name === 'openai' && status.host
-      ? status.is_local
-        ? `Kept in ${keyStore()} and sent only to ${status.host}. A server on this PC often needs no key.`
-        : `Kept in ${keyStore()} and sent only to ${status.host}.`
-      : name === 'claude_api'
-        ? `Kept in ${keyStore()} and sent only to api.anthropic.com. Use a key made for this app alone, with a monthly spend limit, and delete it in the Claude Console when you stop using the app.`
-        : `Kept in ${keyStore()} and used only for this engine.`
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault()
@@ -85,8 +74,6 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
       const text = e instanceof ApiError ? (e.fields.key ?? e.message) : errorText(e)
       setError(text)
       announce(`Key not saved: ${text}`, true, true)
-      // The service uses another address than the window shows.
-      if (e instanceof ApiError && e.status === 409) void queryClient.invalidateQueries({ queryKey: keys.engines })
     } finally {
       setBusy(false)
     }
@@ -96,13 +83,11 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
     setBusy(true)
     setError(null)
     try {
-      const next = await removeEngineKey(name)
+      await onRemove()
       setConfirming(false)
       setReplacing(false)
       focusNext.current = 'input'
-      storeEngine(queryClient, next)
       announce('Key removed.')
-      onRemoved()
     } catch (e) {
       setError(`Not removed: ${errorText(e)}`)
     } finally {
@@ -116,11 +101,7 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
         <span className={fieldStyles.label}>API key</span>
         <div className={styles.keySaved}>
           <p className={styles.keySavedText}>
-            {status.needs_choice
-              ? 'Found a key in ANTHROPIC_API_KEY. New meetings use it once you choose this engine.'
-              : fromEnv
-                ? 'Uses the key in ANTHROPIC_API_KEY.'
-                : 'A key is saved.'}
+            {saved}
           </p>
           <Button
             ref={replaceButton}
@@ -132,9 +113,9 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
               focusNext.current = 'input'
             }}
           >
-            {fromEnv ? 'Save a key' : 'Replace'}
+            {elsewhere ? 'Save a key' : 'Replace'}
           </Button>
-          {!fromEnv && (
+          {!elsewhere && (
             <div className={floating.anchor} ref={anchor}>
               <Button
                 icon="trash"
@@ -151,7 +132,7 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
                 <Popover label="Remove the saved key?" anchor={anchor} trigger={removeButton} align="end" onClose={() => setConfirming(false)}>
                   <div className={bar.confirm}>
                     <p className={bar.confirmTitle}>Remove the saved key?</p>
-                    <p className={bar.confirmText}>Summaries with this engine stop working until a new key is saved.</p>
+                    <p className={bar.confirmText}>{removeText}</p>
                     <div className={bar.confirmActions}>
                       <Button
                         size="sm"
@@ -198,7 +179,7 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
           aria-describedby={cx(hintId, error && errorId)}
           aria-invalid={error ? true : undefined}
           value={value}
-          disabled={needsAddress}
+          disabled={disabled}
           readOnly={busy}
           placeholder="Paste the key"
           autoComplete="off"
@@ -223,7 +204,7 @@ export function KeyField({ status, name, announce, onSave, onRemoved }: Props) {
             Cancel
           </Button>
         )}
-        <Button type="submit" size="sm" variant="primary" disabled={!value.trim() || busy || needsAddress}>
+        <Button type="submit" size="sm" variant="primary" disabled={!value.trim() || busy || disabled}>
           {busy ? 'Saving…' : 'Save key'}
         </Button>
       </div>

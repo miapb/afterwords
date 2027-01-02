@@ -35,6 +35,7 @@ from meetingnotes.models import (
     Job,
     Question,
 )
+from meetingnotes.online_speech import delete_leftovers
 from meetingnotes.pipeline import (
     ENGINE_STEPS,
     STEP_FUNCTIONS,
@@ -65,6 +66,8 @@ MAX_ERROR_CHARS = 300
 MAX_ATTEMPTS = 3
 # These load the speech model and the voice model.
 SOUND_STEPS = ("transcribe", "label")
+# How often a service is asked again to delete what it did not.
+LEFTOVERS_EVERY_S = 600.0
 
 # Our own errors, whose messages hold ids, step names, file names and settings only. Any other
 # exception may carry a full path or text from the transcript, so only its class name is kept.
@@ -148,6 +151,7 @@ class JobRunner:
         self._set_low_priority = set_low_priority or priority.set_low_priority
         self._low = False
         self._live = LiveTranscript(ctx)
+        self._leftovers_at = 0.0
 
     def check_priority(self) -> None:
         low = bool(self._is_recording())
@@ -187,6 +191,7 @@ class JobRunner:
                     cleanup(self.ctx, 0, lambda p: None)
                     # No job is copying sound back now, so what is half copied was left behind.
                     delete_parts(self.ctx.data_dir)
+                    self._delete_online_leftovers()
                     worked = self._transcribe_live()
                 if self._is_recording():
                     wait_s = min(wait_s, self._live.rest_s())
@@ -200,6 +205,13 @@ class JobRunner:
                 self.check_priority()
                 stop.wait(wait_s)
         return False
+
+    def _delete_online_leftovers(self) -> None:
+        """Sound that a service was to delete and did not, as when the network was gone."""
+        if self.ctx.data_dir is None or time.monotonic() < self._leftovers_at or self._is_recording():
+            return
+        self._leftovers_at = time.monotonic() + LEFTOVERS_EVERY_S
+        delete_leftovers(self.ctx.data_dir)
 
     def _transcribe_live(self) -> bool:
         if not self._is_recording():
@@ -400,8 +412,11 @@ def refresh_destination(conn: sqlite3.Connection, meeting_id: int, settings: Set
         store.update_job(conn, job.id, destination=destination)
 
 
-def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None = None) -> Job:
-    """A retry is the person's own choice, so the job takes the address its engine has now."""
+def retry(
+    conn: sqlite3.Connection, meeting_id: int, settings: Settings | None = None, *, on_this_pc: bool = False
+) -> Job:
+    """A retry is the person's own choice, so the job takes the address its engine has now. on_this_pc: this
+    meeting is transcribed here, also when a service does it for the others."""
     latest = store.latest_job(conn, meeting_id, with_side_jobs=False)
     if latest is None or latest.state != "failed":
         raise ValueError(f"meeting {meeting_id} has no failed job")
@@ -411,6 +426,8 @@ def retry(conn: sqlite3.Connection, meeting_id: int, settings: Settings | None =
     if latest.kind == "compare":
         check_draft_not_edited(conn, latest)
     fields: dict = {"state": "queued", "progress": 0.0, "error": None, "attempts": 0}
+    # A choice that was made for this meeting stays.
+    fields["on_this_pc"] = int(on_this_pc or latest.on_this_pc)
     if settings is not None:
         fields["destination"] = fixed_destination(conn, meeting_id, latest.engine, settings)
     with store.transaction(conn):

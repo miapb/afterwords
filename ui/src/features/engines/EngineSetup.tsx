@@ -21,7 +21,7 @@ import { cx } from '../../lib/cx'
 import { ownDisplayName, readyText, whereText } from '../../lib/engines'
 import controls from '../../styles/controls.module.css'
 import { CLAUDE_GUIDE, findService, ollamaGuide, SERVICES, type Service } from '../../lib/services'
-import { KeyField } from './KeyField'
+import { EngineKeyField } from './EngineKeyField'
 import { LocalSetup } from './LocalSetup'
 import { ModelField } from './ModelField'
 import { ServiceGuide } from './ServiceGuide'
@@ -331,7 +331,7 @@ function ServiceSetup({ status, onChecking }: {
   const model = <ModelField status={status} onSave={saveModel} track={trackSave} choices={choices} />
   const keyEngine = status.name === 'claude_api' || status.name === 'openai' ? status.name : null
   const key = keyEngine && (
-    <KeyField
+    <EngineKeyField
       status={status}
       name={keyEngine}
       announce={announce}

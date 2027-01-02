@@ -62,6 +62,7 @@ from meetingnotes.ports import (
     TrackTranscript,
     Transcriber,
     TwoLanguageTranscriber,
+    WholeMeetingTranscriber,
 )
 
 log = logging.getLogger(__name__)
@@ -101,6 +102,8 @@ class PipelineContext:
     # Whether something is being recorded now; an engine that needs much of the PC makes room for it.
     is_recording: Callable[[], bool] | None = None
     engine_in_use: HeavyEngine | None = None
+    # The service that turns speech into text, when the person has chosen one instead of this PC.
+    online: Callable[[], WholeMeetingTranscriber | None] = lambda: None
 
     def close_engine(self) -> None:
         engine, self.engine_in_use = self.engine_in_use, None
@@ -238,6 +241,10 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     existing = {t: p for t, p in track_paths(meeting.audio_dir).items() if p.is_file()}
     if not existing:
         raise NoAudioError(f"meeting {meeting_id} has no audio tracks")
+    online = None if job is not None and job.on_this_pc else ctx.online()
+    if online is not None:
+        _transcribe_online(ctx, online, meeting, existing, job, on_progress)
+        return
     ctx.transcriber.prepare(on_progress)
     if job is not None and job.language:
         _transcribe_again(ctx, meeting, existing, job, job.language, on_progress)
@@ -315,6 +322,74 @@ def transcribe(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> 
     on_progress(1.0)
 
 
+def _transcribe_online(
+    ctx: PipelineContext,
+    online: WholeMeetingTranscriber,
+    meeting: Meeting,
+    tracks: dict[Track, Path],
+    job: Job | None,
+    on_progress: Progress,
+) -> None:
+    """By the service the person chose. A failure is theirs to answer: nothing goes to another service, or is
+    done here instead, by itself. Nothing of the meeting changes until all of it is written."""
+    if meeting.label_speakers and isinstance(ctx.diarizer, FetchedDiarizer):
+        ctx.diarizer.fetch_ahead()
+    run = uuid.uuid4().hex
+
+    rows: list[int | None] = []
+
+    def sending(model: str, audio_ms: int) -> None:
+        # Now, and not with the text: the sound leaves this PC, whatever comes back.
+        row = usage.record(
+            ctx.conn,
+            CallUsage(model, None, None, None, "unknown"),
+            purpose="transcription",
+            engine=online.name,
+            engine_display_name=online.display_name,
+            meeting_id=meeting.id,
+            job_id=job.id if job else None,
+            run=run,
+            destination=online.destination,
+            audio_ms=audio_ms,
+        )
+        rows.append(row)
+
+    def written_down(used: CallUsage) -> None:
+        if rows[-1] is not None:
+            usage.set_cost(ctx.conn, rows[-1], used)
+
+    asked = job.language if job is not None else None
+    language, written = online.transcribe_meeting(
+        tracks,
+        language=asked,
+        known=store.known_languages(ctx.conn, meeting.id),
+        default_language=ctx.settings.default_language,
+        hotwords=store.get_words(ctx.conn),
+        on_progress=on_progress,
+        on_sending=sending,
+        on_written=written_down,
+    )
+    written = [replace(t, segments=without_made_up_rows(tracks[t.track], t.segments)) for t in written]
+    if job is not None and asked:
+        _store_again(ctx, meeting, job, language, None, written, on_progress)
+        return
+    with store.transaction(ctx.conn):
+        # It may have been stopped since the last word.
+        on_progress(1.0)
+        for track in written:
+            store.replace_segments(ctx.conn, meeting.id, track.segments, track=track.track)
+        store.forget_live_transcript(ctx.conn, meeting.id)
+        store.update_meeting(
+            ctx.conn,
+            meeting.id,
+            language=language,
+            second_language=None,
+            audio_delete_after=sound_kept_until(ctx),
+        )
+    count = sum(len(track.segments) for track in written)
+    log.info("meeting %d transcribed by %s: %d segments", meeting.id, online.name, count)
+
+
 def _second_language(
     ctx: PipelineContext,
     meeting: Meeting,
@@ -366,6 +441,18 @@ def _transcribe_again(
             path, track, language=language, hotwords=hotwords, on_progress=track_progress
         )
         written.append(replace(result, segments=without_made_up_rows(path, result.segments)))
+    _store_again(ctx, meeting, job, language, second, written, on_progress)
+
+
+def _store_again(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    job: Job,
+    language: str,
+    second: str | None,
+    written: list[TrackTranscript],
+    on_progress: Progress,
+) -> None:
     with store.transaction(ctx.conn):
         # It may have been stopped since the last word.
         on_progress(1.0)

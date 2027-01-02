@@ -120,5 +120,7 @@ def test_the_meeting_says_where_its_text_went_not_where_the_next_goes(deps):
     conn.close()
     with client_for(deps) as client:
         detail = client.get(f"/meetings/{meeting_id}").json()
-        assert detail["sent_to"] == [{"destination": CLAUDE, "host": "api.anthropic.com"}]
+        assert detail["sent_to"] == [
+            {"destination": CLAUDE, "host": "api.anthropic.com", "text": True, "sound": False}
+        ]
         assert client.get(f"/meetings/{kept}").json()["sent_to"] == []

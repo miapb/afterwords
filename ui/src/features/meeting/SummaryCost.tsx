@@ -7,7 +7,7 @@ import floating from '../../components/Floating.module.css'
 import { Popover } from '../../components/Popover'
 import { cx } from '../../lib/cx'
 import { formatDate } from '../../lib/format'
-import { costText, countedText, leftOutText, shortCostText } from '../../lib/usage'
+import { costText, countedText, hasSound, leftOutText, shortCostText, soundText } from '../../lib/usage'
 import bar from './MeetingTopBar.module.css'
 import styles from './SummaryCost.module.css'
 import { TriggerText } from './TriggerText'
@@ -58,6 +58,12 @@ export function SummaryCost({ meetingId, summary }: { meetingId: number; summary
               <>
                 <dt>Model</dt>
                 <dd>{summary.model}</dd>
+              </>
+            )}
+            {hasSound(usage.total) && (
+              <>
+                <dt>Sound turned into text</dt>
+                <dd>{soundText(usage.total)}</dd>
               </>
             )}
             {own && usage.total.answers > own.answers && (

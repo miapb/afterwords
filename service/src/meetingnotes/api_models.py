@@ -55,6 +55,8 @@ SpaceName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
 EngineName = Literal["ollama", "claude_api", "openai", "local"]
 EngineLabel = Literal["free", "fast", "custom", "built_in"]
 KeyEngineName = Literal["claude_api", "openai"]
+SpeechServiceName = Literal["soniox"]
+Transcription = Literal["this_pc", "soniox"]
 StepName = Literal[
     "transcribe", "label", "merge", "summarize", "cleanup", "compare", "ask"
 ]
@@ -217,6 +219,11 @@ class Job(BaseModel):
     error: str | None
     attempts: int
     engine: EngineName | None = Field(description="Summary engine for this job only; null uses the meeting's")
+    on_this_pc: bool = Field(
+        default=False,
+        description="The person chose to transcribe this meeting on this PC, whatever service the others go"
+        " to. Always sent",
+    )
     destination: str | None = Field(
         None,
         description="Where this job sends the text, fixed when it was queued (and again by a retry):"
@@ -362,6 +369,9 @@ class UsageTotals(BaseModel):
     local: int = Field(description="Answers from an engine on this PC, which cost nothing")
     unpriced: int = Field(description="Answers from a service whose price the app does not know")
     uncounted: int = Field(description="Answers without token counts")
+    audio_ms: int = Field(
+        description="How much sound was sent to be turned into text, which counts as an answer without tokens"
+    )
 
 
 class ModelUsage(UsageTotals):
@@ -469,10 +479,12 @@ class PictureData(BaseModel):
 
 
 class SentTo(BaseModel):
-    """A service outside this PC that has had text of a meeting."""
+    """A service outside this PC that has had text or sound of a meeting."""
 
     destination: str = Field(description='Who it is, such as "Anthropic (api.anthropic.com)"')
     host: str
+    text: bool
+    sound: bool
 
 
 class Sleep(BaseModel):
@@ -1257,6 +1269,10 @@ class SettingsOut(BaseModel):
         " when both are set. Always sent",
     )
     default_language: str
+    transcription: Transcription = Field(
+        description="Where speech becomes text: on this PC, or at a service that gets the sound of each"
+        " meeting after it. Changed with chooseSpeechService"
+    )
     live_transcript: bool = Field(
         description="Transcribe a recording while it runs, as far as this PC keeps up"
     )
@@ -1460,6 +1476,48 @@ class EngineStatus(BaseModel):
 
 
 KeyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_KEY_CHARS)]
+
+
+class SpeechService(BaseModel):
+    """A service that can turn speech into text instead of this PC."""
+
+    name: SpeechServiceName
+    display_name: str
+    host: str
+    usd_per_hour: float = Field(description="About what an hour of sound costs, before tax")
+    key_set: bool
+    problem: str | None = Field(description="Why the key could not be read; null when it could")
+    chosen: bool = Field(description="It gets the sound of every meeting from now on")
+    sound_left: bool = Field(
+        description="It still has sound or text that the app will delete, also while it works on a meeting"
+    )
+
+
+class SavedSpeechKey(BaseModel):
+    service: SpeechService
+    checked: bool = Field(description="False when the service could not be asked whether the key is good")
+
+
+class SpeechKey(Request):
+    key: KeyText = Field(description="Write-only: kept in the credential store, never returned")
+
+    @field_validator("key")
+    @classmethod
+    def _format(cls, value: str) -> str:
+        try:
+            return check_key_format(value)
+        except ValueError as exc:
+            raise _plain(str(exc)) from None
+
+
+class SpeechChoice(Request):
+    transcription: Transcription
+
+
+class Retry(Request):
+    on_this_pc: bool = Field(
+        False, description="Transcribe this meeting on this PC, also when a service does it for the others"
+    )
 
 
 class EngineKey(Request):

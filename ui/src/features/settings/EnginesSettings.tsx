@@ -7,6 +7,7 @@ import { Button } from '../../components/Button'
 import { Icon } from '../../components/Icon'
 import { ErrorState, Loading } from '../../components/States'
 import { choiceName, ENGINE_ORDER, findEngine, setupOrder } from '../../lib/engines'
+import { soundTo } from '../../lib/speechService'
 import { EngineLines, EngineSetup } from '../engines/EngineSetup'
 import engineStyles from '../engines/Engines.module.css'
 import { SelectField } from './fields'
@@ -15,6 +16,7 @@ import styles from './SettingsPage.module.css'
 /** Pick an engine, then set that one up; first in Settings, since nothing gets summarized without one. */
 export function EnginesSettings({ settings }: { settings: Settings }) {
   const engines = useEngines()
+  const service = soundTo(settings)
   const title = `${ENGINES_SECTION_ID}-title`
   const [picked, setPicked] = useState<EngineName | null>(null)
   const shown = findEngine(engines.data, picked ?? settings.default_engine) ?? engines.data?.[0]
@@ -26,7 +28,7 @@ export function EnginesSettings({ settings }: { settings: Settings }) {
         </h2>
       </div>
       <p className={styles.sectionText}>
-        Recordings are transcribed on this PC. The engine writes the summary from the transcript and your notes.
+        {service ? `Recordings are turned into text by ${service.name}.` : 'Recordings are transcribed on this PC.'} The engine writes the summary from the transcript and your notes.
       </p>
       {engines.isPending && <Loading label="Checking the engines" />}
       {engines.isError && (

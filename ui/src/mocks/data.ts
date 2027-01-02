@@ -63,6 +63,8 @@ export type Scenario =
   | 'standup'
   | 'series'
   | 'manyseries'
+  /** Soniox turns speech into text, a recording runs, and it failed for one meeting. */
+  | 'online'
 
 /** As the service: merge, summarize and compare are one call with nothing to measure. */
 export const measuredStep = (step: string) => step === 'transcribe' || step === 'label' || step === 'cleanup'
@@ -146,11 +148,13 @@ export interface MockUse {
   summaryId: number | null
   run: string
   purpose: PurposeUsage['purpose']
-  engine: EngineName
+  engine: EngineName | 'soniox'
   engineName: string
   model: string
   input: number
   output: number
+  /** Sound turned into text, in milliseconds. */
+  audio?: number
   cost: number | null
   basis: 'list' | 'reported' | 'local' | 'unknown'
 }
@@ -177,6 +181,8 @@ export interface MockDb {
   speakerModelsPresent: boolean
   /** Whether the speech model was downloaded already; a new install and a new PC have it not. */
   speechModelPresent: boolean
+  speechKeySet: boolean
+  speechSoundLeft: boolean
   /** When the download asked for on the setup page began. */
   speechDownloadStarted: number | null
   /** Why the next such download fails. */
@@ -915,6 +921,7 @@ export const DEFAULT_SETTINGS: Settings = {
   archive_after_days: null,
   delete_after_days: null,
   default_language: 'en',
+  transcription: 'this_pc',
   live_transcript: true,
   openvino_model: 'OpenVINO/whisper-large-v3-turbo-int8-ov',
   openvino_model_revision: 'b568445dd5dc8c695bde596f8acbb4694fd6ba64',
@@ -1318,6 +1325,8 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     engines: createEngines(scenario),
     speakerModelsPresent: false,
     speechModelPresent: scenario !== 'firstrun' && scenario !== 'newpc',
+    speechKeySet: false,
+    speechSoundLeft: false,
     speechDownloadStarted: null,
     speechDownloadError: null,
     words: ['Kubernetes', 'Grafana', 'OpenVINO', 'Logseq'],
@@ -1420,6 +1429,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
       engine: null,
       applies_choices: false,
       from_backup: false,
+      on_this_pc: false,
     can_stop: false,
     stopped: false,
       ...partial,
@@ -1694,7 +1704,17 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
 
-  if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk' || scenario === 'series') {
+  if (scenario === 'online') {
+    db.settings.transcription = 'soniox'
+    db.speechKeySet = true
+    const last = db.jobs.find((j) => j.meeting_id === failed.id)
+    if (last) Object.assign(last, { step: 'transcribe', step_index: 0, error: 'SpeechServiceError: The Soniox account has no credit left, or reached its monthly limit.' })
+    db.usage.push({
+      at: new Date(now.getTime() - 60 * MIN), meetingId: 1, summaryId: null, run: 'sound', purpose: 'transcription', engine: 'soniox',
+      engineName: 'Soniox', model: 'stt-async-v6', input: 0, output: 0, audio: 51 * MIN, cost: 0.085, basis: 'list',
+    })
+  }
+  if (scenario === 'recording' || scenario === 'online' || scenario === 'nosignal' || scenario === 'lowdisk' || scenario === 'series') {
     const live = add({
       id: 9,
       title: 'Standup',

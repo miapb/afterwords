@@ -1,0 +1,1 @@
+**A transcription service** can turn speech into text instead of your PC: choose Soniox in Settings > Transcription, with your own key. It is off until you do, and the sound of your meetings then leaves your PC.

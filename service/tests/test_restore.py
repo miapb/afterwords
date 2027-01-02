@@ -127,6 +127,34 @@ def test_the_backup_folder_chosen_now_stays(deps, target):
     assert (settings.backup_dir, settings.backup_every_days) == (str(target), 1)
 
 
+@pytest.mark.parametrize(("then", "now"), [("soniox", "this_pc"), ("this_pc", "soniox")])
+def test_a_restore_and_its_undo_never_change_where_the_sound_goes(deps, target, then, now):
+    deps.settings.transcription = then
+    deps.settings.save(deps.data_dir)
+    add_meeting(deps, "Kept")
+    make_backup(deps, target)
+    deps.settings.transcription = now
+    deps.settings.save(deps.data_dir)
+    restore_now(deps, item_of(deps, "full", target))
+    assert Settings.load(deps.data_dir).transcription == now
+    deps.settings.transcription = then
+    deps.settings.save(deps.data_dir)
+    restore_now(deps, item_of(deps, "set_aside"))
+    assert Settings.load(deps.data_dir).transcription == then
+
+
+def test_going_back_to_this_pc_after_the_restore_was_prepared_counts(deps, target):
+    add_meeting(deps, "Kept")
+    make_backup(deps, target)
+    deps.settings.transcription = "soniox"
+    deps.settings.save(deps.data_dir)
+    restore.RestoreRun(item_of(deps, "full", target), deps.data_dir).run()
+    deps.settings.transcription = "this_pc"
+    deps.settings.save(deps.data_dir)
+    assert restore.settle(deps.data_dir, apply=True)
+    assert Settings.load(deps.data_dir).transcription == "this_pc"
+
+
 def chosen(deps, **settings):
     for name, value in settings.items():
         setattr(deps.settings, name, value)
@@ -327,6 +355,16 @@ def test_an_own_copy_keeps_settings_and_the_audio_of_the_meetings_it_knows(deps)
     assert (aside.path / "audio" / str(second) / "mic.wav").is_file()
     restore_now(deps, aside)
     assert titles(deps) == ["Kept", "Later"] and audio_folders(deps) == [str(first), str(second)]
+
+
+def test_the_undo_of_an_own_copy_leaves_the_settings_alone(deps):
+    add_meeting(deps, "Kept")
+    chosen(deps, transcription="soniox", openai_name="now")
+    make_copy(deps)
+    restore_now(deps, item_of(deps, "daily"))
+    before = (deps.data_dir / "settings.json").read_bytes()
+    restore_now(deps, item_of(deps, "set_aside"))
+    assert (deps.data_dir / "settings.json").read_bytes() == before
 
 
 def test_audio_of_another_meeting_with_the_same_id_is_set_aside(deps):

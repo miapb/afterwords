@@ -69,6 +69,33 @@ class TwoLanguageTranscriber(Protocol):
         ...
 
 
+class WholeMeetingTranscriber(Protocol):
+    """A service outside this PC that gets the speech of a whole meeting and gives the lines of it."""
+
+    name: str
+    display_name: str
+    # Who gets the sound, in words: "Name (host)".
+    destination: str
+
+    def transcribe_meeting(
+        self,
+        tracks: dict[Track, Path],
+        *,
+        language: str | None,
+        known: Sequence[str],
+        default_language: str,
+        hotwords: list[str],
+        on_progress: Progress,
+        on_sending: Callable[[str, int], None],
+        on_written: Callable[[CallUsage], None],
+    ) -> tuple[str, list[TrackTranscript]]:
+        """The language of the meeting and the lines of each track. language is what the person chose, None to
+        have it heard; known are the languages to expect. on_progress raises when the person stopped the job.
+        on_sending is told of each sound when its first bytes leave this PC, with the service's model and the
+        length in milliseconds; on_written when that sound has become text, with what it cost."""
+        ...
+
+
 @dataclass(frozen=True)
 class LivePiece:
     """The first finished stretch of a track that is still being recorded. Times count from the start of

@@ -39,6 +39,7 @@ import type {
   Tag,
   Template,
   SpeechModelStatus,
+  SpeechService,
   SummaryModelStatus,
   UsageTotals,
 } from '../api/types'
@@ -90,6 +91,7 @@ function usageTotals(uses: readonly MockUse[]): UsageTotals {
     local: count('local'),
     unpriced: count('unknown'),
     uncounted: 0,
+    audio_ms: sum((u) => u.audio ?? 0),
   }
 }
 
@@ -432,6 +434,17 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     return { due_text: text, due_date: date, due_approximate: false }
   }
 
+  const speechService = (): SpeechService => ({
+    name: 'soniox',
+    display_name: 'Soniox',
+    host: 'api.soniox.com',
+    usd_per_hour: 0.1,
+    key_set: db.speechKeySet,
+    problem: null,
+    chosen: db.settings.transcription === 'soniox',
+    sound_left: db.speechSoundLeft,
+  })
+
   const engineList = () => engineStatuses(db.settings, db.engines)
   const engineOf = (name: EngineName): EngineStatus => {
     const found = engineList().find((e) => e.name === name)
@@ -505,7 +518,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
   const live = (rec: NonNullable<typeof db.recording>): Pick<RecordingStatus, 'live_transcript' | 'live_newest' | 'live_keeps_up'> => {
     const without = { live_newest: [], live_keeps_up: !rec.liveSlow }
     if (rec.liveEnded) return { ...without, live_transcript: 'ended' }
-    if (!db.settings.live_transcript || !db.speechModelPresent) {
+    if (db.settings.transcription !== 'this_pc' || !db.settings.live_transcript || !db.speechModelPresent) {
       return { ...without, live_transcript: 'off' }
     }
     const m = find(rec.meetingId)
@@ -692,8 +705,12 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       const where = destination ?? only[engine ?? '']
       if (where && !where.startsWith('this PC')) outside.set(/\(([^()]*)\)$/.exec(where)?.[1] ?? where, where)
     }
+    const sound = db.usage.some((u) => u.meetingId === id && u.audio)
     return {
-      sent_to: [...outside].map(([host, destination]) => ({ host, destination })),
+      sent_to: [
+        ...(sound ? [{ host: 'api.soniox.com', destination: 'Soniox (api.soniox.com)', text: false, sound: true }] : []),
+        ...[...outside].map(([host, destination]) => ({ host, destination, text: true, sound: false })),
+      ],
     }
   }
 
@@ -1349,6 +1366,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       stopped: false,
       language: null,
       from_backup: false,
+      on_this_pc: false,
       ...partial,
     }
     job.can_stop = canStop(job)
@@ -1940,7 +1958,9 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
       return json(job)
     }),
 
-    http.post(url('/meetings/:id/retry'), ({ params }) => {
+    http.post(url('/meetings/:id/retry'), async ({ params, request }) => {
+      const body = (await request.text()) || '{}'
+      const here = (JSON.parse(body) as { on_this_pc?: boolean }).on_this_pc === true
       const m = find(params.id)
       if (!m) return problem(404, `meeting ${String(params.id)} not found`)
       const last = ownJob(m.id)
@@ -1959,6 +1979,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
         engine: last.engine,
         language: last.language,
         from_backup: last.from_backup,
+        on_this_pc: here || last.on_this_pc,
         // A retry is the person's own choice, so it goes where the engine points now.
         destination: destinationKey(db.settings, db.engines, last.engine ?? m.engine),
       })
@@ -2021,7 +2042,7 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
           model: u.model,
           ...usageTotals(uses.filter((other) => nameOf(other) === nameOf(u))),
         }))
-      const purposes = (['summary', 'compare', 'ask', 'code_insights'] as const).flatMap((purpose) => {
+      const purposes = (['summary', 'compare', 'ask', 'code_insights', 'transcription'] as const).flatMap((purpose) => {
         const group = uses.filter((u) => u.purpose === purpose)
         return group.length > 0 ? [{ purpose, runs: new Set(group.map((u) => u.run)).size, ...usageTotals(group) }] : []
       })
@@ -2672,6 +2693,29 @@ export function createHandlers(db: MockDb, baseUrl: string, token: string) {
     http.get(url('/settings/devices'), () =>
       json({ ...db.devices, mic_device: db.settings.mic_device, system_device: db.settings.system_device }),
     ),
+
+    http.get(url('/speech-service'), () => json(speechService())),
+
+    http.put(url('/speech-service'), async ({ request }) => {
+      const body = (await request.json()) as { transcription: Settings['transcription'] }
+      if (body.transcription !== 'this_pc' && !db.speechKeySet) return problem(409, 'Save a key for the service first.')
+      db.settings = { ...db.settings, transcription: body.transcription }
+      return json(speechService())
+    }),
+
+    http.put(url('/speech-service/key'), async ({ request }) => {
+      const { key } = (await request.json()) as { key: string }
+      // The value is dropped, as for an engine.
+      if (key.includes('refused')) return problem(409, 'The service refused the key, so it was not saved.')
+      db.speechKeySet = true
+      return json({ service: speechService(), checked: true })
+    }),
+
+    http.delete(url('/speech-service/key'), () => {
+      db.speechKeySet = false
+      db.settings = { ...db.settings, transcription: 'this_pc' }
+      return json(speechService())
+    }),
 
     http.get(url('/engines'), () => json(engineList())),
 

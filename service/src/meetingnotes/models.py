@@ -149,6 +149,8 @@ class Job:
     # whether all of it is there.
     sound_from: str | None = None
     sound_copied: bool = False
+    # Transcribed on this PC, whatever service is chosen for the other meetings.
+    on_this_pc: bool = False
 
     @property
     def applies_choices(self) -> bool:

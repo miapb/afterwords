@@ -10,7 +10,7 @@ from meetingnotes.store import now_iso
 
 log = logging.getLogger(__name__)
 
-Purpose = Literal["summary", "compare", "ask", "code_insights"]
+Purpose = Literal["summary", "compare", "ask", "code_insights", "transcription"]
 PURPOSES: tuple[Purpose, ...] = get_args(Purpose)
 
 
@@ -33,6 +33,8 @@ class Totals:
     unpriced: int
     # Answers without token counts: not in the tokens.
     uncounted: int
+    # Sound that was sent to be turned into text. Its services charge by the hour, so it has no tokens.
+    audio_ms: int
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,8 @@ _SUMS = """COUNT(*) AS answers,
   COALESCE(SUM(cost_basis = 'reported'), 0) AS reported,
   COALESCE(SUM(cost_basis = 'local'), 0) AS local,
   COALESCE(SUM(cost_basis = 'unknown'), 0) AS unpriced,
-  COALESCE(SUM(input_tokens IS NULL OR output_tokens IS NULL), 0) AS uncounted"""
+  COALESCE(SUM(audio_ms IS NULL AND (input_tokens IS NULL OR output_tokens IS NULL)), 0) AS uncounted,
+  COALESCE(SUM(audio_ms), 0) AS audio_ms"""
 
 
 def record(
@@ -71,21 +74,35 @@ def record(
     job_id: int | None,
     run: str,
     destination: str | None = None,
-) -> None:
-    """Never raises: the answer is paid for, and must not be lost because it could not be counted."""
+    audio_ms: int | None = None,
+) -> int | None:
+    """The number of the row, None when it could not be counted. Never raises: the answer is paid for,
+    and must not be lost with it."""
     try:
-        conn.execute(
+        return conn.execute(
             "INSERT INTO engine_usage (created_at, meeting_id, job_id, run, purpose, engine,"
-            " engine_display_name, model, input_tokens, output_tokens, cost_usd, cost_basis, destination)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " engine_display_name, model, input_tokens, output_tokens, cost_usd, cost_basis, destination,"
+            " audio_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 now_iso(), meeting_id, job_id, run, purpose, engine, engine_display_name,
                 used.model, used.input_tokens, used.output_tokens, used.cost_usd, used.basis,
-                destination,
+                destination, audio_ms,
             ),
-        )
+        ).lastrowid
     except sqlite3.Error as exc:
         log.warning("engine usage not kept: %s", type(exc).__name__)
+        return None
+
+
+def set_cost(conn: sqlite3.Connection, row_id: int, used: CallUsage) -> None:
+    """For sound, whose row is made when it is sent, and whose cost is known when it has become text."""
+    try:
+        conn.execute(
+            "UPDATE engine_usage SET cost_usd = ?, cost_basis = ? WHERE id = ?",
+            (used.cost_usd, used.basis, row_id),
+        )
+    except sqlite3.Error as exc:
+        log.warning("the cost of a transcription was not counted: %s", type(exc).__name__)
 
 
 def _stored(moment: datetime) -> str:

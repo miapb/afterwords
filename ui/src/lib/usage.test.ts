@@ -1,5 +1,5 @@
 import type { PurposeUsage, UsageTotals } from '../api/types'
-import { averageText, costText, countedText, leftOutText, moneyText, periods, shortCostText, tokensText } from './usage'
+import { averageText, costText, countedText, leftOutText, moneyText, periods, shortCostText, tokensText, usedText } from './usage'
 
 const totals = (fields: Partial<UsageTotals> = {}): UsageTotals => ({
   answers: 1,
@@ -11,6 +11,7 @@ const totals = (fields: Partial<UsageTotals> = {}): UsageTotals => ({
   local: 0,
   unpriced: 0,
   uncounted: 0,
+  audio_ms: 0,
   ...fields,
 })
 
@@ -76,4 +77,12 @@ describe('periods', () => {
     expect([year?.since, year?.until]).toEqual([new Date(2027, 0, 1), null])
     expect([all?.since, all?.until]).toEqual([null, null])
   })
+})
+
+it.each([
+  [totals({ audio_ms: 20_000, input_tokens: 0, output_tokens: 0 }), '1 min of sound'],
+  [totals({ audio_ms: 90 * 60_000 }), '1,200 tokens and 1 h 30 min of sound'],
+  [totals(), '1,200 tokens'],
+])('says how much sound was sent', (used, text) => {
+  expect(usedText(used)).toBe(text)
 })
