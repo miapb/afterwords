@@ -1,0 +1,43 @@
+/* When something was said, small enough to stand after its text without making the line taller. */
+.place {
+  position: relative;
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  line-height: 18px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* A taller hit area than it shows. */
+.place::before {
+  content: '';
+  position: absolute;
+  inset: -4px -3px;
+}
+
+.place + .place {
+  margin-left: 6px;
+}
+
+.place:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.doubts {
+  color: var(--muted);
+  font-size: var(--fs-label);
+  overflow-wrap: anywhere;
+}
+
+.check {
+  color: var(--text);
+  font-weight: 600;
+}

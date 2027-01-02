@@ -115,6 +115,7 @@ CONFLICT = {409: _PROBLEM}
 NOT_FOUND_OR_CONFLICT = {404: _PROBLEM, 409: _PROBLEM}
 EXPORT_PROBLEMS = {404: _PROBLEM, 409: _PROBLEM, 503: _PROBLEM}
 MAX_SPACES = 20
+MAX_SAID_CHARS = 200
 
 # The level meters' rate while recording: enough for bars that follow speech.
 LEVELS_INTERVAL_S = 0.1
@@ -409,14 +410,16 @@ def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
     )
 
 
-def _transcript_line(s: models.Segment) -> dict[str, Any]:
-    return {"segment_id": s.id, "start_ms": s.start_ms, "speaker": s.speaker, "text": s.text}
+def _line_to_open(s: models.Segment) -> dict[str, Any]:
+    # A list of hundreds of tasks holds many lines, and somebody can talk for minutes in one.
+    text = s.text if len(s.text) <= MAX_SAID_CHARS else s.text[: MAX_SAID_CHARS - 1].rstrip() + "…"
+    return {"segment_id": s.id, "start_ms": s.start_ms, "speaker": s.speaker, "text": text}
 
 
 def _where_said(where: said.WhereSaid | None) -> dict[str, Any] | None:
     if where is None:
         return None
-    return {"lines": [_transcript_line(s) for s in where.lines], "doubts": [asdict(d) for d in where.doubts]}
+    return {"lines": [_line_to_open(s) for s in where.lines], "doubts": [asdict(d) for d in where.doubts]}
 
 
 def _action_items(conn: sqlite3.Connection, items: list[models.ActionItem]) -> list[m.ActionItem]:

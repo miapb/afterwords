@@ -19147,7 +19147,7 @@
             },
             "type": "array",
             "title": "Lines",
-            "description": "In time order; empty when no line shows it"
+            "description": "In time order, a long one cut; empty when no line shows it"
           },
           "doubts": {
             "items": {

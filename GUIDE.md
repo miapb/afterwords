@@ -210,7 +210,7 @@ where you want it.
 | Differences | Where the notes disagree, once notes have been compared. |
 | Notes | Opens your own notes beside the page, in the place of the transcript. Paste a screenshot to keep a picture with them, and click a picture to see it large. |
 | Ask | Ask a question about this meeting. The answer points to the lines it builds on. |
-| Transcript | Opens the transcript beside the page. A time chip in an answer or a search hit jumps to its line. |
+| Transcript | Opens the transcript beside the page. A time beside an action item, a decision or an answer, or a search hit, jumps to its line. |
 
 Right-click a meeting in the side menu to open, archive or delete it. **Delete** there works at once;
 you can choose **Undo** for a few seconds.
@@ -311,6 +311,22 @@ share an item, write their names with a comma between; it is then found under ea
 **Reset filters** shows everything open again. To delete several items at once, pick **Select** in the menu at the end of a row.
 
 ![The action items page](docs/images/action-items.png)
+
+## Check a summary against the transcript
+
+Beside each action item and decision in a new summary are the times when it was said. Press a time to open the
+transcript there. Under some of them stands what AfterWords did not find:
+
+| It says | What that means |
+| --- | --- |
+| Check the task, Check the decision | No line in the transcript shows it. |
+| Check the person | The owner neither speaks in those lines nor is named there. |
+| Check the date | That day was not said there. |
+| Check the number | Nobody said that number in the meeting. |
+
+It can still be right, for example when something was said in other words, so nothing is changed or removed.
+Correct what is wrong, and the line goes away. It is not a full check either: a task without such a line can be
+wrong too. Summaries from before this have no times until you choose **Redo summary**.
 
 ## Decision log
 

@@ -68,6 +68,7 @@ describe('the automatic accessibility check', () => {
     ['usage and cost', '#/settings/usage', /^Usage and cost$/, 'default'],
     ['the first home page', '#/', /^Record your first meeting$/, 'empty'],
     ['a running recording', '#/meetings/9', /./, 'recording'],
+    ['a meeting with things to check', '#/meetings/24', /^New website/, 'said'],
   ])('finds nothing on %s', async (_, hash, heading, scenario) => {
     renderApp(hash, scenario)
     await screen.findAllByRole('heading', { name: heading })

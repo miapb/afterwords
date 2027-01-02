@@ -1950,7 +1950,9 @@ class WhereSaid(BaseModel):
     """Where in the meeting a task or a decision was said, as the summary engine pointed it out afterwards,
     and what the app did not find there."""
 
-    lines: list[TranscriptLine] = Field(description="In time order; empty when no line shows it")
+    lines: list[TranscriptLine] = Field(
+        description="In time order, a long one cut; empty when no line shows it"
+    )
     doubts: list[SaidDoubt]
 
 
