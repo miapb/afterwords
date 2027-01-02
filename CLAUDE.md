@@ -31,6 +31,17 @@ Package updates and clear fixes of faults go into `dev` without asking, also whe
 and work that people don't notice. The checks must be green (step 7 below) and a separate review done, and what the
 first list names still needs a yes. When you doubt whether a fix is clear, ask.
 
+## Patches
+
+A fix waits for the next version, with everything else in `dev`. From 0.6.0 on, only a fault that can't wait gets a
+patch, such as 0.6.1: recordings or meetings that get lost, a crash, a security hole, or something many people run
+into. When you find one, tell Mia what happens, who meets it and how often. Mia decides if there is a patch, and
+says yes to `main` and to publishing, as for every release. A security hole stays out of public, as under "Never".
+
+A patch is the released version with that fix and nothing else. It is made from `main`, not from `dev`, and comes
+back into `dev` the same day. The steps in `packaging/README.md`, under "A patch", replace steps 2, 3 and 7 of "One
+job". Step 7 still holds for the pull request that brings it back into `dev`.
+
 ## How issues are divided
 
 Every issue has one of GitHub's types: `Feature`, `Bug` or `Task`. Set it on every issue you make, and when an issue
@@ -48,7 +59,7 @@ from outside has none. The types replace the labels `feature` and `bug`, so don'
 
 A task also gets a label: `enhancement`, `upkeep` (people using the app don't notice it) or `research`. Research
 ends with the answer in a comment on the issue, and needs a pull request only when a file changes. Building what it
-found is a new issue.
+found is a new issue, or an idea until Mia has agreed.
 
 Write an issue with these headings, in this order:
 
@@ -64,10 +75,21 @@ normal; with more than seven, see if it is two jobs. Before an issue is closed, 
 why one is not. Whoever starts an older issue puts it in this shape first. In one from outside, the person's own words
 stay, and what is missing goes below them.
 
-Put `idea` on every issue that asks for something new that Mia has not agreed to, whatever its type, also your own,
-and don't build it. Take the label off only after Mia's yes. If you find no yes, ask, even when the label is
-missing. Write an idea as one `Task` with `## Why` and `## The idea`; after the yes, give it the shape of a
-task, or of a `Feature` when it is split. A milestone is a version and holds only agreed work.
+Something new that Mia has not agreed to is an idea. Add a line to the issue "Ideas for later" (#749), don't make an
+issue for it, and don't build it. After Mia's yes it gets an issue, or opens its old one again, and its line goes.
+If you find no yes for something, ask. An idea that somebody from outside sends in keeps its issue, with the label
+`idea`, which comes off only after Mia's yes. A milestone is a version and holds only agreed work.
+
+Keep the list short, so that Mia can read it:
+
+- A small, clear fault that you find in the area you work in is mended there, in a commit of its own, and named in the
+  pull request and in what the reviewer gets as the issue text. It needs no issue. One that is bigger, needs Mia's yes
+  or could change what people have saved gets an issue. In a patch, each other fault waits.
+- A security hole is never on the list or in a pull request, however small: see "Never".
+- A rare fault that nobody has met joins an open issue about the same part, if there is one.
+- What only a real PC can show is a box in #422.
+- After each release, the coordinator has the list gone through once: close what is done, move what was not built to the
+  next version, and ask Mia about what has stood still for two versions.
 
 To link a sub-issue, use the `id` that `gh api repos/miapb/afterwords/issues/<number> --jq .id` gives, not the
 number: `gh api -X POST repos/miapb/afterwords/issues/<parent>/sub_issues -F sub_issue_id=<id>`. To set the type:
@@ -84,8 +106,9 @@ Every pull request costs Mia attention and a turn for `dev`, so small jobs in th
 `ui/`, `service/`, `packaging/`, `e2e/`, the workflows, or the texts.
 
 - **Together,** when none of them needs Mia's yes: tests, guides and other documents, upkeep and tiny clear fixes.
-- **On its own:** a bigger change, anything that needs Mia's yes, a database migration, and anything that could lose
-  or change what people have saved. The same goes when you doubt it.
+- **On its own,** apart from a small fault mended on the way: a bigger change, anything that needs Mia's yes, a
+  database migration, and anything that could lose or change what people have saved. With those last two, nothing else
+  is mended. The same goes when you doubt it.
 - Give each job its own commit, so that it can be undone alone, and each issue its own `Closes #<issue>` line in
   the description. Add that line before you start the job: it shows that the job is taken. Name the branch
   `<type>/<few-words>`. Describe a chore without an issue in one line in the description.
@@ -102,7 +125,8 @@ People from outside may go on sending one pull request for each change.
 For small jobs that share a pull request, do steps 1, 4 and 5 for each job, and the others once.
 
 1. **Issue.** Each job has one, with a "Done when" list that can be checked, in the app where people notice the
-   change; add the list when it is missing. Search first. If the issue is unclear, ask before you build. A pure chore needs no issue.
+   change; add the list when it is missing. Search first. If the issue is unclear, ask before you build. A pure
+   chore needs no issue, nor does a small fault found on the way.
    Then read the issue's comments and look at the open pull requests, also those from forks. If someone has taken
    the job, don't build a second version: continue a pull request that says `handoff`, review one from outside, or
    leave it. When someone said they would take it but nothing has come, or their pull request has gone quiet, ask
@@ -110,8 +134,8 @@ For small jobs that share a pull request, do steps 1, 4 and 5 for each job, and 
 2. **Branch** from a fresh `dev`, named `<type>/<issue>-<few-words>`.
 3. **Draft pull request** against `dev` with the first commit, with `Closes #<issue>`. It shows that the job is
    taken. Split a big job, and put small ones together as described above.
-4. **Build** what the issue says and nothing else. A fault you find on the way gets its own issue. Write a test
-   that fails without the change.
+4. **Build** what the issue says and nothing else, except a small fault on the way (see "Keep the list short" under
+   "How issues are divided"). Write a test that fails without the change, also for each such fault.
 5. **Check** with the commands in `CONTRIBUTING.md` for the parts you changed, and add a file in
    `changelog.d/` when people using the app will notice the change.
 6. **Review** by the `reviewer` agent, before you mark the pull request ready. Fix each "must fix". After three
@@ -145,6 +169,7 @@ our own version goes in instead of one that came first, say so in the answer and
   `npm run api:types` in `ui/`. When `dev` brings conflicts in those files, generate them again.
 - **Database:** migrations are numbered files in `service/src/meetingnotes/db/migrations/`. Take the next free
   number again when it is your turn for `dev`, and never change one that has been in a release or a test version.
+  A patch has no migration when `dev` already has one that is not released (`packaging/README.md`, "A patch").
 - **Guide:** after a change to `GUIDE.md` or `site/index.html`, run `npm run site:guide` in `ui/`.
 - **Two systems:** the app runs on Windows and Linux. Paths, sound and the password store differ.
 - **Words in the app** are plain and short, and say what the person can do next.

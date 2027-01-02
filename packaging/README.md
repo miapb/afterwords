@@ -114,6 +114,43 @@ Public installers are built by GitHub Actions, not on a PC (`.github/workflows/r
    download page, and lets the version before update itself to this one. When it fails, installed apps may
    not be able to update.
 
+### A patch
+
+A patch, such as 0.6.1, is the released version with one fix that can't wait, and nothing else. `CLAUDE.md` says which
+faults get one. Everything in `dev` waits for the next version as before.
+
+**For a security hole,** stop before step 1 and agree with Mia how to do it. Nothing that is pushed before the release
+may say what the hole is: not the branch name, a commit, a test, a changelog entry or the pull request. Mia adds the
+`security` entry at the release.
+
+1. Branch from `main`, not from `dev`: `git switch -c fix/<issue>-<few-words> origin/main`. `main` must be the last
+   published version.
+2. Make the fix, with a test that fails without it and a file in `changelog.d/`. If `dev` has the fix already, take over
+   only that, and check that it needs nothing else from `dev`. Take nothing else along, also no package updates,
+   unless the fix is one.
+3. Set the version, the last number one higher, and make the changelog section, as in step 1 under "Releases".
+   Change `README.md`, `GUIDE.md` and the download page only when the fix makes them wrong.
+4. Run the checks under "Before each shared build" below. Ask Mia when they find something that the patch doesn't touch.
+5. Have it reviewed, then open the pull request to `main`. It runs **Release check** on the patch, with an update
+   from the last release. Then go on from step 4 under "Releases": merging, the draft, publishing and the checks
+   afterwards are the same.
+6. The same day, bring `main` back into `dev` with a pull request. Keep what is in `changelog.d/` in `dev`, but delete
+   the entry of this fix if it has one. Put the patch's section in `CHANGELOG.md` above the version before it. Run the
+   test of the fix there: the code around it can be different in `dev`.
+7. Testers who have a test version are not offered the patch. Make a new test version the same day (below).
+
+**Migrations.** The app remembers only the highest number a database has had, and leaves out every file with that
+number or a lower one. If `dev` has 050 and a patch takes 050 or 051, people with the patch never get `dev`'s 050.
+So:
+
+- Compare `service/src/meetingnotes/db/migrations/` in `main` and `dev` first. When `dev` has a file that `main`
+  doesn't, the patch gets no migration. Mend the fault without one.
+- When both have the same files, the patch may take the next number. Bring it into `dev` before any other migration
+  goes in there.
+- The words the app finds action items with have a number of the same kind, the highest `version` in
+  `service/src/meetingnotes/core/summary_words.py`. When `dev` has a higher one than `main`, a patch adds or changes no
+  words at all. When they are the same, new words get the next number and go into `dev` before other new words.
+
 ### Test versions
 
 A test version is for people who help to test: they get it before the release, and nobody else is offered it.
