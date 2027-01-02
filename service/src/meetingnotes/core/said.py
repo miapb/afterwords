@@ -220,10 +220,10 @@ def _starts(text: str) -> set[str]:
 
 # The checks
 
-# How many lines before and after those the engine named also count: "Kari, can you take it?" comes before
-# "Yes", and the day is often agreed a little later.
-NEAR_PERSON = 1
-NEAR_DAY = 2
+# Lines before and after those the engine named that count for the day, which is often agreed a little later.
+# None do for the person: measured with quality/summaries/where.py, one line more would hide most of the wrong
+# people, and the right ones are always in the lines themselves.
+NEAR_DAY = 1
 _GOES_ON = 2
 # Of a note's words in what the person wrote, for it to come from there.
 _MOST = 0.6
@@ -280,7 +280,7 @@ def doubts(
     is what the person noted in the meeting: the summary is made of that too."""
     if not pointed:
         return [] if written and _share(note.text, [written]) >= _MOST else [Doubt("not_found")]
-    close = _around(pointed, lines, NEAR_PERSON)
+    close = _around(pointed, lines)
     missing = [name for name in _missing_owners(note, close, lines, people) if not _names(name, written)]
     found = [Doubt("owner", name) for name in missing[:1]]
     said = " \n ".join([*(line.text for line in _around(pointed, lines, NEAR_DAY)), written])
@@ -292,7 +292,7 @@ def doubts(
     return found
 
 
-def _around(pointed: Sequence[int], lines: Sequence[Line], width: int) -> list[Line]:
+def _around(pointed: Sequence[int], lines: Sequence[Line], width: int = 0) -> list[Line]:
     places = {p for n in pointed for p in range(n - width, n + width + 1) if 0 <= p < len(lines)}
     for n in pointed:
         for step in (-1, 1):

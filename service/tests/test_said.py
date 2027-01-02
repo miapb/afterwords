@@ -31,7 +31,7 @@ The shop.
 """
 START = "2027-01-13T09:00:00+00:00"
 # In the order of the notes: the two decisions, then the two tasks.
-LINES = "1: 2, 3\n2: 0\n3: 4\n4: 5"
+LINES = "1: 2, 3\n2: 0\n3: 4\n4: 5, 6"
 
 
 class Engine(FakeEngine):
@@ -106,7 +106,6 @@ def test_each_task_and_decision_has_its_lines_and_what_to_check(conn, deps, wind
     (line,) = shown["Order the sign"]["lines"]
     assert (line["speaker"], line["start_ms"]) == ("Speaker 1", 180_000)
     assert shown["Order the sign"]["doubts"] == []
-    # The day of the next line counts too, but nobody said Tuesday.
     assert shown["Paint the door"]["doubts"] == [{"kind": "date", "what": "Tuesday"}]
 
 
@@ -181,7 +180,7 @@ def test_what_somebody_says_without_a_pause_is_one_line_and_opens_where_the_task
 
 
 def test_what_the_person_noted_themselves_is_not_missing(conn, window):
-    engine = Engine(lines="1: 2, 3\n2: 0\n3: 0\n4: 5")
+    engine = Engine(lines="1: 2, 3\n2: 0\n3: 0\n4: 5, 6")
     meeting_id = summarized(conn, engine)
     store.save_note(conn, meeting_id, "- order the sign\n- door: Tuesday")
     summarize_again(conn, engine, meeting_id)
@@ -248,16 +247,17 @@ def item(conn, meeting_id, task):
 
 
 def test_what_a_person_changes_is_not_doubted_any_more(conn, window):
-    meeting_id = summarized(conn, Engine(lines="1: 0\n2: 0\n3: 2\n4: 5"))
+    meeting_id = summarized(conn, Engine(lines="1: 0\n2: 0\n3: 2\n4: 5, 6"))
     paint = item(conn, meeting_id, "Paint the door")
     assert window(meeting_id)["Paint the door"]["doubts"] == [{"kind": "date", "what": "Tuesday"}]
     store.update_action_item(conn, meeting_id, paint.id, due_text="Thursday")
     shown = window(meeting_id)["Paint the door"]
-    assert (texts(shown), shown["doubts"]) == (["And somebody has to paint the door."], [])
+    assert texts(shown) == ["And somebody has to paint the door.", "Let us see about the door."]
+    assert shown["doubts"] == []
 
 
 def test_a_task_in_other_words_is_not_said_to_be_missing(conn, window):
-    meeting_id = summarized(conn, Engine(lines="1: 0\n2: 0\n3: 0\n4: 5"))
+    meeting_id = summarized(conn, Engine(lines="1: 0\n2: 0\n3: 0\n4: 5, 6"))
     sign = item(conn, meeting_id, "Order the sign")
     assert window(meeting_id)["Order the sign"]["doubts"] == [{"kind": "not_found", "what": None}]
     store.update_action_item(conn, meeting_id, sign.id, task="Order the big sign")
@@ -275,7 +275,7 @@ def test_a_summary_edited_by_hand_shows_no_wrong_lines(conn, deps, window):
     shown = window(meeting_id)
     assert shown["Order flowers"] is None
     assert shown["We open on 5 May."] is None
-    assert len(shown["Paint the door"]["lines"]) == 1
+    assert len(shown["Paint the door"]["lines"]) == 2
 
 
 def test_a_voice_that_gets_a_name_settles_who_it_is(conn, window):

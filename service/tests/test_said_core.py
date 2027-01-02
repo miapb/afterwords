@@ -154,10 +154,9 @@ def test_a_person_who_speaks_or_is_named_there_is_not_doubted(lines):
     assert doubts(KARI, *lines, pointed=[0, 1]) == []
 
 
-def test_a_person_just_before_or_after_the_lines_is_there():
-    lines = ("Kari: Yes.", "Ola: The offer goes out.", "Ola: Good.", "Ola: Next.")
-    assert doubts(KARI, *lines, pointed=[1]) == []
-    assert doubts(KARI, *lines, pointed=[3]) == [Doubt("owner", "Kari")]
+def test_a_person_who_only_speaks_right_before_or_after_did_not_take_it():
+    lines = ("Kari: The sign is up.", "Ola: I send the offer.", "Kari: Good.")
+    assert doubts(KARI, *lines, pointed=[1]) == [Doubt("owner", "Kari")]
 
 
 def test_a_person_who_goes_on_after_a_pause_is_in_the_same_place():
@@ -264,8 +263,9 @@ def test_a_day_that_was_not_said_is_doubted(due, spoken):
 
 
 def test_a_day_corrected_a_little_later_is_found():
-    lines = ("Ola: The offer?", "Kari: By Friday.", "Ola: Is that enough?", "Kari: No, Monday.")
+    lines = ("Ola: The offer?", "Kari: By Friday.", "Ola: Make it Monday.", "Kari: Good.", "Ola: Or Tuesday?")
     assert doubts(task(due_text="Monday"), *lines, pointed=[0, 1]) == []
+    assert doubts(task(due_text="Tuesday"), *lines, pointed=[0, 1]) == [Doubt("date", "Tuesday")]
 
 
 def test_a_day_in_the_text_counts_when_it_was_said_anywhere():
