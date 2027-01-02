@@ -454,6 +454,8 @@ def replace_segments(
             conn.execute(f"{old} AND track = ?", (meeting_id, last, track))
         else:
             conn.execute(old, (meeting_id, last))
+        # That no line showed a task was true of the old ones.
+        conn.execute("DELETE FROM said_notes WHERE meeting_id = ?", (meeting_id,))
 
 
 def get_segments(
@@ -590,6 +592,7 @@ def write_again_in(conn: sqlite3.Connection, meeting_id: int, language: str) -> 
     with transaction(conn):
         update_meeting(conn, meeting_id, language=language)
         conn.execute("DELETE FROM segments WHERE meeting_id = ?", (meeting_id,))
+        conn.execute("DELETE FROM said_notes WHERE meeting_id = ?", (meeting_id,))
         conn.execute("DELETE FROM live_newest WHERE meeting_id = ?", (meeting_id,))
         conn.execute(
             "UPDATE live_transcripts SET mic_ms = 0, system_ms = 0 WHERE meeting_id = ?", (meeting_id,)
@@ -2218,7 +2221,7 @@ def sync_action_items(
     run took these items already."""
     meeting = get_meeting(conn, meeting_id)
     day = action_items.meeting_date(meeting.started_at)
-    people = _line_starts(conn)
+    people = line_starts(conn)
     now = now_iso()
     with transaction(conn):
         _read_what_was_read(conn, meeting_id)
@@ -2495,7 +2498,7 @@ def tasks_as_read(conn: sqlite3.Connection, meeting_id: int) -> set[int]:
 def without_not_stated(conn: sqlite3.Connection, summary: Summary) -> str:
     """The summary for others: its action items without the words for an owner or a deadline nobody said."""
     day = action_items.meeting_date(get_meeting(conn, summary.meeting_id).started_at)
-    return action_items.without_not_stated(summary.body_markdown, day, _line_starts(conn))
+    return action_items.without_not_stated(summary.body_markdown, day, line_starts(conn))
 
 
 def listed_lines(conn: sqlite3.Connection, summary: Summary) -> list[tuple[int, int]]:
@@ -2521,7 +2524,7 @@ def changed_action_items(conn: sqlite3.Connection, summary: Summary) -> list[Act
         # Not read from this summary (yet), so its lines cannot be counted against the list.
         return None
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
-    read = action_items.extract(summary.body_markdown, day, _line_starts(conn))
+    read = action_items.extract(summary.body_markdown, day, line_starts(conn))
     # A deleted item is not in the list, so it shows only in the count.
     return items if len(read.items) != len(items) else None
 
@@ -2574,7 +2577,7 @@ def reread_action_items(
     away; nothing they wrote, changed or ticked is touched. False when it is done already, when a newer
     summary was read meanwhile, or when it can't be told which of two items the person deleted."""
     day = action_items.meeting_date(get_meeting(conn, meeting_id).started_at)
-    people = _line_starts(conn)
+    people = line_starts(conn)
     now = now_iso()
     with transaction(conn):
         run = conn.execute(
@@ -2608,7 +2611,7 @@ def reread_action_items(
         found_then = action_items.extract(body_markdown, day, version=run["words"]).items
         if run["words"] >= _READ_WITH_PEOPLE:
             # A line that only the name of someone the app knew made an item.
-            known_then = _line_starts(conn, run["words"])
+            known_then = line_starts(conn, run["words"])
             theirs = action_items.extract(body_markdown, day, known_then, run["words"]).items
             found_then = list({item.line: item for item in (*found_then, *theirs)}.values())
         for item in found_then:
@@ -2746,7 +2749,7 @@ def _update_found(
     )
 
 
-def _line_starts(conn: sqlite3.Connection, version: int = summary_words.VERSION) -> frozenset[str]:
+def line_starts(conn: sqlite3.Connection, version: int = summary_words.VERSION) -> frozenset[str]:
     """What an action item of someone the app knows can start with."""
     names = {person.name for person in list_people(conn)} | own_names(conn)
     return action_items.name_starts(names, version)

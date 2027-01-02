@@ -12,7 +12,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from meetingnotes import decisions, meeting_types, runtime, standups, store, usage
+from meetingnotes import decisions, meeting_types, runtime, said, standups, store, usage
 from meetingnotes.config import Settings
 from meetingnotes.core import ask as ask_notes
 from meetingnotes.core import compare as compare_notes
@@ -630,7 +630,12 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
         if written.engine == "local":
             # It made room for a recording, and what comes after the summary is still to be done, also when
             # another engine was chosen meanwhile.
-            _after_summary(ctx, meeting, engine_for_job(ctx, job, meeting, "summary"), written.body_markdown)
+            engine = engine_for_job(ctx, job, meeting, "summary")
+            _after_summary(ctx, meeting, engine, written.body_markdown)
+            if engine.name == written.engine:
+                sent = store.segments_by_name(ctx.conn, meeting_id)
+                notes = store.get_note(ctx.conn, meeting_id)
+                _where_said(ctx, meeting, engine, written.body_markdown, *sent, notes)
         on_progress(1.0)
         return
 
@@ -666,6 +671,7 @@ def summarize(ctx: PipelineContext, meeting_id: int, on_progress: Progress) -> N
     )
     log.info("meeting %d summarized with %s (%d chars)", meeting_id, engine.name, len(body))
     _after_summary(ctx, meeting, engine, body)
+    _where_said(ctx, meeting, engine, body, segments, own_name, notes)
     on_progress(1.0)
 
 
@@ -723,6 +729,30 @@ def _after_summary(ctx: PipelineContext, meeting: Meeting, engine: SummaryEngine
             if ctx.conn.in_transaction:
                 ctx.conn.execute("ROLLBACK")
             log.warning("meeting %d: standup updates not found: %s", meeting_id, type(exc).__name__)
+
+
+def _where_said(
+    ctx: PipelineContext,
+    meeting: Meeting,
+    engine: SummaryEngine,
+    body: str,
+    segments: list[Segment],
+    own_name: str | None,
+    notes: str,
+) -> None:
+    """The lines that show each task and decision. Last, as it reads the whole transcript once more, and with
+    the lines and the text as the engine had them for the summary."""
+    try:
+        found = said.find(ctx.conn, meeting, engine, body, segments, own_name, notes)
+        log.info(
+            "meeting %d: %d tasks and decisions found in the transcript, %d not, in %d requests",
+            meeting.id, found.with_lines, found.not_found, found.requests,
+        )  # fmt: skip
+    except EngineWaits:
+        raise
+    except Exception as exc:
+        # The summary stands, without places to go to.
+        log.warning("meeting %d: nothing known of where it was said: %s", meeting.id, type(exc).__name__)
 
 
 def check_draft_not_edited(conn: sqlite3.Connection, job: Job) -> None:

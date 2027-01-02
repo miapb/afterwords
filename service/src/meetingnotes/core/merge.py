@@ -1,4 +1,5 @@
-from dataclasses import replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
 from meetingnotes.models import ME_LABEL, OTHERS_LABEL, Segment
 from meetingnotes.ports import TrackTranscript
@@ -43,28 +44,43 @@ def format_timestamp(ms: int) -> str:
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
-def format_transcript(segments: list[Segment]) -> str:
-    lines: list[str] = []
-    speaker: str | None = None
-    start_ms = 0
-    end_ms = 0
-    texts: list[str] = []
+@dataclass(frozen=True)
+class Turn:
+    """What one person said without a longer pause."""
 
-    def flush() -> None:
-        if texts:
-            lines.append(f"[{format_timestamp(start_ms)}] {speaker}: {' '.join(texts)}")
+    speaker: str | None
+    start_ms: int
+    text: str
+    # The segments it is made of, by their places.
+    parts: range
 
-    for segment in segments:
+
+def turns(segments: Sequence[Segment]) -> list[Turn]:
+    found: list[Turn] = []
+    first = end_ms = length = 0
+
+    def turn(stop: int) -> Turn:
+        start = segments[first]
+        text = " ".join(s.text for s in segments[first:stop])
+        return Turn(start.speaker, start.start_ms, text, range(first, stop))
+
+    for i, segment in enumerate(segments):
         if (
-            texts
-            and segment.speaker == speaker
+            i > first
+            and segment.speaker == segments[first].speaker
             and segment.start_ms - end_ms < JOIN_GAP_MS
-            and sum(map(len, texts)) + len(texts) + len(segment.text) <= MAX_LINE_CHARS
+            and length + 1 + len(segment.text) <= MAX_LINE_CHARS
         ):
-            texts.append(segment.text)
+            length += 1 + len(segment.text)
             end_ms = max(end_ms, segment.end_ms)
             continue
-        flush()
-        speaker, start_ms, end_ms, texts = segment.speaker, segment.start_ms, segment.end_ms, [segment.text]
-    flush()
-    return "\n".join(lines)
+        if i > first:
+            found.append(turn(i))
+        first, end_ms, length = i, segment.end_ms, len(segment.text)
+    if segments:
+        found.append(turn(len(segments)))
+    return found
+
+
+def format_transcript(segments: Sequence[Segment]) -> str:
+    return "\n".join(f"[{format_timestamp(t.start_ms)}] {t.speaker}: {t.text}" for t in turns(segments))

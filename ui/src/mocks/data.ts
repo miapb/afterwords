@@ -33,6 +33,7 @@ import type {
   StandupUpdate,
   Summary,
   Template,
+  WhereSaid,
 } from '../api/types'
 
 export type Scenario =
@@ -43,6 +44,7 @@ export type Scenario =
   | 'call-calendar'
   | 'room-meeting'
   | 'calendar'
+  | 'said'
   | 'outlook'
   | 'nosignal'
   | 'lowdisk'
@@ -219,6 +221,8 @@ export interface MockDb {
   decisions: Decision[]
   /** What was said about a found decision line, by `${meetingId}:${key}`. */
   decisionOutcomes: Map<string, { outcome: 'recorded' | 'same' | 'ignored'; versionId: number | null }>
+  /** Where a found decision was said, by `${meetingId}:${text}`. */
+  decisionsSaid: Map<string, WhereSaid>
   /** Labels of the speakers a clip was asked for, in order. */
   clipsPlayed: string[]
   /** For trying a failed export: the service's answer to every write. */
@@ -1351,6 +1355,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
     standupLogged: [],
     decisions: [],
     decisionOutcomes: new Map(),
+    decisionsSaid: new Map(),
     clipsPlayed: [],
     exportFailure: null,
     logseqDb: { chosen: '', open: '', token: false, running: false },
@@ -1693,6 +1698,7 @@ export function createDb(scenario: Scenario, now = new Date()): MockDb {
 
   if (scenario === 'retention') addOldMeetings(db, now, add)
   if (scenario === 'standup') addStandups(db, now)
+  if (scenario === 'said') addSaid(db, now, add, summary)
 
   if (scenario === 'recording' || scenario === 'nosignal' || scenario === 'lowdisk' || scenario === 'series') {
     const live = add({
@@ -1761,6 +1767,110 @@ export interface MockSeries {
   name: string
   kind: 'other' | 'standup'
   type_id?: number | null
+}
+
+const SUMMARY_LAUNCH = `## Summary
+
+The new website goes live on 14 March. The old one stays readable for a month, so that links in printed material keep working.
+
+## Decisions
+
+- The website goes live on 14 March.
+- The old website stays readable for a month.
+- Prices are shown without a login.
+
+## Action items
+
+- Write the text for the front page - Nora - Friday
+- Order the security test - me - 2 March
+- Ask the printer about the new brochure - Jonas - not stated
+- Move the domain - Jonas - Wednesday
+- Send the newsletter - Nora - not stated
+`
+
+const LAUNCH_SEGMENTS = segments([
+  ['me', 'Okay, the new website. Today we need a date, and somebody for each thing that is left.', 24],
+  ['Nora', 'The design is done. What is missing is the text for the front page.', 31],
+  ['Jonas', 'And the security test. Nobody has ordered it yet.', 38],
+  ['Nora', 'I can write the front page. You will have it on Friday.', 47],
+  ['me', 'Good. I will order the security test, and it has to be booked by 2 March.', 52],
+  ['Jonas', 'Then 14 March is realistic for going live.', 33],
+  ['Nora', 'Yes, 14 March works for me too.', 21],
+  ['me', 'Then we say 14 March. What happens to the old website?', 44],
+  ['Jonas', 'We should keep it readable for a month. The brochures still link to it.', 36],
+  ['me', 'Agreed, one month. Who talks to the printer about the new brochure?', 49],
+  ['Nora', 'I know them, I can ask.', 28],
+  ['me', 'Great. The domain has to be moved as well, before we go live.', 41],
+  ['Jonas', 'I will do that the week before.', 35],
+  ['me', 'Then we are done. Thank you both.', 12],
+])
+
+/** A meeting whose tasks and decisions say where they were said, with one of each thing to check. */
+function addSaid(db: MockDb, now: Date, add: (m: NewMockMeeting) => MockMeeting, summary: (meetingId: number, body: string, engine: EngineName, created: Date) => void) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 8, 30)
+  const launch = add({
+    id: 24,
+    title: 'New website: what is left',
+    start,
+    duration_ms: 9 * 60_000,
+    language: 'en',
+    space: 'work',
+    status: 'done',
+    engine: 'claude_api',
+    tagIds: [],
+    speakers: speakers(['me', 'Nora', 'Jonas']).map((s) => (s.is_me ? s : { ...s, display_name: s.label })),
+    segments: LAUNCH_SEGMENTS,
+  })
+  summary(launch.id, SUMMARY_LAUNCH, 'claude_api', new Date(start.getTime() + 12 * 60_000))
+  const said = (lines: number[], doubts: WhereSaid['doubts'] = []): WhereSaid => ({
+    lines: lines.flatMap((i) => {
+      const s = launch.segments[i]
+      return s ? [{ segment_id: s.id, start_ms: s.start_ms, speaker: s.speaker, text: s.text }] : []
+    }),
+    doubts,
+  })
+  const friday = dayOf(weekdayAfter(start, 5))
+  const tasks: (Pick<MockActionItem, 'task' | 'owner' | 'said'> & Partial<MockActionItem>)[] = [
+    { task: 'Write the text for the front page', owner: 'Nora', due_text: 'Friday', due_date: friday, due_approximate: true, said: said([3]) },
+    { task: 'Order the security test', owner: 'me', due_text: '2 March', due_date: `${String(now.getFullYear())}-03-02`, said: said([2, 4]) },
+    { task: 'Ask the printer about the new brochure', owner: 'Jonas', said: said([9, 10], [{ kind: 'owner', what: 'Jonas' }]) },
+    { task: 'Move the domain', owner: 'Jonas', due_text: 'Wednesday', due_date: dayOf(weekdayAfter(start, 3)), due_approximate: true, said: said([11, 12], [{ kind: 'date', what: 'Wednesday' }]) },
+    { task: 'Send the newsletter', owner: 'Nora', said: said([], [{ kind: 'not_found', what: null }]) },
+  ]
+  tasks.forEach((task, position) =>
+    db.actionItems.push({
+      id: 200 + position,
+      meeting_id: launch.id,
+      position,
+      due_text: null,
+      due_date: null,
+      due_approximate: false,
+      done: false,
+      done_at: null,
+      source: 'summary',
+      summary_id: db.summaries.at(-1)?.id ?? null,
+      edited: false,
+      owner_is_participant: true,
+      in_summary: true,
+      created_at: iso(start),
+      updated_at: iso(start),
+      ...task,
+    }),
+  )
+  db.series.push({ id: 92, name: 'Website', kind: 'other', type_id: null })
+  launch.series_id = 92
+  const logged: [string, WhereSaid][] = [
+    ['The website goes live on 14 March.', said([5, 6, 7])],
+    ['The old website stays readable for a month.', said([8, 9])],
+  ]
+  logged.forEach(([text, where], i) => {
+    const decision = { id: 300 + i, series_id: 92, number: i + 1, title: text, status: 'agreed' as const }
+    const version = { id: 310 + i, decision_id: decision.id, meeting_id: launch.id, kind: 'agreed' as const, text, person: null, decided_on: dayOf(start), number: i + 1, series_id: 92, said: where }
+    db.decisions.push({ ...decision, versions: [version] })
+    const key = [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].join(' ')
+    db.decisionOutcomes.set(`${String(launch.id)}:${key}`, { outcome: 'recorded', versionId: version.id })
+  })
+  db.decisionsSaid.set(`${String(launch.id)}:Prices are shown without a login.`, said([], [{ kind: 'not_found', what: null }]))
 }
 
 /** A standup series: the release sync has updates to go through, the vendor demo logged some the day before. */

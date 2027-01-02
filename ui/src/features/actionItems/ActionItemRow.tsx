@@ -12,7 +12,9 @@ import { dueHint, formatDay, hintMeaning, isOverdue, ownerOf, setDate, type Pers
 import { cx } from '../../lib/cx'
 import { formatDayOf } from '../../lib/format'
 import controls from '../../styles/controls.module.css'
+import { doubtsOf } from '../../lib/whereSaid'
 import bar from '../meeting/MeetingTopBar.module.css'
+import { Doubts, SaidPlaces } from '../meeting/WhereSaid'
 import styles from './ActionItems.module.css'
 
 export const MAX_TASK_CHARS = 500
@@ -34,11 +36,13 @@ interface RowProps {
   onDelete: () => Promise<unknown>
   /** Where focus goes when an edit took the item out of the list. */
   focusInstead: () => void
+  /** Opens the meeting's transcript at a line. */
+  onOpenLine: (segmentId: number) => void
 }
 
 const menuId = (id: number) => `action-item-more-${id}`
 
-export function ActionItemRow({ item, done, today, showMeeting, people, onTick, onSave, onSelect, onDelete, focusInstead }: RowProps) {
+export function ActionItemRow({ item, done, today, showMeeting, people, onTick, onSave, onSelect, onDelete, focusInstead, onOpenLine }: RowProps) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -47,6 +51,9 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
   const menuButton = useRef<HTMLButtonElement>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const noteId = useId()
+  const doubtId = useId()
+  // What is done needs no check any more.
+  const doubts = done ? [] : doubtsOf('task', item.said)
   const note = item.source === 'manual' ? 'Added by hand' : !item.in_summary ? 'No longer in the summary' : null
 
   // A new day can move the row to another group, or out of the list: find it where it is now.
@@ -92,7 +99,7 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
         id={`action-item-${item.id}`}
         className={cx(controls.check, styles.check)}
         checked={done}
-        aria-describedby={note ? noteId : undefined}
+        aria-describedby={[note && noteId, doubts.length > 0 && doubtId].filter(Boolean).join(' ') || undefined}
         onChange={(e) => onTick(e.target.checked)}
       />
       <div className={styles.body}>
@@ -106,10 +113,14 @@ export function ActionItemRow({ item, done, today, showMeeting, people, onTick, 
             }}
           />
         ) : (
-          <label htmlFor={`action-item-${item.id}`} className={styles.task}>
-            <span lang={item.meeting_language ?? undefined}>{item.task}</span>
-          </label>
+          <div>
+            <label htmlFor={`action-item-${item.id}`} className={styles.task}>
+              <span lang={item.meeting_language ?? undefined}>{item.task}</span>
+            </label>
+            <SaidPlaces said={item.said} about={item.task} onOpenLine={onOpenLine} />
+          </div>
         )}
+        <Doubts id={doubtId} doubts={doubts} />
         {note && (
           <span id={noteId} className={styles.note}>
             {note}

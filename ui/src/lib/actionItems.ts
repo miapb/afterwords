@@ -130,9 +130,12 @@ export const isOf = (item: Pick<ActionItem, 'owners'>, person: string) => item.o
 const ME = /^(?:me|i|meg|jeg|ich)$/i
 const ME_AS_WRITTEN = /^(?:[Ee]g|mig|jag|mich)$/
 
+/** Whether a name stands for the user, in a summary's own words. */
+export const isSelf = (name: string) => ME.test(name.trim()) || ME_AS_WRITTEN.test(name.trim())
+
 /** Whether the item is the user's, alone or with others. */
 export const isMine = (item: Pick<ActionItem, 'owners'>, people: readonly KnownPerson[]) =>
-  item.owners.some((o) => ME.test(o.trim()) || ME_AS_WRITTEN.test(o.trim())) || people.some((p) => p.is_me && isOf(item, p.name))
+  item.owners.some(isSelf) || people.some((p) => p.is_me && isOf(item, p.name))
 
 /** The item's owner after one person is renamed, or taken off with null; those they share it with stay. */
 export function ownerWithout(item: Pick<ActionItem, 'owners'>, person: string, next: string | null): string | null {

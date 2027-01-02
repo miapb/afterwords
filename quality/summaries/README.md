@@ -120,6 +120,25 @@ the other.
 
 The decision log, Compare and Ask are not measured here.
 
+## Where things were said
+
+After a summary the app asks the same model which lines of the transcript show each task and decision, and compares the
+person, the day and the amounts with those lines. `where.py` asks about the saved summaries of a run, and counts what
+the app then marks:
+
+```
+uv run python summaries/where.py answers/2026-12-25-claude-sonnet-5-6 --name new
+uv run python summaries/where.py --count new --details
+```
+
+Good summaries have few faults, so each is asked about twice: as it is, and with somebody else or another day in
+every task that is right. The first shows how often the app marks what is right, the second how many wrong people and
+days it catches. It needs Ollama, as above. The second command counts again without a model, for a change in the checks
+alone, and shows each item that is marked with its lines.
+
+`measure.py` asks for the lines too, as the app does, so a run with Claude or OpenAI costs about half as much again as
+the runs in `../RESULTS.md`.
+
 ## Saved answers
 
 `answers/` holds the answers of a run to the invented or the long meetings, with what the app read from them in

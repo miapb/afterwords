@@ -9,7 +9,9 @@ import { ErrorState } from '../../components/States'
 import { cx } from '../../lib/cx'
 import { dayKey } from '../../lib/dates'
 import { useOutcome, type Done } from '../../lib/useOutcome'
+import { doubtsOf } from '../../lib/whereSaid'
 import controls from '../../styles/controls.module.css'
+import { Doubts, SaidPlaces } from '../meeting/WhereSaid'
 import styles from './Decisions.module.css'
 import { SERIES_ROW_ID } from './SeriesPicker'
 
@@ -20,7 +22,7 @@ const OUTCOME_WORDS = { same: 'Same as before', ignored: 'Not a decision' } as c
 const decisionName = (d: Pick<Decision, 'number' | 'title'>) => `D-${String(d.number)} ${d.title}`
 
 /** What the meeting decided, confirmed line by line into the decision log of its series. */
-export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
+export function DecisionsBlock({ meeting, onOpenLine }: { meeting: Meeting; onOpenLine: (segmentId: number) => void }) {
   const view = useMeetingDecisions(meeting.id)
   const log = useSeriesDecisions(meeting.series_id ?? null)
   const { record, setAside, remove } = useDecisionActions(meeting.id)
@@ -121,6 +123,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                             : chooseSeries
                         }
                         withAbout={inSeries}
+                        onOpenLine={onOpenLine}
                         onSetAside={(outcome) =>
                           setAside.mutate(
                             { key: line.key, outcome },
@@ -145,6 +148,7 @@ export function DecisionsBlock({ meeting }: { meeting: Meeting }) {
                         <Recorded
                           version={version}
                           elsewhere={version.series_id !== meeting.series_id}
+                          onOpenLine={onOpenLine}
                           busy={busy}
                           onRemove={() =>
                             remove.mutate(version.id, {
@@ -264,9 +268,10 @@ interface FoundProps {
   /** Off while the meeting has no series: there is no log to place the line in yet. */
   withAbout: boolean
   onSetAside: (outcome: 'same' | 'ignored') => void
+  onOpenLine: (segmentId: number) => void
 }
 
-function FoundLine({ line, language, decisions, busy, onRecord, withAbout, onSetAside }: FoundProps) {
+function FoundLine({ line, language, decisions, busy, onRecord, withAbout, onSetAside, onOpenLine }: FoundProps) {
   const suggested = decisions.find((d) => d.id === line.suggestion?.decision_id)
   const [picked, setChoice] = useState<{ about: number | null; kind: DecisionKind } | null>(null)
   // A pick of a decision that has since left the log falls back to the suggestion.
@@ -276,7 +281,11 @@ function FoundLine({ line, language, decisions, busy, onRecord, withAbout, onSet
 
   return (
     <div className={styles.line} role="group" aria-label={line.text} tabIndex={-1} data-line="found" data-key={line.key}>
-      <p lang={language ?? undefined} className={styles.text}>{line.text}</p>
+      <p className={styles.text}>
+        <span lang={language ?? undefined}>{line.text}</span>
+        <SaidPlaces said={line.said} about={line.text} onOpenLine={onOpenLine} />
+      </p>
+      <Doubts doubts={doubtsOf('decision', line.said)} />
       {suggested && (
         <p className={styles.muted}>
           Looks {LOOKS[line.suggestion?.kind ?? 'changed']} {decisionName(suggested)}
@@ -311,11 +320,12 @@ interface RecordedProps {
   busy: boolean
   onRemove: () => void
   onText: (text: string, saved: () => void) => void
+  onOpenLine: (segmentId: number) => void
   done: Done
 }
 
 /** One line this meeting put in the log, laid out like a card of the log page. */
-function Recorded({ version, elsewhere, busy, onRemove, onText, done }: RecordedProps) {
+function Recorded({ version, elsewhere, busy, onRemove, onText, onOpenLine, done }: RecordedProps) {
   const [editing, setEditing] = useState(false)
   const editButton = useRef<HTMLButtonElement>(null)
   const close = (said: string) => {
@@ -329,8 +339,12 @@ function Recorded({ version, elsewhere, busy, onRemove, onText, done }: Recorded
         {editing ? (
           <TextEditor text={version.text} busy={busy} onCancel={() => close('')} onSave={(text) => onText(text, () => close(`Saved: ${text}`))} />
         ) : (
-          <p lang={version.meeting_language ?? undefined} className={styles.cardText}>{version.text}</p>
+          <p className={styles.cardText}>
+            <span lang={version.meeting_language ?? undefined}>{version.text}</span>
+            <SaidPlaces said={version.said} about={version.text} onOpenLine={onOpenLine} />
+          </p>
         )}
+        <Doubts doubts={doubtsOf('decision', version.said)} />
         <div className={styles.cardMeta}>
           <span className={styles.pill} data-kind={version.kind}>
             {KIND_WORDS[version.kind]}

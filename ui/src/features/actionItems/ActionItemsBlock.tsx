@@ -13,10 +13,11 @@ import { useTicks } from './useTicks'
 interface Props {
   meetingId: number
   hasSummary: boolean
+  onOpenLine: (segmentId: number) => void
 }
 
 /** The meeting's action items with their ticks, under the summary; items can be added by hand here. */
-export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
+export function ActionItemsBlock({ meetingId, hasSummary, onOpenLine }: Props) {
   const items = useActionItems({ meeting_id: meetingId })
   const { add, update, remove } = useActionItemActions()
   const ticks = useTicks(String(meetingId))
@@ -82,6 +83,7 @@ export function ActionItemsBlock({ meetingId, hasSummary }: Props) {
                   })
                 }
                 focusInstead={() => document.getElementById(headingId)?.focus()}
+                onOpenLine={onOpenLine}
               />
             </li>
           ))}

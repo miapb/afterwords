@@ -83,8 +83,8 @@ interface Props {
   onToggleNotes: () => void
   /** Counts up each time the notes panel asks for the form for someone else's notes. */
   addOthersAsked: number
-  /** Opens the transcript drawer at a line, from the comparison or ask view. */
-  onOpenLine: (view: View, segmentId: number) => void
+  /** Opens the transcript drawer at a line; 'transcript' when no view asked for it. */
+  onOpenLine: (view: View | 'transcript', segmentId: number) => void
   /** Switches between the notes page (null) and the comparison or ask view. */
   onShowView: (view: View | null) => void
 }
@@ -281,6 +281,8 @@ function MeetingView({
     if (view) onShowView(null)
   }
 
+  const openLine = (line: number) => onOpenLine('transcript', line)
+
   const focusTab = focus?.tab
   const focusLine = focus?.line ?? null
   useEffect(() => {
@@ -434,10 +436,10 @@ function MeetingView({
                   </div>
                 )}
                 <div className={styles.part} hidden={shown !== 'actions'}>
-                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} />
+                  <ActionItemsBlock meetingId={meeting.id} hasSummary={detail.summary != null} onOpenLine={openLine} />
                 </div>
                 <div className={styles.part} hidden={shown !== 'decisions'}>
-                  {shown === 'decisions' && <DecisionsBlock meeting={meeting} />}
+                  {shown === 'decisions' && <DecisionsBlock meeting={meeting} onOpenLine={openLine} />}
                 </div>
                 {standupSeries && (
                   <div className={styles.part} hidden={shown !== 'standup'}>

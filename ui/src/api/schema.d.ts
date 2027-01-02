@@ -2582,6 +2582,8 @@ export interface components {
              * @description The latest summary has the item; false for items added by hand, and for done or edited items that a newer summary no longer has
              */
             in_summary: boolean;
+            /** @description null when nobody looked: added by hand, from an older version, or not in the summary any more */
+            said?: components["schemas"]["WhereSaid"] | null;
             /**
              * Created At
              * Format: date-time
@@ -3342,6 +3344,8 @@ export interface components {
              * @description null without a meeting, or while it is not known
              */
             meeting_language?: string | null;
+            /** @description null when nobody looked, such as for one added by hand */
+            said?: components["schemas"]["WhereSaid"] | null;
         };
         /** DecisionVersionPatch */
         DecisionVersionPatch: {
@@ -3695,6 +3699,8 @@ export interface components {
              * @description A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new
              */
             unchecked: boolean;
+            /** @description null when nobody looked, such as for one added by hand */
+            said?: components["schemas"]["WhereSaid"] | null;
         };
         /** Health */
         Health: {
@@ -4993,6 +4999,20 @@ export interface components {
             /** @description The latest run; null before the first */
             last_run: components["schemas"]["RetentionRun"] | null;
         };
+        /** SaidDoubt */
+        SaidDoubt: {
+            /**
+             * Kind
+             * @description not_found: no line shows it; owner: who it is for neither speaks there nor is named; date and amount: that day or number was not said
+             * @enum {string}
+             */
+            kind: "not_found" | "owner" | "date" | "amount";
+            /**
+             * What
+             * @description The name, the day or the number, as the task or the decision has it; null for not_found
+             */
+            what: string | null;
+        };
         /** SearchHit */
         SearchHit: {
             /**
@@ -6200,6 +6220,20 @@ export interface components {
         ValidationProblem: {
             /** Detail */
             detail: components["schemas"]["ValidationIssue"][];
+        };
+        /**
+         * WhereSaid
+         * @description Where in the meeting a task or a decision was said, as the summary engine pointed it out afterwards,
+         *     and what the app did not find there.
+         */
+        WhereSaid: {
+            /**
+             * Lines
+             * @description In time order, a long one cut; empty when no line shows it
+             */
+            lines: components["schemas"]["TranscriptLine"][];
+            /** Doubts */
+            doubts: components["schemas"]["SaidDoubt"][];
         };
         /** WordList */
         WordList: {

@@ -10842,6 +10842,17 @@
             "title": "In Summary",
             "description": "The latest summary has the item; false for items added by hand, and for done or edited items that a newer summary no longer has"
           },
+          "said": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WhereSaid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when nobody looked: added by hand, from an older version, or not in the summary any more"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12487,6 +12498,17 @@
             ],
             "title": "Meeting Language",
             "description": "null without a meeting, or while it is not known"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WhereSaid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when nobody looked, such as for one added by hand"
           }
         },
         "type": "object",
@@ -13318,6 +13340,17 @@
             "type": "boolean",
             "title": "Unchecked",
             "description": "A waiting line that the engine has not compared with every earlier decision, without a suggestion and not surely new"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WhereSaid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when nobody looked, such as for one added by hand"
           }
         },
         "type": "object",
@@ -16349,6 +16382,39 @@
         ],
         "title": "RetentionStatus"
       },
+      "SaidDoubt": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "not_found",
+              "owner",
+              "date",
+              "amount"
+            ],
+            "title": "Kind",
+            "description": "not_found: no line shows it; owner: who it is for neither speaks there nor is named; date and amount: that day or number was not said"
+          },
+          "what": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What",
+            "description": "The name, the day or the number, as the task or the decision has it; null for not_found"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "what"
+        ],
+        "title": "SaidDoubt"
+      },
       "SearchHit": {
         "properties": {
           "source": {
@@ -19072,6 +19138,32 @@
           "detail"
         ],
         "title": "ValidationProblem"
+      },
+      "WhereSaid": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "In time order, a long one cut; empty when no line shows it"
+          },
+          "doubts": {
+            "items": {
+              "$ref": "#/components/schemas/SaidDoubt"
+            },
+            "type": "array",
+            "title": "Doubts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines",
+          "doubts"
+        ],
+        "title": "WhereSaid",
+        "description": "Where in the meeting a task or a decision was said, as the summary engine pointed it out afterwards,\nand what the app did not find there."
       },
       "WordList": {
         "properties": {

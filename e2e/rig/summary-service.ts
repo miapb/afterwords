@@ -12,6 +12,8 @@ The team went through the bakery opening.
 - Order the flour - Speaker 1 - not stated
 `
 export const TITLE = 'Bakery opening in Bergen'
+/** The transcript lines for the decision and the two tasks above: no line shows the last one. */
+const LINES = '1: 2, 3\n2: 1\n3: 0'
 
 interface Question {
   model: string
@@ -72,7 +74,8 @@ export class SummaryService {
     const question = JSON.parse(body) as Question
     this.asked.push(question)
     const limit = question.max_tokens ?? question.max_completion_tokens ?? Infinity
-    const text = /naming a meeting/.test(question.messages[0]?.content ?? '') ? TITLE : this.summary
+    const system = question.messages[0]?.content ?? ''
+    const text = /naming a meeting/.test(system) ? TITLE : /where in a meeting each note was said/.test(system) ? LINES : this.summary
     const cut = this.cutOff || limit < THINKING_TOKENS
     const content = !cut ? text : this.cutOff ? text.slice(0, 40) : ''
     return [

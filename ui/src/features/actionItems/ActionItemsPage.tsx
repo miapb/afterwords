@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useActionItemActions, useActionItems } from '../../api/queries'
 import { errorText } from '../../api/errors'
 import type { ActionItem } from '../../api/types'
+import { meetingsRoute, routeHash } from '../../app/route'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Icon } from '../../components/Icon'
@@ -535,6 +536,9 @@ function ItemRow({ item, today, people, ticks, onSelect, onDeleted }: { item: Ac
       onSelect={onSelect}
       onDelete={() => remove.mutateAsync(item).then(onDeleted)}
       focusInstead={focusTitle}
+      onOpenLine={(line) => {
+        window.location.hash = routeHash(meetingsRoute(item.meeting_id, '', { tab: 'transcript', line }))
+      }}
     />
   )
 }
