@@ -16,7 +16,7 @@ invented sample meetings.
   decisions. Under the title are its tags, its series, its type and who took part.
 - **Size**: press Ctrl and + to make everything in the window bigger, Ctrl and - to make it smaller, and
   Ctrl and 0 for the normal size. AfterWords remembers the size. In a narrow window it only gets as big as there
-  is room for.
+  is room for. Choose light or dark in Settings > **Appearance**.
 
 ![The front page with the latest meeting, your open action items and decisions to go through](docs/images/front-page.png)
 
@@ -225,7 +225,7 @@ again, and so is a title that the app wrote. Your notes, a title you typed, the 
 or changed stay, names you gave stay with the same voice, and the summary you had is kept as an earlier
 version. What the meeting has in the decision log or the standup log stays as it is: correct that on its
 Decisions or Standup tab. Voices you made one can become separate again. This needs the recording, which is
-deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio.
+deleted 24 hours after the meeting was first transcribed, or sooner if you chose so in Settings > Audio retention.
 
 If the recording is already deleted, AfterWords looks for it in your backups, and you can choose **Look in
 another folder** when the backup is somewhere else. Only that recording is copied back, so everything newer
@@ -449,7 +449,10 @@ If a restore does not work, AfterWords says why and leaves everything as it was.
 
 ## Good to know
 
-- A transcript has mistakes. Read a summary before you send it to others.
+- A transcript has mistakes. Read a summary before you send it to others. A (?) in it stands after a name, a term,
+  a number or a date that was perhaps misheard.
+- When names or special words keep coming out wrong, write them in Settings > **Word list**, one on each line.
+  New transcripts then get them right more often. Keep it short: only about the first 75 ordinary words are used.
 - **Label speakers** tells the other participants apart, on the call and in the room with you. It is on
   from the start, takes a little extra time and can mix people up. To turn it off for new meetings, use
   Settings > **Speaker labels**. It finds out how many people there were, up to
