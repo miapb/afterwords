@@ -40,8 +40,10 @@ def test_a_meeting_goes_through_the_apps_own_steps():
     body, spent = summarize(BOOKING, engine, settings)
 
     assert body == "# Beslutninger\n- Lansering 15. februar."
-    assert (spent["answers"], spent["tokens_in"], spent["tokens_out"]) == (1, 1500, 20)
-    assert len(asked) == 1
+    assert (spent["answers"], spent["tokens_in"], spent["tokens_out"]) == (2, 3000, 40)
+    assert len(asked) == 2
+    # The second request is for the lines that show what the summary says.
+    assert "1: Decision: Lansering 15. februar." in asked[1]["messages"][1]["content"]
     transcript = asked[0]["messages"][1]["content"]
     assert "Thursday 2026-12-17" in transcript
     assert "Lars: Det kan jeg gjøre. Jeg sender dem en e-post i morgen." in transcript

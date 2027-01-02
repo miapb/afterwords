@@ -1936,6 +1936,24 @@ def _blank_is_none(value: str | None) -> str | None:
 OptionalItemField = Annotated[ItemField | None, AfterValidator(_blank_is_none)]
 
 
+class SaidDoubt(BaseModel):
+    kind: Literal["not_found", "owner", "date", "amount"] = Field(
+        description="not_found: no line shows it; owner: who it is for neither speaks there nor is named;"
+        " date and amount: that day or number was not said"
+    )
+    what: str | None = Field(
+        description="The name, the day or the number, as the task or the decision has it; null for not_found"
+    )
+
+
+class WhereSaid(BaseModel):
+    """Where in the meeting a task or a decision was said, as the summary engine pointed it out afterwards,
+    and what the app did not find there."""
+
+    lines: list[TranscriptLine] = Field(description="In time order; empty when no line shows it")
+    doubts: list[SaidDoubt]
+
+
 class ActionItem(BaseModel):
     id: int
     meeting_id: int
@@ -1968,6 +1986,11 @@ class ActionItem(BaseModel):
     in_summary: bool = Field(
         description="The latest summary has the item; false for items added by hand, and for done or"
         " edited items that a newer summary no longer has"
+    )
+    said: WhereSaid | None = Field(
+        default=None,
+        description="null when nobody looked: added by hand, from an older version, or not in the summary"
+        " any more",
     )
     created_at: datetime
     updated_at: datetime
@@ -2093,6 +2116,9 @@ class DecisionVersion(BaseModel):
     meeting_language: str | None = Field(
         default=None, description="null without a meeting, or while it is not known"
     )
+    said: WhereSaid | None = Field(
+        default=None, description="null when nobody looked, such as for one added by hand"
+    )
 
 
 class Decision(BaseModel):
@@ -2119,6 +2145,9 @@ class FoundDecision(BaseModel):
     unchecked: bool = Field(
         description="A waiting line that the engine has not compared with every earlier decision, without a"
         " suggestion and not surely new"
+    )
+    said: WhereSaid | None = Field(
+        default=None, description="null when nobody looked, such as for one added by hand"
     )
 
 

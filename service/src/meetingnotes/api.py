@@ -47,6 +47,7 @@ from meetingnotes import (
     restore,
     restore_api,
     retention,
+    said,
     sent,
     speakers,
     speech_devices,
@@ -408,8 +409,19 @@ def _summary(conn: sqlite3.Connection, summary: models.Summary) -> m.Summary:
     )
 
 
-def _action_item(item: models.ActionItem) -> m.ActionItem:
-    return m.ActionItem.model_validate(asdict(item))
+def _transcript_line(s: models.Segment) -> dict[str, Any]:
+    return {"segment_id": s.id, "start_ms": s.start_ms, "speaker": s.speaker, "text": s.text}
+
+
+def _where_said(where: said.WhereSaid | None) -> dict[str, Any] | None:
+    if where is None:
+        return None
+    return {"lines": [_transcript_line(s) for s in where.lines], "doubts": [asdict(d) for d in where.doubts]}
+
+
+def _action_items(conn: sqlite3.Connection, items: list[models.ActionItem]) -> list[m.ActionItem]:
+    where = said.of_tasks(conn, [i.id for i in items])
+    return [m.ActionItem.model_validate(asdict(i) | {"said": _where_said(where.get(i.id))}) for i in items]
 
 
 def _sleep(meeting: m.Meeting, sleep: models.Sleep) -> m.Sleep:
@@ -1798,7 +1810,7 @@ def create_app(
             meeting_id=meeting_id,
             include_archived=include_archived or meeting_id is not None,
         )
-        return [_action_item(i) for i in found]
+        return _action_items(conn(), found)
 
     @app.get("/people", operation_id="listPeople", tags=["action items"])
     async def list_people() -> list[m.KnownPerson]:
@@ -1820,7 +1832,7 @@ def create_app(
             conn(), meeting_id, task=body.task, owner=body.owner, due_text=body.due_text
         )
         log.info("meeting %d action item %d added", meeting_id, item.id)
-        return _action_item(item)
+        return _action_items(conn(), [item])[0]
 
     @app.patch(
         "/meetings/{meeting_id}/action-items/{item_id}",
@@ -1835,7 +1847,7 @@ def create_app(
         item edited, so a new summary leaves it alone."""
         action_item_or_404(meeting_id, item_id)
         item = store.update_action_item(conn(), meeting_id, item_id, **body.model_dump())
-        return _action_item(item)
+        return _action_items(conn(), [item])[0]
 
     @app.delete(
         "/meetings/{meeting_id}/action-items/{item_id}",
@@ -2335,7 +2347,15 @@ def create_app(
             raise HTTPException(404, f"series {series_id} not found") from None
 
     def meeting_decisions(meeting_id: int) -> m.MeetingDecisions:
-        return m.MeetingDecisions.model_validate(asdict(decisions.meeting_decisions(conn(), meeting_id)))
+        shown = decisions.meeting_decisions(conn(), meeting_id)
+        found, logged = said.of_decisions(conn(), meeting_id, shown)
+        return m.MeetingDecisions.model_validate(
+            {
+                "series_id": shown.series_id,
+                "found": [asdict(f) | {"said": _where_said(found.get(f.key))} for f in shown.found],
+                "recorded": [asdict(v) | {"said": _where_said(logged.get(v.id))} for v in shown.recorded],
+            }
+        )
 
     @app.get("/series", operation_id="listSeries", tags=["decisions"])
     async def list_series() -> list[m.Series]:

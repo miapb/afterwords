@@ -1357,6 +1357,12 @@ def _is_person(value: str) -> bool:
     return _is_name(value) and value.casefold() not in _DAY_NAMES
 
 
+def is_one_name(value: str) -> bool:
+    """Whether it looks like somebody's name, and not like a team, everyone or "Speaker 1"."""
+    is_team = _TEAM.fullmatch(value) or _SPEAKER_LABEL.fullmatch(value) or value.casefold() in _GENERIC_LABELS
+    return not is_team and _is_person(value)
+
+
 def _is_name(value: str) -> bool:
     """One to three capitalised words, or a label a transcript line starts with."""
     if _SPEAKER_LABEL.fullmatch(value):
